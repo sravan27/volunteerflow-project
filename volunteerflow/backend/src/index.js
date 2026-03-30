@@ -4103,6 +4103,9 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
       hoursContributed: v.hours_contributed || 0,
       status: v.status,
       availability: v.availability ?? null,
+      emergencyContactName: v.emergency_contact_name || '',
+      emergencyContactPhone: v.emergency_contact_phone || '',
+      emergencyContactRelationship: v.emergency_contact_relationship || '',
     }});
   } catch (err) {
     console.error('GET /api/portal/profile error:', err.message);
@@ -4112,25 +4115,45 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
 
 app.put('/api/portal/profile', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { firstName, lastName, phone, availability } = req.body;
+    const { firstName, lastName, phone, availability, emergencyContactName, emergencyContactPhone, emergencyContactRelationship } = req.body;
     const { rows } = await pool.query(
       'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
       [req.user.email, req.orgId]
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
+    const volId = rows[0].id;
     await pool.query(
       `UPDATE volunteers SET
          first_name = COALESCE($1, first_name),
          last_name  = COALESCE($2, last_name),
          phone      = COALESCE($3, phone)
        WHERE id = $4`,
-      [firstName || null, lastName || null, phone ?? null, rows[0].id]
+      [firstName || null, lastName || null, phone ?? null, volId]
     );
+    if (emergencyContactName !== undefined || emergencyContactPhone !== undefined || emergencyContactRelationship !== undefined) {
+      // Only update a field if a non-blank value is provided; never blank it out
+      const ecSets = [];
+      const ecParams = [];
+      let ecIdx = 1;
+      if (typeof emergencyContactName === 'string' && emergencyContactName.trim()) {
+        ecSets.push(`emergency_contact_name = $${ecIdx++}`); ecParams.push(emergencyContactName.trim());
+      }
+      if (typeof emergencyContactPhone === 'string' && emergencyContactPhone.trim()) {
+        ecSets.push(`emergency_contact_phone = $${ecIdx++}`); ecParams.push(emergencyContactPhone.trim());
+      }
+      if (typeof emergencyContactRelationship === 'string' && emergencyContactRelationship.trim()) {
+        ecSets.push(`emergency_contact_relationship = $${ecIdx++}`); ecParams.push(emergencyContactRelationship.trim());
+      }
+      if (ecSets.length) {
+        ecParams.push(volId);
+        await pool.query(`UPDATE volunteers SET ${ecSets.join(', ')} WHERE id = $${ecIdx}`, ecParams);
+      }
+    }
     if (availability !== undefined) {
       const avail = (availability && typeof availability === 'object' &&
         Array.isArray(availability.days) && Array.isArray(availability.times))
         ? JSON.stringify(availability) : null;
-      await pool.query('UPDATE volunteers SET availability = $1 WHERE id = $2', [avail, rows[0].id]);
+      await pool.query('UPDATE volunteers SET availability = $1 WHERE id = $2', [avail, volId]);
     }
     res.json({ success: true });
   } catch (err) {

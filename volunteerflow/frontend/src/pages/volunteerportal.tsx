@@ -133,6 +133,9 @@ interface VolunteerProfile {
   hoursContributed: number;
   status: string;
   availability?: Availability | null;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  emergencyContactRelationship?: string;
 }
 
 interface PortalBadge {
@@ -2114,7 +2117,8 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
   showToast: (msg: string) => void;
   publicProfilesEnabled: boolean;
 }) {
-  const [form, setForm]       = useState({ firstName: profile.firstName, lastName: profile.lastName, phone: profile.phone });
+  const [form, setForm]       = useState({ firstName: profile.firstName, lastName: profile.lastName, phone: profile.phone, ecName: profile.emergencyContactName ?? '', ecPhone: profile.emergencyContactPhone ?? '', ecRelationship: profile.emergencyContactRelationship ?? '' });
+  const [ecError, setEcError] = useState('');
   const [pwForm, setPwForm]   = useState({ current: '', next: '', confirm: '' });
   const [showPws, setShowPws] = useState({ current: false, next: false, confirm: false });
   const [saving, setSaving]   = useState(false);
@@ -2162,10 +2166,24 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
   const setPw = (k: string) => (v: string) => setPwForm(f => ({ ...f, [k]: v }));
 
   const save = async () => {
+    setEcError('');
+    // Prevent blanking out a field that already has a value
+    const hadName = !!(profile.emergencyContactName);
+    const hadPhone = !!(profile.emergencyContactPhone);
+    const hadRel = !!(profile.emergencyContactRelationship);
+    if ((hadName && !form.ecName.trim()) || (hadPhone && !form.ecPhone.trim()) || (hadRel && !form.ecRelationship.trim())) {
+      setEcError('Emergency contact fields cannot be left blank once filled in.');
+      return;
+    }
     setSaving(true);
     try {
-      await portalApi.put('/portal/profile', { firstName: form.firstName, lastName: form.lastName, phone: form.phone });
-      onProfileUpdate({ ...profile, firstName: form.firstName, lastName: form.lastName, name: `${form.firstName} ${form.lastName}`.trim(), phone: form.phone });
+      await portalApi.put('/portal/profile', {
+        firstName: form.firstName, lastName: form.lastName, phone: form.phone,
+        emergencyContactName: form.ecName,
+        emergencyContactPhone: form.ecPhone,
+        emergencyContactRelationship: form.ecRelationship,
+      });
+      onProfileUpdate({ ...profile, firstName: form.firstName, lastName: form.lastName, name: `${form.firstName} ${form.lastName}`.trim(), phone: form.phone, emergencyContactName: form.ecName, emergencyContactPhone: form.ecPhone, emergencyContactRelationship: form.ecRelationship });
       showToast('✅ Profile saved!');
     } catch (err) {
       showToast(`❌ ${err instanceof Error ? err.message : 'Failed to save'}`);
@@ -2322,6 +2340,30 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
         </div>
         <button onClick={save} disabled={saving} className="w-full py-2.5 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors">
           {saving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </div>
+
+      {/* Emergency Contact */}
+      <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">
+        <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-1">Emergency Contact</p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">Who should we contact in case of emergency? Once filled in, these fields cannot be left blank.</p>
+        <div className="space-y-3 mb-4">
+          <div>
+            <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-1.5">Contact Name</label>
+            <input className={inputCls} value={form.ecName} onChange={e => setForm(f => ({ ...f, ecName: e.target.value }))} placeholder="Full name" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-1.5">Contact Phone</label>
+            <input className={inputCls} type="tel" value={form.ecPhone} onChange={e => setForm(f => ({ ...f, ecPhone: e.target.value }))} placeholder="+1 555-0000" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-1.5">Relationship</label>
+            <input className={inputCls} value={form.ecRelationship} onChange={e => setForm(f => ({ ...f, ecRelationship: e.target.value }))} placeholder="e.g. Spouse, Parent, Friend" />
+          </div>
+        </div>
+        {ecError && <p className="text-xs text-red-500 dark:text-red-400 mb-3">{ecError}</p>}
+        <button onClick={save} disabled={saving} className="w-full py-2.5 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors">
+          {saving ? 'Saving…' : 'Save Emergency Contact'}
         </button>
       </div>
 
