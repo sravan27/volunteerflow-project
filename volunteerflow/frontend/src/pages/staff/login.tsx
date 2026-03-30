@@ -1,5 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { useRouter } from 'next/router';
+import { useStaffAuth } from '@/context/StaffAuthContext';
 
 export default function StaffLogin() {
   const [email, setEmail] = useState('');
@@ -7,6 +8,7 @@ export default function StaffLogin() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { login } = useStaffAuth();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -23,6 +25,7 @@ export default function StaffLogin() {
       const { token, user } = res;
       sessionStorage.setItem('vf_staff_token', token);
       sessionStorage.setItem('vf_staff_user', JSON.stringify(user));
+      login(user);
       router.replace('/staff');
     } catch (err: any) {
       setError(err.message ?? 'Login failed');

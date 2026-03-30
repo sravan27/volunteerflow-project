@@ -12,6 +12,7 @@ interface StaffAuthCtx {
   isAuthenticated: boolean;
   isLoading: boolean;
   canDo: (perm: Permission) => boolean;
+  login: (user: StaffUser) => void;
   logout: () => Promise<void>;
 }
 
@@ -29,6 +30,10 @@ export function StaffAuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false);
   }, []);
 
+  const login = (user: StaffUser) => {
+    setStaffUser(user);
+  };
+
   const logout = async () => {
     await staffApi.post('/auth/logout', {}).catch(() => {});
     sessionStorage.removeItem('vf_staff_token');
@@ -43,6 +48,7 @@ export function StaffAuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: !!staffUser,
       isLoading,
       canDo: (perm) => canDo(staffUser?.permissions ?? [], perm),
+      login,
       logout,
     }}>
       {children}
