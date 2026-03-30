@@ -3075,7 +3075,7 @@ function LocationsTab() {
 
       {/* Form */}
       {showForm && (
-        <Card className="border-2 border-primary-200 dark:border-primary-800 space-y-4">
+        <Card className="p-6 border-2 border-primary-200 dark:border-primary-800 space-y-4">
           <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
             {editing ? 'Edit Location' : 'New Location'}
           </h3>
