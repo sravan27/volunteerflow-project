@@ -182,6 +182,9 @@ const SCHEMA_SQL = `
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS checkr_report_url TEXT;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS background_checked_at TIMESTAMPTZ;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE DEFAULT NULL;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS emergency_contact_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS emergency_contact_phone TEXT NOT NULL DEFAULT '';
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS emergency_contact_relationship TEXT NOT NULL DEFAULT '';
 
   -- ── Events ────────────────────────────────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS events (

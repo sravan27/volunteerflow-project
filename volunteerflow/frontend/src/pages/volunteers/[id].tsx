@@ -36,6 +36,9 @@ interface ApiVolunteer {
   hoursContributed?: number;
   status: string;
   isLeader?: boolean;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  emergencyContactRelationship?: string;
 }
 
 interface BgCheck {
@@ -88,6 +91,7 @@ export default function VolunteerDetail() {
   const [formData, setFormData] = useState({
     name: '', email: '', phone: '', location: '', skills: '',
     status: 'active' as 'active' | 'inactive' | 'pending', avatar: '',
+    ecName: '', ecPhone: '', ecRelationship: '',
   });
 
   const { can } = usePlan();
@@ -224,8 +228,11 @@ export default function VolunteerDetail() {
           isLeader: data.isLeader ?? false,
           badges,
         };
+        (v as any).emergencyContactName = data.emergencyContactName ?? '';
+        (v as any).emergencyContactPhone = data.emergencyContactPhone ?? '';
+        (v as any).emergencyContactRelationship = data.emergencyContactRelationship ?? '';
         setVolunteer(v);
-        setFormData({ name: v.name, email: v.email, phone: v.phone, location: v.location, skills: v.skills.join(', '), status: v.status, avatar: v.avatar || '' });
+        setFormData({ name: v.name, email: v.email, phone: v.phone, location: v.location, skills: v.skills.join(', '), status: v.status, avatar: v.avatar || '', ecName: data.emergencyContactName ?? '', ecPhone: data.emergencyContactPhone ?? '', ecRelationship: data.emergencyContactRelationship ?? '' });
         setAvatarPreview(v.avatar || '');
       })
       .catch(() => {
@@ -272,11 +279,16 @@ export default function VolunteerDetail() {
   };
 
   const handleSave = () => {
-    setVolunteer({ ...volunteer, name: formData.name, email: formData.email, phone: formData.phone, location: formData.location, skills: formData.skills.split(',').map(s => s.trim()).filter(Boolean), status: formData.status, avatar: formData.avatar || volunteer.avatar });
+    const updated = { ...volunteer, name: formData.name, email: formData.email, phone: formData.phone, location: formData.location, skills: formData.skills.split(',').map(s => s.trim()).filter(Boolean), status: formData.status, avatar: formData.avatar || volunteer.avatar };
+    (updated as any).emergencyContactName = formData.ecName;
+    (updated as any).emergencyContactPhone = formData.ecPhone;
+    (updated as any).emergencyContactRelationship = formData.ecRelationship;
+    setVolunteer(updated);
+    api.put(`/volunteers/${volunteer.id}`, { emergencyContactName: formData.ecName, emergencyContactPhone: formData.ecPhone, emergencyContactRelationship: formData.ecRelationship }).catch(() => {});
     setIsEditing(false); setShowSettings(false);
   };
   const handleCancel = () => {
-    setFormData({ name: volunteer.name, email: volunteer.email, phone: volunteer.phone, location: volunteer.location, skills: volunteer.skills.join(', '), status: volunteer.status, avatar: volunteer.avatar || '' });
+    setFormData({ name: volunteer.name, email: volunteer.email, phone: volunteer.phone, location: volunteer.location, skills: volunteer.skills.join(', '), status: volunteer.status, avatar: volunteer.avatar || '', ecName: (volunteer as any).emergencyContactName ?? '', ecPhone: (volunteer as any).emergencyContactPhone ?? '', ecRelationship: (volunteer as any).emergencyContactRelationship ?? '' });
     setAvatarPreview(volunteer.avatar || ''); setIsEditing(false); setShowSettings(false);
   };
 
@@ -609,6 +621,29 @@ export default function VolunteerDetail() {
                       <input type={type} value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} className="w-full mt-1 px-3 py-2 border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500" />
                     ) : (
                       <div className="flex items-center gap-2 mt-1 text-neutral-900 dark:text-neutral-100"><Icon className="w-4 h-4 text-primary-600 dark:text-primary-400" /><span className="truncate">{(volunteer as any)[key]}</span></div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Emergency Contact */}
+            <Card className="p-6">
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-4">Emergency Contact</h3>
+              <div className="space-y-4">
+                {[
+                  { key: 'ecName', label: 'Name', placeholder: 'Full name' },
+                  { key: 'ecPhone', label: 'Phone', placeholder: '+1 555-0000' },
+                  { key: 'ecRelationship', label: 'Relationship', placeholder: 'e.g. Spouse, Parent' },
+                ].map(({ key, label, placeholder }) => (
+                  <div key={key}>
+                    <label className="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{label}</label>
+                    {isEditing ? (
+                      <input type="text" value={(formData as any)[key]} placeholder={placeholder} onChange={e => setFormData({ ...formData, [key]: e.target.value })} className="w-full mt-1 px-3 py-2 border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    ) : (
+                      <p className="mt-1 text-sm text-neutral-900 dark:text-neutral-100">
+                        {(formData as any)[key] || <span className="text-neutral-400 dark:text-neutral-500 italic">Not set</span>}
+                      </p>
                     )}
                   </div>
                 ))}

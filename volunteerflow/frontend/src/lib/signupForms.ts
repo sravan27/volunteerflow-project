@@ -41,7 +41,9 @@ const VOLUNTEER_FIELDS: FormField[] = [
   },
   { id: 'skills',            type: 'textarea', label: 'Skills & Experience',          placeholder: 'List any relevant skills or experience…', required: false, enabled: true },
   { id: 'motivation',        type: 'textarea', label: 'Why do you want to volunteer?',placeholder: 'Tell us what motivates you…',             required: false, enabled: true },
-  { id: 'emergency_contact', type: 'text',     label: 'Emergency Contact',            placeholder: 'Name and phone number',      required: false, enabled: true },
+  { id: 'emergency_contact_name',         type: 'text', label: 'Emergency Contact Name',         placeholder: 'Full name',            required: false, enabled: true },
+  { id: 'emergency_contact_phone',        type: 'tel',  label: 'Emergency Contact Phone',        placeholder: '+1 555-0000',          required: false, enabled: true },
+  { id: 'emergency_contact_relationship', type: 'text', label: 'Emergency Contact Relationship', placeholder: 'e.g. Spouse, Parent',  required: false, enabled: true },
   { id: 'terms',             type: 'checkbox', label: 'I agree to the terms and conditions', placeholder: undefined,              required: true,  enabled: true },
   { id: 'password',          type: 'password', label: 'Create a Password',                  placeholder: 'At least 8 characters',     required: true,  enabled: true },
 ];

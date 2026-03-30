@@ -419,6 +419,9 @@ function mapVolunteer(r) {
     status: r.status,
     locationId: r.location_id ?? null,
     isLeader: r.is_leader ?? false,
+    emergencyContactName: r.emergency_contact_name ?? '',
+    emergencyContactPhone: r.emergency_contact_phone ?? '',
+    emergencyContactRelationship: r.emergency_contact_relationship ?? '',
   };
 }
 
@@ -595,11 +598,12 @@ function formatBytes(bytes) {
 }
 
 // ===== ALLOWED FIELDS =====
-const VOLUNTEER_UPDATABLE = ['firstName', 'lastName', 'email', 'phone', 'location', 'joinDate', 'avatar', 'skills', 'tags', 'status', 'hoursContributed'];
+const VOLUNTEER_UPDATABLE = ['firstName', 'lastName', 'email', 'phone', 'location', 'joinDate', 'avatar', 'skills', 'tags', 'status', 'hoursContributed', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelationship'];
 const VOLUNTEER_COL_MAP = {
   firstName: 'first_name', lastName: 'last_name', email: 'email',
   phone: 'phone', location: 'location', joinDate: 'join_date',
   avatar: 'avatar', skills: 'skills', tags: 'tags', hoursContributed: 'hours_contributed', status: 'status',
+  emergencyContactName: 'emergency_contact_name', emergencyContactPhone: 'emergency_contact_phone', emergencyContactRelationship: 'emergency_contact_relationship',
 };
 const VOLUNTEER_JSONB = new Set(['skills', 'tags']);
 
@@ -3298,17 +3302,25 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
         const passwordHash = rawPassword && rawPassword.length >= 8
           ? await bcrypt.hash(rawPassword, 12)
           : null;
+        const ecName         = (sub.answers && sub.answers.emergency_contact_name)         ? String(sub.answers.emergency_contact_name).trim()         : '';
+        const ecPhone        = (sub.answers && sub.answers.emergency_contact_phone)        ? String(sub.answers.emergency_contact_phone).trim()        : '';
+        const ecRelationship = (sub.answers && sub.answers.emergency_contact_relationship) ? String(sub.answers.emergency_contact_relationship).trim() : '';
         await pool.query(
-          `INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date, password_hash)
-           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8)
+          `INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date, password_hash,
+             emergency_contact_name, emergency_contact_phone, emergency_contact_relationship)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11)
            ON CONFLICT (email, org_id) DO UPDATE SET
-             first_name    = EXCLUDED.first_name,
-             last_name     = EXCLUDED.last_name,
-             phone         = COALESCE(NULLIF(EXCLUDED.phone, ''), volunteers.phone),
-             status        = 'active',
-             password_hash = COALESCE(EXCLUDED.password_hash, volunteers.password_hash)`,
+             first_name                    = EXCLUDED.first_name,
+             last_name                     = EXCLUDED.last_name,
+             phone                         = COALESCE(NULLIF(EXCLUDED.phone, ''), volunteers.phone),
+             status                        = 'active',
+             password_hash                 = COALESCE(EXCLUDED.password_hash, volunteers.password_hash),
+             emergency_contact_name        = COALESCE(NULLIF(EXCLUDED.emergency_contact_name, ''), volunteers.emergency_contact_name),
+             emergency_contact_phone       = COALESCE(NULLIF(EXCLUDED.emergency_contact_phone, ''), volunteers.emergency_contact_phone),
+             emergency_contact_relationship = COALESCE(NULLIF(EXCLUDED.emergency_contact_relationship, ''), volunteers.emergency_contact_relationship)`,
           [volId, req.orgId, firstName, lastName, email,
-           sub.phone || '', new Date().toISOString().slice(0, 10), passwordHash]
+           sub.phone || '', new Date().toISOString().slice(0, 10), passwordHash,
+           ecName, ecPhone, ecRelationship]
         );
 
         // Send approval email — use org's customized template if available (fire-and-forget)
