@@ -5999,6 +5999,95 @@ app.get('/api/public/volunteer/:token', async (req, res) => {
   }
 });
 
+// ── iCal / Calendar feed ──────────────────────────────────────────────────────
+
+// Authenticated: get or generate a stable calendar token for the logged-in volunteer
+app.get('/api/portal/calendar/token', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT id, calendar_token FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    let { id, calendar_token } = rows[0];
+    if (!calendar_token) {
+      calendar_token = crypto.randomUUID();
+      await pool.query('UPDATE volunteers SET calendar_token = $1 WHERE id = $2', [calendar_token, id]);
+    }
+    res.json({ success: true, data: { token: calendar_token } });
+  } catch (err) {
+    console.error('GET /api/portal/calendar/token error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to get calendar token' });
+  }
+});
+
+// Public: iCal feed for a volunteer's approved signups (subscribable by calendar apps)
+app.get('/api/calendar/:token/feed.ics', async (req, res) => {
+  try {
+    const { token } = req.params;
+    const { rows: volRows } = await pool.query(
+      'SELECT id, org_id, first_name, last_name FROM volunteers WHERE calendar_token = $1 LIMIT 1',
+      [token]
+    );
+    if (!volRows.length) return res.status(404).send('Not found');
+    const { id: volunteerId, org_id: orgId, first_name, last_name } = volRows[0];
+
+    const { rows } = await pool.query(
+      `SELECT a.id, e.title, e.start_date, e.end_date, e.location, e.description
+       FROM applications a
+       JOIN events e ON e.id = a.event_id
+       WHERE a.volunteer_id = $1 AND a.org_id = $2 AND a.status = 'APPROVED'
+       ORDER BY e.start_date ASC NULLS LAST`,
+      [volunteerId, orgId]
+    );
+
+    const fmtDate = (s) => s ? s.slice(0, 10).replace(/-/g, '') : null;
+    const nextDay = (s) => {
+      const d = new Date((s ? s.slice(0, 10) : new Date().toISOString().slice(0, 10)) + 'T00:00:00');
+      d.setDate(d.getDate() + 1);
+      return d.getFullYear().toString() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+    };
+    const esc = (v) => (v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const dtstamp = new Date().toISOString().replace(/[-:.]/g,'').slice(0,15) + 'Z';
+
+    const vevents = rows.map(r => {
+      const dtStart = fmtDate(r.start_date) || dtstamp.slice(0,8);
+      const dtEnd   = r.end_date ? nextDay(r.end_date) : nextDay(r.start_date);
+      return [
+        'BEGIN:VEVENT',
+        `DTSTART;VALUE=DATE:${dtStart}`,
+        `DTEND;VALUE=DATE:${dtEnd}`,
+        `SUMMARY:${esc(r.title)}`,
+        r.description ? `DESCRIPTION:${esc(r.description)}` : '',
+        r.location    ? `LOCATION:${esc(r.location)}`    : '',
+        `UID:${r.id}@volunteerflow`,
+        `DTSTAMP:${dtstamp}`,
+        'STATUS:CONFIRMED',
+        'END:VEVENT',
+      ].filter(Boolean).join('\r\n');
+    });
+
+    const cal = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//VolunteerFlow//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${esc(first_name + ' ' + last_name)} — Volunteer Events`,
+      'X-WR-TIMEZONE:UTC',
+      ...vevents,
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'inline; filename="volunteer-events.ics"');
+    res.send(cal);
+  } catch (err) {
+    console.error('GET /api/calendar/:token/feed.ics error:', err.message);
+    res.status(500).send('Internal server error');
+  }
+});
+
 // ===== EVENT CHECK-IN =====
 
 // Generate a check-in token for an event

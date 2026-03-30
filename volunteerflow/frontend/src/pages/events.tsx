@@ -855,6 +855,94 @@ const CAL_STATUS_CLS: Record<string, string> = {
   COMPLETED: 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 border-primary-200 dark:border-primary-800',
 };
 
+// ─── Calendar export helpers ─────────────────────────────────────────────────
+
+function icsDateStr(dateStr: string | null): string {
+  if (!dateStr) { const d = new Date(); return d.getFullYear().toString() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0'); }
+  return dateStr.slice(0, 10).replace(/-/g, '');
+}
+
+function icsNextDay(dateStr: string | null): string {
+  const base = dateStr ? dateStr.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const d = new Date(base + 'T00:00:00');
+  d.setDate(d.getDate() + 1);
+  return d.getFullYear().toString() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+}
+
+function getGoogleCalUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string): string {
+  const start = icsDateStr(startDate);
+  const end   = endDate ? icsDateStr(endDate) : icsNextDay(startDate);
+  return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: start + '/' + end, details: description || '', location: location || '' }).toString();
+}
+
+function getOutlookUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string): string {
+  const start = startDate?.slice(0,10) ?? new Date().toISOString().slice(0,10);
+  const end   = endDate?.slice(0,10) ?? start;
+  return 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({ subject: title, startdt: start, enddt: end, body: description || '', location: location || '', path: '/calendar/action/compose', rru: 'addevent' }).toString();
+}
+
+function downloadICS(title: string, startDate: string | null, endDate: string | null, description: string, location: string, uid: string): void {
+  const dtStart = icsDateStr(startDate);
+  const dtEnd   = endDate ? icsNextDay(endDate) : icsNextDay(startDate);
+  const dtstamp = new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15) + 'Z';
+  const esc     = (s: string) => (s || '').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+  const lines   = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//VolunteerFlow//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',
+    'BEGIN:VEVENT', `DTSTART;VALUE=DATE:${dtStart}`, `DTEND;VALUE=DATE:${dtEnd}`,
+    `SUMMARY:${esc(title)}`, description ? `DESCRIPTION:${esc(description)}` : '', location ? `LOCATION:${esc(location)}` : '',
+    `UID:${uid}@volunteerflow`, `DTSTAMP:${dtstamp}`, 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = title.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.ics';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function AddToCalendarMenu({ title, startDate, endDate, description, location, uid }: {
+  title: string; startDate: string | null; endDate: string | null;
+  description: string; location: string; uid: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={(e) => { e.stopPropagation(); setOpen(o => !o); }}
+        className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+        title="Add to calendar"
+      >
+        <CalendarDays className="w-3.5 h-3.5" />
+        Add to Calendar
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-1.5 w-44 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-lg z-50 overflow-hidden py-1">
+          <a href={getGoogleCalUrl(title, startDate, endDate, description, location)} target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+            onClick={() => setOpen(false)}>
+            <span className="font-bold text-[#4285F4] w-4 text-center">G</span>Google Calendar
+          </a>
+          <a href={getOutlookUrl(title, startDate, endDate, description, location)} target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+            onClick={() => setOpen(false)}>
+            <span className="font-bold text-[#0072C6] w-4 text-center">O</span>Outlook
+          </a>
+          <button onClick={() => { downloadICS(title, startDate, endDate, description, location, uid); setOpen(false); }}
+            className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors border-t border-neutral-100 dark:border-neutral-700">
+            <CalendarDays className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0" />.ics file
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CalendarView({
   events,
   calViewMode,
@@ -1626,6 +1714,14 @@ export default function Events() {
                       <Copy className="w-3.5 h-3.5 mr-1.5" />
                       Duplicate
                     </Button>
+                    <AddToCalendarMenu
+                      title={ev.title || 'Untitled Event'}
+                      startDate={ev.startDate || null}
+                      endDate={ev.endDate || null}
+                      description={ev.description || ''}
+                      location={ev.location || ''}
+                      uid={ev.id}
+                    />
                     <button
                       onClick={() => deleteEvent(ev.id)}
                       className="ml-auto p-1.5 rounded hover:bg-danger-50 dark:hover:bg-danger-900/30 text-neutral-400 hover:text-danger-600 dark:hover:text-danger-400 transition-colors"

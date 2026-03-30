@@ -1150,6 +1150,8 @@ async function initDb() {
        WHERE id LIKE 'tpl_application_approved_%'
          AND body LIKE '%Create your password using the link above%'`
     );
+    // Add calendar_token for iCal subscription feed
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS calendar_token TEXT UNIQUE DEFAULT NULL`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

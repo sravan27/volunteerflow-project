@@ -1222,6 +1222,84 @@ function EventsTab({
   );
 }
 
+// ─── Calendar export helpers ─────────────────────────────────────────────────
+
+function icsDateStr(dateStr: string | null): string {
+  if (!dateStr) { const d = new Date(); return d.getFullYear().toString() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0'); }
+  return dateStr.slice(0, 10).replace(/-/g, '');
+}
+function icsNextDay(dateStr: string | null): string {
+  const base = dateStr ? dateStr.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const d = new Date(base + 'T00:00:00');
+  d.setDate(d.getDate() + 1);
+  return d.getFullYear().toString() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+}
+function getGoogleCalUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string): string {
+  const start = icsDateStr(startDate);
+  const end   = endDate ? icsDateStr(endDate) : icsNextDay(startDate);
+  return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: start + '/' + end, details: description || '', location: location || '' }).toString();
+}
+function getOutlookUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string): string {
+  const start = startDate?.slice(0,10) ?? new Date().toISOString().slice(0,10);
+  const end   = endDate?.slice(0,10) ?? start;
+  return 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({ subject: title, startdt: start, enddt: end, body: description || '', location: location || '', path: '/calendar/action/compose', rru: 'addevent' }).toString();
+}
+function downloadICS(title: string, startDate: string | null, endDate: string | null, description: string, location: string, uid: string): void {
+  const dtStart = icsDateStr(startDate);
+  const dtEnd   = endDate ? icsNextDay(endDate) : icsNextDay(startDate);
+  const dtstamp = new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15) + 'Z';
+  const esc     = (s: string) => (s || '').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+  const lines   = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//VolunteerFlow//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',
+    'BEGIN:VEVENT',`DTSTART;VALUE=DATE:${dtStart}`,`DTEND;VALUE=DATE:${dtEnd}`,
+    `SUMMARY:${esc(title)}`, description ? `DESCRIPTION:${esc(description)}` : '', location ? `LOCATION:${esc(location)}` : '',
+    `UID:${uid}@volunteerflow`,`DTSTAMP:${dtstamp}`,'END:VEVENT','END:VCALENDAR'].filter(Boolean);
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = title.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.ics';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function PortalAddToCalendarMenu({ title, startDate, endDate, description, location, uid }: {
+  title: string; startDate: string | null; endDate: string | null;
+  description: string; location: string; uid: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={() => setOpen(o => !o)}
+        className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
+        📅 Add to Calendar
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-1.5 w-44 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-lg z-50 overflow-hidden py-1">
+          <a href={getGoogleCalUrl(title, startDate, endDate, description, location)} target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+            onClick={() => setOpen(false)}>
+            <span className="font-bold text-[#4285F4] w-4 text-center">G</span>Google Calendar
+          </a>
+          <a href={getOutlookUrl(title, startDate, endDate, description, location)} target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+            onClick={() => setOpen(false)}>
+            <span className="font-bold text-[#0072C6] w-4 text-center">O</span>Outlook
+          </a>
+          <button onClick={() => { downloadICS(title, startDate, endDate, description, location, uid); setOpen(false); }}
+            className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors border-t border-neutral-100 dark:border-neutral-700">
+            <span className="w-4 text-center text-neutral-400">↓</span>.ics file
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── My Events Tab ────────────────────────────────────────────────────────────
 
 function MyEventsTab({
@@ -1233,6 +1311,32 @@ function MyEventsTab({
 }) {
   const [subTab, setSubTab] = useState<'upcoming' | 'past'>('upcoming');
   const [busy, setBusy]     = useState<string | null>(null);
+  const [calToken, setCalToken]   = useState<string | null>(null);
+  const [calLoading, setCalLoading] = useState(false);
+  const [calCopied, setCalCopied]  = useState(false);
+
+  const feedUrl   = calToken ? `${BASE_URL}/calendar/${calToken}/feed.ics` : null;
+  const webcalUrl = feedUrl ? feedUrl.replace(/^https?:\/\//, 'webcal://') : null;
+
+  const loadCalToken = async () => {
+    setCalLoading(true);
+    try {
+      const data = await portalApi.get<{ token: string }>('/portal/calendar/token');
+      setCalToken(data.token);
+    } catch {
+      showToast('❌ Could not get calendar link');
+    } finally {
+      setCalLoading(false);
+    }
+  };
+
+  const copyFeedUrl = () => {
+    if (!feedUrl) return;
+    navigator.clipboard.writeText(feedUrl).then(() => {
+      setCalCopied(true);
+      setTimeout(() => setCalCopied(false), 2000);
+    });
+  };
 
   const upcomingList = signups.filter(s => isUpcoming(s.start_date));
   const pastList     = signups.filter(s => !isUpcoming(s.start_date));
@@ -1251,7 +1355,34 @@ function MyEventsTab({
 
   return (
     <div>
-      <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 mb-3">My Events</h3>
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">My Events</h3>
+        {!calToken ? (
+          <button
+            onClick={loadCalToken}
+            disabled={calLoading}
+            className="flex items-center gap-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline disabled:opacity-50"
+          >
+            {calLoading ? '…' : '📅 Subscribe to Calendar'}
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <a href={webcalUrl!} className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Open in Calendar</a>
+            <button onClick={copyFeedUrl} className="text-xs font-medium text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors">
+              {calCopied ? '✓ Copied' : 'Copy link'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {calToken && feedUrl && (
+        <div className="mb-3 flex items-center gap-2 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-xl px-3 py-2">
+          <span className="text-xs text-primary-700 dark:text-primary-300 truncate flex-1 font-mono">{feedUrl}</span>
+          <button onClick={copyFeedUrl} className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline flex-shrink-0">
+            {calCopied ? '✓' : 'Copy'}
+          </button>
+        </div>
+      )}
 
       <div className="flex gap-2 mb-4">
         {([['upcoming', `Upcoming (${upcomingList.length})`], ['past', `Past (${pastList.length})`]] as const).map(([id, label]) => (
@@ -1305,13 +1436,25 @@ function MyEventsTab({
                     )}
                     {s.shift_id && <span className="text-[11px] text-neutral-400 dark:text-neutral-500 px-1">Shift signup</span>}
                   </div>
-                  <button
-                    onClick={() => handleCancel(s.id, s.event_id, s.shift_id ?? undefined)}
-                    disabled={busy === s.id}
-                    className="px-3 py-1.5 border border-danger-200 dark:border-danger-800 text-danger-600 dark:text-danger-400 text-xs font-semibold rounded-lg hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-60"
-                  >
-                    {busy === s.id ? '…' : 'Cancel signup'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {s.status !== 'WAITLISTED' && (
+                      <PortalAddToCalendarMenu
+                        title={s.title}
+                        startDate={s.start_date}
+                        endDate={s.end_date}
+                        description={s.description}
+                        location={s.location}
+                        uid={s.id}
+                      />
+                    )}
+                    <button
+                      onClick={() => handleCancel(s.id, s.event_id, s.shift_id ?? undefined)}
+                      disabled={busy === s.id}
+                      className="px-3 py-1.5 border border-danger-200 dark:border-danger-800 text-danger-600 dark:text-danger-400 text-xs font-semibold rounded-lg hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-60"
+                    >
+                      {busy === s.id ? '…' : 'Cancel signup'}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
