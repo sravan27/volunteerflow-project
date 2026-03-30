@@ -904,6 +904,177 @@ function ShiftListView({
 
 // ─── Events Tab ───────────────────────────────────────────────────────────────
 
+// ─── Portal Calendar View ─────────────────────────────────────────────────────
+
+function PortalCalendarView({
+  events,
+  signups,
+  calViewMode,
+  onSelect,
+}: {
+  events: PortalEvent[];
+  signups: PortalSignup[];
+  calViewMode: 'month' | 'week';
+  onSelect: (ev: PortalEvent) => void;
+}) {
+  const [anchor, setAnchor] = useState<Date>(() => {
+    const d = new Date(); d.setHours(0, 0, 0, 0); return d;
+  });
+
+  const toDateStr = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const eventsOnDay = (day: Date): PortalEvent[] => {
+    const ds = toDateStr(day);
+    return events.filter(ev => {
+      const start = (ev.startDate ?? '').slice(0, 10);
+      const end   = (ev.endDate ?? start).slice(0, 10);
+      return start <= ds && ds <= end;
+    });
+  };
+
+  const today = toDateStr(new Date());
+
+  if (calViewMode === 'month') {
+    const year  = anchor.getFullYear();
+    const month = anchor.getMonth();
+    const firstDow    = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthLabel  = new Date(year, month, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+    const cells: (number | null)[] = [
+      ...Array(firstDow).fill(null),
+      ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+    ];
+    while (cells.length % 7 !== 0) cells.push(null);
+
+    return (
+      <div className="bg-white dark:bg-neutral-800 rounded-2xl border border-neutral-200 dark:border-neutral-700 overflow-hidden shadow-sm">
+        {/* Nav */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-700">
+          <button
+            onClick={() => setAnchor(new Date(year, month - 1, 1))}
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 text-lg leading-none transition-colors"
+          >‹</button>
+          <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{monthLabel}</span>
+          <button
+            onClick={() => setAnchor(new Date(year, month + 1, 1))}
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 text-lg leading-none transition-colors"
+          >›</button>
+        </div>
+        {/* DOW headers */}
+        <div className="grid grid-cols-7 border-b border-neutral-100 dark:border-neutral-700">
+          {['S','M','T','W','T','F','S'].map((d, i) => (
+            <div key={i} className="py-1.5 text-center text-[10px] font-semibold text-neutral-400 dark:text-neutral-500">{d}</div>
+          ))}
+        </div>
+        {/* Cells */}
+        <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 dark:divide-neutral-700">
+          {cells.map((day, i) => {
+            if (!day) return <div key={`blank-${i}`} className="min-h-[72px] bg-neutral-50/60 dark:bg-neutral-900/30" />;
+            const cellDate = new Date(year, month, day);
+            const ds = toDateStr(cellDate);
+            const isToday = ds === today;
+            const evs = eventsOnDay(cellDate);
+            return (
+              <div key={ds} className="min-h-[72px] p-1 bg-white dark:bg-neutral-800">
+                <div className={`text-[11px] font-semibold mb-1 w-5 h-5 flex items-center justify-center rounded-full mx-auto ${
+                  isToday ? 'bg-primary-600 text-white' : 'text-neutral-400 dark:text-neutral-500'
+                }`}>{day}</div>
+                <div className="space-y-0.5">
+                  {evs.slice(0, 2).map(ev => {
+                    const signed = signups.some(s => s.event_id === ev.id);
+                    return (
+                      <button
+                        key={ev.id}
+                        onClick={() => onSelect(ev)}
+                        title={ev.title}
+                        className={`w-full text-left text-[9px] font-semibold px-1 py-0.5 rounded truncate leading-tight transition-opacity hover:opacity-75 ${
+                          signed
+                            ? 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-300'
+                            : 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
+                        }`}
+                      >
+                        {ev.title}
+                      </button>
+                    );
+                  })}
+                  {evs.length > 2 && (
+                    <div className="text-[9px] text-neutral-400 text-center">+{evs.length - 2}</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ── Week view ─────────────────────────────────────────────────────────────
+  const weekStart = new Date(anchor);
+  weekStart.setDate(anchor.getDate() - anchor.getDay());
+  weekStart.setHours(0, 0, 0, 0);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart); d.setDate(weekStart.getDate() + i); return d;
+  });
+  const weekLabel = `${weekDays[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+  return (
+    <div className="bg-white dark:bg-neutral-800 rounded-2xl border border-neutral-200 dark:border-neutral-700 overflow-hidden shadow-sm">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-700">
+        <button
+          onClick={() => { const d = new Date(anchor); d.setDate(d.getDate() - 7); setAnchor(d); }}
+          className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 text-lg leading-none transition-colors"
+        >‹</button>
+        <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{weekLabel}</span>
+        <button
+          onClick={() => { const d = new Date(anchor); d.setDate(d.getDate() + 7); setAnchor(d); }}
+          className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 text-lg leading-none transition-colors"
+        >›</button>
+      </div>
+      <div className="grid grid-cols-7 divide-x divide-neutral-100 dark:divide-neutral-700">
+        {weekDays.map(day => {
+          const ds = toDateStr(day);
+          const isToday = ds === today;
+          const evs = eventsOnDay(day);
+          return (
+            <div key={ds} className="flex flex-col">
+              <div className={`text-center py-2 border-b border-neutral-100 dark:border-neutral-700 ${isToday ? 'bg-primary-50 dark:bg-primary-900/20' : ''}`}>
+                <div className="text-[9px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase">{day.toLocaleDateString('en-US', { weekday: 'narrow' })}</div>
+                <div className={`text-sm font-bold mt-0.5 ${isToday ? 'text-primary-600 dark:text-primary-400' : 'text-neutral-800 dark:text-neutral-200'}`}>{day.getDate()}</div>
+              </div>
+              <div className="p-1 space-y-1 min-h-[120px]">
+                {evs.map(ev => {
+                  const signed = signups.some(s => s.event_id === ev.id);
+                  return (
+                    <button
+                      key={ev.id}
+                      onClick={() => onSelect(ev)}
+                      title={ev.title}
+                      className={`w-full text-left text-[9px] font-semibold px-1 py-1 rounded leading-snug transition-opacity hover:opacity-75 ${
+                        signed
+                          ? 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-300'
+                          : 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
+                      }`}
+                    >
+                      <div className="truncate">{ev.title}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function EventsTab({
   events, signups, onSignup, onCancel, showToast,
 }: {
@@ -914,6 +1085,7 @@ function EventsTab({
   showToast: (msg: string) => void;
 }) {
   const [selectedEvent, setSelectedEvent] = useState<PortalEvent | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'month' | 'week'>('list');
 
   // Keep selectedEvent in sync when the events list refreshes (e.g. after signup)
   useEffect(() => {
@@ -947,66 +1119,100 @@ function EventsTab({
 
   return (
     <div>
-      <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 mb-1">Upcoming Events</h3>
-      <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-4">Tap an event to view shifts and sign up.</p>
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Upcoming Events</h3>
+          {viewMode === 'list' && <p className="text-sm text-neutral-500 dark:text-neutral-400">Tap an event to view shifts and sign up.</p>}
+        </div>
+        {/* View toggle */}
+        <div className="flex items-center border border-neutral-200 dark:border-neutral-700 rounded-lg p-0.5 gap-0.5">
+          {([
+            { mode: 'list',  label: '≡' },
+            { mode: 'month', label: '⊞' },
+            { mode: 'week',  label: '⊟' },
+          ] as const).map(({ mode, label }) => (
+            <button
+              key={mode}
+              onClick={() => setViewMode(mode)}
+              title={mode.charAt(0).toUpperCase() + mode.slice(1) + ' view'}
+              className={`w-7 h-7 flex items-center justify-center rounded text-sm font-bold transition-colors ${
+                viewMode === mode
+                  ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      {events.map(ev => {
-        const anySignedUp = signups.some(s => s.event_id === ev.id);
-        const shiftCount  = ev.shifts?.length ?? 0;
-        const remaining   = ev.spotsAvailable - ev.participantCount;
-        const full        = remaining <= 0 && !anySignedUp;
-        const { month, day } = parseEventDate(ev.startDate);
-        const time = formatEventTime(ev.startDate, ev.endDate);
+      {viewMode !== 'list' ? (
+        <PortalCalendarView
+          events={events}
+          signups={signups}
+          calViewMode={viewMode}
+          onSelect={setSelectedEvent}
+        />
+      ) : (
+        events.map(ev => {
+          const anySignedUp = signups.some(s => s.event_id === ev.id);
+          const shiftCount  = ev.shifts?.length ?? 0;
+          const remaining   = ev.spotsAvailable - ev.participantCount;
+          const full        = remaining <= 0 && !anySignedUp;
+          const { month, day } = parseEventDate(ev.startDate);
+          const time = formatEventTime(ev.startDate, ev.endDate);
 
-        return (
-          <button
-            key={ev.id}
-            onClick={() => setSelectedEvent(ev)}
-            className={`w-full text-left bg-white dark:bg-neutral-800 border rounded-xl p-5 mb-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] relative overflow-hidden ${
-              anySignedUp ? 'border-success-300 dark:border-success-700' : full ? 'border-neutral-200 dark:border-neutral-700 opacity-75' : 'border-neutral-200 dark:border-neutral-700'
-            }`}
-          >
-            <div className={`absolute top-0 left-0 right-0 h-0.5 rounded-t-xl ${anySignedUp ? 'bg-gradient-to-r from-success-400 to-primary-400' : full ? 'bg-neutral-200 dark:bg-neutral-700' : 'bg-gradient-to-r from-primary-400 to-warning-400'}`} />
+          return (
+            <button
+              key={ev.id}
+              onClick={() => setSelectedEvent(ev)}
+              className={`w-full text-left bg-white dark:bg-neutral-800 border rounded-xl p-5 mb-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] relative overflow-hidden ${
+                anySignedUp ? 'border-success-300 dark:border-success-700' : full ? 'border-neutral-200 dark:border-neutral-700 opacity-75' : 'border-neutral-200 dark:border-neutral-700'
+              }`}
+            >
+              <div className={`absolute top-0 left-0 right-0 h-0.5 rounded-t-xl ${anySignedUp ? 'bg-gradient-to-r from-success-400 to-primary-400' : full ? 'bg-neutral-200 dark:bg-neutral-700' : 'bg-gradient-to-r from-primary-400 to-warning-400'}`} />
 
-            <div className="flex gap-3 items-start">
-              <DateBlock month={month} day={day} muted={full} />
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 mb-1.5 truncate">{ev.title}</p>
-                <div className="flex flex-wrap gap-2">
-                  {time && <span className="text-xs text-neutral-500 dark:text-neutral-400">⏰ {time}</span>}
-                  {ev.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {ev.location}</span>}
-                  {ev.category && (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-600">
-                      {ev.category}
-                    </span>
+              <div className="flex gap-3 items-start">
+                <DateBlock month={month} day={day} muted={full} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 mb-1.5 truncate">{ev.title}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {time && <span className="text-xs text-neutral-500 dark:text-neutral-400">⏰ {time}</span>}
+                    {ev.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {ev.location}</span>}
+                    {ev.category && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-600">
+                        {ev.category}
+                      </span>
+                    )}
+                  </div>
+                  {ev.description && (
+                    <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed mt-2 line-clamp-2">{ev.description}</p>
                   )}
                 </div>
-                {ev.description && (
-                  <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed mt-2 line-clamp-2">{ev.description}</p>
-                )}
+                <div className="flex-shrink-0 text-neutral-400 dark:text-neutral-500 text-sm self-center">›</div>
               </div>
-              <div className="flex-shrink-0 text-neutral-400 dark:text-neutral-500 text-sm self-center">›</div>
-            </div>
 
-            <div className="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
-              <div className="flex items-center gap-3 text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
-                {shiftCount > 0 && (
-                  <span>🕐 {shiftCount} shift{shiftCount !== 1 ? 's' : ''}</span>
+              <div className="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
+                <div className="flex items-center gap-3 text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
+                  {shiftCount > 0 && (
+                    <span>🕐 {shiftCount} shift{shiftCount !== 1 ? 's' : ''}</span>
+                  )}
+                  {!full && ev.spotsAvailable > 0 && (
+                    <span>{remaining} spot{remaining !== 1 ? 's' : ''} left</span>
+                  )}
+                  {full && <span className="text-danger-400">Full</span>}
+                </div>
+                {anySignedUp && (
+                  <span className="flex items-center gap-1 px-2.5 py-1 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-[11px] font-bold rounded-full border border-success-200 dark:border-success-800">
+                    ✓ Signed up
+                  </span>
                 )}
-                {!full && ev.spotsAvailable > 0 && (
-                  <span>{remaining} spot{remaining !== 1 ? 's' : ''} left</span>
-                )}
-                {full && <span className="text-danger-400">Full</span>}
               </div>
-              {anySignedUp && (
-                <span className="flex items-center gap-1 px-2.5 py-1 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-[11px] font-bold rounded-full border border-success-200 dark:border-success-800">
-                  ✓ Signed up
-                </span>
-              )}
-            </div>
-          </button>
-        );
-      })}
+            </button>
+          );
+        })
+      )}
     </div>
   );
 }
