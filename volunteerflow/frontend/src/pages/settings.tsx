@@ -3850,7 +3850,7 @@ function WaiversTab() {
         ));
       } else {
         const res: any = await api.post('/waivers/templates', form);
-        setTemplates(ts => [{ ...res.data, signatureCount: 0 }, ...ts]);
+        setTemplates(ts => [res, ...ts]);
       }
       setModalOpen(false);
     } catch (e: any) {
