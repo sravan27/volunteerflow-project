@@ -56,6 +56,7 @@ export default function VolunteerDetail() {
   const [volunteer, setVolunteer] = useState<Volunteer | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training'>('overview');
+  const [milestones, setMilestones] = useState<{ id: string; type: string; value: number; achieved_at: string }[]>([]);
   const [avatarPreview, setAvatarPreview] = useState('');
   const [showChecklistInput, setShowChecklistInput] = useState(false);
   const [newChecklistItem, setNewChecklistItem] = useState('');
@@ -182,6 +183,10 @@ export default function VolunteerDetail() {
     const badgesPromise = can('credentials_badges')
       ? api.get<{ data: { id: string; typeName: string; typeIcon: string; typeColor: string; issuedBy: string; note: string; expiresAt?: string; issuedAt: string }[] }>(`/badges/issued?volunteerId=${id}`).catch(() => ({ data: [] }))
       : Promise.resolve({ data: [] });
+
+    api.get<{ data: { id: string; type: string; value: number; achieved_at: string }[] }>(`/volunteers/${id}/milestones`)
+      .then(res => setMilestones((res as any).data ?? []))
+      .catch(() => {});
 
     Promise.all([volPromise, badgesPromise])
       .then(([data, badgesRes]) => {
@@ -1133,6 +1138,58 @@ export default function VolunteerDetail() {
                     })}
                   </div>
                 )}
+              </Card>
+            )}
+
+            {/* ── MILESTONES TIMELINE (inside badges tab) ───────────────── */}
+            {rightTab === 'badges' && milestones.length > 0 && (
+              <Card className="p-6 mt-4">
+                <div className="flex items-center gap-3 mb-5">
+                  <Crown className="w-5 h-5 text-warning-500 dark:text-warning-400" />
+                  <div>
+                    <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Milestones</h3>
+                    <p className="text-sm text-neutral-500 dark:text-neutral-400">{milestones.length} milestone{milestones.length !== 1 ? 's' : ''} achieved</p>
+                  </div>
+                </div>
+                <div className="relative">
+                  <div className="absolute left-5 top-0 bottom-0 w-px bg-neutral-200 dark:bg-neutral-700" />
+                  <div className="space-y-4">
+                    {milestones.map(m => {
+                      const meta: Record<string, { icon: string; label: string }> = {
+                        'hours:10': { icon: '⏱️', label: '10 Hours Volunteered' },
+                        'hours:25': { icon: '⌛', label: '25 Hours Volunteered' },
+                        'hours:50': { icon: '🕐', label: '50 Hours Volunteered' },
+                        'hours:100': { icon: '💯', label: '100 Hours Volunteered' },
+                        'hours:250': { icon: '🔥', label: '250 Hours Volunteered' },
+                        'hours:500': { icon: '⚡', label: '500 Hours Volunteered' },
+                        'hours:1000': { icon: '🌟', label: '1,000 Hours Volunteered' },
+                        'events:5': { icon: '🎯', label: '5 Events Completed' },
+                        'events:10': { icon: '🎪', label: '10 Events Completed' },
+                        'events:25': { icon: '🏅', label: '25 Events Completed' },
+                        'events:50': { icon: '🏆', label: '50 Events Completed' },
+                        'anniversary:1': { icon: '🌱', label: '1-Year Anniversary' },
+                        'anniversary:2': { icon: '🌿', label: '2-Year Anniversary' },
+                        'anniversary:3': { icon: '🌳', label: '3-Year Anniversary' },
+                        'anniversary:5': { icon: '🎖️', label: '5-Year Anniversary' },
+                        'anniversary:10': { icon: '👑', label: '10-Year Anniversary' },
+                      };
+                      const info = meta[`${m.type}:${m.value}`] ?? { icon: '🏆', label: `${m.value} ${m.type}` };
+                      return (
+                        <div key={m.id} className="relative flex items-start gap-4 pl-12">
+                          <div className="absolute left-0 w-10 h-10 rounded-full bg-warning-50 dark:bg-warning-900/30 border-2 border-warning-200 dark:border-warning-700 flex items-center justify-center text-lg flex-shrink-0">
+                            {info.icon}
+                          </div>
+                          <div className="flex-1 min-w-0 pb-1">
+                            <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{info.label}</p>
+                            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                              {new Date(m.achieved_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </Card>
             )}
 

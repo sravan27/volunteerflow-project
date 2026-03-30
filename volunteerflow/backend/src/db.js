@@ -1154,6 +1154,20 @@ async function initDb() {
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS calendar_token TEXT UNIQUE DEFAULT NULL`);
     // Add availability preferences (days/times a volunteer is available)
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS availability JSONB DEFAULT NULL`);
+    // Milestone tracking table
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS milestones (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        volunteer_id TEXT        NOT NULL,
+        type         TEXT        NOT NULL,
+        value        INTEGER     NOT NULL,
+        achieved_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        notified_at  TIMESTAMPTZ DEFAULT NULL,
+        UNIQUE (org_id, volunteer_id, type, value)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_milestones_volunteer ON milestones(volunteer_id, org_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

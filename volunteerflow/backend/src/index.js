@@ -262,6 +262,92 @@ function parseIntParam(value, fallback, min = 1, max = Infinity) {
 function generateId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
+
+// ─── Milestone definitions ────────────────────────────────────────────────────
+const MILESTONE_DEFS = [
+  { type: 'hours', value: 10,   name: '10 Hours',           icon: '🌱', color: '#10b981', description: 'Volunteered 10 hours' },
+  { type: 'hours', value: 25,   name: '25 Hours',           icon: '⭐', color: '#f59e0b', description: 'Volunteered 25 hours' },
+  { type: 'hours', value: 50,   name: '50 Hours',           icon: '🔥', color: '#f97316', description: 'Volunteered 50 hours' },
+  { type: 'hours', value: 100,  name: '100 Hours',          icon: '🏆', color: '#eab308', description: 'Volunteered 100 hours' },
+  { type: 'hours', value: 250,  name: '250 Hours',          icon: '💪', color: '#8b5cf6', description: 'Volunteered 250 hours' },
+  { type: 'hours', value: 500,  name: '500 Hours',          icon: '💎', color: '#06b6d4', description: 'Volunteered 500 hours' },
+  { type: 'hours', value: 1000, name: '1,000 Hours',        icon: '👑', color: '#f59e0b', description: 'Volunteered 1,000 hours' },
+  { type: 'events', value: 5,   name: '5 Events',           icon: '🎯', color: '#3b82f6', description: 'Attended 5 events' },
+  { type: 'events', value: 10,  name: '10 Events',          icon: '🎖️', color: '#6366f1', description: 'Attended 10 events' },
+  { type: 'events', value: 25,  name: '25 Events',          icon: '🌟', color: '#ec4899', description: 'Attended 25 events' },
+  { type: 'events', value: 50,  name: '50 Events',          icon: '🦸', color: '#ef4444', description: 'Attended 50 events' },
+  { type: 'anniversary', value: 1,  name: '1-Year Anniversary',  icon: '🎂', color: '#f59e0b', description: '1 year of volunteering' },
+  { type: 'anniversary', value: 2,  name: '2-Year Anniversary',  icon: '🎂', color: '#f97316', description: '2 years of volunteering' },
+  { type: 'anniversary', value: 3,  name: '3-Year Anniversary',  icon: '🎉', color: '#ec4899', description: '3 years of volunteering' },
+  { type: 'anniversary', value: 5,  name: '5-Year Anniversary',  icon: '🏅', color: '#10b981', description: '5 years of volunteering' },
+  { type: 'anniversary', value: 10, name: '10-Year Anniversary', icon: '👑', color: '#8b5cf6', description: '10 years of volunteering' },
+];
+
+async function checkAndAwardMilestones(pool, orgId, volunteerId) {
+  try {
+    const { rows: vRows } = await pool.query(
+      'SELECT first_name, last_name, hours_contributed, join_date FROM volunteers WHERE id = $1 AND org_id = $2 LIMIT 1',
+      [volunteerId, orgId]
+    );
+    if (!vRows.length) return;
+    const v = vRows[0];
+    const volName = `${v.first_name} ${v.last_name}`.trim();
+    const hours = v.hours_contributed || 0;
+
+    const { rows: evRows } = await pool.query(
+      "SELECT COUNT(*) AS cnt FROM applications WHERE volunteer_id = $1 AND org_id = $2 AND status = 'APPROVED'",
+      [volunteerId, orgId]
+    );
+    const eventCount = parseInt(evRows[0].cnt, 10);
+
+    const yearsOfService = v.join_date
+      ? (Date.now() - new Date(v.join_date).getTime()) / (1000 * 60 * 60 * 24 * 365.25)
+      : 0;
+
+    const { rows: existingRows } = await pool.query(
+      'SELECT type, value FROM milestones WHERE volunteer_id = $1 AND org_id = $2',
+      [volunteerId, orgId]
+    );
+    const existingSet = new Set(existingRows.map(m => `${m.type}:${m.value}`));
+
+    const newMilestones = MILESTONE_DEFS.filter(def => {
+      if (existingSet.has(`${def.type}:${def.value}`)) return false;
+      if (def.type === 'hours') return hours >= def.value;
+      if (def.type === 'events') return eventCount >= def.value;
+      if (def.type === 'anniversary') return yearsOfService >= def.value;
+      return false;
+    });
+
+    for (const def of newMilestones) {
+      await pool.query(
+        `INSERT INTO milestones (id, org_id, volunteer_id, type, value)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (org_id, volunteer_id, type, value) DO NOTHING`,
+        [crypto.randomUUID(), orgId, volunteerId, def.type, def.value]
+      );
+      // Upsert system badge type for this org
+      const badgeTypeId = `sys_${orgId}_${def.type}_${def.value}`;
+      await pool.query(
+        `INSERT INTO badge_types (id, org_id, name, description, icon, color, criteria)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
+        [badgeTypeId, orgId, def.name, def.description, def.icon, def.color, `system:milestone:${def.type}:${def.value}`]
+      );
+      // Award badge if not already issued
+      const { rows: alreadyIssued } = await pool.query(
+        'SELECT id FROM issued_badges WHERE volunteer_id = $1 AND badge_type_id = $2 LIMIT 1',
+        [volunteerId, badgeTypeId]
+      );
+      if (!alreadyIssued.length) {
+        await pool.query(
+          `INSERT INTO issued_badges (id, org_id, badge_type_id, volunteer_id, volunteer_name, issued_by_id, issued_by_name, note)
+           VALUES ($1,$2,$3,$4,$5,'system','VolunteerFlow',$6)`,
+          [`ib_sys_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, orgId, badgeTypeId, volunteerId, volName, `Milestone: ${def.name}`]
+        );
+      }
+    }
+  } catch (err) {
+    console.error('checkAndAwardMilestones error:', err.message);
+  }
+}
 function jsn(v) {
   return v === undefined || v === null ? null : JSON.stringify(v);
 }
@@ -1546,6 +1632,7 @@ app.post('/api/hours', requireAuth, async (req, res) => {
       'UPDATE volunteers SET hours_contributed = hours_contributed + $1 WHERE id = $2 AND org_id = $3',
       [parseFloat(hours_logged), volunteer_id, req.orgId]
     );
+    checkAndAwardMilestones(pool, req.orgId, volunteer_id).catch(() => {});
     res.json({ success: true, entry: rows[0] });
   } catch (err) {
     console.error('POST /api/hours error:', err.message);
@@ -1575,6 +1662,7 @@ app.put('/api/hours/:id', requireAuth, async (req, res) => {
         'UPDATE volunteers SET hours_contributed = GREATEST(0, hours_contributed + $1) WHERE id = $2 AND org_id = $3',
         [diff, old[0].volunteer_id, req.orgId]
       );
+      checkAndAwardMilestones(pool, req.orgId, old[0].volunteer_id).catch(() => {});
     }
     res.json({ success: true, entry: rows[0] });
   } catch (err) {
@@ -4154,6 +4242,7 @@ app.post('/api/portal/signup', requireAuth, writeLimiter, async (req, res) => {
     );
     const notifEvent = signupStatus === 'WAITLISTED' ? 'signup_waitlisted' : 'signup_confirmed';
     dispatchJobNotif(pool, notifEvent, { orgId: req.orgId, volunteerId }).catch(() => {});
+    if (signupStatus === 'APPROVED') checkAndAwardMilestones(pool, req.orgId, volunteerId).catch(() => {});
     res.status(201).json({ success: true, data: { id, status: signupStatus, waitlistPosition } });
   } catch (err) {
     console.error('POST /api/portal/signup error:', err.message);
@@ -6056,6 +6145,61 @@ app.get('/api/public/volunteer/:token', async (req, res) => {
   } catch (err) {
     console.error('GET /api/public/volunteer/:token error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to load profile' });
+  }
+});
+
+// ── Milestones ────────────────────────────────────────────────────────────────
+
+app.get('/api/portal/pending-milestones', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.json({ success: true, data: [] });
+    const volunteerId = volRows[0].id;
+    // Run check so anniversaries are caught even without recent activity
+    await checkAndAwardMilestones(pool, req.orgId, volunteerId);
+    const { rows } = await pool.query(
+      'SELECT id, type, value, achieved_at FROM milestones WHERE volunteer_id = $1 AND org_id = $2 AND notified_at IS NULL ORDER BY achieved_at ASC',
+      [volunteerId, req.orgId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('GET /api/portal/pending-milestones error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch milestones' });
+  }
+});
+
+app.post('/api/portal/milestones/ack', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (volRows.length) {
+      await pool.query(
+        'UPDATE milestones SET notified_at = NOW() WHERE volunteer_id = $1 AND org_id = $2 AND notified_at IS NULL',
+        [volRows[0].id, req.orgId]
+      );
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/portal/milestones/ack error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to acknowledge milestones' });
+  }
+});
+
+app.get('/api/volunteers/:id/milestones', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT id, type, value, achieved_at FROM milestones WHERE volunteer_id = $1 AND org_id = $2 ORDER BY achieved_at DESC',
+      [req.params.id, req.orgId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('GET /api/volunteers/:id/milestones error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch milestones' });
   }
 });
 

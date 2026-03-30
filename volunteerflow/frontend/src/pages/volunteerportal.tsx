@@ -1353,6 +1353,75 @@ function downloadICS(title: string, startDate: string | null, endDate: string | 
   document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
 }
 
+// ─── Milestone popup ──────────────────────────────────────────────────────────
+
+interface PendingMilestone {
+  id: string;
+  type: string;
+  value: number;
+  achieved_at: string;
+}
+
+const MILESTONE_META: Record<string, { icon: string; label: string }> = {
+  'hours:10':       { icon: '🌱', label: '10 Hours Volunteered' },
+  'hours:25':       { icon: '⭐', label: '25 Hours Volunteered' },
+  'hours:50':       { icon: '🔥', label: '50 Hours Volunteered' },
+  'hours:100':      { icon: '🏆', label: '100 Hours Volunteered' },
+  'hours:250':      { icon: '💪', label: '250 Hours Volunteered' },
+  'hours:500':      { icon: '💎', label: '500 Hours Volunteered' },
+  'hours:1000':     { icon: '👑', label: '1,000 Hours Volunteered' },
+  'events:5':       { icon: '🎯', label: '5 Events Completed' },
+  'events:10':      { icon: '🎖️', label: '10 Events Completed' },
+  'events:25':      { icon: '🌟', label: '25 Events Completed' },
+  'events:50':      { icon: '🦸', label: '50 Events Completed' },
+  'anniversary:1':  { icon: '🎂', label: '1-Year Anniversary' },
+  'anniversary:2':  { icon: '🎂', label: '2-Year Anniversary' },
+  'anniversary:3':  { icon: '🎉', label: '3-Year Anniversary' },
+  'anniversary:5':  { icon: '🏅', label: '5-Year Anniversary' },
+  'anniversary:10': { icon: '👑', label: '10-Year Anniversary' },
+};
+
+function MilestonePopup({ milestones, onClose }: { milestones: PendingMilestone[]; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+        <div className="h-1 bg-gradient-to-r from-primary-400 via-warning-400 to-success-400" />
+        <div className="p-6 text-center">
+          <div className="text-5xl mb-3">🎉</div>
+          <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100 mb-1">
+            {milestones.length === 1 ? 'New Milestone!' : `${milestones.length} New Milestones!`}
+          </h2>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-5">
+            You've hit some amazing marks since your last visit.
+          </p>
+          <div className="space-y-2.5 mb-6 max-h-64 overflow-y-auto">
+            {milestones.map(m => {
+              const meta = MILESTONE_META[`${m.type}:${m.value}`] ?? { icon: '🏆', label: `${m.value} ${m.type}` };
+              return (
+                <div key={m.id} className="flex items-center gap-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl p-3 text-left">
+                  <div className="w-10 h-10 flex items-center justify-center bg-white dark:bg-neutral-700 rounded-xl shadow-sm flex-shrink-0 text-2xl">
+                    {meta.icon}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{meta.label}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                      {new Date(m.achieved_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <button onClick={onClose}
+            className="w-full py-3 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 text-white font-bold rounded-xl transition-colors text-sm">
+            Awesome! 🙌
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PortalAddToCalendarMenu({ title, startDate, endDate, description, location, uid, startTime, endTime }: {
   title: string; startDate: string | null; endDate: string | null;
   description: string; location: string; uid: string;
@@ -2710,6 +2779,22 @@ export default function VolunteerPortal() {
   const [showPoweredBy, setShowPoweredBy] = useState(true);
   const [publicProfilesEnabled, setPublicProfilesEnabled] = useState(false);
   const [customHtml, setCustomHtml] = useState<string | null>(null);
+  const [pendingMilestones, setPendingMilestones] = useState<PendingMilestone[]>([]);
+  const milestoneChecked = useRef(false);
+
+  // Fetch pending milestones once per session after login
+  useEffect(() => {
+    if (!profile?.id || milestoneChecked.current) return;
+    milestoneChecked.current = true;
+    portalApi.get<PendingMilestone[]>('/portal/pending-milestones')
+      .then(data => { if (Array.isArray(data) && data.length) setPendingMilestones(data); })
+      .catch(() => {});
+  }, [profile?.id]);
+
+  const handleMilestoneAck = () => {
+    portalApi.post('/portal/milestones/ack', {}).catch(() => {});
+    setPendingMilestones([]);
+  };
 
   // Load org portal theme and branding (public endpoint — no auth needed)
   useEffect(() => {
@@ -2854,6 +2939,9 @@ export default function VolunteerPortal() {
           : <LoginPage onLogin={setProfile} portalColors={portalColors} portalName={portalName} />
         }
       </div>
+      {pendingMilestones.length > 0 && (
+        <MilestonePopup milestones={pendingMilestones} onClose={handleMilestoneAck} />
+      )}
     </>
   );
 }
