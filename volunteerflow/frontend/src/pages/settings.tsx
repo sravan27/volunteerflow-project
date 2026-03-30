@@ -3015,8 +3015,8 @@ function LocationsTab() {
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
-    api.get<{ data: Location[] }>('/locations')
-      .then((r) => setLocations(r.data))
+    api.get<Location[]>('/locations')
+      .then(setLocations)
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
@@ -3030,11 +3030,11 @@ function LocationsTab() {
     setSaving(true); setError('');
     try {
       if (editing) {
-        const r = await api.put<{ data: Location }>(`/locations/${editing.id}`, form);
-        setLocations((p) => p.map((l) => l.id === editing.id ? r.data : l));
+        const r = await api.put<Location>(`/locations/${editing.id}`, form);
+        setLocations((p) => p.map((l) => l.id === editing.id ? r : l));
       } else {
-        const r = await api.post<{ data: Location }>('/locations', form);
-        setLocations((p) => [...p, r.data]);
+        const r = await api.post<Location>('/locations', form);
+        setLocations((p) => [...p, r]);
       }
       cancel();
     } catch (e: unknown) {
