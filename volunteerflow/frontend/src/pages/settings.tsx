@@ -3817,8 +3817,8 @@ function WaiversTab() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
-    api.get<{ data: WaiverTemplate[] }>('/waivers/templates')
-      .then((res: any) => setTemplates(res.data ?? []))
+    api.get<WaiverTemplate[]>('/waivers/templates')
+      .then((res: any) => setTemplates(Array.isArray(res) ? res : (res?.data ?? [])))
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
@@ -3866,8 +3866,8 @@ function WaiversTab() {
     try {
       await api.delete(`/waivers/templates/${id}`);
     } catch {
-      api.get<{ data: WaiverTemplate[] }>('/waivers/templates')
-        .then((res: any) => setTemplates(res.data ?? []))
+      api.get<WaiverTemplate[]>('/waivers/templates')
+        .then((res: any) => setTemplates(Array.isArray(res) ? res : (res?.data ?? [])))
         .catch(() => {});
     }
   };
