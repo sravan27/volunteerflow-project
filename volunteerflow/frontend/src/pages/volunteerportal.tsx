@@ -2087,6 +2087,7 @@ export default function VolunteerPortal() {
   const [portalColors, setPortalColors] = useState<PortalColors>(DEFAULT_COLORS);
   const [portalName, setPortalName] = useState('');
   const [showPoweredBy, setShowPoweredBy] = useState(true);
+  const [customHtml, setCustomHtml] = useState<string | null>(null);
 
   // Load org portal theme and branding (public endpoint — no auth needed)
   useEffect(() => {
@@ -2110,10 +2111,24 @@ export default function VolunteerPortal() {
     } else {
       fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store' })
         .then(r => r.json())
-        .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
-          console.log('[VF Portal] settings loaded:', JSON.stringify({ themeId: settings.themeId, hasColors: !!settings.themeColors?.header }));
-          if (settings.portalName) setPortalName(settings.portalName);
+        .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean; useCustom?: boolean; customHtml?: string }) => {
+          console.log('[VF Portal] settings loaded:', JSON.stringify({ themeId: settings.themeId, hasColors: !!settings.themeColors?.header, useCustom: settings.useCustom }));
+          const name = settings.portalName || '';
+          if (name) setPortalName(name);
           setShowPoweredBy(settings.showPoweredBy !== false);
+
+          // Custom HTML mode — substitute template variables and render as a standalone page
+          if (settings.useCustom && settings.customHtml) {
+            const html = settings.customHtml
+              .replace(/\{\{org_name\}\}/g, name || 'Volunteer Portal')
+              .replace(/\{\{hero_heading\}\}/g, 'Make a Difference Today')
+              .replace(/\{\{hero_subtext\}\}/g, 'Browse open volunteer opportunities and sign up in minutes.')
+              .replace(/\{\{event_count\}\}/g, '')
+              .replace(/\{\{portal_url\}\}/g, typeof window !== 'undefined' ? window.location.href : '');
+            setCustomHtml(html);
+            return;
+          }
+
           if (settings.themeColors?.header) {
             // Fast path: colors already embedded in settings response
             setPortalColors(settings.themeColors);
@@ -2191,6 +2206,17 @@ export default function VolunteerPortal() {
     .vf-portal [class~="dark:bg-neutral-900"].fixed,
     .vf-portal .fixed[class~="dark:bg-neutral-900"] { background-color: ${portalColors.card} !important; }
   `;
+
+  // Custom HTML mode: render as a full-screen iframe so the complete HTML document is isolated
+  if (customHtml) {
+    return (
+      <iframe
+        srcDoc={customHtml}
+        style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 'none' }}
+        title="Volunteer Portal"
+      />
+    );
+  }
 
   return (
     <>
