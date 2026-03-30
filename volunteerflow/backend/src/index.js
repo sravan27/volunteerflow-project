@@ -3847,8 +3847,19 @@ app.get('/api/portal/settings/:type', async (req, res) => {
            WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
           [type]
         );
-    if (!rows.length) return res.json({ portalType: type, themeId: 'default', customHtml: '', useCustom: false, portalName: '', showPoweredBy: true, logoBase64: '' });
-    res.json(mapPortalSettings(rows[0]));
+    const base = rows.length
+      ? mapPortalSettings(rows[0])
+      : { portalType: type, themeId: 'default', customHtml: '', useCustom: false, portalName: '', showPoweredBy: true, logoBase64: '' };
+    // Embed the theme colors so clients don't need a separate /portal/themes call
+    let themeColors = null;
+    try {
+      const { rows: tRows } = await pool.query("SELECT value FROM system_settings WHERE key = 'themes'");
+      if (tRows.length && Array.isArray(tRows[0].value)) {
+        const found = tRows[0].value.find(t => t.id === base.themeId);
+        if (found && found.colors) themeColors = found.colors;
+      }
+    } catch { /* non-critical — client can fall back to its own theme list */ }
+    res.json({ ...base, themeColors });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

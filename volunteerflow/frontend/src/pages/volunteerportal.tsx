@@ -2090,22 +2090,17 @@ export default function VolunteerPortal() {
 
   // Load org portal theme and branding (public endpoint — no auth needed)
   useEffect(() => {
-    Promise.allSettled([
-      fetch(`${BASE_URL}/portal/settings/volunteer`).then(r => r.json()),
-      fetch(`${BASE_URL}/portal/themes`).then(r => r.json()),
-    ]).then(([settingsRes, themesRes]) => {
-      if (settingsRes.status !== 'fulfilled' || themesRes.status !== 'fulfilled') return;
-      const settings = settingsRes.value as { themeId?: string; portalName?: string; showPoweredBy?: boolean };
-      const themes = themesRes.value as Array<{ id: string; colors?: PortalColors }>;
-      const themeId = settings.themeId ?? 'default';
-      const theme = themes.find(t => t.id === themeId) ?? themes[0];
-      if (theme?.colors) {
-        setPortalColors(theme.colors);
-        applyPrimaryPalette(theme.colors.accent);
-      }
-      if (settings.portalName) setPortalName(settings.portalName);
-      setShowPoweredBy(settings.showPoweredBy !== false);
-    }).catch(() => {});
+    fetch(`${BASE_URL}/portal/settings/volunteer`)
+      .then(r => r.json())
+      .then((settings: { themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
+        if (settings.themeColors && settings.themeColors.header) {
+          setPortalColors(settings.themeColors);
+          applyPrimaryPalette(settings.themeColors.accent);
+        }
+        if (settings.portalName) setPortalName(settings.portalName);
+        setShowPoweredBy(settings.showPoweredBy !== false);
+      })
+      .catch(() => {});
   }, []);
 
   // Restore session on mount
