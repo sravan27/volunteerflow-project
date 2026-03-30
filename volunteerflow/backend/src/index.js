@@ -4564,6 +4564,7 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
       welcomeHeading: String(welcomeHeading).trim().slice(0, 200),
       welcomeSubtext: String(welcomeSubtext).trim().slice(0, 500),
       footerText:     String(footerText).trim().slice(0, 300),
+      showPoweredBy:  showPoweredBy !== false,
     };
     // Enforce enterprise-only: non-enterprise orgs cannot hide the powered-by badge
     if (!cleaned.showPoweredBy) {

@@ -147,6 +147,12 @@ const SCHEMA_SQL = `
 
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS checkr_api_key TEXT NOT NULL DEFAULT '';
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS checkr_package TEXT NOT NULL DEFAULT 'tasker_standard';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS show_powered_by BOOLEAN NOT NULL DEFAULT TRUE;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS retention_volunteers TEXT NOT NULL DEFAULT '12';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS retention_events TEXT NOT NULL DEFAULT '36';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS retention_applications TEXT NOT NULL DEFAULT '24';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS volunteer_form_id TEXT;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
   -- ── Volunteers ────────────────────────────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS volunteers (

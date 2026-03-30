@@ -580,7 +580,7 @@ function LivePreview({ html, src, themeColors, fullscreen, onFullscreen }: { htm
           ref={iframeRef}
           className="flex-1 w-full border-0"
           title="Portal Preview"
-          sandbox="allow-same-origin"
+          sandbox="allow-same-origin allow-scripts allow-forms"
         />
       )}
     </div>
