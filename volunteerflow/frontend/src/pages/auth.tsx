@@ -585,7 +585,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
         '/auth/login', { email, password }
       );
       sessionStorage.setItem('vf_token', data.token);
-      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName }));
+      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName, onboardingCompleted: (data.user as any).onboardingCompleted ?? true }));
       onSuccess();
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Login failed. Please try again.';
@@ -710,7 +710,7 @@ function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSign
         '/auth/register', { fullName: form.fullName, email: form.email, password: form.password, orgName: form.orgName }
       );
       sessionStorage.setItem('vf_token', data.token);
-      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName }));
+      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, onboardingCompleted: false }));
       onSuccess();
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Registration failed. Please try again.';

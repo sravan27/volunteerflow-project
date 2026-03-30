@@ -207,6 +207,11 @@ const SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_events_org_id ON events(org_id);
   ALTER TABLE events ADD COLUMN IF NOT EXISTS need_lead BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE events ADD COLUMN IF NOT EXISTS lead_tag TEXT NOT NULL DEFAULT '';
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS recurrence_type TEXT DEFAULT NULL;
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS recurrence_interval INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS recurrence_days JSONB NOT NULL DEFAULT '[]';
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS recurrence_end_date TEXT DEFAULT NULL;
+  ALTER TABLE events ADD COLUMN IF NOT EXISTS recurrence_series_id TEXT DEFAULT NULL;
 
   -- ── Applications (volunteer ↔ event) ─────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS applications (
@@ -560,6 +565,20 @@ const SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_api_keys_org_id ON api_keys(org_id);
   CREATE INDEX IF NOT EXISTS idx_api_keys_hash   ON api_keys(key_hash);
 
+  -- ── Outbound webhooks (enterprise) ──────────────────────────────────────────
+  CREATE TABLE IF NOT EXISTS webhooks (
+    id               TEXT        PRIMARY KEY,
+    org_id           TEXT        NOT NULL,
+    url              TEXT        NOT NULL,
+    events           TEXT[]      NOT NULL DEFAULT '{}',
+    secret           TEXT        NOT NULL DEFAULT '',
+    is_active        BOOLEAN     NOT NULL DEFAULT true,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_triggered_at TIMESTAMPTZ,
+    last_status      TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_webhooks_org_id ON webhooks(org_id);
+
   -- ── SSO / SAML configuration (enterprise) ────────────────────────────────────
   CREATE TABLE IF NOT EXISTS sso_configs (
     id              TEXT        PRIMARY KEY,
@@ -583,6 +602,7 @@ const SCHEMA_SQL = `
   ALTER TABLE volunteers           ADD COLUMN IF NOT EXISTS is_leader BOOLEAN NOT NULL DEFAULT false;
 
   -- ── Location columns (multi-location support) ────────────────────────────────
+  ALTER TABLE users                ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE users                ADD COLUMN IF NOT EXISTS location_id TEXT;
   ALTER TABLE users                ADD COLUMN IF NOT EXISTS location_restricted BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE volunteers           ADD COLUMN IF NOT EXISTS location_id TEXT;
@@ -641,6 +661,101 @@ const SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_feedback_org_id  ON feedback (org_id);
   CREATE INDEX IF NOT EXISTS idx_feedback_status  ON feedback (status);
   CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback (created_at DESC);
+
+  -- ── Credentials & Badges ─────────────────────────────────────────────────────
+  CREATE TABLE IF NOT EXISTS badge_types (
+    id          TEXT        PRIMARY KEY,
+    org_id      TEXT        NOT NULL,
+    name        TEXT        NOT NULL,
+    description TEXT        NOT NULL DEFAULT '',
+    icon        TEXT        NOT NULL DEFAULT '🏅',
+    color       TEXT        NOT NULL DEFAULT '#f59e0b',
+    criteria    TEXT        NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_badge_types_org_id ON badge_types(org_id);
+
+  CREATE TABLE IF NOT EXISTS issued_badges (
+    id                 TEXT        PRIMARY KEY,
+    org_id             TEXT        NOT NULL,
+    badge_type_id      TEXT        NOT NULL REFERENCES badge_types(id) ON DELETE CASCADE,
+    volunteer_id       TEXT        NOT NULL,
+    volunteer_name     TEXT        NOT NULL DEFAULT '',
+    volunteer_avatar   TEXT        NOT NULL DEFAULT '',
+    issued_by_id       TEXT        NOT NULL DEFAULT '',
+    issued_by_name     TEXT        NOT NULL DEFAULT '',
+    note               TEXT        NOT NULL DEFAULT '',
+    expires_at         DATE,
+    issued_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_issued_badges_org_id       ON issued_badges(org_id);
+  CREATE INDEX IF NOT EXISTS idx_issued_badges_volunteer_id ON issued_badges(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_issued_badges_type_id      ON issued_badges(badge_type_id);
+
+  -- ── Waivers ──────────────────────────────────────────────────────────────────
+  CREATE TABLE IF NOT EXISTS waiver_templates (
+    id          TEXT        PRIMARY KEY,
+    org_id      TEXT        NOT NULL,
+    name        TEXT        NOT NULL,
+    content     TEXT        NOT NULL DEFAULT '',
+    version     INTEGER     NOT NULL DEFAULT 1,
+    is_required BOOLEAN     NOT NULL DEFAULT false,
+    is_active   BOOLEAN     NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_waiver_templates_org_id ON waiver_templates(org_id);
+
+  CREATE TABLE IF NOT EXISTS waiver_signatures (
+    id                  TEXT        PRIMARY KEY,
+    org_id              TEXT        NOT NULL,
+    waiver_template_id  TEXT        NOT NULL REFERENCES waiver_templates(id) ON DELETE CASCADE,
+    waiver_version      INTEGER     NOT NULL,
+    volunteer_id        TEXT        NOT NULL,
+    volunteer_name      TEXT        NOT NULL DEFAULT '',
+    volunteer_email     TEXT        NOT NULL DEFAULT '',
+    signed_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ip_address          TEXT        NOT NULL DEFAULT '',
+    user_agent          TEXT        NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_waiver_signatures_org_id       ON waiver_signatures(org_id);
+  CREATE INDEX IF NOT EXISTS idx_waiver_signatures_volunteer_id ON waiver_signatures(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_waiver_signatures_template_id  ON waiver_signatures(waiver_template_id);
+
+  -- ── Event check-in tokens & log ──────────────────────────────────────────────
+  CREATE TABLE IF NOT EXISTS event_checkin_tokens (
+    id          TEXT        PRIMARY KEY,
+    org_id      TEXT        NOT NULL,
+    event_id    TEXT        NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    shift_id    TEXT,
+    label       TEXT        NOT NULL DEFAULT '',
+    token       TEXT        NOT NULL UNIQUE,
+    expires_at  TIMESTAMPTZ,
+    is_active   BOOLEAN     NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_checkin_tokens_org_id   ON event_checkin_tokens(org_id);
+  CREATE INDEX IF NOT EXISTS idx_checkin_tokens_event_id ON event_checkin_tokens(event_id);
+  CREATE INDEX IF NOT EXISTS idx_checkin_tokens_token    ON event_checkin_tokens(token);
+
+  CREATE TABLE IF NOT EXISTS event_checkins (
+    id               TEXT        PRIMARY KEY,
+    org_id           TEXT        NOT NULL,
+    event_id         TEXT        NOT NULL,
+    shift_id         TEXT,
+    token_id         TEXT        REFERENCES event_checkin_tokens(id) ON DELETE SET NULL,
+    volunteer_id     TEXT        REFERENCES volunteers(id) ON DELETE SET NULL,
+    volunteer_name   TEXT        NOT NULL DEFAULT '',
+    volunteer_email  TEXT        NOT NULL DEFAULT '',
+    checked_in_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    checked_out_at   TIMESTAMPTZ,
+    hours_logged     NUMERIC(5,2),
+    method           TEXT        NOT NULL DEFAULT 'qr',
+    notes            TEXT        NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_event_checkins_org_id       ON event_checkins(org_id);
+  CREATE INDEX IF NOT EXISTS idx_event_checkins_event_id     ON event_checkins(event_id);
+  CREATE INDEX IF NOT EXISTS idx_event_checkins_volunteer_id ON event_checkins(volunteer_id);
 
   -- ── System settings (global key/value store) ─────────────────────────────────
   CREATE TABLE IF NOT EXISTS system_settings (

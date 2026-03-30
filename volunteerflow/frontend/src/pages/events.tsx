@@ -1,6 +1,7 @@
 // frontend/src/pages/events.tsx
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import Head from 'next/head';
+import dynamic from 'next/dynamic';
 import { api, ApiError } from '@/lib/api';
 import { PlanGate } from '@/components/PlanGate';
 import Layout from '@/components/Layout';
@@ -29,6 +30,7 @@ import {
   AlertCircle,
   Copy,
   Eye,
+  QrCode,
   CalendarDays,
   UserCheck,
   UserX,
@@ -38,6 +40,7 @@ import {
   Briefcase,
   Hash,
   Upload,
+  RefreshCw,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -128,6 +131,12 @@ interface VolunteerEvent {
   needLead?: boolean;
   leadTag?: string;
   locationId?: string | null;
+  recurrenceType?: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
+  recurrenceInterval?: number;
+  recurrenceDays?: string[];
+  recurrenceEndDate?: string | null;
+  recurrenceCount?: number;
+  recurrenceSeriesId?: string | null;
 }
 
 type PageView = 'list' | 'builder' | 'detail';
@@ -197,6 +206,294 @@ const defaultShiftPermissions = (): ShiftPermissions => ({
 // ─── Mock Data ───────────────────────────────────────────────────────────────
 
 const MOCK_EVENTS: VolunteerEvent[] = [];
+
+// ─── Check-in types ──────────────────────────────────────────────────────────
+
+interface CheckinToken {
+  id: string;
+  token: string;
+  label: string;
+  is_active: boolean;
+  created_at: string;
+  expires_at: string | null;
+}
+
+interface CheckinEntry {
+  id: string;
+  volunteer_id: string | null;
+  volunteer_name: string;
+  volunteer_email: string;
+  checked_in_at: string;
+  checked_out_at: string | null;
+  hours_logged: number | null;
+  method: string;
+}
+
+// ─── Dynamic QR component (check-in) ─────────────────────────────────────────
+
+const CheckinQRCode = dynamic(
+  () => import('qrcode.react').then((m) => m.QRCodeSVG),
+  { ssr: false, loading: () => <div className="w-full aspect-square bg-neutral-100 dark:bg-neutral-700 animate-pulse rounded-lg" /> },
+);
+
+// ─── Check-in Panel ───────────────────────────────────────────────────────────
+
+function CheckinPanel({ event, onClose }: { event: { id: string; title: string }; onClose: () => void }) {
+  const [tokens, setTokens]       = useState<CheckinToken[]>([]);
+  const [log, setLog]             = useState<CheckinEntry[]>([]);
+  const [loadingTokens, setLoadingTokens] = useState(true);
+  const [loadingLog, setLoadingLog]       = useState(true);
+  const [creatingToken, setCreatingToken] = useState(false);
+  const [activeToken, setActiveToken]     = useState<CheckinToken | null>(null);
+  const [copied, setCopied]               = useState(false);
+  const [tab, setTab]                     = useState<'qr' | 'log'>('qr');
+
+  const frontendUrl = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.host}`
+    : '';
+
+  const checkinUrl = activeToken ? `${frontendUrl}/checkin/${activeToken.token}` : '';
+
+  const fetchTokens = useCallback(async () => {
+    setLoadingTokens(true);
+    try {
+      const r = await api.get<{ data: CheckinToken[] }>(`/checkin/tokens?eventId=${event.id}`);
+      const list = r.data ?? [];
+      setTokens(list);
+      const first = list.find(t => t.is_active) ?? list[0] ?? null;
+      setActiveToken(first);
+    } catch { /* ignore */ } finally { setLoadingTokens(false); }
+  }, [event.id]);
+
+  const fetchLog = useCallback(async () => {
+    setLoadingLog(true);
+    try {
+      const r = await api.get<{ data: CheckinEntry[] }>(`/checkin/log?eventId=${event.id}`);
+      setLog(r.data ?? []);
+    } catch { /* ignore */ } finally { setLoadingLog(false); }
+  }, [event.id]);
+
+  useEffect(() => {
+    fetchTokens();
+    fetchLog();
+    // Poll log every 15 seconds when on log tab
+    const interval = setInterval(fetchLog, 15000);
+    return () => clearInterval(interval);
+  }, [fetchTokens, fetchLog]);
+
+  const generateToken = async () => {
+    setCreatingToken(true);
+    try {
+      await api.post('/checkin/tokens', { eventId: event.id, label: 'Main entrance' });
+      await fetchTokens();
+    } catch { /* ignore */ } finally { setCreatingToken(false); }
+  };
+
+  const deactivateToken = async (tokenId: string) => {
+    await api.delete(`/checkin/tokens/${tokenId}`);
+    await fetchTokens();
+  };
+
+  const copyUrl = () => {
+    if (!checkinUrl) return;
+    navigator.clipboard.writeText(checkinUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  const checkout = async (entryId: string) => {
+    await api.patch(`/checkin/log/${entryId}/checkout`, {});
+    await fetchLog();
+  };
+
+  const removeEntry = async (entryId: string) => {
+    await api.delete(`/checkin/log/${entryId}`);
+    setLog(prev => prev.filter(e => e.id !== entryId));
+  };
+
+  const formatTime = (iso: string) => {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  };
+
+  const checkedIn = log.filter(e => !e.checked_out_at).length;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
+          <div>
+            <p className="font-bold text-neutral-900 dark:text-neutral-100 text-base">Event Check-in</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 truncate max-w-[320px]">{event.title}</p>
+          </div>
+          <button onClick={onClose} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex border-b border-neutral-200 dark:border-neutral-700 px-6">
+          {(['qr', 'log'] as const).map(t => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`py-3 mr-6 text-sm font-semibold border-b-2 transition-colors ${tab === t ? 'border-primary-500 text-primary-600 dark:text-primary-400' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}
+            >
+              {t === 'qr' ? 'QR Code' : `Attendance${log.length ? ` (${log.length})` : ''}`}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-6">
+
+          {/* ── QR Tab ── */}
+          {tab === 'qr' && (
+            <div className="space-y-4">
+              {loadingTokens ? (
+                <div className="h-64 flex items-center justify-center">
+                  <div className="w-6 h-6 border-2 border-primary-400 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : activeToken ? (
+                <>
+                  <div className="flex justify-center">
+                    <div className="p-4 bg-white rounded-xl border border-neutral-200 dark:border-neutral-700 shadow-sm">
+                      <CheckinQRCode value={checkinUrl} size={200} />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 bg-neutral-50 dark:bg-neutral-900 rounded-lg px-3 py-2">
+                    <span className="flex-1 text-xs text-neutral-600 dark:text-neutral-400 truncate font-mono">{checkinUrl}</span>
+                    <button
+                      onClick={copyUrl}
+                      className="flex items-center gap-1 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 transition-colors shrink-0"
+                    >
+                      {copied ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copied ? 'Copied!' : 'Copy'}
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 text-center">
+                    Display this QR code at your event. Volunteers scan it to check in instantly — no app needed.
+                  </p>
+
+                  {/* Token management */}
+                  {tokens.length > 0 && (
+                    <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+                      <p className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wide px-3 py-2 bg-neutral-50 dark:bg-neutral-900/50">Check-in Links</p>
+                      {tokens.map(tk => (
+                        <div key={tk.id} className="flex items-center gap-2 px-3 py-2.5 border-t border-neutral-100 dark:border-neutral-700 first:border-0">
+                          <button
+                            onClick={() => setActiveToken(tk)}
+                            className={`flex-1 flex items-center gap-2 text-left text-xs ${activeToken?.id === tk.id ? 'font-semibold text-primary-600 dark:text-primary-400' : 'text-neutral-600 dark:text-neutral-400'}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${tk.is_active ? 'bg-success-500' : 'bg-neutral-300'}`} />
+                            {tk.label || 'Untitled'} — {new Date(tk.created_at).toLocaleDateString()}
+                          </button>
+                          {tk.is_active && (
+                            <button
+                              onClick={() => deactivateToken(tk.id)}
+                              className="text-xs text-danger-600 dark:text-danger-400 hover:underline"
+                            >
+                              Deactivate
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <Button variant="outline" className="w-full" onClick={generateToken} disabled={creatingToken}>
+                    <QrCode className="w-4 h-4 mr-2" />
+                    {creatingToken ? 'Generating…' : 'Generate New Link'}
+                  </Button>
+                </>
+              ) : (
+                <div className="text-center py-10">
+                  <QrCode className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-3" />
+                  <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 mb-1">No check-in link yet</p>
+                  <p className="text-xs text-neutral-400 dark:text-neutral-500 mb-4">Generate a QR code that volunteers can scan to check in at this event.</p>
+                  <Button onClick={generateToken} disabled={creatingToken}>
+                    <QrCode className="w-4 h-4 mr-2" />
+                    {creatingToken ? 'Generating…' : 'Generate QR Code'}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Attendance Log Tab ── */}
+          {tab === 'log' && (
+            <div className="space-y-3">
+              {/* Summary */}
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: 'Checked In', value: checkedIn, color: 'text-success-600 dark:text-success-400' },
+                  { label: 'Checked Out', value: log.filter(e => !!e.checked_out_at).length, color: 'text-neutral-600 dark:text-neutral-400' },
+                  { label: 'Total', value: log.length, color: 'text-primary-600 dark:text-primary-400' },
+                ].map(s => (
+                  <div key={s.label} className="bg-neutral-50 dark:bg-neutral-900/50 rounded-xl p-3 text-center">
+                    <p className={`text-xl font-bold ${s.color}`}>{s.value}</p>
+                    <p className="text-[10px] text-neutral-400 dark:text-neutral-500 font-medium">{s.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              {loadingLog ? (
+                <div className="flex justify-center py-8">
+                  <div className="w-6 h-6 border-2 border-primary-400 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : log.length === 0 ? (
+                <div className="text-center py-10">
+                  <Users className="w-10 h-10 text-neutral-300 dark:text-neutral-600 mx-auto mb-2" />
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">No check-ins yet</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {log.map(entry => (
+                    <div key={entry.id} className="flex items-center gap-3 bg-neutral-50 dark:bg-neutral-900/50 rounded-xl px-3 py-2.5">
+                      <div className={`w-2 h-2 rounded-full shrink-0 ${entry.checked_out_at ? 'bg-neutral-300' : 'bg-success-500'}`} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 truncate">
+                          {entry.volunteer_name || entry.volunteer_email}
+                        </p>
+                        <p className="text-[10px] text-neutral-400 dark:text-neutral-500">
+                          In {formatTime(entry.checked_in_at)}
+                          {entry.checked_out_at && ` · Out ${formatTime(entry.checked_out_at)}`}
+                          {entry.hours_logged != null && ` · ${entry.hours_logged}h`}
+                          {' · '}{entry.method}
+                        </p>
+                      </div>
+                      {!entry.checked_out_at && (
+                        <button
+                          onClick={() => checkout(entry.id)}
+                          className="text-[10px] font-semibold text-primary-600 dark:text-primary-400 hover:underline shrink-0"
+                        >
+                          Check out
+                        </button>
+                      )}
+                      <button
+                        onClick={() => removeEntry(entry.id)}
+                        className="text-neutral-300 hover:text-danger-500 dark:text-neutral-600 dark:hover:text-danger-400 transition-colors shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
@@ -454,6 +751,11 @@ interface ApiEvent {
   createdAt?: string;
   updatedAt?: string;
   locationId?: string | null;
+  recurrenceType?: string | null;
+  recurrenceInterval?: number;
+  recurrenceDays?: string[];
+  recurrenceEndDate?: string | null;
+  recurrenceSeriesId?: string | null;
 }
 
 const API_TO_EVENT_STATUS: Record<string, EventStatus> = {
@@ -501,6 +803,11 @@ function mapApiEvent(v: ApiEvent): VolunteerEvent {
     needLead: v.needLead ?? false,
     leadTag: v.leadTag,
     locationId: v.locationId ?? null,
+    recurrenceType: (v.recurrenceType as VolunteerEvent['recurrenceType']) ?? null,
+    recurrenceInterval: v.recurrenceInterval ?? 1,
+    recurrenceDays: v.recurrenceDays ?? [],
+    recurrenceEndDate: v.recurrenceEndDate ?? null,
+    recurrenceSeriesId: v.recurrenceSeriesId ?? null,
   };
 }
 
@@ -529,6 +836,11 @@ function toApiEvent(ev: VolunteerEvent): Record<string, unknown> {
     eligibility: ev.eligibility,
     needLead: ev.needLead ?? false,
     leadTag: ev.leadTag ?? '',
+    recurrenceType: ev.recurrenceType ?? null,
+    recurrenceInterval: ev.recurrenceInterval ?? 1,
+    recurrenceDays: ev.recurrenceDays ?? [],
+    recurrenceEndDate: ev.recurrenceEndDate ?? null,
+    recurrenceCount: ev.recurrenceCount,
   };
 }
 
@@ -542,6 +854,8 @@ export default function Events() {
   const [locationMap, setLocationMap] = useState<Record<string, { name: string; color: string }>>({});
   const [editingEvent, setEditingEvent] = useState<VolunteerEvent | null>(null);
   const [activeEvent, setActiveEvent] = useState<VolunteerEvent | null>(null);
+  const [checkinEvent, setCheckinEvent] = useState<{ id: string; title: string } | null>(null);
+  const [seriesDeleteTarget, setSeriesDeleteTarget] = useState<VolunteerEvent | null>(null);
   const [openShiftId, setOpenShiftId] = useState<string | null>(null);
   const [shiftSignups, setShiftSignups] = useState<Record<string, { loading: boolean; data: ShiftSignupEntry[] }>>({});
 
@@ -669,8 +983,12 @@ export default function Events() {
 
     try {
       if (isNew) {
-        const created = await api.post<ApiEvent>('/events', toApiEvent(updated));
-        setEvents((prev) => [...prev, mapApiEvent(created)]);
+        const result = await api.post<ApiEvent | ApiEvent[]>('/events', toApiEvent(updated));
+        if (Array.isArray(result)) {
+          setEvents((prev) => [...prev, ...result.map(mapApiEvent)]);
+        } else {
+          setEvents((prev) => [...prev, mapApiEvent(result)]);
+        }
       } else {
         const saved = await api.put<ApiEvent>(`/events/${updated.id}`, toApiEvent(updated));
         setEvents((prev) => prev.map((ev) => (ev.id === updated.id ? mapApiEvent(saved) : ev)));
@@ -683,17 +1001,40 @@ export default function Events() {
     }
   };
 
-  const deleteEvent = async (id: string) => {
+  const deleteEvent = (id: string) => {
+    const ev = events.find((e) => e.id === id);
+    if (ev?.recurrenceSeriesId) {
+      setSeriesDeleteTarget(ev);
+    } else {
+      confirmDeleteEvent(id, 'this');
+    }
+  };
+
+  const confirmDeleteEvent = async (id: string, scope: 'this' | 'future' | 'series') => {
+    setSeriesDeleteTarget(null);
     if (!usingMockData) {
       try {
-        await api.delete(`/events/${id}`);
+        await api.delete(`/events/${id}?scope=${scope}`);
       } catch {
         import('react-hot-toast').then(({ default: toast }) => toast.error('Failed to delete event'));
         return;
       }
     }
-    setEvents((prev) => prev.filter((ev) => ev.id !== id));
-    if (activeEvent?.id === id) setActiveEvent(null);
+    if (scope === 'series') {
+      const seriesId = events.find((e) => e.id === id)?.recurrenceSeriesId;
+      setEvents((prev) => prev.filter((e) => e.recurrenceSeriesId !== seriesId));
+    } else if (scope === 'future') {
+      const target = events.find((e) => e.id === id);
+      if (target) {
+        const seriesId = target.recurrenceSeriesId;
+        setEvents((prev) => prev.filter((e) =>
+          !(e.recurrenceSeriesId === seriesId && e.startDate >= target.startDate)
+        ));
+      }
+    } else {
+      setEvents((prev) => prev.filter((e) => e.id !== id));
+    }
+    if (activeEvent?.id === id || scope !== 'this') setActiveEvent(null);
     if (view === 'detail') setView('list');
   };
 
@@ -969,11 +1310,19 @@ export default function Events() {
                     <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100 leading-snug">
                       {ev.title || 'Untitled Event'}
                     </h3>
-                    {catMeta && (
-                      <span className="text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded flex-shrink-0">
-                        {catMeta.label}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {ev.recurrenceSeriesId && (
+                        <span title="Recurring event" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 px-2 py-0.5 rounded">
+                          <RefreshCw className="w-3 h-3" />
+                          Recurring
+                        </span>
+                      )}
+                      {catMeta && (
+                        <span className="text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded">
+                          {catMeta.label}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {ev.locationId && locationMap[ev.locationId] && (
@@ -1491,6 +1840,104 @@ export default function Events() {
 
         </BuilderSection>
 
+        {/* ── Section 3b: Recurrence ─────────────────────────────────────────── */}
+        <BuilderSection title="Recurrence" subtitle="Make this event repeat on a schedule" icon={RefreshCw}>
+          <Field label="Repeat">
+            <select
+              value={editingEvent.recurrenceType ?? ''}
+              onChange={(e) => updateField('recurrenceType', e.target.value || null)}
+              className={inputClass}
+            >
+              <option value="">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </Field>
+
+          {editingEvent.recurrenceType && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Repeat every">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={editingEvent.recurrenceInterval ?? 1}
+                      onChange={(e) => updateField('recurrenceInterval', Math.max(1, parseInt(e.target.value) || 1))}
+                      className={inputClass + ' w-20'}
+                    />
+                    <span className="text-sm text-neutral-500">
+                      {editingEvent.recurrenceType === 'daily' ? 'day(s)' :
+                       editingEvent.recurrenceType === 'weekly' ? 'week(s)' :
+                       editingEvent.recurrenceType === 'monthly' ? 'month(s)' : 'year(s)'}
+                    </span>
+                  </div>
+                </Field>
+                <Field label="End date">
+                  <input
+                    type="date"
+                    value={editingEvent.recurrenceEndDate ?? ''}
+                    onChange={(e) => updateField('recurrenceEndDate', e.target.value || null)}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              {editingEvent.recurrenceType === 'weekly' && (
+                <Field label="Repeat on">
+                  <div className="flex flex-wrap gap-2">
+                    {(['sun','mon','tue','wed','thu','fri','sat'] as const).map((d) => {
+                      const labels = { sun: 'Su', mon: 'Mo', tue: 'Tu', wed: 'We', thu: 'Th', fri: 'Fr', sat: 'Sa' };
+                      const selected = (editingEvent.recurrenceDays ?? []).includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => {
+                            const days = editingEvent.recurrenceDays ?? [];
+                            updateField('recurrenceDays', selected ? days.filter((x) => x !== d) : [...days, d]);
+                          }}
+                          className={`w-9 h-9 rounded-full text-xs font-semibold transition-colors ${
+                            selected
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
+                          }`}
+                        >
+                          {labels[d]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
+              )}
+
+              {!editingEvent.recurrenceEndDate && (
+                <Field label="Or after">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={editingEvent.recurrenceCount ?? ''}
+                      onChange={(e) => updateField('recurrenceCount', e.target.value ? parseInt(e.target.value) : undefined)}
+                      placeholder="e.g. 12"
+                      className={inputClass + ' w-24'}
+                    />
+                    <span className="text-sm text-neutral-500">occurrences</span>
+                  </div>
+                </Field>
+              )}
+
+              <p className="text-xs text-neutral-400 bg-neutral-50 dark:bg-neutral-800 rounded-lg px-3 py-2">
+                Saving will create multiple event instances — one for each occurrence. Each can be edited or deleted individually.
+              </p>
+            </>
+          )}
+        </BuilderSection>
+
         {/* ── Section 4: Shifts ──────────────────────────────────────────────── */}
         <BuilderSection title="Shifts" subtitle={`${editingEvent.shifts.length} shift${editingEvent.shifts.length !== 1 ? 's' : ''} configured`} icon={Clock}>
           {editingEvent.shifts.length === 0 ? (
@@ -1709,6 +2156,10 @@ export default function Events() {
               <Button variant="outline" onClick={() => { setActiveEvent(null); setView('list'); }}>
                 <ArrowLeft className="w-4 h-4 mr-2" />
                 Back
+              </Button>
+              <Button variant="outline" onClick={() => setCheckinEvent({ id: activeEvent.id, title: activeEvent.title })}>
+                <QrCode className="w-4 h-4 mr-2" />
+                Check-in
               </Button>
               <Button onClick={() => openBuilder(activeEvent)}>
                 <Edit3 className="w-4 h-4 mr-2" />
@@ -1966,6 +2417,48 @@ export default function Events() {
         {view === 'builder' && renderBuilder()}
         {view === 'detail' && renderDetail()}
       </div>
+      {checkinEvent && <CheckinPanel event={checkinEvent} onClose={() => setCheckinEvent(null)} />}
+
+      {/* Series delete modal */}
+      {seriesDeleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl w-full max-w-sm p-6">
+            <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
+              <RefreshCw className="w-6 h-6 text-red-500" />
+            </div>
+            <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100 text-center mb-1">Delete recurring event</h3>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 text-center mb-6">
+              &ldquo;{seriesDeleteTarget.title}&rdquo; is part of a recurring series. What would you like to delete?
+            </p>
+            <div className="space-y-2">
+              <button
+                onClick={() => confirmDeleteEvent(seriesDeleteTarget.id, 'this')}
+                className="w-full px-4 py-2.5 text-sm font-semibold text-neutral-700 dark:text-neutral-200 border border-neutral-300 dark:border-neutral-600 rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors text-left"
+              >
+                This event only
+              </button>
+              <button
+                onClick={() => confirmDeleteEvent(seriesDeleteTarget.id, 'future')}
+                className="w-full px-4 py-2.5 text-sm font-semibold text-neutral-700 dark:text-neutral-200 border border-neutral-300 dark:border-neutral-600 rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors text-left"
+              >
+                This and all following events
+              </button>
+              <button
+                onClick={() => confirmDeleteEvent(seriesDeleteTarget.id, 'series')}
+                className="w-full px-4 py-2.5 text-sm font-semibold text-red-600 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-left"
+              >
+                All events in the series
+              </button>
+            </div>
+            <button
+              onClick={() => setSeriesDeleteTarget(null)}
+              className="w-full mt-3 px-4 py-2 text-sm text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300 transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

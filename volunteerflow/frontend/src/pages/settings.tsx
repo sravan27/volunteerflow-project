@@ -47,6 +47,8 @@ import {
   Clock,
   LogIn,
   Zap,
+  FileCheck2,
+  ChevronDown,
 } from 'lucide-react';
 
 import { PlanGate } from '@/components/PlanGate';
@@ -66,7 +68,8 @@ type SettingsTab =
   | 'billing'
   | 'data'
   | 'integrations'
-  | 'api';
+  | 'api'
+  | 'waivers';
 
 interface TeamMember {
   id: string;
@@ -3370,6 +3373,26 @@ function ApiAccessTab() {
 
 // ─── Tab: Integrations ────────────────────────────────────────────────────────
 
+const WEBHOOK_EVENTS: { value: string; label: string; group: string }[] = [
+  { value: 'volunteer.created',      label: 'Volunteer created',      group: 'Volunteers' },
+  { value: 'volunteer.updated',      label: 'Volunteer updated',      group: 'Volunteers' },
+  { value: 'volunteer.approved',     label: 'Volunteer approved',     group: 'Volunteers' },
+  { value: 'volunteer.rejected',     label: 'Volunteer rejected',     group: 'Volunteers' },
+  { value: 'event.created',          label: 'Event created',          group: 'Events' },
+  { value: 'event.published',        label: 'Event published',        group: 'Events' },
+  { value: 'event.updated',          label: 'Event updated',          group: 'Events' },
+  { value: 'event.deleted',          label: 'Event deleted',          group: 'Events' },
+  { value: 'application.submitted',  label: 'Application submitted',  group: 'Applications' },
+  { value: 'application.approved',   label: 'Application approved',   group: 'Applications' },
+  { value: 'application.rejected',   label: 'Application rejected',   group: 'Applications' },
+  { value: 'hours.approved',         label: 'Hours approved',         group: 'Hours' },
+  { value: 'message.sent',           label: 'Message sent',           group: 'Messaging' },
+];
+
+const WEBHOOK_GROUPS = Array.from(new Set(WEBHOOK_EVENTS.map(e => e.group)));
+
+interface Webhook { id: string; url: string; events: string[]; isActive: boolean; createdAt: string; lastTriggeredAt: string | null; lastStatus: string | null; }
+
 function IntegrationsTab() {
   const [loading, setLoading]       = useState(true);
   const [saving, setSaving]         = useState(false);
@@ -3379,6 +3402,16 @@ function IntegrationsTab() {
   const [keyIsSet, setKeyIsSet]     = useState(false);
   const [form, setForm] = useState({ checkrApiKey: '', checkrPackage: 'tasker_standard' });
 
+  // Webhooks state
+  const { can } = usePlan();
+  const [webhooks, setWebhooks] = useState<Webhook[]>([]);
+  const [whLoading, setWhLoading] = useState(false);
+  const [whForm, setWhForm] = useState({ url: '', secret: '', events: [] as string[] });
+  const [whFormOpen, setWhFormOpen] = useState(false);
+  const [whAdding, setWhAdding] = useState(false);
+  const [whError, setWhError] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
+
   useEffect(() => {
     api.get<{ checkrApiKeySet: boolean; checkrPackage: string }>('/settings')
       .then((data) => {
@@ -3387,7 +3420,51 @@ function IntegrationsTab() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+
+    if (can('custom_integrations')) {
+      setWhLoading(true);
+      api.get<{ data: Webhook[] }>('/webhooks')
+        .then(d => setWebhooks(d.data ?? []))
+        .catch(() => {})
+        .finally(() => setWhLoading(false));
+    }
   }, []);
+
+  const toggleEvent = (ev: string) => {
+    setWhForm(f => ({
+      ...f,
+      events: f.events.includes(ev) ? f.events.filter(e => e !== ev) : [...f.events, ev],
+    }));
+  };
+
+  const addWebhook = async () => {
+    setWhError('');
+    setWhAdding(true);
+    try {
+      const created = await api.post<{ data: Webhook }>('/webhooks', whForm);
+      setWebhooks(prev => [created.data, ...prev]);
+      setWhForm({ url: '', secret: '', events: [] });
+      setWhFormOpen(false);
+    } catch (err: unknown) {
+      setWhError((err as { message?: string })?.message || 'Failed to add webhook.');
+    } finally {
+      setWhAdding(false);
+    }
+  };
+
+  const toggleWebhook = async (id: string, isActive: boolean) => {
+    setWebhooks(prev => prev.map(w => w.id === id ? { ...w, isActive } : w));
+    api.patch(`/webhooks/${id}`, { isActive }).catch(() => {
+      setWebhooks(prev => prev.map(w => w.id === id ? { ...w, isActive: !isActive } : w));
+    });
+  };
+
+  const deleteWebhook = async (id: string) => {
+    setWebhooks(prev => prev.filter(w => w.id !== id));
+    api.delete(`/webhooks/${id}`).catch(() => {
+      api.get<{ data: Webhook[] }>('/webhooks').then(d => setWebhooks(d.data ?? [])).catch(() => {});
+    });
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -3503,7 +3580,199 @@ function IntegrationsTab() {
         </div>
       </Card>
 
-      {/* Coming soon placeholder */}
+      {/* Webhooks */}
+      <PlanGate feature="custom_integrations" mode="blur">
+        <Card className="p-6">
+          <div className="flex items-start gap-4 mb-6">
+            <div className="w-10 h-10 rounded-lg bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center flex-shrink-0">
+              <Zap className="w-5 h-5 text-violet-600 dark:text-violet-400" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Webhooks</h2>
+                {webhooks.length > 0 && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400">
+                    {webhooks.length} configured
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
+                Push real-time event notifications to any HTTPS endpoint. Payloads are signed with HMAC-SHA256 so you can verify they came from VolunteerFlow.
+              </p>
+            </div>
+            <button
+              onClick={() => { setWhFormOpen(v => !v); setWhError(''); }}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition-colors flex-shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Add Webhook
+            </button>
+          </div>
+
+          {/* Add form */}
+          {whFormOpen && (
+            <div className="mb-6 rounded-lg border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 p-4 space-y-4">
+              <Field label="Endpoint URL" hint="Must be an HTTPS URL that accepts POST requests.">
+                <input
+                  type="url"
+                  value={whForm.url}
+                  onChange={e => setWhForm(f => ({ ...f, url: e.target.value }))}
+                  placeholder="https://your-server.com/webhooks/volunteerflow"
+                  className={inputClass}
+                />
+              </Field>
+
+              <Field label="Secret (optional)" hint="Used to sign payloads. Verify the X-VolunteerFlow-Signature header in your handler.">
+                <div className="relative">
+                  <input
+                    type={showSecret ? 'text' : 'password'}
+                    value={whForm.secret}
+                    onChange={e => setWhForm(f => ({ ...f, secret: e.target.value }))}
+                    placeholder="your-webhook-secret"
+                    className={inputClass}
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSecret(v => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+                  >
+                    {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </Field>
+
+              <div>
+                <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2">
+                  Events <span className="text-red-500 ml-0.5">*</span>
+                </p>
+                <div className="space-y-3">
+                  {WEBHOOK_GROUPS.map(group => (
+                    <div key={group}>
+                      <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5">{group}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {WEBHOOK_EVENTS.filter(e => e.group === group).map(ev => {
+                          const checked = whForm.events.includes(ev.value);
+                          return (
+                            <button
+                              key={ev.value}
+                              type="button"
+                              onClick={() => toggleEvent(ev.value)}
+                              className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                                checked
+                                  ? 'bg-violet-600 text-white border-violet-600'
+                                  : 'bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-neutral-300 dark:border-neutral-600 hover:border-violet-400'
+                              }`}
+                            >
+                              {ev.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {whError && (
+                <p className="flex items-center gap-1.5 text-sm text-danger-600 dark:text-danger-400">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" /> {whError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={addWebhook}
+                  disabled={whAdding || !whForm.url || whForm.events.length === 0}
+                  className="px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white transition-colors"
+                >
+                  {whAdding ? 'Adding…' : 'Add Webhook'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setWhFormOpen(false); setWhForm({ url: '', secret: '', events: [] }); setWhError(''); }}
+                  className="px-4 py-2 text-sm font-medium rounded-lg text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Webhook list */}
+          {whLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : webhooks.length === 0 ? (
+            <div className="text-center py-8 text-neutral-400 dark:text-neutral-500">
+              <Zap className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              <p className="text-sm">No webhooks configured yet.</p>
+              <p className="text-xs mt-0.5">Add one above to start receiving real-time events.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+              {webhooks.map(hook => (
+                <div key={hook.id} className="py-4 flex items-start gap-3">
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <code className="text-xs font-mono text-neutral-700 dark:text-neutral-300 truncate max-w-xs">{hook.url}</code>
+                      {hook.lastStatus && (
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ${
+                          hook.lastStatus === 'ok'
+                            ? 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400'
+                            : 'bg-danger-100 dark:bg-danger-900/30 text-danger-700 dark:text-danger-400'
+                        }`}>
+                          {hook.lastStatus === 'ok' ? <CheckCircle2 className="w-3 h-3 mr-1" /> : <AlertCircle className="w-3 h-3 mr-1" />}
+                          {hook.lastStatus}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {hook.events.map(ev => {
+                        const label = WEBHOOK_EVENTS.find(e => e.value === ev)?.label ?? ev;
+                        return (
+                          <span key={ev} className="px-1.5 py-0.5 rounded text-xs bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400">
+                            {label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {hook.lastTriggeredAt && (
+                      <p className="flex items-center gap-1 text-xs text-neutral-400 dark:text-neutral-500">
+                        <Clock className="w-3 h-3" /> Last triggered {new Date(hook.lastTriggeredAt).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {/* Active toggle */}
+                    <button
+                      type="button"
+                      onClick={() => toggleWebhook(hook.id, !hook.isActive)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${
+                        hook.isActive ? 'bg-violet-600' : 'bg-neutral-300 dark:bg-neutral-600'
+                      }`}
+                      title={hook.isActive ? 'Disable webhook' : 'Enable webhook'}
+                    >
+                      <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${hook.isActive ? 'translate-x-4.5' : 'translate-x-0.5'}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteWebhook(hook.id)}
+                      className="p-1.5 rounded text-neutral-400 hover:text-danger-500 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors"
+                      title="Delete webhook"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </PlanGate>
+
+      {/* Coming soon */}
       <Card className="p-6 opacity-60">
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center flex-shrink-0">
@@ -3516,6 +3785,285 @@ function IntegrationsTab() {
         </div>
       </Card>
     </div>
+  );
+}
+
+// ─── Tab: Waivers ─────────────────────────────────────────────────────────────
+
+interface WaiverTemplate {
+  id: string;
+  name: string;
+  content: string;
+  version: number;
+  isRequired: boolean;
+  isActive: boolean;
+  signatureCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function WaiversTab() {
+  const [templates, setTemplates] = useState<WaiverTemplate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<WaiverTemplate | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: '', content: '', isRequired: false, isActive: true });
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.get<{ data: WaiverTemplate[] }>('/waivers/templates')
+      .then((res: any) => setTemplates(res.data ?? []))
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ name: '', content: '', isRequired: false, isActive: true });
+    setSaveError('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (t: WaiverTemplate) => {
+    setEditing(t);
+    setForm({ name: t.name, content: t.content, isRequired: t.isRequired, isActive: t.isActive });
+    setSaveError('');
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    if (!form.name.trim()) { setSaveError('Name is required'); return; }
+    setSaving(true);
+    setSaveError('');
+    try {
+      if (editing) {
+        const res: any = await api.put(`/waivers/templates/${editing.id}`, form);
+        setTemplates(ts => ts.map(t => t.id === editing.id
+          ? { ...t, ...res.data, isRequired: form.isRequired, isActive: form.isActive }
+          : t
+        ));
+      } else {
+        const res: any = await api.post('/waivers/templates', form);
+        setTemplates(ts => [{ ...res.data, signatureCount: 0 }, ...ts]);
+      }
+      setModalOpen(false);
+    } catch (e: any) {
+      setSaveError(e.message || 'Failed to save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setDeleteId(null);
+    setTemplates(ts => ts.filter(t => t.id !== id));
+    try {
+      await api.delete(`/waivers/templates/${id}`);
+    } catch {
+      api.get<{ data: WaiverTemplate[] }>('/waivers/templates')
+        .then((res: any) => setTemplates(res.data ?? []))
+        .catch(() => {});
+    }
+  };
+
+  if (loading) return (
+    <div className="flex items-center justify-center py-16">
+      <div className="w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+
+  return (
+    <PlanGate feature="waivers" mode="blur">
+      <div className="space-y-4">
+        {error && (
+          <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            {error}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm text-neutral-600 dark:text-neutral-400">
+              Create liability waivers that volunteers sign before participating. All signatures are logged with timestamp and device info.
+            </p>
+          </div>
+          <Button onClick={openCreate} className="flex-shrink-0">
+            <Plus className="w-4 h-4 mr-2" />
+            New Waiver
+          </Button>
+        </div>
+
+        {templates.length === 0 ? (
+          <Card className="p-10 text-center">
+            <FileCheck2 className="w-10 h-10 text-neutral-300 dark:text-neutral-600 mx-auto mb-3" />
+            <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">No waivers yet</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 mb-4">
+              Create your first waiver to collect digital signatures from volunteers.
+            </p>
+            <Button onClick={openCreate} variant="outline">
+              <Plus className="w-4 h-4 mr-2" />
+              Create Waiver
+            </Button>
+          </Card>
+        ) : (
+          <div className="space-y-2">
+            {templates.map(t => (
+              <Card key={t.id} className="overflow-hidden">
+                <div className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${t.isActive ? 'bg-primary-100 dark:bg-primary-900/30' : 'bg-neutral-100 dark:bg-neutral-700'}`}>
+                        <FileCheck2 className={`w-4 h-4 ${t.isActive ? 'text-primary-600 dark:text-primary-400' : 'text-neutral-400'}`} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{t.name}</span>
+                          {t.isRequired && (
+                            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">Required</span>
+                          )}
+                          {!t.isActive && (
+                            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400">Inactive</span>
+                          )}
+                          <span className="text-[11px] text-neutral-400 dark:text-neutral-500">v{t.version}</span>
+                        </div>
+                        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {t.signatureCount} {t.signatureCount === 1 ? 'signature' : 'signatures'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        onClick={() => setExpandedId(expandedId === t.id ? null : t.id)}
+                        className="p-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 rounded transition-colors"
+                        title="Preview content"
+                      >
+                        <ChevronDown className={`w-4 h-4 transition-transform ${expandedId === t.id ? 'rotate-180' : ''}`} />
+                      </button>
+                      <button
+                        onClick={() => openEdit(t)}
+                        className="p-1.5 text-neutral-400 hover:text-primary-600 dark:hover:text-primary-400 rounded transition-colors"
+                        title="Edit"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteId(t.id)}
+                        className="p-1.5 text-neutral-400 hover:text-red-500 dark:hover:text-red-400 rounded transition-colors"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {expandedId === t.id && t.content && (
+                    <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
+                      <pre className="text-xs text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap font-sans leading-relaxed max-h-48 overflow-y-auto">
+                        {t.content}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+
+                {deleteId === t.id && (
+                  <div className="px-4 py-3 bg-red-50 dark:bg-red-900/20 border-t border-red-100 dark:border-red-800 flex items-center justify-between gap-3">
+                    <p className="text-sm text-red-700 dark:text-red-300">
+                      Delete <strong>{t.name}</strong>? This will remove all {t.signatureCount} signature{t.signatureCount !== 1 ? 's' : ''} too.
+                    </p>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button onClick={() => setDeleteId(null)} className="text-sm text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors">Cancel</button>
+                      <button onClick={() => handleDelete(t.id)} className="text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors">Delete</button>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 pt-2">
+          View full signature logs in the <a href="/waivers" className="text-primary-600 dark:text-primary-400 hover:underline">Waivers page</a>.
+        </p>
+      </div>
+
+      {/* Create / Edit Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setModalOpen(false)} />
+          <div className="relative bg-white dark:bg-neutral-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700 flex-shrink-0">
+              <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
+                {editing ? 'Edit Waiver' : 'New Waiver'}
+              </h3>
+              <button onClick={() => setModalOpen(false)} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              <Field label="Waiver Name">
+                <input
+                  className={inputClass}
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g., General Liability Waiver"
+                />
+              </Field>
+              <Field label="Waiver Content" hint="Paste or type the full text of your waiver. Volunteers will read this before signing.">
+                <textarea
+                  className={`${inputClass} min-h-[280px] resize-y font-mono text-xs`}
+                  value={form.content}
+                  onChange={e => setForm(f => ({ ...f, content: e.target.value }))}
+                  placeholder="By signing this waiver, I acknowledge that..."
+                />
+              </Field>
+              <div className="flex items-center gap-6">
+                <div className="flex items-center gap-3">
+                  <Toggle checked={form.isRequired} onChange={() => setForm(f => ({ ...f, isRequired: !f.isRequired }))} />
+                  <div>
+                    <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Required</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">Volunteers must sign before participating</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Toggle checked={form.isActive} onChange={() => setForm(f => ({ ...f, isActive: !f.isActive }))} />
+                  <div>
+                    <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Active</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">Show to volunteers in the portal</p>
+                  </div>
+                </div>
+              </div>
+              {editing && (
+                <div className="flex items-start gap-2 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-lg px-3 py-2">
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                  <span>Changing the waiver content will bump the version number. Existing signatures remain valid but volunteers will be asked to re-sign if required.</span>
+                </div>
+              )}
+              {saveError && (
+                <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  {saveError}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-neutral-200 dark:border-neutral-700 flex-shrink-0">
+              <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button onClick={handleSave} disabled={saving}>
+                {saving ? (
+                  <><span className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin inline-block" />Saving…</>
+                ) : (
+                  <><Save className="w-4 h-4 mr-2" />{editing ? 'Save Changes' : 'Create Waiver'}</>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </PlanGate>
   );
 }
 
@@ -3534,6 +4082,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof Building2; featureKey
   { id: 'data',         label: 'Data & Privacy', icon: Database      },
   { id: 'integrations', label: 'Integrations',   icon: Puzzle        },
   { id: 'api',          label: 'API Access',     icon: Code,          featureKey: 'api_access' },
+  { id: 'waivers',      label: 'Waivers',        icon: FileCheck2,    featureKey: 'waivers' },
 ];
 
 export default function Settings() {
@@ -3554,6 +4103,7 @@ export default function Settings() {
       case 'data':          return <DataTab />;
       case 'integrations':  return <IntegrationsTab />;
       case 'api':           return <ApiAccessTab />;
+      case 'waivers':       return <WaiversTab />;
     }
   };
 

@@ -24,6 +24,8 @@ import {
   MapPin,
   ChevronDown,
   Lock,
+  FileCheck2,
+  Award,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -69,6 +71,8 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Grant Report', href: '/grant-report', icon: BarChart2 },
   { name: 'Messages', href: '/messages', icon: MessageSquare },
   { name: 'Portal Designer', href: '/portal', icon: Globe },
+  { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' },
+  { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
   { name: 'Audit Log', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },
 ];

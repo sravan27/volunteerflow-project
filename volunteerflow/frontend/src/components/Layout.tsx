@@ -48,6 +48,15 @@ export default function Layout({ children }: LayoutProps) {
         router.replace('/landing');
         return;
       }
+      // Redirect new orgs (role=admin, not a team member) to onboarding if not yet completed
+      try {
+        const user = JSON.parse(sessionStorage.getItem('vf_user') || '{}');
+        if (payload.role === 'admin' && user.onboardingCompleted === false) {
+          setAuthState('redirecting');
+          router.replace('/onboarding');
+          return;
+        }
+      } catch { /* ignore — onboarding check is best-effort */ }
       setAuthState('authed');
     } catch {
       sessionStorage.removeItem('vf_token');

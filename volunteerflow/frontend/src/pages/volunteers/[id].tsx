@@ -177,11 +177,27 @@ export default function VolunteerDetail() {
 
   useEffect(() => {
     if (!id) return;
-    api.get<ApiVolunteer>(`/volunteers/${id}`)
-      .then((data) => {
+
+    const volPromise = api.get<ApiVolunteer>(`/volunteers/${id}`);
+    const badgesPromise = can('credentials_badges')
+      ? api.get<{ data: { id: string; typeName: string; typeIcon: string; typeColor: string; issuedBy: string; note: string; expiresAt?: string; issuedAt: string }[] }>(`/badges/issued?volunteerId=${id}`).catch(() => ({ data: [] }))
+      : Promise.resolve({ data: [] });
+
+    Promise.all([volPromise, badgesPromise])
+      .then(([data, badgesRes]) => {
         const statusRaw = data.status?.toLowerCase();
         const status: Volunteer['status'] =
           statusRaw === 'inactive' ? 'inactive' : statusRaw === 'pending' ? 'pending' : 'active';
+        const badges: VolunteerBadge[] = ((badgesRes as any).data ?? []).map((b: any) => ({
+          id: b.id,
+          badgeName: b.typeName,
+          badgeIcon: b.typeIcon,
+          badgeColor: b.typeColor,
+          issuedAt: b.issuedAt,
+          issuedBy: b.issuedBy,
+          note: b.note || undefined,
+          expiresAt: b.expiresAt || undefined,
+        }));
         const v: Volunteer = {
           id: data.id,
           volunteerId: `VOL-${data.id}`,
@@ -201,6 +217,7 @@ export default function VolunteerDetail() {
           checklist: [],
           certifications: [],
           isLeader: data.isLeader ?? false,
+          badges,
         };
         setVolunteer(v);
         setFormData({ name: v.name, email: v.email, phone: v.phone, location: v.location, skills: v.skills.join(', '), status: v.status, avatar: v.avatar || '' });

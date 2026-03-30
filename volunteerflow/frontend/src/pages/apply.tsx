@@ -285,10 +285,7 @@ export default function ApplyPage() {
       {/* Top bar */}
       <header className="p-5 flex items-center justify-between max-w-3xl mx-auto w-full">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 bg-white/20 rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold text-sm">{(portalName || 'V')[0].toUpperCase()}</span>
-          </div>
-          <span className="text-white font-bold text-lg">{portalName || 'VolunteerFlow'}</span>
+          <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-8 w-auto brightness-0 invert" />
         </div>
         <button
           onClick={() => {

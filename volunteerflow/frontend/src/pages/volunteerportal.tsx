@@ -124,6 +124,28 @@ interface VolunteerProfile {
   status: string;
 }
 
+interface PortalBadge {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  description: string;
+  note: string;
+  issuedAt: string;
+  expiresAt: string | null;
+}
+
+interface PortalWaiver {
+  id: string;
+  name: string;
+  content: string;
+  version: number;
+  isRequired: boolean;
+  signed: boolean;
+  signedAt: string | null;
+  signedVersion: number | null;
+}
+
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
 const EyeIcon = ({ open }: { open: boolean }) => open ? (
@@ -340,11 +362,8 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
         {leftPanel}
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-full max-w-[420px]">
-            <div className="flex items-center gap-2.5 mb-10">
-              <div className="w-9 h-9 bg-primary-600 dark:bg-primary-500 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">{(portalName || 'V')[0].toUpperCase()}</span>
-              </div>
-              <span className="text-neutral-900 dark:text-neutral-100 font-bold text-lg">{portalName || 'VolunteerFlow'}</span>
+            <div className="mb-10">
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-8 w-auto" />
             </div>
             <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Create your password</h2>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">Set a password for <strong>{email}</strong> to access the portal.</p>
@@ -390,11 +409,8 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
       {/* Right: form */}
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-[420px]">
-          <div className="flex items-center gap-2.5 mb-10">
-            <div className="w-9 h-9 bg-primary-600 dark:bg-primary-500 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-sm">{(portalName || 'V')[0].toUpperCase()}</span>
-            </div>
-            <span className="text-neutral-900 dark:text-neutral-100 font-bold text-lg">{portalName || 'VolunteerFlow'}</span>
+          <div className="mb-10">
+            <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-8 w-auto" />
           </div>
 
           <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Welcome back</h2>
@@ -453,7 +469,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
 
 // ─── Top Bar ──────────────────────────────────────────────────────────────────
 
-function TopBar({ profile, onLogout, portalColors, portalName }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors; portalName: string }) {
+function TopBar({ profile, onLogout, portalColors }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors }) {
   const isLight = isLightColor(portalColors.header);
   const textCls = isLight ? 'text-neutral-800' : 'text-white';
   const mutedCls = isLight ? 'text-neutral-500' : 'text-white/60';
@@ -463,11 +479,13 @@ function TopBar({ profile, onLogout, portalColors, portalName }: { profile: Volu
   const avatarBg = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.2)';
   return (
     <div className="h-14 flex items-center px-4 gap-3 sticky top-0 z-50" style={{ backgroundColor: portalColors.header }}>
-      <div className="flex items-center gap-2 mr-auto">
-        <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: isLight ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.2)' }}>
-          <span className={`font-bold text-xs ${textCls}`}>V</span>
-        </div>
-        <span className={`font-bold text-sm ${textCls}`}>{portalName || 'VolunteerFlow'}</span>
+      <div className="flex items-center mr-auto">
+        <img
+          src="/vf-logo-full.png"
+          alt="VolunteerFlow"
+          className="h-6 w-auto"
+          style={{ filter: isLight ? 'none' : 'brightness(0) invert(1)' }}
+        />
       </div>
       <span className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border ${badgeCls}`}>
         Volunteer
@@ -494,14 +512,15 @@ function isLightColor(hex: string): boolean {
 
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 
-type Tab = 'home' | 'events' | 'myevents' | 'training' | 'profile';
+type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'profile';
 
-function BottomNav({ tab, setTab, myCount, trainingCount }: { tab: Tab; setTab: (t: Tab) => void; myCount: number; trainingCount: number }) {
+function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: Tab; setTab: (t: Tab) => void; myCount: number; trainingCount: number; waiverCount: number }) {
   const items: { id: Tab; emoji: string; label: string }[] = [
     { id: 'home',     emoji: '🏠', label: 'Home'      },
     { id: 'events',   emoji: '📅', label: 'Sign Up'   },
     { id: 'myevents', emoji: '✅', label: 'My Events' },
     { id: 'training', emoji: '🎓', label: 'Training'  },
+    { id: 'waivers',  emoji: '📋', label: 'Waivers'   },
     { id: 'profile',  emoji: '👤', label: 'Profile'   },
   ];
   return (
@@ -519,6 +538,9 @@ function BottomNav({ tab, setTab, myCount, trainingCount }: { tab: Tab; setTab: 
             )}
             {item.id === 'training' && trainingCount > 0 && tab !== 'training' && (
               <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] bg-primary-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center px-0.5">{trainingCount}</span>
+            )}
+            {item.id === 'waivers' && waiverCount > 0 && tab !== 'waivers' && (
+              <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] bg-amber-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center px-0.5">{waiverCount}</span>
             )}
           </span>
           <span className="text-[10.5px] font-semibold">{item.label}</span>
@@ -1549,6 +1571,13 @@ function ProfileTab({ profile, onProfileUpdate, showToast }: {
   const [showPws, setShowPws] = useState({ current: false, next: false, confirm: false });
   const [saving, setSaving]   = useState(false);
   const [savingPw, setSavingPw] = useState(false);
+  const [badges, setBadges]   = useState<PortalBadge[]>([]);
+
+  useEffect(() => {
+    portalApi.get<PortalBadge[]>('/portal/my-badges')
+      .then(data => setBadges(data ?? []))
+      .catch(() => {});
+  }, []);
 
   const set   = (k: string) => (v: string) => setForm(f => ({ ...f, [k]: v }));
   const setPw = (k: string) => (v: string) => setPwForm(f => ({ ...f, [k]: v }));
@@ -1597,6 +1626,30 @@ function ProfileTab({ profile, onProfileUpdate, showToast }: {
           <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1 font-medium">Volunteer since {formatJoinDate(profile.joinDate)}</p>
         )}
       </div>
+
+      {/* Badges */}
+      {badges.length > 0 && (
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">
+          <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-3">My Badges</p>
+          <div className="flex flex-wrap gap-3">
+            {badges.map(b => (
+              <div
+                key={b.id}
+                title={b.description + (b.note ? ` — ${b.note}` : '')}
+                className="flex flex-col items-center gap-1 w-16"
+              >
+                <div
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-sm"
+                  style={{ background: `${b.color}22`, border: `2px solid ${b.color}44` }}
+                >
+                  {b.icon}
+                </div>
+                <span className="text-[10px] font-semibold text-neutral-600 dark:text-neutral-400 text-center leading-tight line-clamp-2">{b.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Personal info */}
       <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">
@@ -1656,6 +1709,123 @@ function ProfileTab({ profile, onProfileUpdate, showToast }: {
   );
 }
 
+// ─── Waivers Tab ──────────────────────────────────────────────────────────────
+
+function WaiversTab({ waivers, onSigned, showToast }: { waivers: PortalWaiver[]; onSigned: (id: string) => void; showToast: (msg: string) => void }) {
+  const [expanded, setExpanded]   = useState<string | null>(null);
+  const [signing, setSigning]     = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+
+  const pending  = waivers.filter(w => !w.signed);
+  const signed   = waivers.filter(w => w.signed);
+
+  const handleSign = async (waiver: PortalWaiver) => {
+    if (!confirmed[waiver.id]) return;
+    setSigning(waiver.id);
+    try {
+      await portalApi.post('/portal/waivers/sign', { templateId: waiver.id });
+      onSigned(waiver.id);
+      setExpanded(null);
+      setConfirmed(prev => ({ ...prev, [waiver.id]: false }));
+      showToast('Waiver signed successfully');
+    } catch (err) {
+      showToast((err as Error).message || 'Failed to sign waiver');
+    } finally {
+      setSigning(null);
+    }
+  };
+
+  if (waivers.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <span className="text-4xl mb-4">📋</span>
+        <p className="text-base font-semibold text-neutral-700 dark:text-neutral-300">No waivers</p>
+        <p className="text-sm text-neutral-400 dark:text-neutral-500 mt-1">Your organization has no waivers at this time.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xl font-bold text-neutral-900 dark:text-neutral-100">Waivers</p>
+
+      {pending.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wide mb-2">Pending Signature</p>
+          <div className="space-y-3">
+            {pending.map(w => (
+              <div key={w.id} className="bg-white dark:bg-neutral-800 border border-amber-200 dark:border-amber-800 rounded-xl shadow-sm overflow-hidden">
+                <button
+                  className="w-full flex items-center gap-3 px-4 py-3.5 text-left"
+                  onClick={() => setExpanded(expanded === w.id ? null : w.id)}
+                >
+                  <span className="text-lg">📄</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">{w.name}</p>
+                    <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                      {w.isRequired ? 'Required — signature needed' : 'Optional waiver'}
+                    </p>
+                  </div>
+                  <svg className={`w-4 h-4 text-neutral-400 transition-transform shrink-0 ${expanded === w.id ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                {expanded === w.id && (
+                  <div className="px-4 pb-4 border-t border-neutral-100 dark:border-neutral-700">
+                    <div className="mt-3 bg-neutral-50 dark:bg-neutral-900 rounded-lg p-3 max-h-64 overflow-y-auto">
+                      <pre className="text-xs text-neutral-700 dark:text-neutral-300 whitespace-pre-wrap font-sans leading-relaxed">{w.content}</pre>
+                    </div>
+                    <label className="flex items-start gap-2.5 mt-4 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={!!confirmed[w.id]}
+                        onChange={e => setConfirmed(prev => ({ ...prev, [w.id]: e.target.checked }))}
+                        className="mt-0.5 w-4 h-4 rounded border-neutral-300 dark:border-neutral-600 accent-primary-600"
+                      />
+                      <span className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                        I have read and agree to this waiver. I understand this constitutes a legally binding digital signature.
+                      </span>
+                    </label>
+                    <button
+                      onClick={() => handleSign(w)}
+                      disabled={!confirmed[w.id] || signing === w.id}
+                      className="mt-3 w-full py-2.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-colors"
+                    >
+                      {signing === w.id ? 'Signing…' : 'Sign Waiver'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {signed.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wide mb-2 mt-4">Signed</p>
+          <div className="space-y-2">
+            {signed.map(w => (
+              <div key={w.id} className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl px-4 py-3.5 flex items-center gap-3">
+                <span className="text-lg">✅</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">{w.name}</p>
+                  {w.signedAt && (
+                    <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
+                      Signed {new Date(w.signedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {w.signedVersion !== w.version && (
+                        <span className="ml-1.5 text-amber-500">(new version available)</span>
+                      )}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Dashboard Shell ──────────────────────────────────────────────────────────
 
 function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName, showPoweredBy }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors; portalName: string; showPoweredBy: boolean }) {
@@ -1664,6 +1834,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
   const [events, setEvents]   = useState<PortalEvent[]>([]);
   const [signups, setSignups] = useState<PortalSignup[]>([]);
   const [courses, setCourses] = useState<PortalCourse[]>([]);
+  const [waivers, setWaivers] = useState<PortalWaiver[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast]     = useState<string | null>(null);
 
@@ -1672,18 +1843,20 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
     setTimeout(() => setToast(null), 2800);
   };
 
-  // Load events, signups, and training on mount
+  // Load events, signups, training, and waivers on mount
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([
       portalApi.get<PortalEvent[]>('/portal/events'),
       portalApi.get<PortalSignup[]>('/portal/my-signups'),
       portalApi.get<PortalCourse[]>('/portal/training'),
-    ]).then(([evResult, signupResult, trainingResult]) => {
+      portalApi.get<PortalWaiver[]>('/portal/waivers'),
+    ]).then(([evResult, signupResult, trainingResult, waiverResult]) => {
       if (cancelled) return;
       if (evResult.status === 'fulfilled') setEvents(evResult.value ?? []);
       if (signupResult.status === 'fulfilled') setSignups(signupResult.value ?? []);
       if (trainingResult.status === 'fulfilled') setCourses(trainingResult.value ?? []);
+      if (waiverResult.status === 'fulfilled') setWaivers(waiverResult.value ?? []);
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
@@ -1749,8 +1922,13 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
     setCourses(prev => prev.map(c => c.id === courseId ? { ...c, completed: true } : c));
   }, []);
 
+  const handleWaiverSigned = useCallback((templateId: string) => {
+    setWaivers(prev => prev.map(w => w.id === templateId ? { ...w, signed: true, signedAt: new Date().toISOString(), signedVersion: w.version } : w));
+  }, []);
+
   const upcomingSignupCount = signups.filter(s => isUpcoming(s.start_date)).length;
   const trainingCount = courses.filter(c => !c.completed).length;
+  const pendingWaiverCount = waivers.filter(w => !w.signed && w.isRequired).length;
 
   if (loading) return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: portalColors.bg }}>
@@ -1766,15 +1944,16 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: portalColors.bg }}>
-      <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} portalName={portalName} />
+      <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} />
       <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
         {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} />}
         {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} />}
         {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} />}
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
+        {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
         {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} />}
       </div>
-      <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} />
+      <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} />
       {showPoweredBy && (
         <div className="pb-20 pt-2 text-center text-[11px] text-neutral-400 dark:text-neutral-600">
           Powered by <span className="font-semibold">VolunteerFlow</span>

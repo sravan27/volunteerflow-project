@@ -312,6 +312,72 @@ function mapVolunteer(r) {
   };
 }
 
+// ── Recurring-event date generator ───────────────────────────────────────────
+function generateRecurringDates(startDate, endDate, recurrenceType, recurrenceInterval, recurrenceDays, recurrenceEndDate, maxInstances) {
+  const cap = Math.min(parseInt(maxInstances, 10) || 52, 365);
+  const interval = Math.max(1, parseInt(recurrenceInterval, 10) || 1);
+  if (!startDate || !recurrenceType) return [];
+
+  const t0 = new Date(startDate).getTime();
+  const t1 = endDate ? new Date(endDate).getTime() : null;
+  const dur = (t1 !== null && t1 > t0) ? t1 - t0 : 0;
+  const seriesEnd = recurrenceEndDate
+    ? new Date(recurrenceEndDate + 'T23:59:59.999Z').getTime()
+    : null;
+
+  const makeEntry = (ts) => ({
+    start: new Date(ts).toISOString(),
+    end: dur > 0 ? new Date(ts + dur).toISOString() : null,
+  });
+
+  const results = [];
+
+  if (recurrenceType === 'weekly' && Array.isArray(recurrenceDays) && recurrenceDays.length > 0) {
+    const DAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const days = [...new Set(
+      recurrenceDays.map(d => DAY.indexOf(String(d).toLowerCase())).filter(n => n >= 0)
+    )].sort((a, b) => a - b);
+    if (!days.length) return [];
+
+    // Sunday of the start-date's week, preserving time-of-day
+    const startObj = new Date(t0);
+    const weekSunday = new Date(startObj);
+    weekSunday.setDate(startObj.getDate() - startObj.getDay());
+
+    let w = 0;
+    outer: while (results.length < cap) {
+      const base = new Date(weekSunday);
+      base.setDate(base.getDate() + w * 7);
+      for (const d of days) {
+        if (results.length >= cap) break outer;
+        const ts = base.getTime() + d * 86_400_000;
+        if (ts < t0) continue;
+        if (seriesEnd && ts > seriesEnd) break outer;
+        results.push(makeEntry(ts));
+      }
+      if (seriesEnd && new Date(base).getTime() + interval * 7 * 86_400_000 > seriesEnd) break;
+      w += interval;
+    }
+  } else {
+    let ts = t0;
+    while (results.length < cap) {
+      if (seriesEnd && ts > seriesEnd) break;
+      results.push(makeEntry(ts));
+      const d = new Date(ts);
+      switch (recurrenceType) {
+        case 'daily':   d.setDate(d.getDate() + interval); break;
+        case 'weekly':  d.setDate(d.getDate() + 7 * interval); break;
+        case 'monthly': d.setMonth(d.getMonth() + interval); break;
+        case 'yearly':  d.setFullYear(d.getFullYear() + interval); break;
+        default: return results;
+      }
+      ts = d.getTime();
+    }
+  }
+
+  return results;
+}
+
 function mapEvent(r) {
   return {
     id: r.id,
@@ -338,6 +404,11 @@ function mapEvent(r) {
     eligibility: r.eligibility ?? { allowedStatuses: ['approved'], requireApplication: false, requireBackgroundCheck: false, customRequirements: [] },
     needLead: r.need_lead ?? false,
     leadTag: r.lead_tag ?? '',
+    recurrenceType: r.recurrence_type ?? null,
+    recurrenceInterval: r.recurrence_interval ?? 1,
+    recurrenceDays: r.recurrence_days ?? [],
+    recurrenceEndDate: r.recurrence_end_date ?? null,
+    recurrenceSeriesId: r.recurrence_series_id ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     participantCount: parseInt(r.participant_count ?? 0, 10),
@@ -578,7 +649,7 @@ app.post('/api/auth/register', writeLimiter, async (req, res) => {
     );
     res.status(201).json({
       success: true,
-      data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role } },
+      data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: false } },
     });
   } catch (err) {
     if (err.code === '23505') {
@@ -596,7 +667,7 @@ app.post('/api/auth/login', writeLimiter, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Email and password are required' });
     }
     const { rows } = await pool.query(
-      'SELECT id, email, password_hash, full_name, org_name, role, org_id, location_id, location_restricted FROM users WHERE email = $1',
+      'SELECT id, email, password_hash, full_name, org_name, role, org_id, location_id, location_restricted, onboarding_completed FROM users WHERE email = $1',
       [email.trim().toLowerCase()]
     );
     const user = rows[0];
@@ -622,7 +693,7 @@ app.post('/api/auth/login', writeLimiter, async (req, res) => {
       detail: `Login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
     res.json({
       success: true,
-      data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role } },
+      data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: !!user.onboarding_completed } },
     });
   } catch (err) {
     console.error('Login error:', err.message);
@@ -1845,7 +1916,8 @@ app.post('/api/events', requireAuth, async (req, res) => {
       title, description, category, location, address,
       startDate, endDate, spotsAvailable, maxVolunteers, status, visibility,
       tags, coverImage, images, contactName, contactEmail, contactPhone,
-      notes, registrationDeadline, shifts, eligibility,
+      notes, registrationDeadline, shifts, eligibility, needLead, leadTag,
+      recurrenceType, recurrenceInterval, recurrenceDays, recurrenceEndDate, recurrenceCount,
     } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
@@ -1860,49 +1932,100 @@ app.post('/api/events', requireAuth, async (req, res) => {
 
     const spots = parseInt(maxVolunteers ?? spotsAvailable, 10);
     const now = new Date().toISOString().split('T')[0];
-    const id = generateId();
+    const isRecurring = recurrenceType && ['daily', 'weekly', 'monthly', 'yearly'].includes(recurrenceType);
 
-    const { rows } = await pool.query(
-      `INSERT INTO events
-         (id, org_id, title, description, category, location, address, start_date, end_date,
-          spots_available, max_volunteers, status, visibility, tags, cover_image, images,
-          contact_name, contact_email, contact_phone, notes, registration_deadline,
-          shifts, eligibility, created_at, updated_at)
-       VALUES
-         ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
-       RETURNING *`,
-      [
-        id,
-        req.orgId,
-        title.trim(),
-        typeof description === 'string' ? description.trim() : '',
-        category.trim(),
-        typeof location === 'string' ? location.trim() : '',
-        typeof address === 'string' ? address.trim() : '',
-        startDate || null,
-        endDate || null,
-        Number.isNaN(spots) ? 10 : spots,
-        Number.isNaN(spots) ? 10 : spots,
-        status || 'DRAFT',
-        typeof visibility === 'string' ? visibility.toUpperCase() : 'PUBLIC',
-        jsn(Array.isArray(tags) ? tags : []),
-        typeof coverImage === 'string' ? coverImage : '',
-        jsn(Array.isArray(images) ? images : []),
-        typeof contactName === 'string' ? contactName.trim() : '',
-        typeof contactEmail === 'string' ? contactEmail.trim() : '',
-        typeof contactPhone === 'string' ? contactPhone.trim() : '',
-        typeof notes === 'string' ? notes.trim() : '',
-        typeof registrationDeadline === 'string' ? registrationDeadline : '',
-        jsn(Array.isArray(shifts) ? shifts : []),
-        jsn(eligibility && typeof eligibility === 'object' ? eligibility : { allowedStatuses: ['approved'], requireApplication: false, requireBackgroundCheck: false, customRequirements: [] }),
-        now,
-        now,
-      ]
+    // Shared field values used for every insert
+    const commonValues = (id, start, end, seriesId) => [
+      id,
+      req.orgId,
+      title.trim(),
+      typeof description === 'string' ? description.trim() : '',
+      category.trim(),
+      typeof location === 'string' ? location.trim() : '',
+      typeof address === 'string' ? address.trim() : '',
+      start || null,
+      end || null,
+      Number.isNaN(spots) ? 10 : spots,
+      Number.isNaN(spots) ? 10 : spots,
+      status || 'DRAFT',
+      typeof visibility === 'string' ? visibility.toUpperCase() : 'PUBLIC',
+      jsn(Array.isArray(tags) ? tags : []),
+      typeof coverImage === 'string' ? coverImage : '',
+      jsn(Array.isArray(images) ? images : []),
+      typeof contactName === 'string' ? contactName.trim() : '',
+      typeof contactEmail === 'string' ? contactEmail.trim() : '',
+      typeof contactPhone === 'string' ? contactPhone.trim() : '',
+      typeof notes === 'string' ? notes.trim() : '',
+      typeof registrationDeadline === 'string' ? registrationDeadline : '',
+      jsn(Array.isArray(shifts) ? shifts : []),
+      jsn(eligibility && typeof eligibility === 'object' ? eligibility : { allowedStatuses: ['approved'], requireApplication: false, requireBackgroundCheck: false, customRequirements: [] }),
+      needLead === true || needLead === 'true',
+      typeof leadTag === 'string' ? leadTag.trim() : '',
+      isRecurring ? (recurrenceType || null) : null,
+      isRecurring ? Math.max(1, parseInt(recurrenceInterval, 10) || 1) : 1,
+      jsn(isRecurring && Array.isArray(recurrenceDays) ? recurrenceDays : []),
+      isRecurring ? (recurrenceEndDate || null) : null,
+      seriesId,
+      now,
+      now,
+    ];
+
+    const INSERT_SQL = `
+      INSERT INTO events
+        (id, org_id, title, description, category, location, address, start_date, end_date,
+         spots_available, max_volunteers, status, visibility, tags, cover_image, images,
+         contact_name, contact_email, contact_phone, notes, registration_deadline,
+         shifts, eligibility, need_lead, lead_tag,
+         recurrence_type, recurrence_interval, recurrence_days, recurrence_end_date,
+         recurrence_series_id, created_at, updated_at)
+      VALUES
+        ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
+         $26,$27,$28,$29,$30,$31,$32)
+      RETURNING *`;
+
+    if (!isRecurring) {
+      const id = generateId();
+      const { rows } = await pool.query(INSERT_SQL, commonValues(id, startDate, endDate, null));
+      logAudit({ req, category: 'event', verb: 'created',
+        resource: rows[0].title, detail: `New event created (${rows[0].status})` });
+      return res.status(201).json({ success: true, data: mapEvent(rows[0]), message: 'Event created' });
+    }
+
+    // Recurring — generate all instances
+    const dates = generateRecurringDates(
+      startDate, endDate, recurrenceType, recurrenceInterval,
+      recurrenceDays, recurrenceEndDate, recurrenceCount,
     );
-    logAudit({ req, category: 'event', verb: 'created',
-      resource: rows[0].title,
-      detail: `New event created (${rows[0].status})` });
-    res.status(201).json({ success: true, data: mapEvent(rows[0]), message: 'Event created' });
+
+    if (!dates.length) {
+      return res.status(400).json({ success: false, error: 'Recurrence settings produced no dates' });
+    }
+
+    const seriesId = generateId();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const insertedRows = [];
+      for (const { start, end } of dates) {
+        const id = generateId();
+        const { rows } = await client.query(INSERT_SQL, commonValues(id, start, end, seriesId));
+        insertedRows.push(rows[0]);
+      }
+      await client.query('COMMIT');
+      logAudit({ req, category: 'event', verb: 'created',
+        resource: title.trim(),
+        detail: `Recurring series created (${insertedRows.length} instances, ${recurrenceType})` });
+      return res.status(201).json({
+        success: true,
+        data: insertedRows.map(mapEvent),
+        message: `Recurring series created (${insertedRows.length} events)`,
+      });
+    } catch (txErr) {
+      await client.query('ROLLBACK');
+      throw txErr;
+    } finally {
+      client.release();
+    }
   } catch (err) {
     console.error('POST /api/events error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to create event' });
@@ -1965,13 +2088,40 @@ app.put('/api/events/:id', requireAuth, async (req, res) => {
 
 app.delete('/api/events/:id', requireAuth, async (req, res) => {
   try {
-    const { rows: evRows } = await pool.query('SELECT title FROM events WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
-    const { rowCount } = await pool.query('DELETE FROM events WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
-    if (!rowCount) return res.status(404).json({ success: false, error: 'Event not found' });
-    if (evRows.length) {
+    const scope = req.query.scope || 'this'; // 'this' | 'future' | 'series'
+    const { rows: evRows } = await pool.query(
+      'SELECT title, recurrence_series_id, start_date FROM events WHERE id = $1 AND org_id = $2',
+      [req.params.id, req.orgId],
+    );
+    if (!evRows.length) return res.status(404).json({ success: false, error: 'Event not found' });
+
+    const ev = evRows[0];
+    const seriesId = ev.recurrence_series_id;
+
+    if (scope === 'series' && seriesId) {
+      const { rowCount } = await pool.query(
+        'DELETE FROM events WHERE recurrence_series_id = $1 AND org_id = $2',
+        [seriesId, req.orgId],
+      );
       logAudit({ req, category: 'event', verb: 'deleted',
-        resource: evRows[0].title, detail: 'Event permanently deleted' });
+        resource: ev.title, detail: `Entire recurring series deleted (${rowCount} events)` });
+      return res.json({ success: true, message: `Deleted ${rowCount} events in series` });
     }
+
+    if (scope === 'future' && seriesId && ev.start_date) {
+      const { rowCount } = await pool.query(
+        'DELETE FROM events WHERE recurrence_series_id = $1 AND org_id = $2 AND start_date >= $3',
+        [seriesId, req.orgId, ev.start_date],
+      );
+      logAudit({ req, category: 'event', verb: 'deleted',
+        resource: ev.title, detail: `This and future events deleted (${rowCount} events)` });
+      return res.json({ success: true, message: `Deleted ${rowCount} events` });
+    }
+
+    // Default: delete just this event
+    await pool.query('DELETE FROM events WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    logAudit({ req, category: 'event', verb: 'deleted',
+      resource: ev.title, detail: 'Event permanently deleted' });
     res.json({ success: true, message: 'Event deleted' });
   } catch (err) {
     console.error('DELETE /api/events/:id error:', err.message);
@@ -2073,6 +2223,7 @@ app.post('/api/applications', requireAuth, requirePlan('grow'), async (req, res)
       subject: 'Application received',
       body: 'Thank you for applying! We will review your application and be in touch soon.',
     }).catch(() => {});
+    fireWebhooks(pool, req.orgId, 'application.submitted', mapApplication(rows[0])).catch(() => {});
     res.status(201).json({ success: true, data: mapApplication(rows[0]), message: 'Application submitted' });
   } catch (err) {
     console.error('POST /api/applications error:', err.message);
@@ -2125,6 +2276,8 @@ app.put('/api/applications/:id', requireAuth, requirePlan('grow'), async (req, r
           orgId: req.orgId,
           volunteerId: existing.rows[0].volunteer_id,
         }).catch(() => {});
+        const whEvent = updates.status === 'APPROVED' ? 'application.approved' : 'application.rejected';
+        fireWebhooks(pool, req.orgId, whEvent, mapApplication(rows[0])).catch(() => {});
       }
     }
     res.json({ success: true, data: mapApplication(rows[0]), message: 'Application updated' });
@@ -4966,6 +5119,121 @@ app.delete('/api/developer/keys/:id', requireAuth, requirePlan('enterprise'), as
   }
 });
 
+// ===== WEBHOOKS =====
+
+const ALLOWED_WEBHOOK_EVENTS = [
+  'volunteer.created', 'volunteer.updated', 'volunteer.approved', 'volunteer.rejected',
+  'event.created', 'event.published', 'event.updated', 'event.deleted',
+  'application.submitted', 'application.approved', 'application.rejected',
+  'hours.approved', 'message.sent',
+];
+
+/**
+ * Fire outbound webhooks for a given event.
+ * Fire-and-forget — errors are swallowed and logged.
+ */
+async function fireWebhooks(pool, orgId, event, payload) {
+  try {
+    const { rows } = await pool.query(
+      "SELECT * FROM webhooks WHERE org_id = $1 AND is_active = true AND $2 = ANY(events)",
+      [orgId, event]
+    );
+    for (const hook of rows) {
+      const body = JSON.stringify({ event, data: payload, timestamp: new Date().toISOString() });
+      const sig = hook.secret
+        ? crypto.createHmac('sha256', hook.secret).update(body).digest('hex')
+        : '';
+      try {
+        const res = await fetch(hook.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(sig ? { 'X-VolunteerFlow-Signature': `sha256=${sig}` } : {}),
+          },
+          body,
+          signal: AbortSignal.timeout(10000),
+        });
+        setImmediate(() => pool.query(
+          "UPDATE webhooks SET last_triggered_at=NOW(), last_status=$1 WHERE id=$2",
+          [String(res.status), hook.id]
+        ).catch(() => {}));
+      } catch (err) {
+        setImmediate(() => pool.query(
+          "UPDATE webhooks SET last_triggered_at=NOW(), last_status=$1 WHERE id=$2",
+          [`error: ${err.message.slice(0, 100)}`, hook.id]
+        ).catch(() => {}));
+      }
+    }
+  } catch (err) {
+    console.error('[Webhooks] fireWebhooks error:', err.message);
+  }
+}
+
+app.get('/api/webhooks', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT id, url, events, is_active, created_at, last_triggered_at, last_status FROM webhooks WHERE org_id = $1 ORDER BY created_at DESC',
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, url: r.url, events: r.events, isActive: r.is_active,
+      createdAt: r.created_at, lastTriggeredAt: r.last_triggered_at, lastStatus: r.last_status,
+    }))});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/webhooks', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  const { url, events = [], secret = '' } = req.body;
+  if (!url || !/^https?:\/\/.+/.test(String(url))) {
+    return res.status(400).json({ success: false, error: 'A valid URL is required' });
+  }
+  const filteredEvents = (Array.isArray(events) ? events : []).filter(e => ALLOWED_WEBHOOK_EVENTS.includes(e));
+  if (!filteredEvents.length) {
+    return res.status(400).json({ success: false, error: 'Select at least one event' });
+  }
+  const id = `wh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    await pool.query(
+      'INSERT INTO webhooks (id, org_id, url, events, secret) VALUES ($1,$2,$3,$4,$5)',
+      [id, req.orgId, String(url).slice(0, 2000), filteredEvents, String(secret).slice(0, 200)]
+    );
+    logAudit({ req, category: 'settings', verb: 'created', resource: 'Webhook', detail: `Webhook to ${url}` });
+    res.json({ success: true, data: { id, url, events: filteredEvents, isActive: true, createdAt: new Date(), lastTriggeredAt: null, lastStatus: null } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/webhooks/:id', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  const { isActive } = req.body;
+  try {
+    const { rowCount } = await pool.query(
+      'UPDATE webhooks SET is_active=$1 WHERE id=$2 AND org_id=$3',
+      [Boolean(isActive), req.params.id, req.orgId]
+    );
+    if (!rowCount) return res.status(404).json({ success: false, error: 'Webhook not found' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/webhooks/:id', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(
+      'DELETE FROM webhooks WHERE id=$1 AND org_id=$2',
+      [req.params.id, req.orgId]
+    );
+    if (!rowCount) return res.status(404).json({ success: false, error: 'Webhook not found' });
+    logAudit({ req, category: 'settings', verb: 'deleted', resource: 'Webhook', detail: `Webhook deleted` });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ===== SSO / SAML =====
 
 app.get('/api/sso', requireAuth, requirePlan('enterprise'), async (req, res) => {
@@ -5108,6 +5376,662 @@ app.get('/api/audit', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('GET /api/audit error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch audit log' });
+  }
+});
+
+// ===== BADGES =====
+
+app.get('/api/badges/types', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM badge_types WHERE org_id = $1 ORDER BY created_at ASC',
+      [req.orgId]
+    );
+    // Attach issued_count per type
+    const { rows: counts } = await pool.query(
+      'SELECT badge_type_id, COUNT(*) AS cnt FROM issued_badges WHERE org_id = $1 GROUP BY badge_type_id',
+      [req.orgId]
+    );
+    const countMap = Object.fromEntries(counts.map(r => [r.badge_type_id, parseInt(r.cnt, 10)]));
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, name: r.name, description: r.description,
+      icon: r.icon, color: r.color, criteria: r.criteria, createdAt: r.created_at,
+      issuedCount: countMap[r.id] ?? 0,
+    })) });
+  } catch (err) {
+    console.error('GET /api/badges/types error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch badge types' });
+  }
+});
+
+app.post('/api/badges/types', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  const { name, description = '', icon = '🏅', color = '#f59e0b', criteria = '' } = req.body;
+  if (!name?.trim()) return res.status(400).json({ success: false, error: 'name is required' });
+  try {
+    const id = `bt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const { rows } = await pool.query(
+      `INSERT INTO badge_types (id, org_id, name, description, icon, color, criteria)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [id, req.orgId, name.trim(), description, icon, color, criteria]
+    );
+    audit(pool, req, 'badge', 'created', name.trim(), `Badge type "${name.trim()}" created`);
+    res.status(201).json({ success: true, data: { ...rows[0], issuedCount: 0 } });
+  } catch (err) {
+    console.error('POST /api/badges/types error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create badge type' });
+  }
+});
+
+app.put('/api/badges/types/:id', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  const { name, description, icon, color, criteria } = req.body;
+  const allowed = { name, description, icon, color, criteria };
+  const { text, values } = buildSet(allowed, 3);
+  if (!text) return res.status(400).json({ success: false, error: 'Nothing to update' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE badge_types SET ${text} WHERE id = $1 AND org_id = $2 RETURNING *`,
+      [req.params.id, req.orgId, ...values]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    res.json({ success: true, data: rows[0] });
+  } catch (err) {
+    console.error('PUT /api/badges/types/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update badge type' });
+  }
+});
+
+app.delete('/api/badges/types/:id', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'DELETE FROM badge_types WHERE id = $1 AND org_id = $2 RETURNING name',
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    audit(pool, req, 'badge', 'deleted', rows[0].name, `Badge type "${rows[0].name}" deleted`);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/badges/types/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete badge type' });
+  }
+});
+
+app.get('/api/badges/issued', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { volunteerId, badgeTypeId } = req.query;
+    const conditions = ['ib.org_id = $1'];
+    const params = [req.orgId];
+    let idx = 2;
+    if (volunteerId) { conditions.push(`ib.volunteer_id = $${idx++}`); params.push(volunteerId); }
+    if (badgeTypeId)  { conditions.push(`ib.badge_type_id = $${idx++}`); params.push(badgeTypeId); }
+    const { rows } = await pool.query(
+      `SELECT ib.*, bt.name AS type_name, bt.icon AS type_icon, bt.color AS type_color
+       FROM issued_badges ib
+       JOIN badge_types bt ON bt.id = ib.badge_type_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ib.issued_at DESC`,
+      params
+    );
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, badgeTypeId: r.badge_type_id, typeName: r.type_name,
+      typeIcon: r.type_icon, typeColor: r.type_color,
+      volunteerId: r.volunteer_id, volunteerName: r.volunteer_name,
+      volunteerAvatar: r.volunteer_avatar,
+      issuedById: r.issued_by_id, issuedBy: r.issued_by_name,
+      note: r.note, expiresAt: r.expires_at, issuedAt: r.issued_at,
+    })) });
+  } catch (err) {
+    console.error('GET /api/badges/issued error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch issued badges' });
+  }
+});
+
+app.post('/api/badges/issue', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  const { badgeTypeId, volunteerId, note = '', expiresAt } = req.body;
+  if (!badgeTypeId || !volunteerId) return res.status(400).json({ success: false, error: 'badgeTypeId and volunteerId are required' });
+  try {
+    // Verify badge type belongs to org
+    const { rows: typeRows } = await pool.query(
+      'SELECT * FROM badge_types WHERE id = $1 AND org_id = $2',
+      [badgeTypeId, req.orgId]
+    );
+    if (!typeRows.length) return res.status(404).json({ success: false, error: 'Badge type not found' });
+    // Get volunteer name + avatar
+    const { rows: volRows } = await pool.query(
+      'SELECT name, avatar FROM volunteers WHERE id = $1 AND org_id = $2',
+      [volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const vol = volRows[0];
+    const id = `ib_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const { rows } = await pool.query(
+      `INSERT INTO issued_badges
+         (id, org_id, badge_type_id, volunteer_id, volunteer_name, volunteer_avatar,
+          issued_by_id, issued_by_name, note, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [id, req.orgId, badgeTypeId, volunteerId, vol.name, vol.avatar || '',
+       req.user.sub, req.user.name || 'Admin', note, expiresAt || null]
+    );
+    audit(pool, req, 'badge', 'issued', vol.name, `"${typeRows[0].name}" issued to ${vol.name}`);
+    const r = rows[0];
+    res.status(201).json({ success: true, data: {
+      id: r.id, badgeTypeId: r.badge_type_id, typeName: typeRows[0].name,
+      typeIcon: typeRows[0].icon, typeColor: typeRows[0].color,
+      volunteerId: r.volunteer_id, volunteerName: r.volunteer_name,
+      volunteerAvatar: r.volunteer_avatar,
+      issuedById: r.issued_by_id, issuedBy: r.issued_by_name,
+      note: r.note, expiresAt: r.expires_at, issuedAt: r.issued_at,
+    } });
+  } catch (err) {
+    console.error('POST /api/badges/issue error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to issue badge' });
+  }
+});
+
+app.delete('/api/badges/issued/:id', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `DELETE FROM issued_badges WHERE id = $1 AND org_id = $2
+       RETURNING volunteer_name, badge_type_id`,
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    audit(pool, req, 'badge', 'revoked', rows[0].volunteer_name, `Badge revoked from ${rows[0].volunteer_name}`);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/badges/issued/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to revoke badge' });
+  }
+});
+
+// ── Waivers ──────────────────────────────────────────────────────────────────
+
+app.get('/api/waivers/templates', requireAuth, requirePlan('grow'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT wt.*, COUNT(ws.id)::int AS signature_count
+       FROM waiver_templates wt
+       LEFT JOIN waiver_signatures ws ON ws.waiver_template_id = wt.id
+       WHERE wt.org_id = $1
+       GROUP BY wt.id
+       ORDER BY wt.created_at DESC`,
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, name: r.name, content: r.content, version: r.version,
+      isRequired: r.is_required, isActive: r.is_active,
+      signatureCount: r.signature_count, createdAt: r.created_at, updatedAt: r.updated_at,
+    })) });
+  } catch (err) {
+    console.error('GET /api/waivers/templates error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch waiver templates' });
+  }
+});
+
+app.post('/api/waivers/templates', requireAuth, requirePlan('grow'), async (req, res) => {
+  try {
+    const { name, content = '', isRequired = false, isActive = true } = req.body;
+    if (!name?.trim()) return res.status(400).json({ success: false, error: 'Name is required' });
+    const id = `wt_${generateId()}`;
+    const { rows } = await pool.query(
+      `INSERT INTO waiver_templates (id, org_id, name, content, is_required, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [id, req.orgId, name.trim(), content, !!isRequired, !!isActive]
+    );
+    logAudit({ req, category: 'waiver', verb: 'created', resource: name.trim() });
+    res.status(201).json({ success: true, data: {
+      id: rows[0].id, name: rows[0].name, content: rows[0].content, version: rows[0].version,
+      isRequired: rows[0].is_required, isActive: rows[0].is_active,
+      signatureCount: 0, createdAt: rows[0].created_at, updatedAt: rows[0].updated_at,
+    } });
+  } catch (err) {
+    console.error('POST /api/waivers/templates error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create waiver template' });
+  }
+});
+
+app.put('/api/waivers/templates/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  try {
+    const { name, content, isRequired, isActive } = req.body;
+    const { rows: existing } = await pool.query(
+      'SELECT * FROM waiver_templates WHERE id = $1 AND org_id = $2',
+      [req.params.id, req.orgId]
+    );
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
+    const cur = existing[0];
+    const newContent = content !== undefined ? content : cur.content;
+    const bumpVersion = newContent !== cur.content;
+    const { rows } = await pool.query(
+      `UPDATE waiver_templates SET
+         name        = COALESCE($1, name),
+         content     = $2,
+         version     = CASE WHEN $3 THEN version + 1 ELSE version END,
+         is_required = COALESCE($4, is_required),
+         is_active   = COALESCE($5, is_active),
+         updated_at  = NOW()
+       WHERE id = $6 AND org_id = $7
+       RETURNING *`,
+      [name ?? null, newContent, bumpVersion, isRequired ?? null, isActive ?? null, req.params.id, req.orgId]
+    );
+    logAudit({ req, category: 'waiver', verb: 'updated', resource: rows[0].name });
+    res.json({ success: true, data: {
+      id: rows[0].id, name: rows[0].name, content: rows[0].content, version: rows[0].version,
+      isRequired: rows[0].is_required, isActive: rows[0].is_active,
+      createdAt: rows[0].created_at, updatedAt: rows[0].updated_at,
+    } });
+  } catch (err) {
+    console.error('PUT /api/waivers/templates/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update waiver template' });
+  }
+});
+
+app.delete('/api/waivers/templates/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'DELETE FROM waiver_templates WHERE id = $1 AND org_id = $2 RETURNING name',
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    logAudit({ req, category: 'waiver', verb: 'deleted', resource: rows[0].name });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/waivers/templates/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete waiver template' });
+  }
+});
+
+app.get('/api/waivers/signatures', requireAuth, requirePlan('grow'), async (req, res) => {
+  try {
+    const { templateId, volunteerId } = req.query;
+    const conditions = ['ws.org_id = $1'];
+    const params = [req.orgId];
+    if (templateId) { params.push(templateId); conditions.push(`ws.waiver_template_id = $${params.length}`); }
+    if (volunteerId) { params.push(volunteerId); conditions.push(`ws.volunteer_id = $${params.length}`); }
+    const { rows } = await pool.query(
+      `SELECT ws.*, wt.name AS template_name
+       FROM waiver_signatures ws
+       JOIN waiver_templates wt ON wt.id = ws.waiver_template_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ws.signed_at DESC`,
+      params
+    );
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, templateId: r.waiver_template_id, templateName: r.template_name,
+      waiverVersion: r.waiver_version, volunteerId: r.volunteer_id,
+      volunteerName: r.volunteer_name, volunteerEmail: r.volunteer_email,
+      signedAt: r.signed_at, ipAddress: r.ip_address, userAgent: r.user_agent,
+    })) });
+  } catch (err) {
+    console.error('GET /api/waivers/signatures error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch signatures' });
+  }
+});
+
+app.delete('/api/waivers/signatures/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'DELETE FROM waiver_signatures WHERE id = $1 AND org_id = $2 RETURNING volunteer_name',
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    logAudit({ req, category: 'waiver', verb: 'revoked', resource: rows[0].volunteer_name });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/waivers/signatures/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to revoke signature' });
+  }
+});
+
+// Portal: get waivers for logged-in volunteer (all active templates + signed status)
+app.get('/api/portal/waivers', requireAuth, async (req, res) => {
+  if (req.user.role !== 'volunteer') return res.status(403).json({ success: false, error: 'Forbidden' });
+  try {
+    const { rows: templates } = await pool.query(
+      'SELECT * FROM waiver_templates WHERE org_id = $1 AND is_active = true ORDER BY created_at ASC',
+      [req.user.orgId]
+    );
+    if (!templates.length) return res.json({ success: true, data: [] });
+    const { rows: sigs } = await pool.query(
+      'SELECT * FROM waiver_signatures WHERE org_id = $1 AND volunteer_id = $2',
+      [req.user.orgId, req.user.sub]
+    );
+    const sigMap = new Map(sigs.map(s => [s.waiver_template_id, s]));
+    res.json({ success: true, data: templates.map(t => ({
+      id: t.id, name: t.name, content: t.content, version: t.version, isRequired: t.is_required,
+      signed: sigMap.has(t.id),
+      signedAt: sigMap.get(t.id)?.signed_at ?? null,
+      signedVersion: sigMap.get(t.id)?.waiver_version ?? null,
+    })) });
+  } catch (err) {
+    console.error('GET /api/portal/waivers error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch waivers' });
+  }
+});
+
+// Portal: sign a waiver
+app.post('/api/portal/waivers/sign', requireAuth, writeLimiter, async (req, res) => {
+  if (req.user.role !== 'volunteer') return res.status(403).json({ success: false, error: 'Forbidden' });
+  try {
+    const { templateId } = req.body;
+    if (!templateId) return res.status(400).json({ success: false, error: 'templateId is required' });
+    const { rows: tmpl } = await pool.query(
+      'SELECT * FROM waiver_templates WHERE id = $1 AND org_id = $2 AND is_active = true',
+      [templateId, req.user.orgId]
+    );
+    if (!tmpl.length) return res.status(404).json({ success: false, error: 'Waiver not found' });
+    const { rows: existing } = await pool.query(
+      'SELECT id FROM waiver_signatures WHERE waiver_template_id = $1 AND volunteer_id = $2 AND waiver_version = $3',
+      [templateId, req.user.sub, tmpl[0].version]
+    );
+    if (existing.length) return res.status(409).json({ success: false, error: 'Already signed' });
+    const ip = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+    const ua = parseUserAgent(req.headers['user-agent']);
+    const id = `ws_${generateId()}`;
+    await pool.query(
+      `INSERT INTO waiver_signatures
+         (id, org_id, waiver_template_id, waiver_version, volunteer_id, volunteer_name, volunteer_email, ip_address, user_agent)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, req.user.orgId, templateId, tmpl[0].version, req.user.sub, req.user.fullName, req.user.email, ip, ua]
+    );
+    res.status(201).json({ success: true });
+  } catch (err) {
+    console.error('POST /api/portal/waivers/sign error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to sign waiver' });
+  }
+});
+
+// ===== ONBOARDING =====
+
+app.get('/api/onboarding/status', requireAuth, async (req, res) => {
+  try {
+    const [userRes, volRes, evRes] = await Promise.all([
+      pool.query('SELECT onboarding_completed, org_name FROM users WHERE id = $1', [req.orgId]),
+      pool.query('SELECT COUNT(*) AS cnt FROM volunteers WHERE org_id = $1', [req.orgId]),
+      pool.query('SELECT COUNT(*) AS cnt FROM events WHERE org_id = $1', [req.orgId]),
+    ]);
+    const u = userRes.rows[0];
+    res.json({
+      success: true,
+      data: {
+        completed: !!u?.onboarding_completed,
+        orgName: u?.org_name || '',
+        volunteerCount: parseInt(volRes.rows[0]?.cnt || '0', 10),
+        eventCount: parseInt(evRes.rows[0]?.cnt || '0', 10),
+      },
+    });
+  } catch (err) {
+    console.error('GET /api/onboarding/status error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch status' });
+  }
+});
+
+app.post('/api/onboarding/complete', requireAuth, async (req, res) => {
+  try {
+    await pool.query('UPDATE users SET onboarding_completed = true WHERE id = $1', [req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/onboarding/complete error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to mark onboarding complete' });
+  }
+});
+
+// Portal: volunteer's own badges
+app.get('/api/portal/my-badges', requireAuth, async (req, res) => {
+  try {
+    if (req.user.role !== 'volunteer') return res.status(403).json({ success: false, error: 'Forbidden' });
+    const r = await pool.query(`
+      SELECT ib.id, ib.issued_at, ib.expires_at, ib.note,
+             bt.name, bt.icon, bt.color, bt.description
+      FROM issued_badges ib
+      JOIN badge_types bt ON bt.id = ib.badge_type_id
+      WHERE ib.volunteer_id = $1 AND ib.org_id = $2
+      ORDER BY ib.issued_at DESC
+    `, [req.user.volunteerId, req.orgId]);
+    res.json({ success: true, data: r.rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      icon: row.icon,
+      color: row.color,
+      description: row.description,
+      note: row.note,
+      issuedAt: row.issued_at,
+      expiresAt: row.expires_at,
+    })) });
+  } catch (err) {
+    console.error('GET /api/portal/my-badges error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch badges' });
+  }
+});
+
+// ===== EVENT CHECK-IN =====
+
+// Generate a check-in token for an event
+app.post('/api/checkin/tokens', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { eventId, shiftId, label, expiresAt } = req.body;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    const ev = await pool.query('SELECT id FROM events WHERE id=$1 AND org_id=$2', [eventId, req.orgId]);
+    if (!ev.rows.length) return res.status(404).json({ success: false, error: 'Event not found' });
+    const id = crypto.randomUUID();
+    const token = crypto.randomBytes(24).toString('hex');
+    await pool.query(`
+      INSERT INTO event_checkin_tokens (id, org_id, event_id, shift_id, label, token, expires_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7)
+    `, [id, req.orgId, eventId, shiftId || null, label || '', token, expiresAt || null]);
+    res.json({ success: true, data: { id, token } });
+  } catch (err) {
+    console.error('POST /api/checkin/tokens error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create token' });
+  }
+});
+
+// List tokens for an event
+app.get('/api/checkin/tokens', requireAuth, async (req, res) => {
+  try {
+    const { eventId } = req.query;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    const r = await pool.query(
+      `SELECT id, event_id, shift_id, label, token, expires_at, is_active, created_at
+       FROM event_checkin_tokens WHERE org_id=$1 AND event_id=$2 ORDER BY created_at DESC`,
+      [req.orgId, eventId]
+    );
+    res.json({ success: true, data: r.rows });
+  } catch (err) {
+    console.error('GET /api/checkin/tokens error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch tokens' });
+  }
+});
+
+// Deactivate a token
+app.delete('/api/checkin/tokens/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE event_checkin_tokens SET is_active=false WHERE id=$1 AND org_id=$2',
+      [req.params.id, req.orgId]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/checkin/tokens/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to deactivate token' });
+  }
+});
+
+// Public: get event info for check-in page (no auth)
+app.get('/api/checkin/public/:token', async (req, res) => {
+  try {
+    const r = await pool.query(`
+      SELECT t.id AS token_id, t.event_id, t.shift_id, t.label, t.expires_at, t.is_active,
+             e.title, e.start_date, e.end_date, e.location, e.description,
+             u.org_name
+      FROM event_checkin_tokens t
+      JOIN events e ON e.id = t.event_id
+      JOIN staff_users u ON u.org_id = t.org_id AND u.role = 'admin'
+      WHERE t.token=$1
+      LIMIT 1
+    `, [req.params.token]);
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Invalid check-in link' });
+    const row = r.rows[0];
+    if (!row.is_active) return res.status(410).json({ success: false, error: 'This check-in link is no longer active' });
+    if (row.expires_at && new Date(row.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'This check-in link has expired' });
+    }
+    res.json({
+      success: true, data: {
+        tokenId: row.token_id,
+        eventId: row.event_id,
+        shiftId: row.shift_id,
+        label: row.label,
+        eventTitle: row.title,
+        startDate: row.start_date,
+        endDate: row.end_date,
+        location: row.location,
+        orgName: row.org_name,
+      }
+    });
+  } catch (err) {
+    console.error('GET /api/checkin/public/:token error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to load event info' });
+  }
+});
+
+// Public: check in with email + name (no auth)
+app.post('/api/checkin/public/:token', async (req, res) => {
+  try {
+    const { email, name } = req.body;
+    if (!email) return res.status(400).json({ success: false, error: 'Email required' });
+    const t = await pool.query(
+      'SELECT id, org_id, event_id, shift_id, expires_at, is_active FROM event_checkin_tokens WHERE token=$1',
+      [req.params.token]
+    );
+    if (!t.rows.length) return res.status(404).json({ success: false, error: 'Invalid check-in link' });
+    const tok = t.rows[0];
+    if (!tok.is_active) return res.status(410).json({ success: false, error: 'This check-in link is no longer active' });
+    if (tok.expires_at && new Date(tok.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'This check-in link has expired' });
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    // Look up volunteer by email
+    const vol = await pool.query(
+      'SELECT id, name FROM volunteers WHERE org_id=$1 AND LOWER(email)=$2 LIMIT 1',
+      [tok.org_id, normalizedEmail]
+    );
+    const volunteer = vol.rows[0] || null;
+    const volunteerName = volunteer?.name || name?.trim() || normalizedEmail;
+    // Check for existing active check-in (not checked out)
+    const existing = await pool.query(
+      `SELECT id, checked_in_at FROM event_checkins
+       WHERE org_id=$1 AND event_id=$2 AND LOWER(volunteer_email)=$3 AND checked_out_at IS NULL`,
+      [tok.org_id, tok.event_id, normalizedEmail]
+    );
+    if (existing.rows.length) {
+      return res.json({ success: true, data: { checkinId: existing.rows[0].id, alreadyCheckedIn: true, checkedInAt: existing.rows[0].checked_in_at } });
+    }
+    const id = crypto.randomUUID();
+    await pool.query(`
+      INSERT INTO event_checkins (id, org_id, event_id, shift_id, token_id, volunteer_id, volunteer_name, volunteer_email, method)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'qr')
+    `, [id, tok.org_id, tok.event_id, tok.shift_id, tok.id, volunteer?.id || null, volunteerName, normalizedEmail]);
+    res.json({ success: true, data: { checkinId: id, alreadyCheckedIn: false, checkedInAt: new Date().toISOString() } });
+  } catch (err) {
+    console.error('POST /api/checkin/public/:token error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to check in' });
+  }
+});
+
+// Public: check out by checkinId
+app.post('/api/checkin/public/:token/checkout', async (req, res) => {
+  try {
+    const { checkinId } = req.body;
+    if (!checkinId) return res.status(400).json({ success: false, error: 'checkinId required' });
+    const t = await pool.query('SELECT org_id FROM event_checkin_tokens WHERE token=$1', [req.params.token]);
+    if (!t.rows.length) return res.status(404).json({ success: false, error: 'Invalid check-in link' });
+    const now = new Date();
+    const r = await pool.query(`
+      UPDATE event_checkins
+      SET checked_out_at=$1,
+          hours_logged=ROUND(EXTRACT(EPOCH FROM ($1::timestamptz - checked_in_at))/3600.0, 2)
+      WHERE id=$2 AND org_id=$3 AND checked_out_at IS NULL
+      RETURNING id, checked_in_at, checked_out_at, hours_logged
+    `, [now.toISOString(), checkinId, t.rows[0].org_id]);
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Check-in not found or already checked out' });
+    res.json({ success: true, data: r.rows[0] });
+  } catch (err) {
+    console.error('POST /api/checkin/public/:token/checkout error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to check out' });
+  }
+});
+
+// Admin: get check-in log for an event
+app.get('/api/checkin/log', requireAuth, async (req, res) => {
+  try {
+    const { eventId } = req.query;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    const r = await pool.query(`
+      SELECT id, volunteer_id, volunteer_name, volunteer_email, shift_id,
+             checked_in_at, checked_out_at, hours_logged, method, notes
+      FROM event_checkins
+      WHERE org_id=$1 AND event_id=$2
+      ORDER BY checked_in_at DESC
+    `, [req.orgId, eventId]);
+    res.json({ success: true, data: r.rows });
+  } catch (err) {
+    console.error('GET /api/checkin/log error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch check-in log' });
+  }
+});
+
+// Admin: manual check-in
+app.post('/api/checkin/log', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { eventId, volunteerId, volunteerName, volunteerEmail, shiftId, notes } = req.body;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    if (!volunteerEmail && !volunteerId) return res.status(400).json({ success: false, error: 'volunteerId or volunteerEmail required' });
+    let resolvedName = volunteerName || '';
+    let resolvedEmail = volunteerEmail || '';
+    if (volunteerId) {
+      const v = await pool.query('SELECT name, email FROM volunteers WHERE id=$1 AND org_id=$2', [volunteerId, req.orgId]);
+      if (v.rows.length) { resolvedName = v.rows[0].name; resolvedEmail = v.rows[0].email; }
+    }
+    const id = crypto.randomUUID();
+    await pool.query(`
+      INSERT INTO event_checkins (id, org_id, event_id, shift_id, volunteer_id, volunteer_name, volunteer_email, method, notes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,'manual',$8)
+    `, [id, req.orgId, eventId, shiftId || null, volunteerId || null, resolvedName, resolvedEmail.toLowerCase(), notes || '']);
+    res.json({ success: true, data: { id } });
+  } catch (err) {
+    console.error('POST /api/checkin/log error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to add check-in' });
+  }
+});
+
+// Admin: remove a check-in entry
+app.delete('/api/checkin/log/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM event_checkins WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/checkin/log/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to remove check-in' });
+  }
+});
+
+// Admin: checkout a volunteer (with optional hour override)
+app.patch('/api/checkin/log/:id/checkout', requireAuth, async (req, res) => {
+  try {
+    const { hoursOverride } = req.body;
+    const now = new Date();
+    const r = await pool.query(`
+      UPDATE event_checkins
+      SET checked_out_at=$1,
+          hours_logged=COALESCE($2, ROUND(EXTRACT(EPOCH FROM ($1::timestamptz - checked_in_at))/3600.0, 2))
+      WHERE id=$3 AND org_id=$4 AND checked_out_at IS NULL
+      RETURNING id, checked_in_at, checked_out_at, hours_logged
+    `, [now.toISOString(), hoursOverride ?? null, req.params.id, req.orgId]);
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Check-in not found or already checked out' });
+    res.json({ success: true, data: r.rows[0] });
+  } catch (err) {
+    console.error('PATCH /api/checkin/log/:id/checkout error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to check out' });
   }
 });
 

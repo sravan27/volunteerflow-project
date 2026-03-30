@@ -41,7 +41,8 @@ export type FeatureKey =
   | 'sla_guarantee'
   | 'qr_codes'
   | 'qr_analytics'
-  | 'locations';
+  | 'locations'
+  | 'waivers';
 
 export type FeatureValue = boolean | number | string;
 
@@ -79,6 +80,7 @@ export interface PlanFeatures {
   qr_codes: boolean;
   qr_analytics: boolean;
   locations: boolean;
+  waivers: boolean;
 }
 
 export interface Plan {
@@ -181,6 +183,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'data_import', label: 'Import data', tooltip: 'Bulk import volunteers, past events, and hours from CSV or Excel' },
       { key: 'role_permissions', label: 'Job permissions', tooltip: 'Assign granular role-based access to coordinators and staff' },
       { key: 'qr_analytics', label: 'QR code tracking & analytics', tooltip: 'See scan counts, check-in rates, and attendance trends per event' },
+      { key: 'waivers', label: 'Digital waivers & e-sign', tooltip: 'Create liability waivers and collect digital signatures from volunteers with a full audit trail' },
     ],
   },
   {
@@ -255,6 +258,7 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_codes: true,
       qr_analytics: false,
       locations: false,
+      waivers: false,
     },
   },
 
@@ -309,6 +313,7 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_codes: true,
       qr_analytics: true,
       locations: false,
+      waivers: true,
     },
   },
 
@@ -362,6 +367,7 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_codes: true,
       qr_analytics: true,
       locations: true,
+      waivers: true,
     },
   },
 };
