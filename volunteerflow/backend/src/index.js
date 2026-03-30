@@ -3847,6 +3847,7 @@ app.get('/api/portal/settings/:type', async (req, res) => {
            WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
           [type]
         );
+    console.log(`[portal GET] type=${type} orgId=${orgId} rows=${rows.length} row_id=${rows[0]?.id} theme_id=${rows[0]?.theme_id}`);
     const base = rows.length
       ? mapPortalSettings(rows[0])
       : { portalType: type, themeId: 'default', customHtml: '', useCustom: false, portalName: '', showPoweredBy: true, logoBase64: '' };
@@ -3860,6 +3861,7 @@ app.get('/api/portal/settings/:type', async (req, res) => {
       }
       if (!themeColors) console.warn(`[portal] themeColors not found for themeId="${base.themeId}" — client will fall back to /portal/themes`);
     } catch (e) { console.error('[portal] Failed to load theme colors from system_settings:', e.message); }
+    res.set('Cache-Control', 'no-store');
     res.json({ ...base, themeColors });
   } catch (err) {
     res.status(500).json({ error: err.message });

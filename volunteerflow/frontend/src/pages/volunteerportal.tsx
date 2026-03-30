@@ -2108,9 +2108,10 @@ export default function VolunteerPortal() {
         })
         .catch(() => {});
     } else {
-      fetch(`${BASE_URL}/portal/settings/volunteer`)
+      fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store' })
         .then(r => r.json())
         .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
+          console.log('[VF Portal] settings loaded:', JSON.stringify({ themeId: settings.themeId, hasColors: !!settings.themeColors?.header }));
           if (settings.portalName) setPortalName(settings.portalName);
           setShowPoweredBy(settings.showPoweredBy !== false);
           if (settings.themeColors?.header) {
@@ -2119,7 +2120,7 @@ export default function VolunteerPortal() {
             applyPrimaryPalette(settings.themeColors.accent);
           } else if (settings.themeId && settings.themeId !== 'default') {
             // Fallback: themeColors not embedded — look up by themeId from catalog
-            const themes = await fetch(`${BASE_URL}/portal/themes`).then(r => r.json()).catch(() => []);
+            const themes = await fetch(`${BASE_URL}/portal/themes`, { cache: 'no-store' }).then(r => r.json()).catch(() => []);
             const theme = Array.isArray(themes) && themes.find((t: { id: string }) => t.id === settings.themeId);
             if (theme?.colors?.header) {
               setPortalColors(theme.colors as PortalColors);
@@ -2127,7 +2128,7 @@ export default function VolunteerPortal() {
             }
           }
         })
-        .catch(() => {});
+        .catch((err) => { console.error('[VF Portal] settings fetch failed:', err); });
     }
   }, []);
 
@@ -2162,39 +2163,42 @@ export default function VolunteerPortal() {
     setProfile(null);
   };
 
+  const themeCSS = `
+    .vf-portal .bg-white,
+    .vf-portal [class~="dark:bg-neutral-800"] { background-color: ${portalColors.card} !important; }
+    .vf-portal .bg-neutral-50,
+    .vf-portal [class~="dark:bg-neutral-900"] { background-color: ${portalColors.bg} !important; }
+    .vf-portal .bg-neutral-100,
+    .vf-portal [class~="dark:bg-neutral-700"] { background-color: ${portalColors.card} !important; filter: brightness(0.92); }
+    .vf-portal .border-neutral-200,
+    .vf-portal [class~="dark:border-neutral-700"],
+    .vf-portal .border-neutral-100,
+    .vf-portal [class~="dark:border-neutral-800"] { border-color: ${portalColors.border} !important; }
+    .vf-portal .text-neutral-900,
+    .vf-portal [class~="dark:text-neutral-100"],
+    .vf-portal .text-neutral-800,
+    .vf-portal [class~="dark:text-neutral-200"] { color: ${portalColors.text} !important; }
+    .vf-portal .text-neutral-700,
+    .vf-portal [class~="dark:text-neutral-300"] { color: ${portalColors.text} !important; opacity: 0.85; }
+    .vf-portal .text-neutral-600,
+    .vf-portal [class~="dark:text-neutral-400"],
+    .vf-portal .text-neutral-500,
+    .vf-portal [class~="dark:text-neutral-500"],
+    .vf-portal .text-neutral-400,
+    .vf-portal [class~="dark:text-neutral-600"] { color: ${portalColors.subtext} !important; }
+    .vf-portal .bg-white.fixed,
+    .vf-portal .fixed.bg-white,
+    .vf-portal [class~="dark:bg-neutral-900"].fixed,
+    .vf-portal .fixed[class~="dark:bg-neutral-900"] { background-color: ${portalColors.card} !important; }
+  `;
+
   return (
     <>
       <Head>
         <title>{portalName ? `${portalName} — Volunteer Portal` : 'Volunteer Portal — VolunteerFlow'}</title>
-        <style>{`
-          .vf-portal .bg-white,
-          .vf-portal [class~="dark:bg-neutral-800"] { background-color: ${portalColors.card} !important; }
-          .vf-portal .bg-neutral-50,
-          .vf-portal [class~="dark:bg-neutral-900"] { background-color: ${portalColors.bg} !important; }
-          .vf-portal .bg-neutral-100,
-          .vf-portal [class~="dark:bg-neutral-700"] { background-color: ${portalColors.card} !important; filter: brightness(0.92); }
-          .vf-portal .border-neutral-200,
-          .vf-portal [class~="dark:border-neutral-700"],
-          .vf-portal .border-neutral-100,
-          .vf-portal [class~="dark:border-neutral-800"] { border-color: ${portalColors.border} !important; }
-          .vf-portal .text-neutral-900,
-          .vf-portal [class~="dark:text-neutral-100"],
-          .vf-portal .text-neutral-800,
-          .vf-portal [class~="dark:text-neutral-200"] { color: ${portalColors.text} !important; }
-          .vf-portal .text-neutral-700,
-          .vf-portal [class~="dark:text-neutral-300"] { color: ${portalColors.text} !important; opacity: 0.85; }
-          .vf-portal .text-neutral-600,
-          .vf-portal [class~="dark:text-neutral-400"],
-          .vf-portal .text-neutral-500,
-          .vf-portal [class~="dark:text-neutral-500"],
-          .vf-portal .text-neutral-400,
-          .vf-portal [class~="dark:text-neutral-600"] { color: ${portalColors.subtext} !important; }
-          .vf-portal .bg-white.fixed,
-          .vf-portal .fixed.bg-white,
-          .vf-portal [class~="dark:bg-neutral-900"].fixed,
-          .vf-portal .fixed[class~="dark:bg-neutral-900"] { background-color: ${portalColors.card} !important; }
-        `}</style>
       </Head>
+      {/* Render theme CSS directly in component body so React updates it reliably on state change */}
+      <style dangerouslySetInnerHTML={{ __html: themeCSS }} />
       <div className="vf-portal">
         {profile
           ? <Dashboard profile={profile} onLogout={handleLogout} portalColors={portalColors} portalName={portalName} showPoweredBy={showPoweredBy} />
