@@ -4016,7 +4016,7 @@ app.get('/api/portal/my-signups', requireAuth, async (req, res) => {
     );
     if (!volRows.length) return res.json({ success: true, data: [] });
     const { rows } = await pool.query(
-      `SELECT a.id, a.event_id, a.shift_id, a.status, a.created_at,
+      `SELECT a.id, a.event_id, a.shift_id, a.status, a.waitlist_position, a.created_at,
               e.title, e.start_date, e.end_date, e.location, e.category, e.description
        FROM applications a
        JOIN events e ON e.id = a.event_id
@@ -4040,23 +4040,61 @@ app.post('/api/portal/signup', requireAuth, writeLimiter, async (req, res) => {
       [req.user.email, req.orgId]
     );
     if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
+    const volunteerId = volRows[0].id;
     // Duplicate check: per shift if shiftId provided, else per event
     const dupCheck = shiftId
       ? await pool.query(
           'SELECT id FROM applications WHERE volunteer_id = $1 AND event_id = $2 AND shift_id = $3',
-          [volRows[0].id, eventId, shiftId]
+          [volunteerId, eventId, shiftId]
         )
       : await pool.query(
           'SELECT id FROM applications WHERE volunteer_id = $1 AND event_id = $2 AND shift_id IS NULL',
-          [volRows[0].id, eventId]
+          [volunteerId, eventId]
         );
     if (dupCheck.rows.length) return res.status(409).json({ success: false, error: 'Already signed up for this shift' });
+
+    let signupStatus = 'APPROVED';
+    let waitlistPosition = null;
+
+    // Check capacity and waitlist eligibility for shift signups
+    if (shiftId) {
+      const { rows: eventRows } = await pool.query(
+        'SELECT shifts FROM events WHERE id = $1 AND org_id = $2 LIMIT 1',
+        [eventId, req.orgId]
+      );
+      if (eventRows.length) {
+        const shifts = eventRows[0].shifts ?? [];
+        const shift = shifts.find(s => s.id === shiftId);
+        if (shift) {
+          const { rows: countRows } = await pool.query(
+            "SELECT COUNT(*) AS cnt FROM applications WHERE event_id = $1 AND shift_id = $2 AND org_id = $3 AND status = 'APPROVED'",
+            [eventId, shiftId, req.orgId]
+          );
+          const signedUp = parseInt(countRows[0].cnt, 10);
+          if (signedUp >= (shift.capacity ?? 10)) {
+            if (!shift.permissions?.allowWaitlist) {
+              return res.status(409).json({ success: false, error: 'This shift is full' });
+            }
+            // Shift is full and waitlist is enabled — add to waitlist
+            const { rows: posRows } = await pool.query(
+              "SELECT COALESCE(MAX(waitlist_position), 0) AS max_pos FROM applications WHERE event_id = $1 AND shift_id = $2 AND org_id = $3 AND status = 'WAITLISTED'",
+              [eventId, shiftId, req.orgId]
+            );
+            waitlistPosition = parseInt(posRows[0].max_pos, 10) + 1;
+            signupStatus = 'WAITLISTED';
+          }
+        }
+      }
+    }
+
     const id = crypto.randomUUID();
     await pool.query(
-      'INSERT INTO applications (id, org_id, volunteer_id, event_id, shift_id, status) VALUES ($1, $2, $3, $4, $5, $6)',
-      [id, req.orgId, volRows[0].id, eventId, shiftId || null, 'APPROVED']
+      'INSERT INTO applications (id, org_id, volunteer_id, event_id, shift_id, status, waitlist_position) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [id, req.orgId, volunteerId, eventId, shiftId || null, signupStatus, waitlistPosition]
     );
-    res.status(201).json({ success: true, data: { id } });
+    const notifEvent = signupStatus === 'WAITLISTED' ? 'signup_waitlisted' : 'signup_confirmed';
+    dispatchJobNotif(pool, notifEvent, { orgId: req.orgId, volunteerId }).catch(() => {});
+    res.status(201).json({ success: true, data: { id, status: signupStatus, waitlistPosition } });
   } catch (err) {
     console.error('POST /api/portal/signup error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to sign up' });
@@ -4071,7 +4109,13 @@ app.delete('/api/portal/signup/:eventId', requireAuth, async (req, res) => {
     );
     if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
     const shiftId = req.query.shiftId || null;
+    let deletedStatus = null;
     if (shiftId) {
+      const { rows: existing } = await pool.query(
+        'SELECT id, status FROM applications WHERE volunteer_id = $1 AND event_id = $2 AND shift_id = $3 AND org_id = $4 LIMIT 1',
+        [volRows[0].id, req.params.eventId, shiftId, req.orgId]
+      );
+      if (existing.length) deletedStatus = existing[0].status;
       await pool.query(
         'DELETE FROM applications WHERE volunteer_id = $1 AND event_id = $2 AND shift_id = $3 AND org_id = $4',
         [volRows[0].id, req.params.eventId, shiftId, req.orgId]
@@ -4081,6 +4125,28 @@ app.delete('/api/portal/signup/:eventId', requireAuth, async (req, res) => {
         'DELETE FROM applications WHERE volunteer_id = $1 AND event_id = $2 AND shift_id IS NULL AND org_id = $3',
         [volRows[0].id, req.params.eventId, req.orgId]
       );
+    }
+    // If an APPROVED shift signup was cancelled, promote the next waitlisted volunteer
+    if (shiftId && deletedStatus === 'APPROVED') {
+      const { rows: nextRows } = await pool.query(
+        `SELECT id, volunteer_id FROM applications
+         WHERE event_id = $1 AND shift_id = $2 AND org_id = $3 AND status = 'WAITLISTED'
+         ORDER BY waitlist_position ASC LIMIT 1`,
+        [req.params.eventId, shiftId, req.orgId]
+      );
+      if (nextRows.length) {
+        await pool.query(
+          "UPDATE applications SET status = 'APPROVED', waitlist_position = NULL WHERE id = $1",
+          [nextRows[0].id]
+        );
+        // Renumber remaining waitlist positions
+        await pool.query(
+          `UPDATE applications SET waitlist_position = waitlist_position - 1
+           WHERE event_id = $1 AND shift_id = $2 AND org_id = $3 AND status = 'WAITLISTED'`,
+          [req.params.eventId, shiftId, req.orgId]
+        );
+        dispatchJobNotif(pool, 'signup_confirmed', { orgId: req.orgId, volunteerId: nextRows[0].volunteer_id }).catch(() => {});
+      }
     }
     res.json({ success: true });
   } catch (err) {

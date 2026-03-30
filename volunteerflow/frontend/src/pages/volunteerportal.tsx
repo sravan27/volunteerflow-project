@@ -104,6 +104,7 @@ interface PortalSignup {
   event_id: string;
   shift_id: string | null;
   status: string;
+  waitlist_position: number | null;
   title: string;
   start_date: string | null;
   end_date: string | null;
@@ -1084,7 +1085,13 @@ function MyEventsTab({
                 {s.description && <p className="text-[13.5px] text-neutral-500 dark:text-neutral-400 leading-relaxed mb-4 line-clamp-2">{s.description}</p>}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
-                    <span className="flex items-center gap-1 px-3 py-1.5 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-xs font-bold rounded-full border border-success-200 dark:border-success-800">✓ You're going</span>
+                    {s.status === 'WAITLISTED' ? (
+                      <span className="flex items-center gap-1 px-3 py-1.5 bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-xs font-bold rounded-full border border-amber-200 dark:border-amber-800">
+                        ⏳ Waitlisted{s.waitlist_position ? ` (#${s.waitlist_position})` : ''}
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 px-3 py-1.5 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-xs font-bold rounded-full border border-success-200 dark:border-success-800">✓ You're going</span>
+                    )}
                     {s.shift_id && <span className="text-[11px] text-neutral-400 dark:text-neutral-500 px-1">Shift signup</span>}
                   </div>
                   <button

@@ -1136,6 +1136,8 @@ async function initDb() {
     }
     // Add shift_id column to applications for per-shift signup tracking
     await client.query(`ALTER TABLE applications ADD COLUMN IF NOT EXISTS shift_id TEXT`);
+    // Add waitlist_position for ordered waitlist queue
+    await client.query(`ALTER TABLE applications ADD COLUMN IF NOT EXISTS waitlist_position INTEGER DEFAULT NULL`);
     // Migrate approval templates with outdated "Create your password" wording
     await client.query(
       `UPDATE message_templates
