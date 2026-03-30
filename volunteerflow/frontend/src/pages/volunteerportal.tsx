@@ -2090,17 +2090,36 @@ export default function VolunteerPortal() {
 
   // Load org portal theme and branding (public endpoint — no auth needed)
   useEffect(() => {
-    fetch(`${BASE_URL}/portal/settings/volunteer`)
-      .then(r => r.json())
-      .then((settings: { themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
-        if (settings.themeColors && settings.themeColors.header) {
-          setPortalColors(settings.themeColors);
-          applyPrimaryPalette(settings.themeColors.accent);
-        }
-        if (settings.portalName) setPortalName(settings.portalName);
-        setShowPoweredBy(settings.showPoweredBy !== false);
-      })
-      .catch(() => {});
+    const previewThemeId = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('theme')
+      : null;
+
+    if (previewThemeId) {
+      // Preview mode: apply theme directly from catalog without saving
+      fetch(`${BASE_URL}/portal/themes`)
+        .then(r => r.json())
+        .then((themes: unknown) => {
+          const theme = (themes as Array<{ id: string; colors: PortalColors }>)
+            .find(t => t.id === previewThemeId);
+          if (theme?.colors?.header) {
+            setPortalColors(theme.colors);
+            applyPrimaryPalette(theme.colors.accent);
+          }
+        })
+        .catch(() => {});
+    } else {
+      fetch(`${BASE_URL}/portal/settings/volunteer`)
+        .then(r => r.json())
+        .then((settings: { themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
+          if (settings.themeColors && settings.themeColors.header) {
+            setPortalColors(settings.themeColors);
+            applyPrimaryPalette(settings.themeColors.accent);
+          }
+          if (settings.portalName) setPortalName(settings.portalName);
+          setShowPoweredBy(settings.showPoweredBy !== false);
+        })
+        .catch(() => {});
+    }
   }, []);
 
   // Restore session on mount

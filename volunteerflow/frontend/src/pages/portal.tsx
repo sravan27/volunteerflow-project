@@ -523,10 +523,11 @@ function ThemeMiniPreview({ theme }: { theme: Theme }) {
 
 // ─── Live Preview iframe ──────────────────────────────────────────────────────
 
-function LivePreview({ html, fullscreen, onFullscreen }: { html: string; fullscreen: boolean; onFullscreen: () => void }) {
+function LivePreview({ html, src, fullscreen, onFullscreen }: { html?: string; src?: string; fullscreen: boolean; onFullscreen: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
+    if (!html) return;
     const iframe = iframeRef.current;
     if (!iframe) return;
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
@@ -553,12 +554,20 @@ function LivePreview({ html, fullscreen, onFullscreen }: { html: string; fullscr
           {fullscreen ? <X className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>
       </div>
-      <iframe
-        ref={iframeRef}
-        className="flex-1 w-full border-0"
-        title="Portal Preview"
-        sandbox="allow-same-origin"
-      />
+      {src ? (
+        <iframe
+          src={src}
+          className="flex-1 w-full border-0"
+          title="Portal Preview"
+        />
+      ) : (
+        <iframe
+          ref={iframeRef}
+          className="flex-1 w-full border-0"
+          title="Portal Preview"
+          sandbox="allow-same-origin"
+        />
+      )}
     </div>
   );
 }
@@ -856,7 +865,7 @@ export default function PortalDesignerPage() {
               </div>
               <div className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 h-[480px] bg-white dark:bg-neutral-800">
                 <LivePreview
-                  html={buildThemeHTML(selectedTheme, orgName)}
+                  src={`/volunteerportal?theme=${selectedThemeId}`}
                   fullscreen={false}
                   onFullscreen={() => { setActiveTab('preview'); }}
                 />
@@ -979,7 +988,7 @@ export default function PortalDesignerPage() {
             </div>
             <div className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700" style={{ height: 640 }}>
               <LivePreview
-                html={previewHtml}
+                {...(useCustom ? { html: previewHtml } : { src: `/volunteerportal?theme=${selectedThemeId}` })}
                 fullscreen={false}
                 onFullscreen={() => setFullscreen(true)}
               />
@@ -992,7 +1001,7 @@ export default function PortalDesignerPage() {
       {fullscreen && (
         <div className="fixed inset-0 z-50 bg-white dark:bg-neutral-900 flex flex-col">
           <LivePreview
-            html={previewHtml}
+            {...(useCustom ? { html: previewHtml } : { src: `/volunteerportal?theme=${selectedThemeId}` })}
             fullscreen
             onFullscreen={() => setFullscreen(false)}
           />
