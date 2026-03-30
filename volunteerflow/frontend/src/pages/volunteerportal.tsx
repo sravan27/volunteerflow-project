@@ -2262,30 +2262,33 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
   }, []);
 
   const handleSignup = useCallback(async (eventId: string, shiftId?: string) => {
-    await portalApi.post('/portal/signup', { eventId, shiftId });
-    // Re-fetch signups from the server so My Events is always accurate
-    try {
-      const freshSignups = await portalApi.get<PortalSignup[]>('/portal/my-signups');
-      setSignups(freshSignups ?? []);
-    } catch {
-      // If the re-fetch fails, fall back to an optimistic local update
-      const ev = events.find(e => e.id === eventId);
-      if (ev) {
-        setSignups(prev => [...prev, {
-          id: crypto.randomUUID(),
+    const result = await portalApi.post<{ id: string; status: string; waitlistPosition: number | null }>(
+      '/portal/signup', { eventId, shiftId }
+    );
+    // Immediately add to My Events using data from the POST response (correct status/waitlist)
+    const ev = events.find(e => e.id === eventId);
+    if (ev) {
+      setSignups(prev => {
+        if (prev.some(s => s.event_id === eventId && s.shift_id === (shiftId ?? null))) return prev;
+        return [...prev, {
+          id: result?.id ?? crypto.randomUUID(),
           event_id: eventId,
           shift_id: shiftId ?? null,
-          status: 'APPROVED',
-          waitlist_position: null,
+          status: result?.status ?? 'APPROVED',
+          waitlist_position: result?.waitlistPosition ?? null,
           title: ev.title,
           start_date: ev.startDate,
           end_date: ev.endDate,
           location: ev.location,
           category: ev.category,
           description: ev.description,
-        }]);
-      }
+        }];
+      });
     }
+    // Background re-fetch to reconcile (e.g. if someone else cancelled and we moved up the waitlist)
+    portalApi.get<PortalSignup[]>('/portal/my-signups')
+      .then(fresh => { if (fresh && fresh.length > 0) setSignups(fresh); })
+      .catch(() => {});
     // Update the event card's participant / shift count
     setEvents(prev => prev.map(e => {
       if (e.id !== eventId) return e;
