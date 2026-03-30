@@ -1845,7 +1845,7 @@ export default function Events() {
           <Field label="Repeat">
             <select
               value={editingEvent.recurrenceType ?? ''}
-              onChange={(e) => updateField('recurrenceType', e.target.value || null)}
+              onChange={(e) => updateField('recurrenceType', (e.target.value || null) as VolunteerEvent['recurrenceType'])}
               className={inputClass}
             >
               <option value="">Does not repeat</option>
