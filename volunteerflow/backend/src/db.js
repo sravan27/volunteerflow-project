@@ -1168,6 +1168,18 @@ async function initDb() {
       )
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_milestones_volunteer ON milestones(volunteer_id, org_id)`);
+    // Per-org milestone definition config (enabled/disabled per type+value)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS milestone_defs (
+        id       TEXT    PRIMARY KEY,
+        org_id   TEXT    NOT NULL,
+        type     TEXT    NOT NULL,
+        value    INTEGER NOT NULL,
+        enabled  BOOLEAN NOT NULL DEFAULT true,
+        UNIQUE (org_id, type, value)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_milestone_defs_org ON milestone_defs(org_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

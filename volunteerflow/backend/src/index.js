@@ -283,6 +283,29 @@ const MILESTONE_DEFS = [
   { type: 'anniversary', value: 10, name: '10-Year Anniversary', icon: '👑', color: '#8b5cf6', description: '10 years of volunteering' },
 ];
 
+// Seed default milestone defs for an org if not yet seeded, then return enabled ones
+async function getEnabledMilestoneDefs(pool, orgId) {
+  const { rows: existing } = await pool.query(
+    'SELECT type, value, enabled FROM milestone_defs WHERE org_id = $1',
+    [orgId]
+  );
+  if (existing.length === 0) {
+    // First access: seed all defaults as enabled
+    for (const def of MILESTONE_DEFS) {
+      await pool.query(
+        `INSERT INTO milestone_defs (id, org_id, type, value, enabled)
+         VALUES ($1, $2, $3, $4, true) ON CONFLICT (org_id, type, value) DO NOTHING`,
+        [`mdef_${orgId}_${def.type}_${def.value}`, orgId, def.type, def.value]
+      );
+    }
+    return MILESTONE_DEFS;
+  }
+  const enabledSet = new Set(
+    existing.filter(r => r.enabled).map(r => `${r.type}:${r.value}`)
+  );
+  return MILESTONE_DEFS.filter(d => enabledSet.has(`${d.type}:${d.value}`));
+}
+
 async function checkAndAwardMilestones(pool, orgId, volunteerId) {
   try {
     const { rows: vRows } = await pool.query(
@@ -310,7 +333,8 @@ async function checkAndAwardMilestones(pool, orgId, volunteerId) {
     );
     const existingSet = new Set(existingRows.map(m => `${m.type}:${m.value}`));
 
-    const newMilestones = MILESTONE_DEFS.filter(def => {
+    const enabledDefs = await getEnabledMilestoneDefs(pool, orgId);
+    const newMilestones = enabledDefs.filter(def => {
       if (existingSet.has(`${def.type}:${def.value}`)) return false;
       if (def.type === 'hours') return hours >= def.value;
       if (def.type === 'events') return eventCount >= def.value;
@@ -6200,6 +6224,90 @@ app.get('/api/volunteers/:id/milestones', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('GET /api/volunteers/:id/milestones error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch milestones' });
+  }
+});
+
+// ── Milestone settings (admin) ───────────────────────────────────────────────
+
+// GET /api/milestones/defs — return all default milestone defs with enabled state for this org
+app.get('/api/milestones/defs', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT type, value, enabled FROM milestone_defs WHERE org_id = $1',
+      [req.orgId]
+    );
+    if (rows.length === 0) {
+      // Seed defaults, return all enabled
+      for (const def of MILESTONE_DEFS) {
+        await pool.query(
+          `INSERT INTO milestone_defs (id, org_id, type, value, enabled)
+           VALUES ($1, $2, $3, $4, true) ON CONFLICT (org_id, type, value) DO NOTHING`,
+          [`mdef_${req.orgId}_${def.type}_${def.value}`, req.orgId, def.type, def.value]
+        );
+      }
+      return res.json({ success: true, data: MILESTONE_DEFS.map(d => ({ ...d, enabled: true })) });
+    }
+    // Merge stored state with MILESTONE_DEFS metadata
+    const stateMap = new Map(rows.map(r => [`${r.type}:${r.value}`, r.enabled]));
+    const data = MILESTONE_DEFS.map(d => ({
+      ...d,
+      enabled: stateMap.get(`${d.type}:${d.value}`) !== false,
+    }));
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('GET /api/milestones/defs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to load milestone settings' });
+  }
+});
+
+// PUT /api/milestones/defs — update enabled/disabled state; retroactively award newly-enabled ones
+app.put('/api/milestones/defs', requireAuth, async (req, res) => {
+  try {
+    const { defs } = req.body; // [{ type, value, enabled }]
+    if (!Array.isArray(defs)) return res.status(400).json({ success: false, error: 'defs must be an array' });
+
+    for (const d of defs) {
+      if (!d.type || d.value == null) continue;
+      await pool.query(
+        `INSERT INTO milestone_defs (id, org_id, type, value, enabled)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (org_id, type, value) DO UPDATE SET enabled = EXCLUDED.enabled`,
+        [`mdef_${req.orgId}_${d.type}_${d.value}`, req.orgId, d.type, d.value, d.enabled !== false]
+      );
+    }
+
+    // Retroactively check all org volunteers in the background
+    pool.query(
+      "SELECT id FROM volunteers WHERE org_id = $1 AND status != 'inactive'",
+      [req.orgId]
+    ).then(({ rows }) => {
+      for (const v of rows) {
+        checkAndAwardMilestones(pool, req.orgId, v.id).catch(() => {});
+      }
+    }).catch(() => {});
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('PUT /api/milestones/defs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update milestone settings' });
+  }
+});
+
+// POST /api/milestones/recalculate — run milestone check for every volunteer in the org
+app.post('/api/milestones/recalculate', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT id FROM volunteers WHERE org_id = $1 AND status != 'inactive'",
+      [req.orgId]
+    );
+    // Fire-and-forget per volunteer
+    for (const v of rows) {
+      checkAndAwardMilestones(pool, req.orgId, v.id).catch(() => {});
+    }
+    res.json({ success: true, queued: rows.length });
+  } catch (err) {
+    console.error('POST /api/milestones/recalculate error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to start recalculation' });
   }
 });
 
