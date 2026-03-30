@@ -117,6 +117,11 @@ interface PortalSignup {
   shift_end_time?: string | null;
 }
 
+interface Availability {
+  days: string[];
+  times: string[];
+}
+
 interface VolunteerProfile {
   id: string;
   firstName: string;
@@ -127,6 +132,7 @@ interface VolunteerProfile {
   joinDate: string;
   hoursContributed: number;
   status: string;
+  availability?: Availability | null;
 }
 
 interface PortalBadge {
@@ -689,10 +695,53 @@ function HomeTab({
   );
 }
 
+// ─── Availability helpers ─────────────────────────────────────────────────────
+
+const AVAIL_DAYS = [
+  { key: 'mon', label: 'Mon' }, { key: 'tue', label: 'Tue' }, { key: 'wed', label: 'Wed' },
+  { key: 'thu', label: 'Thu' }, { key: 'fri', label: 'Fri' }, { key: 'sat', label: 'Sat' },
+  { key: 'sun', label: 'Sun' },
+];
+const AVAIL_TIMES = [
+  { key: 'morning',   label: 'Morning',   sub: 'Before noon' },
+  { key: 'afternoon', label: 'Afternoon', sub: '12pm – 5pm'  },
+  { key: 'evening',   label: 'Evening',   sub: 'After 5pm'   },
+];
+
+function parseTimeMins(t: string): number | null {
+  const m = t.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  const ampm = (m[3] || '').toUpperCase();
+  if (ampm === 'PM' && h !== 12) h += 12;
+  if (ampm === 'AM' && h === 12) h = 0;
+  return h * 60 + min;
+}
+
+function getAvailabilityHint(shift: EventShift, avail: Availability | null | undefined): string | null {
+  if (!avail || (!avail.days.length && !avail.times.length)) return null;
+  const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  let dayMismatch = false;
+  let timeMismatch = false;
+  if (avail.days.length && shift.date) {
+    const shiftDay = DAY_KEYS[new Date(shift.date + 'T00:00').getDay()];
+    dayMismatch = !avail.days.includes(shiftDay);
+  }
+  if (avail.times.length && shift.startTime) {
+    const mins = parseTimeMins(shift.startTime);
+    if (mins !== null) {
+      const bucket = mins < 720 ? 'morning' : mins < 1020 ? 'afternoon' : 'evening';
+      timeMismatch = !avail.times.includes(bucket);
+    }
+  }
+  return (dayMismatch || timeMismatch) ? 'Outside your usual availability' : null;
+}
+
 // ─── Shift List View (drill-down from an event card) ─────────────────────────
 
 function ShiftListView({
-  event: initialEvent, signups, onBack, onSignup, onCancel, showToast,
+  event: initialEvent, signups, onBack, onSignup, onCancel, showToast, availability,
 }: {
   event: PortalEvent;
   signups: PortalSignup[];
@@ -700,6 +749,7 @@ function ShiftListView({
   onSignup: (eventId: string, shiftId?: string) => Promise<void>;
   onCancel: (eventId: string, shiftId?: string) => Promise<void>;
   showToast: (msg: string) => void;
+  availability?: Availability | null;
 }) {
   const [event, setEvent] = useState<PortalEvent>(initialEvent);
   // Only block rendering if we have no cached shifts yet — show immediately if list already had them
@@ -836,6 +886,11 @@ function ShiftListView({
                       {shift.description && (
                         <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1.5 leading-relaxed">{shift.description}</p>
                       )}
+                      {(() => { const hint = getAvailabilityHint(shift, availability); return hint ? (
+                        <p className="mt-1.5 text-xs font-medium text-warning-600 dark:text-warning-400 flex items-center gap-1">
+                          <span>⚠️</span>{hint}
+                        </p>
+                      ) : null; })()}
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex-1 min-w-[100px]">
@@ -1095,13 +1150,14 @@ function PortalCalendarView({
 }
 
 function EventsTab({
-  events, signups, onSignup, onCancel, showToast,
+  events, signups, onSignup, onCancel, showToast, availability,
 }: {
   events: PortalEvent[];
   signups: PortalSignup[];
   onSignup: (eventId: string, shiftId?: string) => Promise<void>;
   onCancel: (eventId: string, shiftId?: string) => Promise<void>;
   showToast: (msg: string) => void;
+  availability?: Availability | null;
 }) {
   const [selectedEvent, setSelectedEvent] = useState<PortalEvent | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'month' | 'week'>('list');
@@ -1124,6 +1180,7 @@ function EventsTab({
         onSignup={onSignup}
         onCancel={onCancel}
         showToast={showToast}
+        availability={availability}
       />
     );
   }
@@ -1993,6 +2050,11 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
   const [showPws, setShowPws] = useState({ current: false, next: false, confirm: false });
   const [saving, setSaving]   = useState(false);
   const [savingPw, setSavingPw] = useState(false);
+  const [availability, setAvailability] = useState<Availability>({
+    days:  profile.availability?.days  ?? [],
+    times: profile.availability?.times ?? [],
+  });
+  const [savingAvail, setSavingAvail] = useState(false);
   const [badges, setBadges]   = useState<PortalBadge[]>([]);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
@@ -2040,6 +2102,25 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
       showToast(`❌ ${err instanceof Error ? err.message : 'Failed to save'}`);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleAvail = (type: 'days' | 'times', key: string) =>
+    setAvailability(a => ({
+      ...a,
+      [type]: a[type].includes(key) ? a[type].filter(k => k !== key) : [...a[type], key],
+    }));
+
+  const saveAvailability = async () => {
+    setSavingAvail(true);
+    try {
+      await portalApi.put('/portal/profile', { availability });
+      onProfileUpdate({ ...profile, availability });
+      showToast('✅ Availability saved!');
+    } catch (err) {
+      showToast(`❌ ${err instanceof Error ? err.message : 'Failed to save'}`);
+    } finally {
+      setSavingAvail(false);
     }
   };
 
@@ -2172,6 +2253,47 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
         </div>
         <button onClick={save} disabled={saving} className="w-full py-2.5 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors">
           {saving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </div>
+
+      {/* Availability */}
+      <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">
+        <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-1">My Availability</p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">We'll flag shifts outside these preferences — you can still sign up for any shift.</p>
+        <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-2">Days</p>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {AVAIL_DAYS.map(({ key, label }) => {
+            const on = availability.days.includes(key);
+            return (
+              <button key={key} onClick={() => toggleAvail('days', key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  on ? 'bg-primary-600 dark:bg-primary-500 border-primary-600 dark:border-primary-500 text-white'
+                     : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:border-primary-400 dark:hover:border-primary-500'
+                }`}
+              >{label}</button>
+            );
+          })}
+        </div>
+        <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-2">Time of day</p>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {AVAIL_TIMES.map(({ key, label, sub }) => {
+            const on = availability.times.includes(key);
+            return (
+              <button key={key} onClick={() => toggleAvail('times', key)}
+                className={`flex flex-col items-start px-3 py-2 rounded-lg text-xs border transition-colors ${
+                  on ? 'bg-primary-600 dark:bg-primary-500 border-primary-600 dark:border-primary-500 text-white'
+                     : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:border-primary-400 dark:hover:border-primary-500'
+                }`}
+              >
+                <span className="font-semibold">{label}</span>
+                <span className={`text-[10px] ${on ? 'text-white/70' : 'text-neutral-400 dark:text-neutral-500'}`}>{sub}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button onClick={saveAvailability} disabled={savingAvail}
+          className="w-full py-2.5 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors">
+          {savingAvail ? 'Saving…' : 'Save Availability'}
         </button>
       </div>
 
@@ -2557,7 +2679,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
       <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} />
       <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
         {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} />}
-        {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} />}
+        {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} availability={profile?.availability} />}
         {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} />}
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}

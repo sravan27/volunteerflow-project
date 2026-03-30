@@ -3978,6 +3978,7 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
       joinDate: v.join_date || v.created_at,
       hoursContributed: v.hours_contributed || 0,
       status: v.status,
+      availability: v.availability ?? null,
     }});
   } catch (err) {
     console.error('GET /api/portal/profile error:', err.message);
@@ -3987,7 +3988,7 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
 
 app.put('/api/portal/profile', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { firstName, lastName, phone } = req.body;
+    const { firstName, lastName, phone, availability } = req.body;
     const { rows } = await pool.query(
       'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
       [req.user.email, req.orgId]
@@ -4001,6 +4002,12 @@ app.put('/api/portal/profile', requireAuth, writeLimiter, async (req, res) => {
        WHERE id = $4`,
       [firstName || null, lastName || null, phone ?? null, rows[0].id]
     );
+    if (availability !== undefined) {
+      const avail = (availability && typeof availability === 'object' &&
+        Array.isArray(availability.days) && Array.isArray(availability.times))
+        ? JSON.stringify(availability) : null;
+      await pool.query('UPDATE volunteers SET availability = $1 WHERE id = $2', [avail, rows[0].id]);
+    }
     res.json({ success: true });
   } catch (err) {
     console.error('PUT /api/portal/profile error:', err.message);
