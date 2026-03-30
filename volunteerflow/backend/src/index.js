@@ -4078,6 +4078,47 @@ app.post('/api/portal/signup', requireAuth, writeLimiter, async (req, res) => {
         const shifts = eventRows[0].shifts ?? [];
         const shift = shifts.find(s => s.id === shiftId);
         if (shift) {
+          // Conflict detection: check for time overlap with other approved shifts
+          if (shift.date && shift.startTime && shift.endTime) {
+            const { rows: existingShifts } = await pool.query(
+              `SELECT e2.title AS event_title,
+                      (SELECT elem->>'name' FROM jsonb_array_elements(COALESCE(e2.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = a.shift_id LIMIT 1) AS shift_name,
+                      (SELECT elem->>'date' FROM jsonb_array_elements(COALESCE(e2.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = a.shift_id LIMIT 1) AS shift_date,
+                      (SELECT elem->>'startTime' FROM jsonb_array_elements(COALESCE(e2.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = a.shift_id LIMIT 1) AS shift_start,
+                      (SELECT elem->>'endTime' FROM jsonb_array_elements(COALESCE(e2.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = a.shift_id LIMIT 1) AS shift_end
+               FROM applications a
+               JOIN events e2 ON e2.id = a.event_id
+               WHERE a.volunteer_id = $1 AND a.org_id = $2 AND a.status = 'APPROVED' AND a.shift_id IS NOT NULL`,
+              [volunteerId, req.orgId]
+            );
+            const parseTime = t => {
+              const m = String(t).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+              if (!m) return null;
+              let h = parseInt(m[1], 10);
+              const min = parseInt(m[2], 10);
+              const ampm = (m[3] || '').toUpperCase();
+              if (ampm === 'PM' && h !== 12) h += 12;
+              if (ampm === 'AM' && h === 12) h = 0;
+              return h * 60 + min;
+            };
+            const newStart = parseTime(shift.startTime);
+            const newEnd   = parseTime(shift.endTime);
+            if (newStart !== null && newEnd !== null) {
+              for (const ex of existingShifts) {
+                if (ex.shift_date !== shift.date) continue;
+                const exStart = parseTime(ex.shift_start);
+                const exEnd   = parseTime(ex.shift_end);
+                if (exStart === null || exEnd === null) continue;
+                if (newStart < exEnd && exStart < newEnd) {
+                  return res.status(409).json({
+                    success: false,
+                    error: `Schedule conflict: you're already signed up for "${ex.shift_name}" (${ex.event_title}) at ${ex.shift_start}–${ex.shift_end}`
+                  });
+                }
+              }
+            }
+          }
+
           const { rows: countRows } = await pool.query(
             "SELECT COUNT(*) AS cnt FROM applications WHERE event_id = $1 AND shift_id = $2 AND org_id = $3 AND status = 'APPROVED'",
             [eventId, shiftId, req.orgId]
