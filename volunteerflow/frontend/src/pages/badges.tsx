@@ -17,6 +17,8 @@ import {
   Star,
   RefreshCw,
   AlertCircle,
+  Crown,
+  CheckCircle2,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -281,7 +283,158 @@ function IssueModal({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-type PageTab = 'issued' | 'types';
+type PageTab = 'issued' | 'types' | 'milestones';
+
+// ─── Milestones Tab ────────────────────────────────────────────────────────────
+
+interface MilestoneDef {
+  type: string;
+  value: number;
+  name: string;
+  icon: string;
+  color: string;
+  description: string;
+  enabled: boolean;
+}
+
+const MILESTONE_GROUPS = [
+  { key: 'hours',       label: 'Hours Volunteered', emoji: '⏱️' },
+  { key: 'events',      label: 'Events Attended',   emoji: '🎯' },
+  { key: 'anniversary', label: 'Anniversaries',     emoji: '🎂' },
+];
+
+function MilestonesTab() {
+  const [defs, setDefs] = useState<MilestoneDef[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+
+  const showToast = (msg: string, ok = true) => {
+    setToast({ msg, ok });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  useEffect(() => {
+    api.get<MilestoneDef[]>('/milestones/defs')
+      .then(res => setDefs(Array.isArray(res) ? res : []))
+      .catch(() => showToast('Failed to load milestone settings', false))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const toggle = (type: string, value: number) => {
+    setDefs(prev => prev.map(d =>
+      d.type === type && d.value === value ? { ...d, enabled: !d.enabled } : d
+    ));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put('/milestones/defs', { defs: defs.map(d => ({ type: d.type, value: d.value, enabled: d.enabled })) });
+      showToast('Saved! Retroactive check running in the background.');
+    } catch {
+      showToast('Failed to save milestone settings', false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const recalculate = async () => {
+    setRecalculating(true);
+    try {
+      const res = await api.post<{ queued: number }>('/milestones/recalculate', {});
+      showToast(`Recalculating for ${(res as any).queued ?? 0} volunteer(s) in the background.`);
+    } catch {
+      showToast('Recalculation failed', false);
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          Toggle which milestones volunteers can earn. Saving runs a retroactive check for all volunteers.
+        </p>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            onClick={recalculate}
+            disabled={recalculating}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-neutral-600 dark:text-neutral-400 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${recalculating ? 'animate-spin' : ''}`} />
+            {recalculating ? 'Running…' : 'Recalculate All'}
+          </button>
+          <Button onClick={save} disabled={saving}>
+            {saving ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </div>
+      </div>
+
+      {MILESTONE_GROUPS.map(group => {
+        const groupDefs = defs.filter(d => d.type === group.key);
+        return (
+          <Card key={group.key} className="p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <span className="text-lg">{group.emoji}</span>
+              <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{group.label}</h3>
+            </div>
+            <div className="space-y-2">
+              {groupDefs.map(def => (
+                <div
+                  key={`${def.type}:${def.value}`}
+                  className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50"
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-lg flex-shrink-0"
+                      style={{ backgroundColor: def.color + '22', border: `2px solid ${def.color}44` }}
+                    >
+                      {def.icon}
+                    </div>
+                    <div>
+                      <p className={`text-sm font-medium ${def.enabled ? 'text-neutral-900 dark:text-neutral-100' : 'text-neutral-400 dark:text-neutral-600 line-through'}`}>
+                        {def.name}
+                      </p>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400">{def.description}</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => toggle(def.type, def.value)}
+                    className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                      def.enabled ? 'bg-primary-600' : 'bg-neutral-200 dark:bg-neutral-700'
+                    }`}
+                    role="switch"
+                    aria-checked={def.enabled}
+                  >
+                    <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${def.enabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })}
+
+      {toast && (
+        <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white ${toast.ok ? 'bg-success-600' : 'bg-danger-600'}`}>
+          {toast.ok ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
+          {toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function BadgesPage() {
   const [badgeTypes, setBadgeTypes] = useState<BadgeType[]>([]);
@@ -422,12 +575,18 @@ export default function BadgesPage() {
                 <Plus className="w-4 h-4" /> New badge type
               </Button>
             )}
+            {tab === 'milestones' && (
+              <div className="flex items-center gap-1.5 text-xs text-neutral-400 dark:text-neutral-500">
+                <Crown className="w-3.5 h-3.5" />
+                Auto-awarded when earned
+              </div>
+            )}
           </div>
         </div>
 
         {/* Tabs */}
         <div className="flex gap-1 mb-6 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl w-fit">
-          {([{ id: 'issued', label: `Issued (${issued.length})` }, { id: 'types', label: `Badge Types (${badgeTypes.length})` }] as const).map((t) => (
+          {([{ id: 'issued', label: `Issued (${issued.length})` }, { id: 'types', label: `Badge Types (${badgeTypes.length})` }, { id: 'milestones', label: 'Milestones' }] as const).map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
@@ -566,6 +725,9 @@ export default function BadgesPage() {
                 ))}
               </div>
             )}
+
+            {/* Milestones */}
+            {tab === 'milestones' && <MilestonesTab />}
           </>
         )}
       </div>
