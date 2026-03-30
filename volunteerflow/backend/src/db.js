@@ -705,6 +705,8 @@ const SCHEMA_SQL = `
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
   CREATE INDEX IF NOT EXISTS idx_waiver_templates_org_id ON waiver_templates(org_id);
+  ALTER TABLE waiver_templates ADD COLUMN IF NOT EXISTS require_signature BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE waiver_templates ADD COLUMN IF NOT EXISTS require_date      BOOLEAN NOT NULL DEFAULT false;
 
   CREATE TABLE IF NOT EXISTS waiver_signatures (
     id                  TEXT        PRIMARY KEY,
@@ -716,7 +718,9 @@ const SCHEMA_SQL = `
     volunteer_email     TEXT        NOT NULL DEFAULT '',
     signed_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ip_address          TEXT        NOT NULL DEFAULT '',
-    user_agent          TEXT        NOT NULL DEFAULT ''
+    user_agent          TEXT        NOT NULL DEFAULT '',
+    signature_data      TEXT        NOT NULL DEFAULT '',
+    signed_date         TEXT        NOT NULL DEFAULT ''
   );
   CREATE INDEX IF NOT EXISTS idx_waiver_signatures_org_id       ON waiver_signatures(org_id);
   CREATE INDEX IF NOT EXISTS idx_waiver_signatures_volunteer_id ON waiver_signatures(volunteer_id);

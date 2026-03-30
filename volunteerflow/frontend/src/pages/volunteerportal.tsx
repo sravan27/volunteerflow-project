@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from 'react';
+﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 
 // ─── Portal API client (uses separate vp_token to avoid conflicts with staff auth) ──
@@ -144,6 +144,8 @@ interface PortalWaiver {
   signed: boolean;
   signedAt: string | null;
   signedVersion: number | null;
+  requireSignature: boolean;
+  requireDate: boolean;
 }
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
@@ -1711,19 +1713,112 @@ function ProfileTab({ profile, onProfileUpdate, showToast }: {
 
 // ─── Waivers Tab ──────────────────────────────────────────────────────────────
 
+function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawing   = useRef(false);
+
+  const getPos = (e: MouseEvent | TouchEvent, canvas: HTMLCanvasElement) => {
+    const rect = canvas.getBoundingClientRect();
+    if ('touches' in e) {
+      return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
+    }
+    return { x: (e as MouseEvent).clientX - rect.left, y: (e as MouseEvent).clientY - rect.top };
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d')!;
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const start = (e: MouseEvent | TouchEvent) => {
+      e.preventDefault();
+      drawing.current = true;
+      const { x, y } = getPos(e, canvas);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    };
+    const move = (e: MouseEvent | TouchEvent) => {
+      if (!drawing.current) return;
+      e.preventDefault();
+      const { x, y } = getPos(e, canvas);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    };
+    const end = () => {
+      if (!drawing.current) return;
+      drawing.current = false;
+      onChange(canvas.toDataURL('image/png'));
+    };
+
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    canvas.addEventListener('mouseup', end);
+    canvas.addEventListener('touchstart', start, { passive: false });
+    canvas.addEventListener('touchmove', move, { passive: false });
+    canvas.addEventListener('touchend', end);
+    return () => {
+      canvas.removeEventListener('mousedown', start);
+      canvas.removeEventListener('mousemove', move);
+      canvas.removeEventListener('mouseup', end);
+      canvas.removeEventListener('touchstart', start);
+      canvas.removeEventListener('touchmove', move);
+      canvas.removeEventListener('touchend', end);
+    };
+  }, [onChange]);
+
+  const clear = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height);
+    onChange('');
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Draw your signature below</p>
+        <button type="button" onClick={clear} className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 underline">Clear</button>
+      </div>
+      <canvas
+        ref={canvasRef}
+        width={480}
+        height={120}
+        className="w-full h-28 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-900 cursor-crosshair touch-none"
+      />
+    </div>
+  );
+}
+
 function WaiversTab({ waivers, onSigned, showToast }: { waivers: PortalWaiver[]; onSigned: (id: string) => void; showToast: (msg: string) => void }) {
   const [expanded, setExpanded]   = useState<string | null>(null);
   const [signing, setSigning]     = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+  const [signatures, setSignatures] = useState<Record<string, string>>({});
+  const [signDates, setSignDates]   = useState<Record<string, string>>({});
 
   const pending  = waivers.filter(w => !w.signed);
   const signed   = waivers.filter(w => w.signed);
 
+  const canSign = (w: PortalWaiver) => {
+    if (!confirmed[w.id]) return false;
+    if (w.requireSignature && !signatures[w.id]) return false;
+    if (w.requireDate && !signDates[w.id]) return false;
+    return true;
+  };
+
   const handleSign = async (waiver: PortalWaiver) => {
-    if (!confirmed[waiver.id]) return;
+    if (!canSign(waiver)) return;
     setSigning(waiver.id);
     try {
-      await portalApi.post('/portal/waivers/sign', { templateId: waiver.id });
+      await portalApi.post('/portal/waivers/sign', {
+        templateId: waiver.id,
+        signatureData: signatures[waiver.id] ?? '',
+        signedDate: signDates[waiver.id] ?? '',
+      });
       onSigned(waiver.id);
       setExpanded(null);
       setConfirmed(prev => ({ ...prev, [waiver.id]: false }));
@@ -1773,6 +1868,22 @@ function WaiversTab({ waivers, onSigned, showToast }: { waivers: PortalWaiver[];
                     <div className="mt-3 bg-neutral-50 dark:bg-neutral-900 rounded-lg p-3 max-h-64 overflow-y-auto">
                       <pre className="text-xs text-neutral-700 dark:text-neutral-300 whitespace-pre-wrap font-sans leading-relaxed">{w.content}</pre>
                     </div>
+                    {w.requireSignature && (
+                      <div className="mt-4">
+                        <SignaturePad onChange={dataUrl => setSignatures(prev => ({ ...prev, [w.id]: dataUrl }))} />
+                      </div>
+                    )}
+                    {w.requireDate && (
+                      <div className="mt-3">
+                        <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Date signed</label>
+                        <input
+                          type="date"
+                          value={signDates[w.id] ?? ''}
+                          onChange={e => setSignDates(prev => ({ ...prev, [w.id]: e.target.value }))}
+                          className="w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 rounded-lg px-3 py-2 text-sm text-neutral-800 dark:text-neutral-200 outline-none focus:ring-2 focus:ring-primary-500"
+                        />
+                      </div>
+                    )}
                     <label className="flex items-start gap-2.5 mt-4 cursor-pointer">
                       <input
                         type="checkbox"
@@ -1786,7 +1897,7 @@ function WaiversTab({ waivers, onSigned, showToast }: { waivers: PortalWaiver[];
                     </label>
                     <button
                       onClick={() => handleSign(w)}
-                      disabled={!confirmed[w.id] || signing === w.id}
+                      disabled={!canSign(w) || signing === w.id}
                       className="mt-3 w-full py-2.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-colors"
                     >
                       {signing === w.id ? 'Signing…' : 'Sign Waiver'}

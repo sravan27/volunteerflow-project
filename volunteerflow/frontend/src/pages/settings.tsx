@@ -3797,6 +3797,8 @@ interface WaiverTemplate {
   version: number;
   isRequired: boolean;
   isActive: boolean;
+  requireSignature: boolean;
+  requireDate: boolean;
   signatureCount: number;
   createdAt: string;
   updatedAt: string;
@@ -3811,7 +3813,7 @@ function WaiversTab() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', content: '', isRequired: false, isActive: true });
+  const [form, setForm] = useState({ name: '', content: '', isRequired: false, isActive: true, requireSignature: false, requireDate: false });
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -3823,14 +3825,14 @@ function WaiversTab() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: '', content: '', isRequired: false, isActive: true });
+    setForm({ name: '', content: '', isRequired: false, isActive: true, requireSignature: false, requireDate: false });
     setSaveError('');
     setModalOpen(true);
   };
 
   const openEdit = (t: WaiverTemplate) => {
     setEditing(t);
-    setForm({ name: t.name, content: t.content, isRequired: t.isRequired, isActive: t.isActive });
+    setForm({ name: t.name, content: t.content, isRequired: t.isRequired, isActive: t.isActive, requireSignature: t.requireSignature ?? false, requireDate: t.requireDate ?? false });
     setSaveError('');
     setModalOpen(true);
   };
@@ -3843,7 +3845,7 @@ function WaiversTab() {
       if (editing) {
         const res: any = await api.put(`/waivers/templates/${editing.id}`, form);
         setTemplates(ts => ts.map(t => t.id === editing.id
-          ? { ...t, ...res.data, isRequired: form.isRequired, isActive: form.isActive }
+          ? { ...t, ...res.data, isRequired: form.isRequired, isActive: form.isActive, requireSignature: form.requireSignature, requireDate: form.requireDate }
           : t
         ));
       } else {
@@ -4021,7 +4023,7 @@ function WaiversTab() {
                   placeholder="By signing this waiver, I acknowledge that..."
                 />
               </Field>
-              <div className="flex items-center gap-6">
+              <div className="grid grid-cols-2 gap-4">
                 <div className="flex items-center gap-3">
                   <Toggle checked={form.isRequired} onChange={() => setForm(f => ({ ...f, isRequired: !f.isRequired }))} />
                   <div>
@@ -4034,6 +4036,20 @@ function WaiversTab() {
                   <div>
                     <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Active</p>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400">Show to volunteers in the portal</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Toggle checked={form.requireSignature} onChange={() => setForm(f => ({ ...f, requireSignature: !f.requireSignature }))} />
+                  <div>
+                    <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Require Signature</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">Volunteers must draw their signature</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Toggle checked={form.requireDate} onChange={() => setForm(f => ({ ...f, requireDate: !f.requireDate }))} />
+                  <div>
+                    <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Require Date</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">Volunteers must enter the date signed</p>
                   </div>
                 </div>
               </div>

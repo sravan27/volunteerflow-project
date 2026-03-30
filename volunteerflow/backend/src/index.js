@@ -5559,6 +5559,8 @@ app.get('/api/waivers/templates', requireAuth, requirePlan('grow'), async (req, 
     res.json({ success: true, data: rows.map(r => ({
       id: r.id, name: r.name, content: r.content, version: r.version,
       isRequired: r.is_required, isActive: r.is_active,
+      requireSignature: r.require_signature ?? false,
+      requireDate: r.require_date ?? false,
       signatureCount: r.signature_count, createdAt: r.created_at, updatedAt: r.updated_at,
     })) });
   } catch (err) {
@@ -5569,19 +5571,21 @@ app.get('/api/waivers/templates', requireAuth, requirePlan('grow'), async (req, 
 
 app.post('/api/waivers/templates', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
-    const { name, content = '', isRequired = false, isActive = true } = req.body;
+    const { name, content = '', isRequired = false, isActive = true, requireSignature = false, requireDate = false } = req.body;
     if (!name?.trim()) return res.status(400).json({ success: false, error: 'Name is required' });
     const id = `wt_${generateId()}`;
     const { rows } = await pool.query(
-      `INSERT INTO waiver_templates (id, org_id, name, content, is_required, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO waiver_templates (id, org_id, name, content, is_required, is_active, require_signature, require_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [id, req.orgId, name.trim(), content, !!isRequired, !!isActive]
+      [id, req.orgId, name.trim(), content, !!isRequired, !!isActive, !!requireSignature, !!requireDate]
     );
     logAudit({ req, category: 'waiver', verb: 'created', resource: name.trim() });
     res.status(201).json({ success: true, data: {
       id: rows[0].id, name: rows[0].name, content: rows[0].content, version: rows[0].version,
       isRequired: rows[0].is_required, isActive: rows[0].is_active,
+      requireSignature: rows[0].require_signature ?? false,
+      requireDate: rows[0].require_date ?? false,
       signatureCount: 0, createdAt: rows[0].created_at, updatedAt: rows[0].updated_at,
     } });
   } catch (err) {
@@ -5592,7 +5596,7 @@ app.post('/api/waivers/templates', requireAuth, requirePlan('grow'), async (req,
 
 app.put('/api/waivers/templates/:id', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
-    const { name, content, isRequired, isActive } = req.body;
+    const { name, content, isRequired, isActive, requireSignature, requireDate } = req.body;
     const { rows: existing } = await pool.query(
       'SELECT * FROM waiver_templates WHERE id = $1 AND org_id = $2',
       [req.params.id, req.orgId]
@@ -5603,20 +5607,26 @@ app.put('/api/waivers/templates/:id', requireAuth, requirePlan('grow'), async (r
     const bumpVersion = newContent !== cur.content;
     const { rows } = await pool.query(
       `UPDATE waiver_templates SET
-         name        = COALESCE($1, name),
-         content     = $2,
-         version     = CASE WHEN $3 THEN version + 1 ELSE version END,
-         is_required = COALESCE($4, is_required),
-         is_active   = COALESCE($5, is_active),
-         updated_at  = NOW()
+         name               = COALESCE($1, name),
+         content            = $2,
+         version            = CASE WHEN $3 THEN version + 1 ELSE version END,
+         is_required        = COALESCE($4, is_required),
+         is_active          = COALESCE($5, is_active),
+         require_signature  = COALESCE($8, require_signature),
+         require_date       = COALESCE($9, require_date),
+         updated_at         = NOW()
        WHERE id = $6 AND org_id = $7
        RETURNING *`,
-      [name ?? null, newContent, bumpVersion, isRequired ?? null, isActive ?? null, req.params.id, req.orgId]
+      [name ?? null, newContent, bumpVersion, isRequired ?? null, isActive ?? null, req.params.id, req.orgId,
+       requireSignature !== undefined ? !!requireSignature : null,
+       requireDate !== undefined ? !!requireDate : null]
     );
     logAudit({ req, category: 'waiver', verb: 'updated', resource: rows[0].name });
     res.json({ success: true, data: {
       id: rows[0].id, name: rows[0].name, content: rows[0].content, version: rows[0].version,
       isRequired: rows[0].is_required, isActive: rows[0].is_active,
+      requireSignature: rows[0].require_signature ?? false,
+      requireDate: rows[0].require_date ?? false,
       createdAt: rows[0].created_at, updatedAt: rows[0].updated_at,
     } });
   } catch (err) {
@@ -5698,6 +5708,8 @@ app.get('/api/portal/waivers', requireAuth, async (req, res) => {
     const sigMap = new Map(sigs.map(s => [s.waiver_template_id, s]));
     res.json({ success: true, data: templates.map(t => ({
       id: t.id, name: t.name, content: t.content, version: t.version, isRequired: t.is_required,
+      requireSignature: t.require_signature ?? false,
+      requireDate: t.require_date ?? false,
       signed: sigMap.has(t.id),
       signedAt: sigMap.get(t.id)?.signed_at ?? null,
       signedVersion: sigMap.get(t.id)?.waiver_version ?? null,
@@ -5712,13 +5724,19 @@ app.get('/api/portal/waivers', requireAuth, async (req, res) => {
 app.post('/api/portal/waivers/sign', requireAuth, writeLimiter, async (req, res) => {
   if (req.user.role !== 'volunteer') return res.status(403).json({ success: false, error: 'Forbidden' });
   try {
-    const { templateId } = req.body;
+    const { templateId, signatureData = '', signedDate = '' } = req.body;
     if (!templateId) return res.status(400).json({ success: false, error: 'templateId is required' });
     const { rows: tmpl } = await pool.query(
       'SELECT * FROM waiver_templates WHERE id = $1 AND org_id = $2 AND is_active = true',
       [templateId, req.user.orgId]
     );
     if (!tmpl.length) return res.status(404).json({ success: false, error: 'Waiver not found' });
+    if (tmpl[0].require_signature && !signatureData) {
+      return res.status(400).json({ success: false, error: 'A signature is required for this waiver' });
+    }
+    if (tmpl[0].require_date && !signedDate) {
+      return res.status(400).json({ success: false, error: 'A date is required for this waiver' });
+    }
     const { rows: existing } = await pool.query(
       'SELECT id FROM waiver_signatures WHERE waiver_template_id = $1 AND volunteer_id = $2 AND waiver_version = $3',
       [templateId, req.user.sub, tmpl[0].version]
@@ -5729,9 +5747,11 @@ app.post('/api/portal/waivers/sign', requireAuth, writeLimiter, async (req, res)
     const id = `ws_${generateId()}`;
     await pool.query(
       `INSERT INTO waiver_signatures
-         (id, org_id, waiver_template_id, waiver_version, volunteer_id, volunteer_name, volunteer_email, ip_address, user_agent)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [id, req.user.orgId, templateId, tmpl[0].version, req.user.sub, req.user.fullName, req.user.email, ip, ua]
+         (id, org_id, waiver_template_id, waiver_version, volunteer_id, volunteer_name, volunteer_email, ip_address, user_agent, signature_data, signed_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, req.user.orgId, templateId, tmpl[0].version, req.user.sub, req.user.fullName, req.user.email, ip, ua,
+       typeof signatureData === 'string' ? signatureData : '',
+       typeof signedDate === 'string' ? signedDate : '']
     );
     res.status(201).json({ success: true });
   } catch (err) {
