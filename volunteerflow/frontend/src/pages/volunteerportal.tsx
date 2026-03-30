@@ -111,6 +111,10 @@ interface PortalSignup {
   location: string;
   category: string;
   description: string;
+  shift_name?: string | null;
+  shift_date?: string | null;
+  shift_start_time?: string | null;
+  shift_end_time?: string | null;
 }
 
 interface VolunteerProfile {
@@ -787,6 +791,16 @@ function ShiftListView({
                 {event.description && (
                   <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed mt-2">{event.description}</p>
                 )}
+                <div className="mt-3">
+                  <PortalAddToCalendarMenu
+                    title={event.title}
+                    startDate={event.startDate}
+                    endDate={event.endDate}
+                    description={event.description}
+                    location={event.location}
+                    uid={event.id}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -1234,23 +1248,45 @@ function icsNextDay(dateStr: string | null): string {
   d.setDate(d.getDate() + 1);
   return d.getFullYear().toString() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
 }
-function getGoogleCalUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string): string {
-  const start = icsDateStr(startDate);
-  const end   = endDate ? icsDateStr(endDate) : icsNextDay(startDate);
+// timeStr like "09:00" → "090000"
+function icsTimeCompact(t: string): string { return t.replace(/:/g,'').slice(0,4).padEnd(6,'0'); }
+
+function getGoogleCalUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string, startTime?: string | null, endTime?: string | null): string {
+  let start: string, end: string;
+  if (startTime) {
+    const sd = (startDate?.slice(0,10) ?? new Date().toISOString().slice(0,10)).replace(/-/g,'');
+    const ed = ((endDate ?? startDate)?.slice(0,10) ?? '').replace(/-/g,'') || sd;
+    start = `${sd}T${icsTimeCompact(startTime)}`;
+    end   = endTime ? `${ed}T${icsTimeCompact(endTime)}` : start;
+  } else {
+    start = icsDateStr(startDate);
+    end   = endDate ? icsDateStr(endDate) : icsNextDay(startDate);
+  }
   return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: start + '/' + end, details: description || '', location: location || '' }).toString();
 }
-function getOutlookUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string): string {
-  const start = startDate?.slice(0,10) ?? new Date().toISOString().slice(0,10);
-  const end   = endDate?.slice(0,10) ?? start;
-  return 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({ subject: title, startdt: start, enddt: end, body: description || '', location: location || '', path: '/calendar/action/compose', rru: 'addevent' }).toString();
+function getOutlookUrl(title: string, startDate: string | null, endDate: string | null, description: string, location: string, startTime?: string | null, endTime?: string | null): string {
+  const sd = startDate?.slice(0,10) ?? new Date().toISOString().slice(0,10);
+  const ed = (endDate ?? startDate)?.slice(0,10) ?? sd;
+  const startdt = startTime ? `${sd}T${startTime}:00` : sd;
+  const enddt   = endTime   ? `${ed}T${endTime}:00`   : ed;
+  return 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({ subject: title, startdt, enddt, body: description || '', location: location || '', path: '/calendar/action/compose', rru: 'addevent' }).toString();
 }
-function downloadICS(title: string, startDate: string | null, endDate: string | null, description: string, location: string, uid: string): void {
-  const dtStart = icsDateStr(startDate);
-  const dtEnd   = endDate ? icsNextDay(endDate) : icsNextDay(startDate);
+function downloadICS(title: string, startDate: string | null, endDate: string | null, description: string, location: string, uid: string, startTime?: string | null, endTime?: string | null): void {
   const dtstamp = new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15) + 'Z';
   const esc     = (s: string) => (s || '').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
-  const lines   = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//VolunteerFlow//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',
-    'BEGIN:VEVENT',`DTSTART;VALUE=DATE:${dtStart}`,`DTEND;VALUE=DATE:${dtEnd}`,
+  let dtStartLine: string, dtEndLine: string;
+  if (startTime) {
+    const sd = (startDate?.slice(0,10) ?? new Date().toISOString().slice(0,10)).replace(/-/g,'');
+    const ed = ((endDate ?? startDate)?.slice(0,10) ?? '').replace(/-/g,'') || sd;
+    const st = `${sd}T${icsTimeCompact(startTime)}`;
+    const et = endTime ? `${ed}T${icsTimeCompact(endTime)}` : st;
+    dtStartLine = `DTSTART:${st}`; dtEndLine = `DTEND:${et}`;
+  } else {
+    dtStartLine = `DTSTART;VALUE=DATE:${icsDateStr(startDate)}`;
+    dtEndLine   = `DTEND;VALUE=DATE:${endDate ? icsNextDay(endDate) : icsNextDay(startDate)}`;
+  }
+  const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//VolunteerFlow//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',
+    'BEGIN:VEVENT', dtStartLine, dtEndLine,
     `SUMMARY:${esc(title)}`, description ? `DESCRIPTION:${esc(description)}` : '', location ? `LOCATION:${esc(location)}` : '',
     `UID:${uid}@volunteerflow`,`DTSTAMP:${dtstamp}`,'END:VEVENT','END:VCALENDAR'].filter(Boolean);
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
@@ -1260,9 +1296,10 @@ function downloadICS(title: string, startDate: string | null, endDate: string | 
   document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
 }
 
-function PortalAddToCalendarMenu({ title, startDate, endDate, description, location, uid }: {
+function PortalAddToCalendarMenu({ title, startDate, endDate, description, location, uid, startTime, endTime }: {
   title: string; startDate: string | null; endDate: string | null;
   description: string; location: string; uid: string;
+  startTime?: string | null; endTime?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos]   = useState({ top: 0, left: 0 });
@@ -1299,17 +1336,17 @@ function PortalAddToCalendarMenu({ title, startDate, endDate, description, locat
           style={{ position: 'fixed', top: pos.top, left: pos.left, zIndex: 9999 }}
           className="w-44 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-lg overflow-hidden py-1"
         >
-          <a href={getGoogleCalUrl(title, startDate, endDate, description, location)} target="_blank" rel="noopener noreferrer"
+          <a href={getGoogleCalUrl(title, startDate, endDate, description, location, startTime ?? undefined, endTime ?? undefined)} target="_blank" rel="noopener noreferrer"
             className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
             onClick={() => setOpen(false)}>
             <span className="font-bold text-[#4285F4] w-4 text-center">G</span>Google Calendar
           </a>
-          <a href={getOutlookUrl(title, startDate, endDate, description, location)} target="_blank" rel="noopener noreferrer"
+          <a href={getOutlookUrl(title, startDate, endDate, description, location, startTime ?? undefined, endTime ?? undefined)} target="_blank" rel="noopener noreferrer"
             className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
             onClick={() => setOpen(false)}>
             <span className="font-bold text-[#0072C6] w-4 text-center">O</span>Outlook
           </a>
-          <button onClick={() => { downloadICS(title, startDate, endDate, description, location, uid); setOpen(false); }}
+          <button onClick={() => { downloadICS(title, startDate, endDate, description, location, uid, startTime ?? undefined, endTime ?? undefined); setOpen(false); }}
             className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors border-t border-neutral-100 dark:border-neutral-700">
             <span className="w-4 text-center text-neutral-400">↓</span>.ics file
           </button>
@@ -1458,12 +1495,14 @@ function MyEventsTab({
                   <div className="flex items-center gap-2">
                     {s.status !== 'WAITLISTED' && (
                       <PortalAddToCalendarMenu
-                        title={s.title}
-                        startDate={s.start_date}
-                        endDate={s.end_date}
+                        title={s.shift_name ? `${s.title} — ${s.shift_name}` : s.title}
+                        startDate={s.shift_date ?? s.start_date}
+                        endDate={s.shift_date ?? s.end_date}
                         description={s.description}
                         location={s.location}
                         uid={s.id}
+                        startTime={s.shift_start_time}
+                        endTime={s.shift_end_time}
                       />
                     )}
                     <button

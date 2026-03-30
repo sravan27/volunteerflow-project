@@ -4017,7 +4017,19 @@ app.get('/api/portal/my-signups', requireAuth, async (req, res) => {
     if (!volRows.length) return res.json({ success: true, data: [] });
     const { rows } = await pool.query(
       `SELECT a.id, a.event_id, a.shift_id, a.status, a.waitlist_position, a.created_at,
-              e.title, e.start_date, e.end_date, e.location, e.category, e.description
+              e.title, e.start_date, e.end_date, e.location, e.category, e.description,
+              CASE WHEN a.shift_id IS NOT NULL THEN
+                (SELECT s->>'name' FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) s WHERE s->>'id' = a.shift_id LIMIT 1)
+              END AS shift_name,
+              CASE WHEN a.shift_id IS NOT NULL THEN
+                (SELECT s->>'date' FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) s WHERE s->>'id' = a.shift_id LIMIT 1)
+              END AS shift_date,
+              CASE WHEN a.shift_id IS NOT NULL THEN
+                (SELECT s->>'startTime' FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) s WHERE s->>'id' = a.shift_id LIMIT 1)
+              END AS shift_start_time,
+              CASE WHEN a.shift_id IS NOT NULL THEN
+                (SELECT s->>'endTime' FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) s WHERE s->>'id' = a.shift_id LIMIT 1)
+              END AS shift_end_time
        FROM applications a
        JOIN events e ON e.id = a.event_id
        WHERE a.volunteer_id = $1 AND a.org_id = $2
