@@ -2122,6 +2122,21 @@ export default function VolunteerPortal() {
     }
   }, []);
 
+  // Listen for theme preview messages from the Portal Designer iframe parent
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== 'PREVIEW_THEME') return;
+      const colors = event.data.colors as PortalColors;
+      if (colors?.header) {
+        setPortalColors(colors);
+        applyPrimaryPalette(colors.accent);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
   // Restore session on mount
   useEffect(() => {
     const token = sessionStorage.getItem(VP_TOKEN_KEY);

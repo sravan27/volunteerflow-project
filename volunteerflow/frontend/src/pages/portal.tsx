@@ -523,9 +523,10 @@ function ThemeMiniPreview({ theme }: { theme: Theme }) {
 
 // ─── Live Preview iframe ──────────────────────────────────────────────────────
 
-function LivePreview({ html, src, fullscreen, onFullscreen }: { html?: string; src?: string; fullscreen: boolean; onFullscreen: () => void }) {
+function LivePreview({ html, src, themeColors, fullscreen, onFullscreen }: { html?: string; src?: string; themeColors?: object; fullscreen: boolean; onFullscreen: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  // html mode: write HTML directly into the iframe document
   useEffect(() => {
     if (!html) return;
     const iframe = iframeRef.current;
@@ -536,6 +537,18 @@ function LivePreview({ html, src, fullscreen, onFullscreen }: { html?: string; s
     doc.write(html);
     doc.close();
   }, [html]);
+
+  // src mode: send theme colors to the iframe via postMessage (instant, no reload)
+  const sendTheme = useCallback(() => {
+    if (!src || !themeColors) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'PREVIEW_THEME', colors: themeColors },
+      window.location.origin
+    );
+  }, [src, themeColors]);
+
+  // Re-send whenever theme changes (iframe already loaded)
+  useEffect(() => { sendTheme(); }, [sendTheme]);
 
   return (
     <div className={`flex flex-col ${fullscreen ? 'fixed inset-0 z-50 bg-white' : 'h-full'}`}>
@@ -556,7 +569,9 @@ function LivePreview({ html, src, fullscreen, onFullscreen }: { html?: string; s
       </div>
       {src ? (
         <iframe
+          ref={iframeRef}
           src={src}
+          onLoad={sendTheme}
           className="flex-1 w-full border-0"
           title="Portal Preview"
         />
@@ -865,7 +880,8 @@ export default function PortalDesignerPage() {
               </div>
               <div className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 h-[480px] bg-white dark:bg-neutral-800">
                 <LivePreview
-                  src={`/volunteerportal?theme=${selectedThemeId}`}
+                  src="/volunteerportal"
+                  themeColors={selectedTheme.colors}
                   fullscreen={false}
                   onFullscreen={() => { setActiveTab('preview'); }}
                 />
@@ -988,7 +1004,7 @@ export default function PortalDesignerPage() {
             </div>
             <div className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700" style={{ height: 640 }}>
               <LivePreview
-                {...(useCustom ? { html: previewHtml } : { src: `/volunteerportal?theme=${selectedThemeId}` })}
+                {...(useCustom ? { html: previewHtml } : { src: '/volunteerportal', themeColors: selectedTheme.colors })}
                 fullscreen={false}
                 onFullscreen={() => setFullscreen(true)}
               />
@@ -1001,7 +1017,7 @@ export default function PortalDesignerPage() {
       {fullscreen && (
         <div className="fixed inset-0 z-50 bg-white dark:bg-neutral-900 flex flex-col">
           <LivePreview
-            {...(useCustom ? { html: previewHtml } : { src: `/volunteerportal?theme=${selectedThemeId}` })}
+            {...(useCustom ? { html: previewHtml } : { src: '/volunteerportal', themeColors: selectedTheme.colors })}
             fullscreen
             onFullscreen={() => setFullscreen(false)}
           />
