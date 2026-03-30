@@ -3825,14 +3825,28 @@ app.get('/api/portal/themes', async (req, res) => {
 app.get('/api/portal/settings/:type', async (req, res) => {
   const { type } = req.params;
   if (!PORTAL_TYPES.has(type)) return res.status(400).json({ error: 'Invalid portal type' });
+  // Optional auth: if a valid staff token is present, scope to that org (Portal Designer)
+  let orgId = null;
+  const h = req.headers.authorization;
+  if (h && h.startsWith('Bearer ')) {
+    try { const u = jwt.verify(h.slice(7), JWT_SECRET); orgId = u.orgId ?? u.sub; } catch { /* public request */ }
+  }
   try {
-    const { rows } = await pool.query(
-      `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64
-       FROM portal_settings ps
-       LEFT JOIN org_settings os ON os.id = ps.org_id
-       WHERE ps.portal_type = $1 LIMIT 1`,
-      [type]
-    );
+    const { rows } = orgId
+      ? await pool.query(
+          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64
+           FROM portal_settings ps
+           LEFT JOIN org_settings os ON os.id = ps.org_id
+           WHERE ps.portal_type = $1 AND ps.org_id = $2 LIMIT 1`,
+          [type, orgId]
+        )
+      : await pool.query(
+          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64
+           FROM portal_settings ps
+           LEFT JOIN org_settings os ON os.id = ps.org_id
+           WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
+          [type]
+        );
     if (!rows.length) return res.json({ portalType: type, themeId: 'default', customHtml: '', useCustom: false, portalName: '', showPoweredBy: true, logoBase64: '' });
     res.json(mapPortalSettings(rows[0]));
   } catch (err) {
