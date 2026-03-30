@@ -2110,13 +2110,22 @@ export default function VolunteerPortal() {
     } else {
       fetch(`${BASE_URL}/portal/settings/volunteer`)
         .then(r => r.json())
-        .then((settings: { themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
-          if (settings.themeColors && settings.themeColors.header) {
-            setPortalColors(settings.themeColors);
-            applyPrimaryPalette(settings.themeColors.accent);
-          }
+        .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean }) => {
           if (settings.portalName) setPortalName(settings.portalName);
           setShowPoweredBy(settings.showPoweredBy !== false);
+          if (settings.themeColors?.header) {
+            // Fast path: colors already embedded in settings response
+            setPortalColors(settings.themeColors);
+            applyPrimaryPalette(settings.themeColors.accent);
+          } else if (settings.themeId && settings.themeId !== 'default') {
+            // Fallback: themeColors not embedded — look up by themeId from catalog
+            const themes = await fetch(`${BASE_URL}/portal/themes`).then(r => r.json()).catch(() => []);
+            const theme = Array.isArray(themes) && themes.find((t: { id: string }) => t.id === settings.themeId);
+            if (theme?.colors?.header) {
+              setPortalColors(theme.colors as PortalColors);
+              applyPrimaryPalette((theme.colors as PortalColors).accent);
+            }
+          }
         })
         .catch(() => {});
     }

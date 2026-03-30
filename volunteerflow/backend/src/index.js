@@ -3858,7 +3858,8 @@ app.get('/api/portal/settings/:type', async (req, res) => {
         const found = tRows[0].value.find(t => t.id === base.themeId);
         if (found && found.colors) themeColors = found.colors;
       }
-    } catch { /* non-critical — client can fall back to its own theme list */ }
+      if (!themeColors) console.warn(`[portal] themeColors not found for themeId="${base.themeId}" — client will fall back to /portal/themes`);
+    } catch (e) { console.error('[portal] Failed to load theme colors from system_settings:', e.message); }
     res.json({ ...base, themeColors });
   } catch (err) {
     res.status(500).json({ error: err.message });
