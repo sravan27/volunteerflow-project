@@ -192,7 +192,12 @@ function formatEventTime(startDate: string | null, endDate: string | null): stri
 
 function isUpcoming(dateStr: string | null): boolean {
   if (!dateStr) return true;
-  return new Date(dateStr) > new Date();
+  // Compare date strings (YYYY-MM-DD) so today's events count as upcoming, not past
+  const today = new Date();
+  const todayStr = today.getFullYear() + '-' +
+    String(today.getMonth() + 1).padStart(2, '0') + '-' +
+    String(today.getDate()).padStart(2, '0');
+  return dateStr.slice(0, 10) >= todayStr;
 }
 
 function formatJoinDate(dateStr: string): string {
