@@ -2126,11 +2126,43 @@ export default function VolunteerPortal() {
 
   return (
     <>
-      <Head><title>{portalName ? `${portalName} — Volunteer Portal` : 'Volunteer Portal — VolunteerFlow'}</title></Head>
-      {profile
-        ? <Dashboard profile={profile} onLogout={handleLogout} portalColors={portalColors} portalName={portalName} showPoweredBy={showPoweredBy} />
-        : <LoginPage onLogin={setProfile} portalColors={portalColors} portalName={portalName} />
-      }
+      <Head>
+        <title>{portalName ? `${portalName} — Volunteer Portal` : 'Volunteer Portal — VolunteerFlow'}</title>
+        <style>{`
+          .vf-portal .bg-white,
+          .vf-portal [class~="dark:bg-neutral-800"] { background-color: ${portalColors.card} !important; }
+          .vf-portal .bg-neutral-50,
+          .vf-portal [class~="dark:bg-neutral-900"] { background-color: ${portalColors.bg} !important; }
+          .vf-portal .bg-neutral-100,
+          .vf-portal [class~="dark:bg-neutral-700"] { background-color: ${portalColors.card} !important; filter: brightness(0.92); }
+          .vf-portal .border-neutral-200,
+          .vf-portal [class~="dark:border-neutral-700"],
+          .vf-portal .border-neutral-100,
+          .vf-portal [class~="dark:border-neutral-800"] { border-color: ${portalColors.border} !important; }
+          .vf-portal .text-neutral-900,
+          .vf-portal [class~="dark:text-neutral-100"],
+          .vf-portal .text-neutral-800,
+          .vf-portal [class~="dark:text-neutral-200"] { color: ${portalColors.text} !important; }
+          .vf-portal .text-neutral-700,
+          .vf-portal [class~="dark:text-neutral-300"] { color: ${portalColors.text} !important; opacity: 0.85; }
+          .vf-portal .text-neutral-600,
+          .vf-portal [class~="dark:text-neutral-400"],
+          .vf-portal .text-neutral-500,
+          .vf-portal [class~="dark:text-neutral-500"],
+          .vf-portal .text-neutral-400,
+          .vf-portal [class~="dark:text-neutral-600"] { color: ${portalColors.subtext} !important; }
+          .vf-portal .bg-white.fixed,
+          .vf-portal .fixed.bg-white,
+          .vf-portal [class~="dark:bg-neutral-900"].fixed,
+          .vf-portal .fixed[class~="dark:bg-neutral-900"] { background-color: ${portalColors.card} !important; }
+        `}</style>
+      </Head>
+      <div className="vf-portal">
+        {profile
+          ? <Dashboard profile={profile} onLogout={handleLogout} portalColors={portalColors} portalName={portalName} showPoweredBy={showPoweredBy} />
+          : <LoginPage onLogin={setProfile} portalColors={portalColors} portalName={portalName} />
+        }
+      </div>
     </>
   );
 }
