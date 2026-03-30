@@ -2070,6 +2070,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
           event_id: eventId,
           shift_id: shiftId ?? null,
           status: 'APPROVED',
+          waitlist_position: null,
           title: ev.title,
           start_date: ev.startDate,
           end_date: ev.endDate,
