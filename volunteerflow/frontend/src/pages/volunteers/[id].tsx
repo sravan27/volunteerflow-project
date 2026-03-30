@@ -241,7 +241,7 @@ export default function VolunteerDetail() {
         if (found) {
           const withDefaults = { ...found, checklist: found.checklist || [], certifications: found.certifications || [] };
           setVolunteer(withDefaults);
-          setFormData({ name: found.name, email: found.email, phone: found.phone, location: found.location, skills: found.skills.join(', '), status: found.status, avatar: found.avatar || '' });
+          setFormData({ name: found.name, email: found.email, phone: found.phone, location: found.location, skills: found.skills.join(', '), status: found.status, avatar: found.avatar || '', ecName: '', ecPhone: '', ecRelationship: '' });
           setAvatarPreview(found.avatar || '');
         }
       });
