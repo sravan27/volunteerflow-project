@@ -844,19 +844,21 @@ function AppearanceTab() {
     portalName: '', subdomain: '',
     primaryColor: '#10b981', accentColor: '#0d9488', // hidden — preserved on save, edited in Portal Designer
     welcomeHeading: '', welcomeSubtext: '', footerText: '', showPoweredBy: true,
+    publicProfilesEnabled: false,
   });
 
   useEffect(() => {
     api.get<{
       portalName: string; subdomain: string; primaryColor: string; accentColor: string;
       welcomeHeading: string; welcomeSubtext: string; footerText: string;
-      showPoweredBy: boolean;
+      showPoweredBy: boolean; publicProfilesEnabled: boolean;
     }>('/branding').then((d) => {
       setBrandingForm({
         portalName: d.portalName ?? '', subdomain: d.subdomain ?? '',
         primaryColor: d.primaryColor ?? '#10b981', accentColor: d.accentColor ?? '#0d9488',
         welcomeHeading: d.welcomeHeading ?? '', welcomeSubtext: d.welcomeSubtext ?? '',
         footerText: d.footerText ?? '', showPoweredBy: d.showPoweredBy ?? true,
+        publicProfilesEnabled: d.publicProfilesEnabled ?? false,
       });
     }).catch(() => {}).finally(() => setBrandingLoading(false));
   }, []);
@@ -1080,6 +1082,20 @@ function AppearanceTab() {
                 <Field label="Portal footer text">
                   <input type="text" value={brandingForm.footerText} placeholder={`© ${new Date().getFullYear()} Your Organization · All rights reserved`} onChange={(e) => setBranding('footerText')(e.target.value)} className={inputClass} />
                 </Field>
+                <div className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Public volunteer profiles</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                      Allow volunteers to share a public link showing their hours, badges, and impact
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setBranding('publicProfilesEnabled')(!brandingForm.publicProfilesEnabled)}
+                    className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${brandingForm.publicProfilesEnabled ? 'bg-primary-600 dark:bg-primary-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
+                  >
+                    <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${brandingForm.publicProfilesEnabled ? 'translate-x-5' : ''}`} />
+                  </button>
+                </div>
                 <div className={`flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg ${!can('white_labeling') ? 'opacity-60' : ''}`}>
                   <div>
                     <div className="flex items-center gap-1.5">

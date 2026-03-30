@@ -1563,10 +1563,11 @@ function TrainingTab({
 
 // ─── Profile Tab ──────────────────────────────────────────────────────────────
 
-function ProfileTab({ profile, onProfileUpdate, showToast }: {
+function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled }: {
   profile: VolunteerProfile;
   onProfileUpdate: (updated: VolunteerProfile) => void;
   showToast: (msg: string) => void;
+  publicProfilesEnabled: boolean;
 }) {
   const [form, setForm]       = useState({ firstName: profile.firstName, lastName: profile.lastName, phone: profile.phone });
   const [pwForm, setPwForm]   = useState({ current: '', next: '', confirm: '' });
@@ -1574,6 +1575,32 @@ function ProfileTab({ profile, onProfileUpdate, showToast }: {
   const [saving, setSaving]   = useState(false);
   const [savingPw, setSavingPw] = useState(false);
   const [badges, setBadges]   = useState<PortalBadge[]>([]);
+  const [shareToken, setShareToken] = useState<string | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const getShareUrl = (token: string) =>
+    `${typeof window !== 'undefined' ? window.location.origin : ''}/v/${token}`;
+
+  const loadShareToken = async () => {
+    if (shareToken) return;
+    setShareLoading(true);
+    try {
+      const data = await portalApi.get<{ token: string }>('/portal/share-token');
+      setShareToken(data.token);
+    } catch {
+      showToast('❌ Could not generate share link');
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
+  const copyShareLink = () => {
+    if (!shareToken) return;
+    navigator.clipboard.writeText(getShareUrl(shareToken));
+    setShareCopied(true);
+    setTimeout(() => setShareCopied(false), 2000);
+  };
 
   useEffect(() => {
     portalApi.get<PortalBadge[]>('/portal/my-badges')
@@ -1650,6 +1677,55 @@ function ProfileTab({ profile, onProfileUpdate, showToast }: {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Share Your Impact */}
+      {publicProfilesEnabled && (
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">
+          <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-1">Share Your Impact</p>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Share your volunteer profile publicly to show your hours and badges.</p>
+          {!shareToken ? (
+            <button
+              onClick={loadShareToken}
+              disabled={shareLoading}
+              className="w-full py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors"
+            >
+              {shareLoading ? 'Generating…' : 'Get Share Link'}
+            </button>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 px-3 py-2 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-lg">
+                <span className="flex-1 text-xs text-neutral-600 dark:text-neutral-300 font-mono truncate">{getShareUrl(shareToken)}</span>
+                <button onClick={copyShareLink} className="text-xs font-semibold text-primary-600 dark:text-primary-400 shrink-0">
+                  {shareCopied ? '✓ Copied' : 'Copy'}
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <a
+                  href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`I've volunteered ${profile.hoursContributed} hours! Check out my impact profile:`)}&url=${encodeURIComponent(getShareUrl(shareToken))}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="flex-1 py-2 text-center text-xs font-semibold rounded-lg bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
+                >
+                  𝕏 / Twitter
+                </a>
+                <a
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(getShareUrl(shareToken))}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="flex-1 py-2 text-center text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                >
+                  LinkedIn
+                </a>
+                <a
+                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(getShareUrl(shareToken))}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className="flex-1 py-2 text-center text-xs font-semibold rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-colors"
+                >
+                  Facebook
+                </a>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1939,7 +2015,7 @@ function WaiversTab({ waivers, onSigned, showToast }: { waivers: PortalWaiver[];
 
 // ─── Dashboard Shell ──────────────────────────────────────────────────────────
 
-function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName, showPoweredBy }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors; portalName: string; showPoweredBy: boolean }) {
+function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName, showPoweredBy, publicProfilesEnabled }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors; portalName: string; showPoweredBy: boolean; publicProfilesEnabled: boolean }) {
   const [tab, setTab]         = useState<Tab>('home');
   const [profile, setProfile] = useState(initialProfile);
   const [events, setEvents]   = useState<PortalEvent[]>([]);
@@ -2062,7 +2138,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} />}
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
-        {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} />}
+        {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
       </div>
       <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} />
       {showPoweredBy && (
@@ -2087,6 +2163,7 @@ export default function VolunteerPortal() {
   const [portalColors, setPortalColors] = useState<PortalColors>(DEFAULT_COLORS);
   const [portalName, setPortalName] = useState('');
   const [showPoweredBy, setShowPoweredBy] = useState(true);
+  const [publicProfilesEnabled, setPublicProfilesEnabled] = useState(false);
   const [customHtml, setCustomHtml] = useState<string | null>(null);
 
   // Load org portal theme and branding (public endpoint — no auth needed)
@@ -2116,6 +2193,7 @@ export default function VolunteerPortal() {
           const name = settings.portalName || '';
           if (name) setPortalName(name);
           setShowPoweredBy(settings.showPoweredBy !== false);
+          setPublicProfilesEnabled(settings.publicProfilesEnabled === true);
 
           // Custom HTML mode — substitute template variables and render as a standalone page
           if (settings.useCustom && settings.customHtml) {
@@ -2227,7 +2305,7 @@ export default function VolunteerPortal() {
       <style dangerouslySetInnerHTML={{ __html: themeCSS }} />
       <div className="vf-portal">
         {profile
-          ? <Dashboard profile={profile} onLogout={handleLogout} portalColors={portalColors} portalName={portalName} showPoweredBy={showPoweredBy} />
+          ? <Dashboard profile={profile} onLogout={handleLogout} portalColors={portalColors} portalName={portalName} showPoweredBy={showPoweredBy} publicProfilesEnabled={publicProfilesEnabled} />
           : <LoginPage onLogin={setProfile} portalColors={portalColors} portalName={portalName} />
         }
       </div>

@@ -3752,13 +3752,14 @@ const PORTAL_TYPES = new Set(['volunteer', 'member', 'employee']);
 
 function mapPortalSettings(row) {
   return {
-    portalType:    row.portal_type,
-    themeId:       row.theme_id,
-    customHtml:    row.custom_html,
-    useCustom:     row.use_custom,
-    portalName:    row.portal_name    || '',
-    showPoweredBy: row.show_powered_by !== false,
-    logoBase64:    row.logo_base64    || '',
+    portalType:            row.portal_type,
+    themeId:               row.theme_id,
+    customHtml:            row.custom_html,
+    useCustom:             row.use_custom,
+    portalName:            row.portal_name    || '',
+    showPoweredBy:         row.show_powered_by !== false,
+    logoBase64:            row.logo_base64    || '',
+    publicProfilesEnabled: row.public_profiles_enabled === true,
   };
 }
 
@@ -3834,14 +3835,14 @@ app.get('/api/portal/settings/:type', async (req, res) => {
   try {
     const { rows } = orgId
       ? await pool.query(
-          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64
+          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64, os.public_profiles_enabled
            FROM portal_settings ps
            LEFT JOIN org_settings os ON os.id = ps.org_id
            WHERE ps.portal_type = $1 AND ps.org_id = $2 LIMIT 1`,
           [type, orgId]
         )
       : await pool.query(
-          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64
+          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64, os.public_profiles_enabled
            FROM portal_settings ps
            LEFT JOIN org_settings os ON os.id = ps.org_id
            WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
@@ -4527,20 +4528,22 @@ app.get('/api/branding', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT portal_name, portal_subdomain, brand_primary, brand_accent,
-              welcome_heading, welcome_subtext, footer_text, show_powered_by, logo_base64
+              welcome_heading, welcome_subtext, footer_text, show_powered_by, logo_base64,
+              public_profiles_enabled
        FROM org_settings WHERE id = $1`, [req.orgId]
     );
     const r = rows[0] || {};
     res.json({ success: true, data: {
-      portalName:     r.portal_name     || '',
-      subdomain:      r.portal_subdomain || '',
-      primaryColor:   r.brand_primary   || '#10b981',
-      accentColor:    r.brand_accent    || '#0d9488',
-      welcomeHeading: r.welcome_heading  || '',
-      welcomeSubtext: r.welcome_subtext  || '',
-      footerText:     r.footer_text      || '',
-      showPoweredBy:  r.show_powered_by !== false,
-      logoBase64:     r.logo_base64     || '',
+      portalName:             r.portal_name             || '',
+      subdomain:              r.portal_subdomain         || '',
+      primaryColor:           r.brand_primary            || '#10b981',
+      accentColor:            r.brand_accent             || '#0d9488',
+      welcomeHeading:         r.welcome_heading          || '',
+      welcomeSubtext:         r.welcome_subtext          || '',
+      footerText:             r.footer_text              || '',
+      showPoweredBy:          r.show_powered_by !== false,
+      logoBase64:             r.logo_base64              || '',
+      publicProfilesEnabled:  r.public_profiles_enabled === true,
     }});
   } catch (err) {
     console.error('GET /api/branding error:', err.message);
@@ -4552,19 +4555,21 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
   const {
     portalName = '', subdomain = '', primaryColor = '#10b981', accentColor = '#0d9488',
     welcomeHeading = '', welcomeSubtext = '', footerText = '', showPoweredBy = true,
+    publicProfilesEnabled = false,
   } = req.body;
   // Logo is now managed via /settings (no plan gate). Only update logo_base64 if explicitly provided here.
   const logoBase64 = 'logoBase64' in req.body ? String(req.body.logoBase64 ?? '').slice(0, 500000) : null;
   try {
     const cleaned = {
-      portalName:     String(portalName).trim().slice(0, 200),
-      subdomain:      String(subdomain).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 63),
-      primaryColor:   String(primaryColor).slice(0, 20),
-      accentColor:    String(accentColor).slice(0, 20),
-      welcomeHeading: String(welcomeHeading).trim().slice(0, 200),
-      welcomeSubtext: String(welcomeSubtext).trim().slice(0, 500),
-      footerText:     String(footerText).trim().slice(0, 300),
-      showPoweredBy:  showPoweredBy !== false,
+      portalName:            String(portalName).trim().slice(0, 200),
+      subdomain:             String(subdomain).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 63),
+      primaryColor:          String(primaryColor).slice(0, 20),
+      accentColor:           String(accentColor).slice(0, 20),
+      welcomeHeading:        String(welcomeHeading).trim().slice(0, 200),
+      welcomeSubtext:        String(welcomeSubtext).trim().slice(0, 500),
+      footerText:            String(footerText).trim().slice(0, 300),
+      showPoweredBy:         showPoweredBy !== false,
+      publicProfilesEnabled: publicProfilesEnabled === true,
     };
     // Enforce enterprise-only: non-enterprise orgs cannot hide the powered-by badge
     if (!cleaned.showPoweredBy) {
@@ -4574,18 +4579,19 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
     }
     await pool.query(
       `INSERT INTO org_settings (id, portal_name, portal_subdomain, brand_primary, brand_accent,
-         welcome_heading, welcome_subtext, footer_text, show_powered_by, updated_at)
-       VALUES ($9,$1,$2,$3,$4,$5,$6,$7,$8,NOW())
+         welcome_heading, welcome_subtext, footer_text, show_powered_by, public_profiles_enabled, updated_at)
+       VALUES ($9,$1,$2,$3,$4,$5,$6,$7,$8,$11,NOW())
        ON CONFLICT (id) DO UPDATE SET
          portal_name=EXCLUDED.portal_name, portal_subdomain=EXCLUDED.portal_subdomain,
          brand_primary=EXCLUDED.brand_primary, brand_accent=EXCLUDED.brand_accent,
          welcome_heading=EXCLUDED.welcome_heading, welcome_subtext=EXCLUDED.welcome_subtext,
          footer_text=EXCLUDED.footer_text, show_powered_by=EXCLUDED.show_powered_by,
+         public_profiles_enabled=EXCLUDED.public_profiles_enabled,
          logo_base64=CASE WHEN $10::text IS NULL THEN org_settings.logo_base64 ELSE $10::text END,
          updated_at=NOW()`,
       [cleaned.portalName, cleaned.subdomain, cleaned.primaryColor, cleaned.accentColor,
        cleaned.welcomeHeading, cleaned.welcomeSubtext, cleaned.footerText, cleaned.showPoweredBy,
-       req.orgId, logoBase64]
+       req.orgId, logoBase64, cleaned.publicProfilesEnabled]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Branding', detail: 'Branding settings updated' });
     res.json({ success: true, data: cleaned });
@@ -5855,6 +5861,75 @@ app.get('/api/portal/my-badges', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('GET /api/portal/my-badges error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch badges' });
+  }
+});
+
+// ── Public volunteer profiles ─────────────────────────────────────────────────
+
+// Generate / retrieve a share token for the logged-in volunteer
+app.get('/api/portal/share-token', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT id, share_token FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    let token = rows[0].share_token;
+    if (!token) {
+      token = require('crypto').randomUUID();
+      await pool.query('UPDATE volunteers SET share_token = $1 WHERE id = $2', [token, rows[0].id]);
+    }
+    res.json({ success: true, data: { token } });
+  } catch (err) {
+    console.error('GET /api/portal/share-token error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to get share token' });
+  }
+});
+
+// Public profile — no auth required
+app.get('/api/public/volunteer/:token', async (req, res) => {
+  try {
+    const { token } = req.params;
+    if (!token) return res.status(400).json({ success: false, error: 'Token required' });
+    const { rows } = await pool.query(
+      `SELECT v.id, v.first_name, v.last_name, v.join_date, v.hours_contributed, v.org_id
+       FROM volunteers v WHERE v.share_token = $1 LIMIT 1`,
+      [token]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Profile not found' });
+    const vol = rows[0];
+    // Check org has public profiles enabled
+    const { rows: orgRows } = await pool.query(
+      `SELECT os.org_name, os.logo_base64, os.public_profiles_enabled, u.org_name AS u_org_name
+       FROM org_settings os
+       LEFT JOIN users u ON u.id = os.id
+       WHERE os.id = $1 LIMIT 1`,
+      [vol.org_id]
+    );
+    const org = orgRows[0];
+    if (!org || !org.public_profiles_enabled) {
+      return res.status(404).json({ success: false, error: 'Profile not found' });
+    }
+    // Fetch badges
+    const { rows: badgeRows } = await pool.query(
+      `SELECT bt.name, bt.icon, bt.color
+       FROM issued_badges ib
+       JOIN badge_types bt ON bt.id = ib.badge_type_id
+       WHERE ib.volunteer_id = $1 AND (ib.expires_at IS NULL OR ib.expires_at > NOW())
+       ORDER BY ib.issued_at`,
+      [vol.id]
+    );
+    res.json({ success: true, data: {
+      name:             `${vol.first_name} ${vol.last_name}`.trim(),
+      hoursContributed: vol.hours_contributed || 0,
+      joinDate:         vol.join_date || null,
+      orgName:          org.org_name || org.u_org_name || '',
+      logoBase64:       org.logo_base64 || '',
+      badges:           badgeRows.map(b => ({ name: b.name, icon: b.icon, color: b.color })),
+    }});
+  } catch (err) {
+    console.error('GET /api/public/volunteer/:token error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to load profile' });
   }
 });
 

@@ -75,8 +75,9 @@ const SCHEMA_SQL = `
     retention_volunteers TEXT     NOT NULL DEFAULT '12',
     retention_events     TEXT     NOT NULL DEFAULT '36',
     retention_applications TEXT   NOT NULL DEFAULT '24',
-    volunteer_form_id    TEXT,
-    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    volunteer_form_id       TEXT,
+    public_profiles_enabled BOOLEAN  NOT NULL DEFAULT FALSE,
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
 
   -- ── Locations (branches/sites within an org) ─────────────────────────────────
@@ -180,6 +181,7 @@ const SCHEMA_SQL = `
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS checkr_status TEXT;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS checkr_report_url TEXT;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS background_checked_at TIMESTAMPTZ;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE DEFAULT NULL;
 
   -- ── Events ────────────────────────────────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS events (
@@ -615,6 +617,9 @@ const SCHEMA_SQL = `
   ALTER TABLE events               ADD COLUMN IF NOT EXISTS location_id TEXT;
   ALTER TABLE applications         ADD COLUMN IF NOT EXISTS location_id TEXT;
   ALTER TABLE volunteer_hours_log  ADD COLUMN IF NOT EXISTS location_id TEXT;
+
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS public_profiles_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE volunteers   ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE DEFAULT NULL;
 
   -- ── Backward-compat migrations (no-ops on fresh installs) ────────────────────
   ALTER TABLE users            ADD COLUMN IF NOT EXISTS org_id TEXT NOT NULL DEFAULT '';
