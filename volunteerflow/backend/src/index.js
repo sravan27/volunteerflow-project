@@ -6667,6 +6667,203 @@ app.patch('/api/checkin/log/:id/checkout', requireAuth, async (req, res) => {
   }
 });
 
+// ===== SURVEYS ==========================================================
+
+app.get('/api/surveys', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT s.*,
+        (SELECT COUNT(*) FROM survey_responses r WHERE r.survey_id = s.id) AS response_count
+       FROM surveys s WHERE s.org_id = $1 ORDER BY s.created_at DESC`,
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, title: r.title, description: r.description, eventId: r.event_id,
+      status: r.status, questions: r.questions ?? [],
+      responseCount: parseInt(r.response_count, 10),
+      createdAt: r.created_at, updatedAt: r.updated_at,
+    })) });
+  } catch (err) {
+    console.error('GET /api/surveys error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch surveys' });
+  }
+});
+
+app.post('/api/surveys', requireAuth, writeLimiter, async (req, res) => {
+  const { title, description = '', eventId = null } = req.body;
+  if (!title?.trim()) return res.status(400).json({ success: false, error: 'title is required' });
+  try {
+    const id = `survey_${generateId()}`;
+    const { rows } = await pool.query(
+      `INSERT INTO surveys (id, org_id, title, description, event_id) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [id, req.orgId, title.trim(), description.trim(), eventId || null]
+    );
+    logAudit({ req, category: 'survey', verb: 'created', resource: title.trim() });
+    res.status(201).json({ success: true, data: { ...rows[0], questions: [], responseCount: 0 } });
+  } catch (err) {
+    console.error('POST /api/surveys error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create survey' });
+  }
+});
+
+app.get('/api/surveys/:id', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT s.*, (SELECT COUNT(*) FROM survey_responses r WHERE r.survey_id = s.id) AS response_count
+       FROM surveys s WHERE s.id = $1 AND s.org_id = $2`,
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Survey not found' });
+    const r = rows[0];
+    res.json({ success: true, data: {
+      id: r.id, title: r.title, description: r.description, eventId: r.event_id,
+      status: r.status, questions: r.questions ?? [],
+      responseCount: parseInt(r.response_count, 10),
+      createdAt: r.created_at, updatedAt: r.updated_at,
+    }});
+  } catch (err) {
+    console.error('GET /api/surveys/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch survey' });
+  }
+});
+
+app.put('/api/surveys/:id', requireAuth, writeLimiter, async (req, res) => {
+  const { title, description, status, questions, eventId } = req.body;
+  const VALID_STATUSES = ['draft', 'active', 'closed'];
+  if (status && !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ success: false, error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+  }
+  try {
+    const sets = []; const params = []; let idx = 1;
+    if (title !== undefined)       { sets.push(`title = $${idx++}`);       params.push(title.trim()); }
+    if (description !== undefined) { sets.push(`description = $${idx++}`); params.push(description.trim()); }
+    if (status !== undefined)      { sets.push(`status = $${idx++}`);      params.push(status); }
+    if (questions !== undefined)   { sets.push(`questions = $${idx++}`);   params.push(JSON.stringify(questions)); }
+    if (eventId !== undefined)     { sets.push(`event_id = $${idx++}`);    params.push(eventId || null); }
+    if (!sets.length) return res.status(400).json({ success: false, error: 'Nothing to update' });
+    sets.push(`updated_at = NOW()`);
+    params.push(req.params.id, req.orgId);
+    const { rows } = await pool.query(
+      `UPDATE surveys SET ${sets.join(', ')} WHERE id = $${idx} AND org_id = $${idx + 1} RETURNING *`,
+      params
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Survey not found' });
+    res.json({ success: true, data: rows[0] });
+  } catch (err) {
+    console.error('PUT /api/surveys/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update survey' });
+  }
+});
+
+app.delete('/api/surveys/:id', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'DELETE FROM surveys WHERE id = $1 AND org_id = $2 RETURNING title',
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Survey not found' });
+    logAudit({ req, category: 'survey', verb: 'deleted', resource: rows[0].title });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/surveys/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete survey' });
+  }
+});
+
+app.get('/api/surveys/:id/responses', requireAuth, async (req, res) => {
+  try {
+    const { rows: survey } = await pool.query(
+      'SELECT id, title, questions FROM surveys WHERE id = $1 AND org_id = $2',
+      [req.params.id, req.orgId]
+    );
+    if (!survey.length) return res.status(404).json({ success: false, error: 'Survey not found' });
+    const { rows } = await pool.query(
+      `SELECT r.id, r.answers, r.submitted_at,
+              v.first_name, v.last_name, v.email, v.avatar
+       FROM survey_responses r
+       LEFT JOIN volunteers v ON v.id = r.volunteer_id
+       WHERE r.survey_id = $1
+       ORDER BY r.submitted_at DESC`,
+      [req.params.id]
+    );
+    res.json({ success: true, data: {
+      survey: { id: survey[0].id, title: survey[0].title, questions: survey[0].questions ?? [] },
+      responses: rows.map(r => ({
+        id: r.id, answers: r.answers ?? {},
+        submittedAt: r.submitted_at,
+        volunteer: { name: `${r.first_name || ''} ${r.last_name || ''}`.trim(), email: r.email, avatar: r.avatar },
+      })),
+    }});
+  } catch (err) {
+    console.error('GET /api/surveys/:id/responses error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch responses' });
+  }
+});
+
+// ── Portal: surveys for volunteer ────────────────────────────────────────────
+
+app.get('/api/portal/surveys', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.json({ success: true, data: [] });
+    const volId = volRows[0].id;
+    const { rows } = await pool.query(
+      `SELECT s.id, s.title, s.description, s.questions, s.event_id, s.created_at
+       FROM surveys s
+       WHERE s.org_id = $1 AND s.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1 FROM survey_responses r WHERE r.survey_id = s.id AND r.volunteer_id = $2
+         )
+       ORDER BY s.created_at DESC`,
+      [req.orgId, volId]
+    );
+    res.json({ success: true, data: rows.map(r => ({
+      id: r.id, title: r.title, description: r.description,
+      questions: r.questions ?? [], eventId: r.event_id, createdAt: r.created_at,
+    })) });
+  } catch (err) {
+    console.error('GET /api/portal/surveys error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch surveys' });
+  }
+});
+
+app.post('/api/portal/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { answers } = req.body;
+    if (!answers || typeof answers !== 'object') {
+      return res.status(400).json({ success: false, error: 'answers object is required' });
+    }
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const volId = volRows[0].id;
+    const { rows: survey } = await pool.query(
+      "SELECT id FROM surveys WHERE id = $1 AND org_id = $2 AND status = 'active'",
+      [req.params.id, req.orgId]
+    );
+    if (!survey.length) return res.status(404).json({ success: false, error: 'Survey not found or not active' });
+    const { rows: existing } = await pool.query(
+      'SELECT id FROM survey_responses WHERE survey_id = $1 AND volunteer_id = $2',
+      [req.params.id, volId]
+    );
+    if (existing.length) return res.status(409).json({ success: false, error: 'Already responded to this survey' });
+    const id = `sr_${generateId()}`;
+    await pool.query(
+      'INSERT INTO survey_responses (id, org_id, survey_id, volunteer_id, answers) VALUES ($1,$2,$3,$4,$5)',
+      [id, req.orgId, req.params.id, volId, JSON.stringify(answers)]
+    );
+    res.status(201).json({ success: true });
+  } catch (err) {
+    console.error('POST /api/portal/surveys/:id/respond error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to submit response' });
+  }
+});
+
 // ===== 404 HANDLER =====
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'Route not found' });

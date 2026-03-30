@@ -40,6 +40,7 @@ export type FeatureKey =
   | 'custom_integrations'
   | 'sla_guarantee'
   | 'qr_codes'
+  | 'surveys'
   | 'qr_analytics'
   | 'locations'
   | 'waivers';

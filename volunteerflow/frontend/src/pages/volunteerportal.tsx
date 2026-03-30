@@ -533,7 +533,7 @@ function isLightColor(hex: string): boolean {
 
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 
-type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'profile';
+type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile';
 
 function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: Tab; setTab: (t: Tab) => void; myCount: number; trainingCount: number; waiverCount: number }) {
   const items: { id: Tab; emoji: string; label: string }[] = [
@@ -542,6 +542,7 @@ function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: 
     { id: 'myevents', emoji: '✅', label: 'My Events' },
     { id: 'training', emoji: '🎓', label: 'Training'  },
     { id: 'waivers',  emoji: '📋', label: 'Waivers'   },
+    { id: 'surveys',  emoji: '📝', label: 'Surveys'   },
     { id: 'profile',  emoji: '👤', label: 'Profile'   },
   ];
   return (
@@ -2521,6 +2522,166 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
   );
 }
 
+// ─── Surveys Tab ──────────────────────────────────────────────────────────────
+
+interface PortalSurvey {
+  id: string;
+  title: string;
+  description: string;
+  questions: { id: string; type: 'rating' | 'text' | 'yes_no' | 'choice'; question: string; options?: string[]; required: boolean }[];
+  createdAt: string;
+}
+
+function SurveysTab({ showToast }: { showToast: (msg: string) => void }) {
+  const [surveys, setSurveys] = useState<PortalSurvey[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [active, setActive] = useState<PortalSurvey | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    portalApi.get<PortalSurvey[]>('/portal/surveys')
+      .then(data => setSurveys(Array.isArray(data) ? data : []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const openSurvey = (sv: PortalSurvey) => {
+    setActive(sv);
+    setAnswers({});
+  };
+
+  const submit = async () => {
+    if (!active) return;
+    const missing = active.questions.filter(q => q.required && !answers[q.id]?.trim());
+    if (missing.length) { showToast('Please answer all required questions.'); return; }
+    setSubmitting(true);
+    try {
+      await portalApi.post(`/portal/surveys/${active.id}/respond`, { answers });
+      setSubmitted(s => new Set([...s, active.id]));
+      setSurveys(sv => sv.filter(s => s.id !== active.id));
+      setActive(null);
+      showToast('✅ Response submitted — thank you!');
+    } catch {
+      showToast('❌ Failed to submit. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const inputCls = 'w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 outline-none';
+
+  if (active) {
+    return (
+      <div>
+        <button onClick={() => setActive(null)} className="flex items-center gap-1.5 text-sm text-neutral-500 dark:text-neutral-400 mb-4 hover:text-neutral-700 dark:hover:text-neutral-200">
+          ← Back
+        </button>
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-2xl p-5 mb-4 shadow-sm">
+          <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-1">{active.title}</h2>
+          {active.description && <p className="text-sm text-neutral-500 dark:text-neutral-400">{active.description}</p>}
+        </div>
+        <div className="space-y-4 mb-6">
+          {active.questions.map((q, i) => (
+            <div key={q.id} className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 shadow-sm">
+              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+                {i + 1}. {q.question}
+                {q.required && <span className="text-danger-500 ml-1">*</span>}
+              </p>
+              {q.type === 'rating' && (
+                <div className="flex gap-2">
+                  {[1, 2, 3, 4, 5].map(n => (
+                    <button
+                      key={n}
+                      onClick={() => setAnswers(a => ({ ...a, [q.id]: String(n) }))}
+                      className={`flex-1 py-2.5 rounded-lg text-sm font-bold border-2 transition-colors ${answers[q.id] === String(n) ? 'bg-amber-400 border-amber-400 text-white' : 'border-neutral-200 dark:border-neutral-600 text-neutral-500 dark:text-neutral-400 hover:border-amber-300'}`}
+                    >
+                      {n} ★
+                    </button>
+                  ))}
+                </div>
+              )}
+              {q.type === 'yes_no' && (
+                <div className="flex gap-3">
+                  {['yes', 'no'].map(v => (
+                    <button
+                      key={v}
+                      onClick={() => setAnswers(a => ({ ...a, [q.id]: v }))}
+                      className={`flex-1 py-2.5 rounded-lg text-sm font-bold border-2 capitalize transition-colors ${answers[q.id] === v ? 'bg-primary-600 border-primary-600 text-white' : 'border-neutral-200 dark:border-neutral-600 text-neutral-600 dark:text-neutral-300 hover:border-primary-400'}`}
+                    >
+                      {v === 'yes' ? 'Yes' : 'No'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {q.type === 'choice' && (
+                <div className="space-y-2">
+                  {(q.options ?? []).map(opt => (
+                    <button
+                      key={opt}
+                      onClick={() => setAnswers(a => ({ ...a, [q.id]: opt }))}
+                      className={`w-full text-left px-4 py-2.5 rounded-lg text-sm border-2 transition-colors ${answers[q.id] === opt ? 'bg-primary-50 dark:bg-primary-900/30 border-primary-500 text-primary-700 dark:text-primary-300 font-semibold' : 'border-neutral-200 dark:border-neutral-600 text-neutral-700 dark:text-neutral-300 hover:border-primary-300'}`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {q.type === 'text' && (
+                <textarea
+                  className={`${inputCls} resize-none`}
+                  rows={3}
+                  value={answers[q.id] ?? ''}
+                  onChange={e => setAnswers(a => ({ ...a, [q.id]: e.target.value }))}
+                  placeholder="Your answer…"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+        <button
+          onClick={submit}
+          disabled={submitting}
+          className="w-full py-3 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-bold rounded-xl transition-colors"
+        >
+          {submitting ? 'Submitting…' : 'Submit Response'}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-1">Surveys</p>
+      <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">Share your feedback with the organization.</p>
+      {loading ? (
+        <p className="text-center py-10 text-neutral-400">Loading…</p>
+      ) : surveys.length === 0 ? (
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-2xl p-10 text-center shadow-sm">
+          <p className="text-3xl mb-3">📝</p>
+          <p className="font-semibold text-neutral-900 dark:text-neutral-100 mb-1">All caught up!</p>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">No pending surveys right now.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {surveys.map(sv => (
+            <button
+              key={sv.id}
+              onClick={() => openSurvey(sv)}
+              className="w-full text-left bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 shadow-sm hover:border-primary-400 dark:hover:border-primary-500 transition-colors"
+            >
+              <p className="font-semibold text-neutral-900 dark:text-neutral-100 mb-0.5">{sv.title}</p>
+              {sv.description && <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2 line-clamp-2">{sv.description}</p>}
+              <p className="text-xs text-primary-600 dark:text-primary-400 font-medium">{sv.questions.length} question{sv.questions.length !== 1 ? 's' : ''} → Tap to respond</p>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WaiversTab({ waivers, onSigned, showToast }: { waivers: PortalWaiver[]; onSigned: (id: string) => void; showToast: (msg: string) => void }) {
   const [expanded, setExpanded]   = useState<string | null>(null);
   const [signing, setSigning]     = useState<string | null>(null);
@@ -2794,6 +2955,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} />}
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
+        {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
         {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
       </div>
       <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} />

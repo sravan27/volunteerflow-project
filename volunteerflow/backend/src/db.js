@@ -1183,6 +1183,34 @@ async function initDb() {
       )
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_milestone_defs_org ON milestone_defs(org_id)`);
+    // ── Surveys ───────────────────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS surveys (
+        id          TEXT        PRIMARY KEY,
+        org_id      TEXT        NOT NULL,
+        title       TEXT        NOT NULL,
+        description TEXT        NOT NULL DEFAULT '',
+        event_id    TEXT,
+        status      TEXT        NOT NULL DEFAULT 'draft',
+        questions   JSONB       NOT NULL DEFAULT '[]',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_surveys_org ON surveys(org_id)`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS survey_responses (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        survey_id    TEXT        NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+        volunteer_id TEXT        NOT NULL,
+        answers      JSONB       NOT NULL DEFAULT '{}',
+        submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_survey_responses_org    ON survey_responses(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_survey_responses_survey ON survey_responses(survey_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_survey_responses_vol    ON survey_responses(volunteer_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)
