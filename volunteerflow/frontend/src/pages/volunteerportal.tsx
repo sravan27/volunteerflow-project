@@ -2188,7 +2188,7 @@ export default function VolunteerPortal() {
     } else {
       fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store' })
         .then(r => r.json())
-        .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean; useCustom?: boolean; customHtml?: string }) => {
+        .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean; useCustom?: boolean; customHtml?: string; publicProfilesEnabled?: boolean }) => {
           console.log('[VF Portal] settings loaded:', JSON.stringify({ themeId: settings.themeId, hasColors: !!settings.themeColors?.header, useCustom: settings.useCustom }));
           const name = settings.portalName || '';
           if (name) setPortalName(name);
