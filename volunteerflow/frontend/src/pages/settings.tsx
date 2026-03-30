@@ -4127,8 +4127,8 @@ function MilestonesTab() {
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
   useEffect(() => {
-    api.get<{ data: MilestoneDef[] }>('/milestones/defs')
-      .then(res => setDefs((res as any).data ?? []))
+    api.get<MilestoneDef[]>('/milestones/defs')
+      .then(res => setDefs(Array.isArray(res) ? res : []))
       .catch(() => setToast({ msg: 'Failed to load milestone settings', ok: false }))
       .finally(() => setLoading(false));
   }, []);
