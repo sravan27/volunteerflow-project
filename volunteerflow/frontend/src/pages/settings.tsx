@@ -215,6 +215,8 @@ function OrganizationTab() {
           description: data.description || '',
           taxId:       data.taxId       || '',
         }));
+        // Logo is stored in settings (no plan gate) — load it here
+        if ((data as any).logoBase64) setLogoPreview((data as any).logoBase64);
       }
       if (brandingResult.status === 'fulfilled') {
         const d = brandingResult.value;
@@ -223,7 +225,6 @@ function OrganizationTab() {
           accentColor: d.accentColor, welcomeHeading: d.welcomeHeading,
           welcomeSubtext: d.welcomeSubtext, footerText: d.footerText, showPoweredBy: d.showPoweredBy,
         });
-        if (d.logoBase64) setLogoPreview(d.logoBase64);
       }
     }).finally(() => setLoading(false));
   }, []);
@@ -252,9 +253,10 @@ function OrganizationTab() {
     setSaving(true);
     setSaveError('');
     try {
-      await api.put('/settings', form);
-      // Branding save is best-effort; silently ignored on plans without branding access
-      await api.put('/branding', { ...brandingForm, logoBase64: logoPreview }).catch(() => {});
+      // Logo is saved via /settings (no plan gate) so it always persists
+      await api.put('/settings', { ...form, logoBase64: logoPreview });
+      // Branding (portal content/colors) is best-effort; silently ignored on plans without access
+      await api.put('/branding', brandingForm).catch(() => {});
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {
@@ -838,7 +840,6 @@ function AppearanceTab() {
   const [brandingLoading, setBrandingLoading] = useState(true);
   const [brandingSaving, setBrandingSaving]   = useState(false);
   const [brandingError, setBrandingError]     = useState('');
-  const [logoPreview, setLogoPreview]         = useState('');
   const [brandingForm, setBrandingForm] = useState({
     portalName: '', subdomain: '',
     primaryColor: '#10b981', accentColor: '#0d9488', // hidden — preserved on save, edited in Portal Designer
@@ -849,7 +850,7 @@ function AppearanceTab() {
     api.get<{
       portalName: string; subdomain: string; primaryColor: string; accentColor: string;
       welcomeHeading: string; welcomeSubtext: string; footerText: string;
-      showPoweredBy: boolean; logoBase64: string;
+      showPoweredBy: boolean;
     }>('/branding').then((d) => {
       setBrandingForm({
         portalName: d.portalName ?? '', subdomain: d.subdomain ?? '',
@@ -857,7 +858,6 @@ function AppearanceTab() {
         welcomeHeading: d.welcomeHeading ?? '', welcomeSubtext: d.welcomeSubtext ?? '',
         footerText: d.footerText ?? '', showPoweredBy: d.showPoweredBy ?? true,
       });
-      if (d.logoBase64) setLogoPreview(d.logoBase64);
     }).catch(() => {}).finally(() => setBrandingLoading(false));
   }, []);
 
@@ -869,7 +869,7 @@ function AppearanceTab() {
     setBrandingSaving(true);
     setBrandingError('');
     try {
-      await api.put('/branding', { ...brandingForm, logoBase64: logoPreview });
+      await api.put('/branding', brandingForm);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {
@@ -1104,7 +1104,7 @@ function AppearanceTab() {
         )}
       </PlanGate>
 
-      <SaveBanner saved={saved} saving={brandingSaving} onSave={handleSave} />
+      <SaveBanner saved={saved} saving={brandingSaving || brandingLoading} onSave={handleSave} />
     </div>
   );
 }

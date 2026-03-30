@@ -4206,6 +4206,7 @@ function mapOrgSettings(s) {
     description:      s.description        || '',
     taxId:            s.tax_id             || '',
     logoUrl:          s.logo_url           || '',
+    logoBase64:       s.logo_base64        || '',
     // Checkr API key is masked — only return whether it is set, not the actual value
     checkrApiKeySet:  !!(s.checkr_api_key),
     checkrPackage:    s.checkr_package     || 'tasker_standard',
@@ -4225,12 +4226,13 @@ app.put('/api/settings', requireAuth, async (req, res) => {
   const {
     emailFromName, emailFromAddress, smsFromName,
     orgName, website, orgEmail, phone, address, timezone, language, description, taxId, logoUrl,
+    logoBase64,
   } = req.body;
   try {
     await pool.query(
       `INSERT INTO org_settings (id, email_from_name, email_from_address, sms_from_name,
-           org_name, website, org_email, phone, address, timezone, language, description, tax_id, logo_url, updated_at)
-       VALUES ($14,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NOW())
+           org_name, website, org_email, phone, address, timezone, language, description, tax_id, logo_url, logo_base64, updated_at)
+       VALUES ($14,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$15,NOW())
        ON CONFLICT (id) DO UPDATE SET
            email_from_name    = EXCLUDED.email_from_name,
            email_from_address = EXCLUDED.email_from_address,
@@ -4245,6 +4247,7 @@ app.put('/api/settings', requireAuth, async (req, res) => {
            description        = EXCLUDED.description,
            tax_id             = EXCLUDED.tax_id,
            logo_url           = EXCLUDED.logo_url,
+           logo_base64        = EXCLUDED.logo_base64,
            updated_at         = NOW()`,
       [
         (emailFromName    || '').trim().slice(0, 100),
@@ -4261,6 +4264,7 @@ app.put('/api/settings', requireAuth, async (req, res) => {
         (taxId            || '').trim().slice(0, 50),
         (logoUrl          || '').slice(0, 2000000), // base64 data URL ≤ ~1.5 MB image
         req.orgId,
+        String(logoBase64 || '').slice(0, 500000), // org logo base64
       ]
     );
     logAudit({ req, category: 'settings', verb: 'updated',
@@ -4519,8 +4523,10 @@ app.get('/api/branding', requireAuth, requirePlan('grow'), async (req, res) => {
 app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   const {
     portalName = '', subdomain = '', primaryColor = '#10b981', accentColor = '#0d9488',
-    welcomeHeading = '', welcomeSubtext = '', footerText = '', showPoweredBy = true, logoBase64 = '',
+    welcomeHeading = '', welcomeSubtext = '', footerText = '', showPoweredBy = true,
   } = req.body;
+  // Logo is now managed via /settings (no plan gate). Only update logo_base64 if explicitly provided here.
+  const logoBase64 = 'logoBase64' in req.body ? String(req.body.logoBase64 ?? '').slice(0, 500000) : null;
   try {
     const cleaned = {
       portalName:     String(portalName).trim().slice(0, 200),
@@ -4530,7 +4536,6 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
       welcomeHeading: String(welcomeHeading).trim().slice(0, 200),
       welcomeSubtext: String(welcomeSubtext).trim().slice(0, 500),
       footerText:     String(footerText).trim().slice(0, 300),
-      logoBase64:     String(logoBase64).slice(0, 500000),
     };
     // Enforce enterprise-only: non-enterprise orgs cannot hide the powered-by badge
     if (!cleaned.showPoweredBy) {
@@ -4540,17 +4545,18 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
     }
     await pool.query(
       `INSERT INTO org_settings (id, portal_name, portal_subdomain, brand_primary, brand_accent,
-         welcome_heading, welcome_subtext, footer_text, show_powered_by, logo_base64, updated_at)
-       VALUES ($10,$1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+         welcome_heading, welcome_subtext, footer_text, show_powered_by, updated_at)
+       VALUES ($9,$1,$2,$3,$4,$5,$6,$7,$8,NOW())
        ON CONFLICT (id) DO UPDATE SET
          portal_name=EXCLUDED.portal_name, portal_subdomain=EXCLUDED.portal_subdomain,
          brand_primary=EXCLUDED.brand_primary, brand_accent=EXCLUDED.brand_accent,
          welcome_heading=EXCLUDED.welcome_heading, welcome_subtext=EXCLUDED.welcome_subtext,
          footer_text=EXCLUDED.footer_text, show_powered_by=EXCLUDED.show_powered_by,
-         logo_base64=EXCLUDED.logo_base64, updated_at=NOW()`,
+         logo_base64=CASE WHEN $10::text IS NULL THEN org_settings.logo_base64 ELSE $10::text END,
+         updated_at=NOW()`,
       [cleaned.portalName, cleaned.subdomain, cleaned.primaryColor, cleaned.accentColor,
        cleaned.welcomeHeading, cleaned.welcomeSubtext, cleaned.footerText, cleaned.showPoweredBy,
-       cleaned.logoBase64, req.orgId]
+       req.orgId, logoBase64]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Branding', detail: 'Branding settings updated' });
     res.json({ success: true, data: cleaned });
