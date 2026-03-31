@@ -1791,6 +1791,124 @@ app.get('/api/hours/report', requireAuth, async (req, res) => {
   }
 });
 
+// Custom report builder — flexible query across sessions, volunteers, events, categories
+app.get('/api/reports/custom', requireAuth, async (req, res) => {
+  try {
+    const { type = 'session', from, to, status, category, min_hours } = req.query;
+    const allowedTypes = ['session', 'volunteer', 'event', 'category'];
+    if (!allowedTypes.includes(type)) return res.status(400).json({ success: false, error: 'Invalid type' });
+
+    const conditions = ['h.org_id = $1'];
+    const params = [req.orgId];
+    let idx = 2;
+
+    if (from)     { conditions.push(`h.date >= $${idx++}`);                                  params.push(from); }
+    if (to)       { conditions.push(`h.date <= $${idx++}`);                                  params.push(to); }
+    if (status && status !== 'all') { conditions.push(`h.status = $${idx++}`);               params.push(status); }
+    if (category) { conditions.push(`COALESCE(e.category,'Uncategorized') ILIKE $${idx++}`); params.push(`%${category}%`); }
+
+    const where = conditions.join(' AND ');
+    let rows;
+
+    if (type === 'session') {
+      const r = await pool.query(`
+        SELECT
+          v.first_name || ' ' || v.last_name             AS volunteer_name,
+          v.email                                         AS volunteer_email,
+          v.phone                                         AS volunteer_phone,
+          COALESCE(e.title, '(no event)')                 AS event_name,
+          COALESCE(e.category, 'Uncategorized')           AS category,
+          COALESCE(e.location, '')                        AS event_location,
+          h.date::text                                    AS date,
+          h.hours_logged                                  AS hours,
+          h.status,
+          COALESCE(h.notes, '')                           AS notes,
+          h.check_in::text                                AS check_in,
+          h.check_out::text                               AS check_out
+        FROM volunteer_hours_log h
+        JOIN volunteers v ON v.id = h.volunteer_id
+        LEFT JOIN events e ON e.id = h.event_id
+        WHERE ${where}
+        ORDER BY h.date DESC, v.first_name
+        LIMIT 5000
+      `, params);
+      rows = r.rows;
+
+    } else if (type === 'volunteer') {
+      const minH = parseFloat(min_hours) || 0;
+      const r = await pool.query(`
+        SELECT
+          v.first_name || ' ' || v.last_name             AS volunteer_name,
+          v.email                                         AS volunteer_email,
+          v.phone                                         AS volunteer_phone,
+          ROUND(SUM(h.hours_logged)::numeric, 2)          AS total_hours,
+          COUNT(h.id)::int                                AS session_count,
+          COUNT(DISTINCT h.event_id)::int                 AS event_count,
+          MIN(h.date)::text                               AS first_session,
+          MAX(h.date)::text                               AS last_session
+        FROM volunteer_hours_log h
+        JOIN volunteers v ON v.id = h.volunteer_id
+        LEFT JOIN events e ON e.id = h.event_id
+        WHERE ${where}
+        GROUP BY v.id, v.first_name, v.last_name, v.email, v.phone
+        HAVING SUM(h.hours_logged) >= $${idx}
+        ORDER BY total_hours DESC
+        LIMIT 5000
+      `, [...params, minH]);
+      rows = r.rows;
+
+    } else if (type === 'event') {
+      const r = await pool.query(`
+        SELECT
+          COALESCE(e.title, '(no event)')                 AS event_name,
+          COALESCE(e.category, 'Uncategorized')           AS category,
+          COALESCE(e.location, '')                        AS event_location,
+          MIN(h.date)::text                               AS date,
+          ROUND(SUM(h.hours_logged)::numeric, 2)          AS total_hours,
+          COUNT(DISTINCT h.volunteer_id)::int             AS volunteer_count,
+          COUNT(h.id)::int                                AS session_count
+        FROM volunteer_hours_log h
+        LEFT JOIN events e ON e.id = h.event_id
+        WHERE ${where}
+        GROUP BY e.id, e.title, e.category, e.location
+        ORDER BY total_hours DESC
+        LIMIT 2000
+      `, params);
+      rows = r.rows;
+
+    } else {
+      // category
+      const r = await pool.query(`
+        SELECT
+          COALESCE(e.category, 'Uncategorized')           AS category,
+          ROUND(SUM(h.hours_logged)::numeric, 2)          AS total_hours,
+          COUNT(DISTINCT h.volunteer_id)::int             AS volunteer_count,
+          COUNT(DISTINCT h.event_id)::int                 AS event_count,
+          COUNT(h.id)::int                                AS session_count
+        FROM volunteer_hours_log h
+        LEFT JOIN events e ON e.id = h.event_id
+        WHERE ${where}
+        GROUP BY COALESCE(e.category, 'Uncategorized')
+        ORDER BY total_hours DESC
+      `, params);
+      rows = r.rows;
+    }
+
+    res.json({
+      rows: rows || [],
+      meta: {
+        count: (rows || []).length,
+        generated_at: new Date().toISOString(),
+        date_range: { from: from || null, to: to || null },
+        type,
+      },
+    });
+  } catch (err) {
+    console.error('GET /api/reports/custom error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to generate report' });
+  }
+});
+
 // ===== BACKGROUND CHECKS (Checkr + Sterling) =====
 
 // ── Checkr helper ─────────────────────────────────────────────────────────────

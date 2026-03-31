@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import { PlanGate } from '@/components/PlanGate';
@@ -9,13 +9,11 @@ import {
   FileText,
   Download,
   Printer,
-  Calendar,
-  Users,
-  Clock,
-  TrendingUp,
   ChevronDown,
   ChevronUp,
   AlertCircle,
+  BarChart2,
+  Filter,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -57,6 +55,95 @@ interface ReportData {
   date_range: { from: string | null; to: string | null };
 }
 
+type ReportType = 'session' | 'volunteer' | 'event' | 'category';
+
+interface FieldDef {
+  key: string;
+  label: string;
+  fmt?: (v: unknown) => string;
+}
+
+interface CustomResult {
+  rows: Record<string, unknown>[];
+  meta: {
+    count: number;
+    generated_at: string;
+    date_range: { from: string | null; to: string | null };
+    type: ReportType;
+  };
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const THIS_YEAR_START = `${new Date().getFullYear()}-01-01`;
+const TODAY = new Date().toISOString().slice(0, 10);
+
+const QUICK_RANGES = [
+  { label: 'This year',  from: `${new Date().getFullYear()}-01-01`,     to: TODAY },
+  { label: 'Last year',  from: `${new Date().getFullYear() - 1}-01-01`, to: `${new Date().getFullYear() - 1}-12-31` },
+  { label: 'Q1', from: `${new Date().getFullYear()}-01-01`, to: `${new Date().getFullYear()}-03-31` },
+  { label: 'Q2', from: `${new Date().getFullYear()}-04-01`, to: `${new Date().getFullYear()}-06-30` },
+  { label: 'Q3', from: `${new Date().getFullYear()}-07-01`, to: `${new Date().getFullYear()}-09-30` },
+  { label: 'Q4', from: `${new Date().getFullYear()}-10-01`, to: `${new Date().getFullYear()}-12-31` },
+];
+
+const FIELD_DEFS: Record<ReportType, FieldDef[]> = {
+  session: [
+    { key: 'volunteer_name',  label: 'Volunteer' },
+    { key: 'volunteer_email', label: 'Email' },
+    { key: 'volunteer_phone', label: 'Phone' },
+    { key: 'event_name',      label: 'Event' },
+    { key: 'category',        label: 'Category' },
+    { key: 'event_location',  label: 'Location' },
+    { key: 'date',            label: 'Date',      fmt: v => v ? String(v).slice(0, 10) : '—' },
+    { key: 'hours',           label: 'Hours',     fmt: v => v != null ? Number(v).toFixed(1) + 'h' : '—' },
+    { key: 'status',          label: 'Status' },
+    { key: 'notes',           label: 'Notes' },
+    { key: 'check_in',        label: 'Check-in',  fmt: v => v ? String(v).slice(0, 5) : '—' },
+    { key: 'check_out',       label: 'Check-out', fmt: v => v ? String(v).slice(0, 5) : '—' },
+  ],
+  volunteer: [
+    { key: 'volunteer_name',  label: 'Volunteer' },
+    { key: 'volunteer_email', label: 'Email' },
+    { key: 'volunteer_phone', label: 'Phone' },
+    { key: 'total_hours',     label: 'Total Hours', fmt: v => v != null ? Number(v).toFixed(1) + 'h' : '—' },
+    { key: 'session_count',   label: 'Sessions' },
+    { key: 'event_count',     label: 'Events' },
+    { key: 'first_session',   label: 'First Session', fmt: v => v ? String(v).slice(0, 10) : '—' },
+    { key: 'last_session',    label: 'Last Session',  fmt: v => v ? String(v).slice(0, 10) : '—' },
+  ],
+  event: [
+    { key: 'event_name',      label: 'Event' },
+    { key: 'category',        label: 'Category' },
+    { key: 'event_location',  label: 'Location' },
+    { key: 'date',            label: 'Date',        fmt: v => v ? String(v).slice(0, 10) : '—' },
+    { key: 'total_hours',     label: 'Total Hours', fmt: v => v != null ? Number(v).toFixed(1) + 'h' : '—' },
+    { key: 'volunteer_count', label: 'Volunteers' },
+    { key: 'session_count',   label: 'Sessions' },
+  ],
+  category: [
+    { key: 'category',        label: 'Category' },
+    { key: 'total_hours',     label: 'Total Hours', fmt: v => v != null ? Number(v).toFixed(1) + 'h' : '—' },
+    { key: 'volunteer_count', label: 'Volunteers' },
+    { key: 'event_count',     label: 'Events' },
+    { key: 'session_count',   label: 'Sessions' },
+  ],
+};
+
+const DEFAULT_FIELDS: Record<ReportType, string[]> = {
+  session:   ['volunteer_name', 'event_name', 'category', 'date', 'hours', 'status'],
+  volunteer: ['volunteer_name', 'volunteer_email', 'total_hours', 'session_count', 'first_session', 'last_session'],
+  event:     ['event_name', 'category', 'date', 'total_hours', 'volunteer_count'],
+  category:  ['category', 'total_hours', 'volunteer_count', 'event_count', 'session_count'],
+};
+
+const TYPE_DESC: Record<ReportType, string> = {
+  session:   'One row per log entry. Best for detailed session audits and compliance.',
+  volunteer: 'One row per volunteer. Total hours, attendance, and date range.',
+  event:     'One row per event. Participation and hours breakdown by program.',
+  category:  'One row per category. High-level impact summary across programs.',
+};
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function fmt(hours: string | number) {
@@ -72,13 +159,16 @@ function fmtTs(iso: string) {
   return new Date(iso).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
 }
 
-// ─── Printable Report ─────────────────────────────────────────────────────────
+const presetBtn = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors';
+const inputCls  = 'px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500';
+
+// ─── Printable Grant Report ───────────────────────────────────────────────────
 
 function PrintReport({ data }: { data: ReportData }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
 
-  const logoSrc = data.org.logo_base64 || data.org.logo_url || null;
+  const logoSrc    = data.org.logo_base64 || data.org.logo_url || null;
   const totalHours = fmt(data.summary.total_hours ?? 0);
   const rangeFrom  = fmtDate(data.date_range.from);
   const rangeTo    = fmtDate(data.date_range.to);
@@ -86,7 +176,7 @@ function PrintReport({ data }: { data: ReportData }) {
   return (
     <div id="grant-report-print" className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-700 overflow-hidden print:border-0 print:shadow-none print:rounded-none">
 
-      {/* ── Report header ── */}
+      {/* Report header */}
       <div className="px-10 pt-10 pb-8 border-b border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
         <div className="flex items-start justify-between gap-6">
           <div className="flex items-center gap-4">
@@ -111,12 +201,12 @@ function PrintReport({ data }: { data: ReportData }) {
         </div>
       </div>
 
-      {/* ── Summary stats ── */}
+      {/* Summary stats */}
       <div className="grid grid-cols-3 divide-x divide-neutral-200 dark:divide-neutral-700 print:divide-neutral-300">
         {[
-          { label: 'Total Confirmed Hours', value: totalHours, sub: 'hours contributed' },
+          { label: 'Total Confirmed Hours', value: totalHours,                          sub: 'hours contributed' },
           { label: 'Unique Volunteers',     value: data.summary.unique_volunteers ?? '0', sub: 'individual contributors' },
-          { label: 'Service Sessions',      value: data.summary.total_sessions ?? '0',    sub: 'logged sessions' },
+          { label: 'Service Sessions',      value: data.summary.total_sessions ?? '0',   sub: 'logged sessions' },
         ].map((s) => (
           <div key={s.label} className="px-8 py-6 text-center">
             <p className="text-3xl font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{s.value}</p>
@@ -126,7 +216,7 @@ function PrintReport({ data }: { data: ReportData }) {
         ))}
       </div>
 
-      {/* ── Hours by program/category ── */}
+      {/* Hours by category */}
       {data.by_category.length > 0 && (
         <div className="px-10 py-8 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
           <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 print:text-black mb-4">
@@ -143,7 +233,9 @@ function PrintReport({ data }: { data: ReportData }) {
             </thead>
             <tbody>
               {data.by_category.map((cat) => {
-                const pct = data.summary.total_hours ? ((Number(cat.total_hours) / Number(data.summary.total_hours)) * 100).toFixed(1) : '0';
+                const pct = data.summary.total_hours
+                  ? ((Number(cat.total_hours) / Number(data.summary.total_hours)) * 100).toFixed(1)
+                  : '0';
                 return (
                   <tr key={cat.category} className="border-b border-neutral-50 dark:border-neutral-800 print:border-neutral-200">
                     <td className="py-3 font-medium text-neutral-900 dark:text-neutral-100 print:text-black capitalize">{cat.category}</td>
@@ -173,7 +265,7 @@ function PrintReport({ data }: { data: ReportData }) {
         </div>
       )}
 
-      {/* ── Volunteer detail table ── */}
+      {/* Volunteer detail */}
       <div className="px-10 py-8 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
         <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 print:text-black mb-4">
           Volunteer Contribution Detail
@@ -219,8 +311,7 @@ function PrintReport({ data }: { data: ReportData }) {
                     </div>
                   </td>
                 </tr>
-                {/* Session breakdown — shown on expand (screen) or always (print) */}
-                {(expanded[vol.id]) && (
+                {expanded[vol.id] && (
                   <tr key={`${vol.id}-sessions`} className="print:hidden">
                     <td colSpan={5} className="pb-3 px-0">
                       <div className="ml-10 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg overflow-hidden">
@@ -254,7 +345,7 @@ function PrintReport({ data }: { data: ReportData }) {
         </table>
       </div>
 
-      {/* ── Footer ── */}
+      {/* Footer */}
       <div className="px-10 py-6 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300 bg-neutral-50 dark:bg-neutral-800/30 print:bg-white">
         <p className="text-xs text-neutral-400 print:text-neutral-500 text-center">
           This report certifies volunteer service hours recorded in VolunteerFlow.
@@ -267,12 +358,331 @@ function PrintReport({ data }: { data: ReportData }) {
   );
 }
 
+// ─── Custom Report Builder ────────────────────────────────────────────────────
+
+function CustomBuilderPanel() {
+  const [type, setType]               = useState<ReportType>('session');
+  const [enabled, setEnabled]         = useState<Set<string>>(new Set(DEFAULT_FIELDS.session));
+  const [from, setFrom]               = useState(THIS_YEAR_START);
+  const [to, setTo]                   = useState(TODAY);
+  const [statusFilter, setStatus]     = useState('');
+  const [categoryFilter, setCategory] = useState('');
+  const [minHours, setMinHours]       = useState('');
+  const [loading, setLoading]         = useState(false);
+  const [result, setResult]           = useState<CustomResult | null>(null);
+  const [error, setError]             = useState('');
+  const [sortKey, setSortKey]         = useState('');
+  const [sortDir, setSortDir]         = useState<'asc' | 'desc'>('asc');
+
+  // Reset fields + sort when type changes
+  useEffect(() => {
+    setEnabled(new Set(DEFAULT_FIELDS[type]));
+    setSortKey('');
+    setResult(null);
+    setError('');
+  }, [type]);
+
+  const toggleField = (key: string) =>
+    setEnabled(prev => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+
+  const run = async () => {
+    setLoading(true); setError(''); setResult(null);
+    try {
+      const params = new URLSearchParams({ type });
+      if (from) params.set('from', from);
+      if (to)   params.set('to', to);
+      if (statusFilter) params.set('status', statusFilter);
+      if (categoryFilter) params.set('category', categoryFilter);
+      if (minHours && type === 'volunteer') params.set('min_hours', minHours);
+      const data = await api.get<CustomResult>(`/reports/custom?${params.toString()}`);
+      setResult(data);
+      setSortKey('');
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message ?? 'Failed to run report');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const activeDefs = FIELD_DEFS[type].filter(f => enabled.has(f.key));
+
+  const sortedRows = useMemo(() => {
+    if (!result?.rows.length || !sortKey) return result?.rows ?? [];
+    return [...result.rows].sort((a, b) => {
+      const av = a[sortKey] ?? '';
+      const bv = b[sortKey] ?? '';
+      const cmp = String(av).localeCompare(String(bv), undefined, { numeric: true });
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [result, sortKey, sortDir]);
+
+  const handleSort = (key: string) => {
+    if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortKey(key); setSortDir('asc'); }
+  };
+
+  const exportCsv = () => {
+    if (!result) return;
+    const header = activeDefs.map(f => `"${f.label}"`).join(',');
+    const csvRows = sortedRows.map(row =>
+      activeDefs.map(f => {
+        const v = row[f.key];
+        const display = f.fmt ? f.fmt(v) : (v ?? '');
+        return `"${String(display).replace(/"/g, '""')}"`;
+      }).join(',')
+    );
+    const csv = [header, ...csvRows].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `report-${type}-${from || 'all'}-to-${to || 'all'}.csv`;
+    a.click();
+  };
+
+  return (
+    <div className="space-y-6">
+
+      {/* ── Builder card ── */}
+      <Card className="p-6 space-y-6">
+
+        {/* Report type */}
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3">Report Type</p>
+          <div className="flex flex-wrap gap-2 mb-2">
+            {(['session', 'volunteer', 'event', 'category'] as ReportType[]).map(t => {
+              const labels: Record<ReportType, string> = {
+                session:   'Session Log',
+                volunteer: 'Volunteer Summary',
+                event:     'Event Summary',
+                category:  'Category Summary',
+              };
+              return (
+                <button
+                  key={t}
+                  onClick={() => setType(t)}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg border transition-colors ${
+                    type === t
+                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                      : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'
+                  }`}
+                >
+                  {labels[t]}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">{TYPE_DESC[type]}</p>
+        </div>
+
+        {/* Field picker */}
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3">Columns to Include</p>
+          <div className="flex flex-wrap gap-2">
+            {FIELD_DEFS[type].map(f => {
+              const on = enabled.has(f.key);
+              return (
+                <label
+                  key={f.key}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border cursor-pointer transition-colors ${
+                    on
+                      ? 'border-primary-300 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                      : 'border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'
+                  }`}
+                >
+                  <input type="checkbox" className="sr-only" checked={on} onChange={() => toggleField(f.key)} />
+                  <span className={`w-3.5 h-3.5 rounded border flex-shrink-0 flex items-center justify-center transition-colors ${on ? 'bg-primary-500 border-primary-500' : 'border-neutral-300 dark:border-neutral-600'}`}>
+                    {on && (
+                      <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 fill-none stroke-white stroke-[1.8]">
+                        <path d="M1.5 5l2.5 2.5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                  {f.label}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <Filter className="w-3.5 h-3.5 text-neutral-400" />
+            <p className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Filters</p>
+          </div>
+          <div className="space-y-3">
+            {/* Date range + presets */}
+            <div className="flex items-end gap-3 flex-wrap">
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1">From</label>
+                <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} />
+              </div>
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1">To</label>
+                <input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} />
+              </div>
+              <div className="flex flex-wrap gap-1.5 pb-0.5">
+                {QUICK_RANGES.map(r => (
+                  <button key={r.label} onClick={() => { setFrom(r.from); setTo(r.to); }} className={presetBtn}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Conditional filters */}
+            <div className="flex flex-wrap gap-3">
+              {type === 'session' && (
+                <div>
+                  <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1">Status</label>
+                  <select value={statusFilter} onChange={e => setStatus(e.target.value)} className={inputCls}>
+                    <option value="">All statuses</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="pending">Pending</option>
+                    <option value="flagged">Flagged</option>
+                  </select>
+                </div>
+              )}
+              {type !== 'category' && (
+                <div>
+                  <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1">Category contains</label>
+                  <input
+                    type="text" value={categoryFilter} onChange={e => setCategory(e.target.value)}
+                    placeholder="Any" className={`${inputCls} w-40`}
+                  />
+                </div>
+              )}
+              {type === 'volunteer' && (
+                <div>
+                  <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-1">Min hours</label>
+                  <input
+                    type="number" min={0} step={0.5} value={minHours}
+                    onChange={e => setMinHours(e.target.value)}
+                    placeholder="0" className={`${inputCls} w-24`}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Run */}
+        <div className="flex items-center gap-3 pt-2 border-t border-neutral-100 dark:border-neutral-800">
+          <Button onClick={run} disabled={loading || enabled.size === 0} className="flex items-center gap-2 text-sm">
+            <BarChart2 className="w-4 h-4" />
+            {loading ? 'Running…' : 'Run Report'}
+          </Button>
+          {enabled.size === 0 && (
+            <p className="text-xs text-neutral-400">Select at least one column.</p>
+          )}
+          {result && !loading && (
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">
+              {result.meta.count.toLocaleString()} row{result.meta.count !== 1 ? 's' : ''}
+              {' · '}generated {new Date(result.meta.generated_at).toLocaleTimeString()}
+            </span>
+          )}
+        </div>
+      </Card>
+
+      {/* Error */}
+      {error && (
+        <div className="flex items-center gap-3 px-4 py-3 bg-danger-50 dark:bg-danger-900/20 text-danger-700 dark:text-danger-400 rounded-xl border border-danger-200 dark:border-danger-800 text-sm">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+        </div>
+      )}
+
+      {/* Loading skeleton */}
+      {loading && (
+        <div className="space-y-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-10 rounded-lg bg-neutral-100 dark:bg-neutral-800 animate-pulse" style={{ opacity: 1 - i * 0.12 }} />
+          ))}
+        </div>
+      )}
+
+      {/* Results table */}
+      {!loading && result && result.rows.length > 0 && (
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-neutral-100 dark:border-neutral-800 print:hidden">
+            <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              {result.meta.count.toLocaleString()} result{result.meta.count !== 1 ? 's' : ''}
+              {result.meta.date_range.from && (
+                <span className="font-normal text-neutral-500 dark:text-neutral-400">
+                  {' · '}{result.meta.date_range.from} to {result.meta.date_range.to || 'today'}
+                </span>
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={exportCsv} className="flex items-center gap-1.5 text-xs py-1.5 px-3">
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </Button>
+              <Button onClick={() => window.print()} className="flex items-center gap-1.5 text-xs py-1.5 px-3">
+                <Printer className="w-3.5 h-3.5" /> Print
+              </Button>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-neutral-50 dark:bg-neutral-800/50">
+                <tr>
+                  {activeDefs.map(f => (
+                    <th
+                      key={f.key}
+                      onClick={() => handleSort(f.key)}
+                      className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 cursor-pointer hover:text-neutral-600 dark:hover:text-neutral-300 select-none whitespace-nowrap"
+                    >
+                      <span className="flex items-center gap-1">
+                        {f.label}
+                        {sortKey === f.key
+                          ? sortDir === 'asc'
+                            ? <ChevronUp className="w-3 h-3 text-primary-500" />
+                            : <ChevronDown className="w-3 h-3 text-primary-500" />
+                          : <ChevronDown className="w-3 h-3 opacity-20" />
+                        }
+                      </span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-50 dark:divide-neutral-800/50">
+                {sortedRows.map((row, i) => (
+                  <tr key={i} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/30 transition-colors">
+                    {activeDefs.map(f => {
+                      const v = row[f.key];
+                      const display = f.fmt ? f.fmt(v) : (v != null ? String(v) : '');
+                      return (
+                        <td key={f.key} className="px-4 py-2.5 text-neutral-700 dark:text-neutral-300 whitespace-nowrap max-w-xs truncate">
+                          {display || <span className="text-neutral-300 dark:text-neutral-600">—</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Empty result */}
+      {!loading && result && result.rows.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <BarChart2 className="w-10 h-10 text-neutral-300 dark:text-neutral-600 mb-3" />
+          <p className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">No data for these filters</p>
+          <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">Try a wider date range or fewer filters.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-const THIS_YEAR_START = `${new Date().getFullYear()}-01-01`;
-const TODAY           = new Date().toISOString().slice(0, 10);
-
 export default function GrantReportPage() {
+  const [tab, setTab]         = useState<'grant' | 'custom'>('grant');
   const [from, setFrom]       = useState(THIS_YEAR_START);
   const [to, setTo]           = useState(TODAY);
   const [loading, setLoading] = useState(false);
@@ -280,24 +690,21 @@ export default function GrantReportPage() {
   const [error, setError]     = useState('');
 
   const generate = async () => {
-    setLoading(true);
-    setError('');
+    setLoading(true); setError('');
     try {
       const params = new URLSearchParams();
       if (from) params.set('from', from);
       if (to)   params.set('to', to);
       const data = await api.get<ReportData>(`/hours/report?${params.toString()}`);
       setReport(data);
-    } catch (err: any) {
-      setError(err?.message ?? 'Failed to generate report');
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message ?? 'Failed to generate report');
     } finally {
       setLoading(false);
     }
   };
 
-  const printReport = () => window.print();
-
-  const exportCsv = () => {
+  const exportGrantCsv = () => {
     if (!report) return;
     const rows = [
       ['Volunteer', 'Email', 'Total Hours', 'Sessions', 'Event', 'Category', 'Date', 'Session Hours'],
@@ -315,125 +722,124 @@ export default function GrantReportPage() {
     a.click();
   };
 
+  const activeTab  = 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm';
+  const inactiveTab = 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200';
+
   return (
     <Layout>
-      <Head><title>Grant Report — VolunteerFlow</title></Head>
+      <Head><title>Reports — VolunteerFlow</title></Head>
       <PlanGate feature="hours_tracking">
-      <div className="p-6 max-w-5xl mx-auto">
+        <div className="p-6 max-w-5xl mx-auto">
 
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 mb-6 flex-wrap print:hidden">
-          <div>
-            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Grant Hour Report</h1>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-              Generate a printable volunteer hours report for grant funders, compliance, or internal records.
-            </p>
-          </div>
-          {report && (
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" onClick={exportCsv} className="flex items-center gap-2 text-sm">
-                <Download className="w-4 h-4" /> Export CSV
-              </Button>
-              <Button onClick={printReport} className="flex items-center gap-2 text-sm">
-                <Printer className="w-4 h-4" /> Print / Save PDF
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {/* Date range picker */}
-        <Card className="mb-6 print:hidden">
-          <div className="flex items-end gap-4 flex-wrap">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-4 mb-6 flex-wrap print:hidden">
             <div>
-              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
-              />
+              <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Reports</h1>
+              <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+                Generate grant-ready hour reports or build custom data exports.
+              </p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">To date</label>
-              <input
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              {/* Quick range presets */}
-              {[
-                { label: 'This year',  from: `${new Date().getFullYear()}-01-01`,                                to: TODAY },
-                { label: 'Last year', from: `${new Date().getFullYear() - 1}-01-01`,                            to: `${new Date().getFullYear() - 1}-12-31` },
-                { label: 'Q1',        from: `${new Date().getFullYear()}-01-01`,                                to: `${new Date().getFullYear()}-03-31` },
-                { label: 'Q2',        from: `${new Date().getFullYear()}-04-01`,                                to: `${new Date().getFullYear()}-06-30` },
-                { label: 'Q3',        from: `${new Date().getFullYear()}-07-01`,                                to: `${new Date().getFullYear()}-09-30` },
-                { label: 'Q4',        from: `${new Date().getFullYear()}-10-01`,                                to: `${new Date().getFullYear()}-12-31` },
-              ].map((p) => (
-                <button
-                  key={p.label}
-                  onClick={() => { setFrom(p.from); setTo(p.to); }}
-                  className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <Button onClick={generate} disabled={loading} className="flex items-center gap-2 text-sm">
-              <FileText className="w-4 h-4" />
-              {loading ? 'Generating…' : 'Generate Report'}
-            </Button>
-          </div>
-        </Card>
-
-        {/* Error */}
-        {error && (
-          <div className="flex items-center gap-3 px-4 py-3 mb-6 bg-danger-50 dark:bg-danger-900/20 text-danger-700 dark:text-danger-400 rounded-xl border border-danger-200 dark:border-danger-800 text-sm print:hidden">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            {error}
-          </div>
-        )}
-
-        {/* Loading skeleton */}
-        {loading && (
-          <div className="space-y-4 print:hidden">
-            <div className="h-32 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
-            <div className="h-20 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
-            <div className="h-64 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
-          </div>
-        )}
-
-        {/* Empty state */}
-        {!loading && !report && !error && (
-          <div className="flex flex-col items-center justify-center py-24 text-center print:hidden">
-            <div className="w-16 h-16 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-4">
-              <FileText className="w-8 h-8 text-primary-500" />
-            </div>
-            <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-2">Ready to generate your report</p>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-sm">
-              Select a date range above and click Generate Report. Your report will include total hours, breakdown by program, and individual volunteer contributions.
-            </p>
-          </div>
-        )}
-
-        {/* Report */}
-        {!loading && report && (
-          <>
-            {Number(report.summary.total_hours ?? 0) === 0 && (
-              <div className="flex items-center gap-3 px-4 py-3 mb-4 bg-warning-50 dark:bg-warning-900/20 text-warning-700 dark:text-warning-400 rounded-xl border border-warning-200 dark:border-warning-800 text-sm print:hidden">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                No confirmed hours found for this date range. Make sure hours are logged and confirmed on the Hours page.
+            {tab === 'grant' && report && (
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" onClick={exportGrantCsv} className="flex items-center gap-2 text-sm">
+                  <Download className="w-4 h-4" /> Export CSV
+                </Button>
+                <Button onClick={() => window.print()} className="flex items-center gap-2 text-sm">
+                  <Printer className="w-4 h-4" /> Print / Save PDF
+                </Button>
               </div>
             )}
-            <PrintReport data={report} />
-          </>
-        )}
-      </div>
+          </div>
+
+          {/* Tab bar */}
+          <div className="flex gap-1 p-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl mb-6 w-fit print:hidden">
+            <button
+              onClick={() => setTab('grant')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'grant' ? activeTab : inactiveTab}`}
+            >
+              <FileText className="w-4 h-4" /> Grant Report
+            </button>
+            <button
+              onClick={() => setTab('custom')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'custom' ? activeTab : inactiveTab}`}
+            >
+              <BarChart2 className="w-4 h-4" /> Custom Builder
+            </button>
+          </div>
+
+          {/* ── Grant Report tab ── */}
+          {tab === 'grant' && (
+            <>
+              <Card className="mb-6 print:hidden">
+                <div className="flex items-end gap-4 flex-wrap">
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
+                    <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">To date</label>
+                    <input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {QUICK_RANGES.map(r => (
+                      <button key={r.label} onClick={() => { setFrom(r.from); setTo(r.to); }} className={presetBtn}>
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <Button onClick={generate} disabled={loading} className="flex items-center gap-2 text-sm">
+                    <FileText className="w-4 h-4" />
+                    {loading ? 'Generating…' : 'Generate Report'}
+                  </Button>
+                </div>
+              </Card>
+
+              {error && (
+                <div className="flex items-center gap-3 px-4 py-3 mb-6 bg-danger-50 dark:bg-danger-900/20 text-danger-700 dark:text-danger-400 rounded-xl border border-danger-200 dark:border-danger-800 text-sm print:hidden">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+                </div>
+              )}
+
+              {loading && (
+                <div className="space-y-4 print:hidden">
+                  <div className="h-32 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+                  <div className="h-20 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+                  <div className="h-64 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+                </div>
+              )}
+
+              {!loading && !report && !error && (
+                <div className="flex flex-col items-center justify-center py-24 text-center print:hidden">
+                  <div className="w-16 h-16 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-4">
+                    <FileText className="w-8 h-8 text-primary-500" />
+                  </div>
+                  <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-2">Ready to generate your report</p>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-sm">
+                    Select a date range above and click Generate Report. Your report will include total hours, breakdown by program, and individual volunteer contributions.
+                  </p>
+                </div>
+              )}
+
+              {!loading && report && (
+                <>
+                  {Number(report.summary.total_hours ?? 0) === 0 && (
+                    <div className="flex items-center gap-3 px-4 py-3 mb-4 bg-warning-50 dark:bg-warning-900/20 text-warning-700 dark:text-warning-400 rounded-xl border border-warning-200 dark:border-warning-800 text-sm print:hidden">
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                      No confirmed hours found for this date range. Make sure hours are logged and confirmed on the Hours page.
+                    </div>
+                  )}
+                  <PrintReport data={report} />
+                </>
+              )}
+            </>
+          )}
+
+          {/* ── Custom Builder tab ── */}
+          {tab === 'custom' && <CustomBuilderPanel />}
+
+        </div>
       </PlanGate>
 
-      {/* Print styles */}
       <style>{`
         @media print {
           body > *:not(#__next) { display: none !important; }
