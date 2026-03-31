@@ -58,6 +58,14 @@ const nextConfig = {
       source: '/(.*)',
       headers: securityHeaders,
     },
+    {
+      // Allow /embed/* pages to be embedded in third-party iframes
+      source: '/embed/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'ALLOWALL' },
+        { key: 'Content-Security-Policy', value: "frame-ancestors *" },
+      ],
+    },
   ],
   // Prevent the Next.js version from being exposed in response headers
   poweredByHeader: false,

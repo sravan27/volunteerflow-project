@@ -201,7 +201,17 @@ function OrganizationTab() {
   const [onboardingWorkflowEnabled, setOnboardingWorkflowEnabled] = useState(false);
   const [referenceChecksEnabled, setReferenceChecksEnabled] = useState(false);
   const [orientationTrackingEnabled, setOrientationTrackingEnabled] = useState(false);
+  const [publicBoardEnabled, setPublicBoardEnabled] = useState(false);
+  const [mapViewEnabled, setMapViewEnabled] = useState(false);
+  const [embeddableWidgetEnabled, setEmbeddableWidgetEnabled] = useState(false);
+  const [incidentReportingEnabled, setIncidentReportingEnabled] = useState(false);
+  const [healthCertsEnabled, setHealthCertsEnabled] = useState(false);
+  const [insuranceCertsEnabled, setInsuranceCertsEnabled] = useState(false);
+  const [hipaaModeEnabled, setHipaaModeEnabled] = useState(false);
+  const [showHipaaConfirm, setShowHipaaConfirm] = useState(false);
+  const [orgId, setOrgId] = useState('');
   const [savingFeatures, setSavingFeatures] = useState(false);
+  const [widgetCopied, setWidgetCopied] = useState(false);
 
   // Orientation sessions
   interface OrientationSession { id: string; title: string; description: string; isRequired: boolean; sortOrder: number; }
@@ -267,6 +277,14 @@ function OrganizationTab() {
         const fd = (featuresResult.value as any)?.data ?? {};
         setSkillsMatchingEnabled(fd.skillsMatchingEnabled === true);
         setReferenceChecksEnabled(fd.referenceChecksEnabled === true);
+        setPublicBoardEnabled(fd.publicBoardEnabled === true);
+        setMapViewEnabled(fd.mapViewEnabled === true);
+        setEmbeddableWidgetEnabled(fd.embeddableWidgetEnabled === true);
+        setIncidentReportingEnabled(fd.incidentReportingEnabled === true);
+        setHealthCertsEnabled(fd.healthCertsEnabled === true);
+        setInsuranceCertsEnabled(fd.insuranceCertsEnabled === true);
+        setHipaaModeEnabled(fd.hipaaModeEnabled === true);
+        if (fd.orgId) setOrgId(fd.orgId);
         api.get<{ data: OrgGoal[] }>('/settings/goals')
           .then((r) => setOrgGoals((r as any)?.data ?? []))
           .catch(() => {});
@@ -425,6 +443,74 @@ function OrganizationTab() {
     } finally {
       setSavingFeatures(false);
     }
+  };
+
+  const handleTogglePublicBoard = async () => {
+    const next = !publicBoardEnabled;
+    setPublicBoardEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { publicBoardEnabled: next });
+    } catch { setPublicBoardEnabled(!next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleMapView = async () => {
+    const next = !mapViewEnabled;
+    setMapViewEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { mapViewEnabled: next });
+    } catch { setMapViewEnabled(!next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleEmbeddableWidget = async () => {
+    const next = !embeddableWidgetEnabled;
+    setEmbeddableWidgetEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { embeddableWidgetEnabled: next });
+    } catch { setEmbeddableWidgetEnabled(!next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleIncidentReporting = async () => {
+    const next = !incidentReportingEnabled;
+    setIncidentReportingEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { incidentReportingEnabled: next });
+    } catch { setIncidentReportingEnabled(!next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleHealthCerts = async () => {
+    const next = !healthCertsEnabled;
+    setHealthCertsEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { healthCertsEnabled: next });
+    } catch { setHealthCertsEnabled(!next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleInsuranceCerts = async () => {
+    const next = !insuranceCertsEnabled;
+    setInsuranceCertsEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { insuranceCertsEnabled: next });
+    } catch { setInsuranceCertsEnabled(!next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleHipaaMode = async (confirmed = false) => {
+    if (!hipaaModeEnabled && !confirmed) {
+      setShowHipaaConfirm(true);
+      return;
+    }
+    setShowHipaaConfirm(false);
+    const next = !hipaaModeEnabled;
+    setHipaaModeEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { hipaaModeEnabled: next });
+    } catch { setHipaaModeEnabled(!next); } finally { setSavingFeatures(false); }
   };
 
   const handleAddOnboardingTask = async () => {
@@ -650,11 +736,216 @@ function OrganizationTab() {
             </div>
             <Toggle checked={orientationTrackingEnabled} onChange={handleToggleOrientationTracking} />
           </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Public Opportunity Board</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Publish a searchable, public-facing listing of open volunteer roles — no login required.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={publicBoardEnabled} onChange={handleTogglePublicBoard} />
+          </div>
+          {publicBoardEnabled && (
+            <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4 pl-11">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Map View</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Let visitors switch to a map showing event locations (requires lat/lng set on events).
+                  </p>
+                </div>
+              </div>
+              <Toggle checked={mapViewEnabled} onChange={handleToggleMapView} />
+            </div>
+          )}
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Code className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Embeddable Widget</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Generate an iframe snippet you can paste on your own website to show open opportunities.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={embeddableWidgetEnabled} onChange={handleToggleEmbeddableWidget} />
+          </div>
+          {/* ── Compliance ── */}
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-red-100 dark:bg-red-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Incident Reporting</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Allow staff to log volunteer injuries and incidents with severity, description, and follow-up tracking.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={incidentReportingEnabled} onChange={handleToggleIncidentReporting} />
+          </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-teal-100 dark:bg-teal-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <FileCheck2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Vaccination &amp; Health Certifications</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Track vaccine records, health screenings, and certifications with expiry date reminders.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={healthCertsEnabled} onChange={handleToggleHealthCerts} />
+          </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Insurance Certificate Uploads</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Require volunteers to upload proof of personal liability or other insurance before participating.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={insuranceCertsEnabled} onChange={handleToggleInsuranceCerts} />
+          </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">HIPAA Mode</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Enforce access controls on health data, comprehensive audit logging, and data-handling notices for all health records.
+                </p>
+                {hipaaModeEnabled && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" />
+                    Active — all health &amp; incident access is being logged.
+                  </p>
+                )}
+              </div>
+            </div>
+            <Toggle checked={hipaaModeEnabled} onChange={() => handleToggleHipaaMode()} />
+          </div>
         </div>
         {savingFeatures && (
           <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-3">Saving…</p>
         )}
       </Card>
+
+      {/* HIPAA confirmation dialog */}
+      {showHipaaConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center flex-shrink-0">
+                <Lock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Enable HIPAA Mode?</h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">Review the implications before proceeding.</p>
+              </div>
+            </div>
+            <div className="space-y-2 mb-5 text-sm text-neutral-600 dark:text-neutral-400">
+              <p>Enabling HIPAA Mode will:</p>
+              <ul className="list-disc list-inside space-y-1 pl-1">
+                <li>Log every access to health, vaccination, and incident records</li>
+                <li>Restrict health data visibility to admin and manager roles only</li>
+                <li>Display data-handling notices throughout the app</li>
+                <li>Add audit trail entries for all exports and edits</li>
+              </ul>
+              <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-2">
+                Note: This does not provide complete HIPAA compliance on its own. Consult your legal team.
+              </p>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowHipaaConfirm(false)}
+                className="px-4 py-2 text-sm rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleToggleHipaaMode(true)}
+                className="px-4 py-2 text-sm rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-medium transition-colors"
+              >
+                Enable HIPAA Mode
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(publicBoardEnabled || embeddableWidgetEnabled) && orgId && (
+        <Card className="p-6">
+          <SectionTitle title="Public Links" subtitle="Share these links to let anyone browse your open volunteer opportunities." />
+          <div className="space-y-4">
+            {publicBoardEnabled && (
+              <div>
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5 uppercase tracking-wide">Public Board URL</p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 text-xs bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-neutral-700 dark:text-neutral-300 truncate">
+                    {typeof window !== 'undefined' ? `${window.location.origin}/board/${orgId}` : `/board/${orgId}`}
+                  </code>
+                  <button
+                    onClick={() => {
+                      const url = `${window.location.origin}/board/${orgId}`;
+                      navigator.clipboard.writeText(url).catch(() => {});
+                      setWidgetCopied(false);
+                    }}
+                    className="p-2 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+                    title="Copy URL"
+                  >
+                    <Copy className="w-4 h-4 text-neutral-500" />
+                  </button>
+                  <a
+                    href={`/board/${orgId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+                    title="Open in new tab"
+                  >
+                    <ExternalLink className="w-4 h-4 text-neutral-500" />
+                  </a>
+                </div>
+              </div>
+            )}
+            {embeddableWidgetEnabled && (
+              <div>
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1.5 uppercase tracking-wide">Widget Embed Code</p>
+                <div className="relative">
+                  <pre className="text-xs bg-neutral-900 dark:bg-neutral-950 text-emerald-400 rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all select-all">{`<iframe\n  src="${typeof window !== 'undefined' ? window.location.origin : ''}/embed/${orgId}"\n  width="100%"\n  height="600"\n  frameborder="0"\n  style="border:none;border-radius:8px;"\n  title="Volunteer Opportunities"\n></iframe>`}</pre>
+                  <button
+                    onClick={() => {
+                      const code = `<iframe\n  src="${window.location.origin}/embed/${orgId}"\n  width="100%"\n  height="600"\n  frameborder="0"\n  style="border:none;border-radius:8px;"\n  title="Volunteer Opportunities"\n></iframe>`;
+                      navigator.clipboard.writeText(code).then(() => { setWidgetCopied(true); setTimeout(() => setWidgetCopied(false), 2000); }).catch(() => {});
+                    }}
+                    className="absolute top-2 right-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-neutral-700 hover:bg-neutral-600 text-white transition-colors"
+                  >
+                    {widgetCopied ? <><Check className="w-3 h-3" /> Copied!</> : <><Copy className="w-3 h-3" /> Copy</>}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       {onboardingWorkflowEnabled && (
         <Card className="p-6">

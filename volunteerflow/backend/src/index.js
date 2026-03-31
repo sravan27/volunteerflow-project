@@ -6008,6 +6008,14 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
       onboardingWorkflowEnabled:   s.onboarding_workflow_enabled   === true,
       referenceChecksEnabled:      s.reference_checks_enabled      === true,
       orientationTrackingEnabled:  s.orientation_tracking_enabled  === true,
+      publicBoardEnabled:          s.public_board_enabled          === true,
+      mapViewEnabled:              s.map_view_enabled              === true,
+      embeddableWidgetEnabled:     s.embeddable_widget_enabled     === true,
+      incidentReportingEnabled:    s.incident_reporting_enabled    === true,
+      healthCertsEnabled:          s.health_certs_enabled          === true,
+      insuranceCertsEnabled:       s.insurance_certs_enabled       === true,
+      hipaaModeEnabled:            s.hipaa_mode_enabled            === true,
+      orgId:                       req.orgId,
     }});
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -6016,30 +6024,379 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
 
 app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled, orientationTrackingEnabled } = req.body;
+    const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled, orientationTrackingEnabled,
+            publicBoardEnabled, mapViewEnabled, embeddableWidgetEnabled,
+            incidentReportingEnabled, healthCertsEnabled, insuranceCertsEnabled, hipaaModeEnabled } = req.body;
     const s = await getOrgSettings(req.orgId);
     const nextSkills      = skillsMatchingEnabled      !== undefined ? skillsMatchingEnabled      === true : s.skills_matching_enabled      === true;
     const nextOnboarding  = onboardingWorkflowEnabled  !== undefined ? onboardingWorkflowEnabled  === true : s.onboarding_workflow_enabled  === true;
     const nextRefChecks   = referenceChecksEnabled     !== undefined ? referenceChecksEnabled     === true : s.reference_checks_enabled     === true;
     const nextOrientation = orientationTrackingEnabled !== undefined ? orientationTrackingEnabled === true : s.orientation_tracking_enabled !== undefined ? s.orientation_tracking_enabled === true : false;
+    const nextPublicBoard = publicBoardEnabled         !== undefined ? publicBoardEnabled         === true : s.public_board_enabled         === true;
+    const nextMapView     = mapViewEnabled             !== undefined ? mapViewEnabled             === true : s.map_view_enabled             === true;
+    const nextWidget      = embeddableWidgetEnabled    !== undefined ? embeddableWidgetEnabled    === true : s.embeddable_widget_enabled    === true;
+    const nextIncidents   = incidentReportingEnabled   !== undefined ? incidentReportingEnabled   === true : s.incident_reporting_enabled   === true;
+    const nextHealthCerts = healthCertsEnabled         !== undefined ? healthCertsEnabled         === true : s.health_certs_enabled         === true;
+    const nextInsurance   = insuranceCertsEnabled      !== undefined ? insuranceCertsEnabled      === true : s.insurance_certs_enabled      === true;
+    const nextHipaa       = hipaaModeEnabled           !== undefined ? hipaaModeEnabled           === true : s.hipaa_mode_enabled           === true;
     await pool.query(
-      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, orientation_tracking_enabled, updated_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())
+      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, orientation_tracking_enabled,
+         public_board_enabled, map_view_enabled, embeddable_widget_enabled,
+         incident_reporting_enabled, health_certs_enabled, insurance_certs_enabled, hipaa_mode_enabled, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
        ON CONFLICT (id) DO UPDATE SET
          skills_matching_enabled      = EXCLUDED.skills_matching_enabled,
          onboarding_workflow_enabled  = EXCLUDED.onboarding_workflow_enabled,
          reference_checks_enabled     = EXCLUDED.reference_checks_enabled,
          orientation_tracking_enabled = EXCLUDED.orientation_tracking_enabled,
+         public_board_enabled         = EXCLUDED.public_board_enabled,
+         map_view_enabled             = EXCLUDED.map_view_enabled,
+         embeddable_widget_enabled    = EXCLUDED.embeddable_widget_enabled,
+         incident_reporting_enabled   = EXCLUDED.incident_reporting_enabled,
+         health_certs_enabled         = EXCLUDED.health_certs_enabled,
+         insurance_certs_enabled      = EXCLUDED.insurance_certs_enabled,
+         hipaa_mode_enabled           = EXCLUDED.hipaa_mode_enabled,
          updated_at                   = NOW()`,
-      [req.orgId, nextSkills, nextOnboarding, nextRefChecks, nextOrientation]
+      [req.orgId, nextSkills, nextOnboarding, nextRefChecks, nextOrientation, nextPublicBoard, nextMapView, nextWidget, nextIncidents, nextHealthCerts, nextInsurance, nextHipaa]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Features',
-      detail: `features updated: skillsMatching=${nextSkills} onboardingWorkflow=${nextOnboarding} referenceChecks=${nextRefChecks} orientationTracking=${nextOrientation}` });
-    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks, orientationTrackingEnabled: nextOrientation } });
+      detail: `features updated: incidents=${nextIncidents} healthCerts=${nextHealthCerts} insurance=${nextInsurance} hipaa=${nextHipaa}` });
+    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks, orientationTrackingEnabled: nextOrientation,
+      publicBoardEnabled: nextPublicBoard, mapViewEnabled: nextMapView, embeddableWidgetEnabled: nextWidget,
+      incidentReportingEnabled: nextIncidents, healthCertsEnabled: nextHealthCerts, insuranceCertsEnabled: nextInsurance, hipaaModeEnabled: nextHipaa } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// ── Public opportunity board (no auth) ────────────────────────────────────────
+
+app.get('/api/public/:orgId/board/config', async (req, res) => {
+  try {
+    const { orgId } = req.params;
+    const { rows } = await pool.query(
+      `SELECT org_name, logo_base64, brand_primary, brand_accent, portal_name,
+              public_board_enabled, map_view_enabled, embeddable_widget_enabled
+       FROM org_settings WHERE id = $1 LIMIT 1`,
+      [orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Organization not found' });
+    const r = rows[0];
+    if (!r.public_board_enabled) return res.status(403).json({ success: false, error: 'Public board not enabled' });
+    res.json({ success: true, data: {
+      orgName:        r.org_name     || r.portal_name || '',
+      logoBase64:     r.logo_base64  || '',
+      primaryColor:   r.brand_primary || '#10b981',
+      accentColor:    r.brand_accent  || '#0d9488',
+      mapViewEnabled: r.map_view_enabled === true,
+    }});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/public/:orgId/board/opportunities', async (req, res) => {
+  try {
+    const { orgId } = req.params;
+    // Verify board is enabled
+    const { rows: cfgRows } = await pool.query(
+      'SELECT public_board_enabled FROM org_settings WHERE id = $1 LIMIT 1',
+      [orgId]
+    );
+    if (!cfgRows.length || !cfgRows[0].public_board_enabled) {
+      return res.status(403).json({ success: false, error: 'Public board not enabled' });
+    }
+    const { q, category } = req.query;
+    let sql = `SELECT e.id, e.title, e.description, e.category, e.location, e.address,
+                      e.start_date, e.end_date, e.spots_available, e.cover_image,
+                      e.tags, e.contact_name, e.lat, e.lng,
+                      (SELECT COUNT(*) FROM applications a WHERE a.event_id = e.id AND a.status = 'APPROVED') AS filled
+               FROM events e
+               WHERE e.org_id = $1
+                 AND e.status = 'ACTIVE'
+                 AND e.visibility = 'PUBLIC'
+                 AND (e.start_date IS NULL OR e.start_date >= TO_CHAR(NOW() - INTERVAL '1 day', 'YYYY-MM-DD'))`;
+    const params = [orgId];
+    if (q) { params.push(`%${q}%`); sql += ` AND (e.title ILIKE $${params.length} OR e.description ILIKE $${params.length} OR e.location ILIKE $${params.length})`; }
+    if (category && category !== 'all') { params.push(category); sql += ` AND e.category = $${params.length}`; }
+    sql += ' ORDER BY e.start_date ASC NULLS LAST LIMIT 100';
+    const { rows } = await pool.query(sql, params);
+    res.json({ success: true, data: rows.map(r => ({
+      id:           r.id,
+      title:        r.title,
+      description:  r.description,
+      category:     r.category,
+      location:     r.location,
+      address:      r.address,
+      startDate:    r.start_date,
+      endDate:      r.end_date,
+      spotsAvailable: r.spots_available,
+      spotsLeft:    Math.max(0, r.spots_available - Number(r.filled)),
+      coverImage:   r.cover_image,
+      tags:         r.tags || [],
+      contactName:  r.contact_name,
+      lat:          r.lat ? Number(r.lat) : null,
+      lng:          r.lng ? Number(r.lng) : null,
+    }))});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Compliance: HIPAA audit helper ────────────────────────────────────────────
+async function logHipaaAccess(req, action, resource, resourceId) {
+  try {
+    const s = await getOrgSettings(req.orgId);
+    if (s.hipaa_mode_enabled) {
+      logAudit({ req, category: 'hipaa', verb: action, resource, detail: `HIPAA access: ${action} ${resource} ${resourceId || ''}` });
+    }
+  } catch { /* non-fatal */ }
+}
+
+async function checkFeatureEnabled(orgId, flag) {
+  const s = await getOrgSettings(orgId);
+  return s[flag] === true;
+}
+
+// ── Incidents ──────────────────────────────────────────────────────────────────
+
+app.get('/api/incidents', requireAuth, async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'incident_reporting_enabled')) return res.status(403).json({ success: false, error: 'Incident reporting not enabled' });
+    await logHipaaAccess(req, 'list', 'incidents', null);
+    const { rows } = await pool.query(
+      `SELECT i.*, v.first_name, v.last_name
+       FROM incidents i
+       LEFT JOIN volunteers v ON v.id = i.volunteer_id
+       WHERE i.org_id = $1
+       ORDER BY i.occurred_at DESC`,
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(r => mapIncident(r)) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.get('/api/volunteers/:id/incidents', requireAuth, async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'incident_reporting_enabled')) return res.status(403).json({ success: false, error: 'Incident reporting not enabled' });
+    await logHipaaAccess(req, 'view', 'incidents', req.params.id);
+    const { rows } = await pool.query(
+      'SELECT * FROM incidents WHERE org_id=$1 AND volunteer_id=$2 ORDER BY occurred_at DESC',
+      [req.orgId, req.params.id]
+    );
+    res.json({ success: true, data: rows.map(r => mapIncident(r)) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.post('/api/volunteers/:id/incidents', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'incident_reporting_enabled')) return res.status(403).json({ success: false, error: 'Incident reporting not enabled' });
+    const { type, description, severity, occurredAt, location, witnesses, medicalAttention, reportedBy, followUpRequired, followUpNotes } = req.body;
+    if (!description?.trim()) return res.status(400).json({ success: false, error: 'Description required' });
+    const id = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO incidents (id, org_id, volunteer_id, type, description, severity, occurred_at, location, witnesses, medical_attention, reported_by, follow_up_required, follow_up_notes, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'open')`,
+      [id, req.orgId, req.params.id, type || 'injury', description.trim(), severity || 'minor',
+       occurredAt || new Date().toISOString(), location || '', witnesses || '',
+       medicalAttention === true, reportedBy || '', followUpRequired === true, followUpNotes || '']
+    );
+    await logHipaaAccess(req, 'create', 'incident', id);
+    logAudit({ req, category: 'compliance', verb: 'created', resource: 'Incident', detail: `Incident reported for volunteer ${req.params.id}: ${(description || '').slice(0, 80)}` });
+    const { rows } = await pool.query('SELECT * FROM incidents WHERE id=$1', [id]);
+    res.json({ success: true, data: mapIncident(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.patch('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows: existing } = await pool.query('SELECT * FROM incidents WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
+    const cur = existing[0];
+    const next = {
+      type:              req.body.type              ?? cur.type,
+      description:       req.body.description       ?? cur.description,
+      severity:          req.body.severity          ?? cur.severity,
+      occurred_at:       req.body.occurredAt        ?? cur.occurred_at,
+      location:          req.body.location          ?? cur.location,
+      witnesses:         req.body.witnesses         ?? cur.witnesses,
+      medical_attention: req.body.medicalAttention  !== undefined ? req.body.medicalAttention === true : cur.medical_attention,
+      reported_by:       req.body.reportedBy        ?? cur.reported_by,
+      follow_up_required: req.body.followUpRequired !== undefined ? req.body.followUpRequired === true : cur.follow_up_required,
+      follow_up_notes:   req.body.followUpNotes     ?? cur.follow_up_notes,
+      status:            req.body.status            ?? cur.status,
+    };
+    await pool.query(
+      `UPDATE incidents SET type=$2, description=$3, severity=$4, occurred_at=$5, location=$6, witnesses=$7,
+         medical_attention=$8, reported_by=$9, follow_up_required=$10, follow_up_notes=$11, status=$12, updated_at=NOW()
+       WHERE id=$1`,
+      [req.params.id, next.type, next.description, next.severity, next.occurred_at, next.location, next.witnesses,
+       next.medical_attention, next.reported_by, next.follow_up_required, next.follow_up_notes, next.status]
+    );
+    await logHipaaAccess(req, 'update', 'incident', req.params.id);
+    logAudit({ req, category: 'compliance', verb: 'updated', resource: 'Incident', detail: `Incident ${req.params.id} updated: status=${next.status}` });
+    const { rows } = await pool.query('SELECT * FROM incidents WHERE id=$1', [req.params.id]);
+    res.json({ success: true, data: mapIncident(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.delete('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT id FROM incidents WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    await pool.query('DELETE FROM incidents WHERE id=$1', [req.params.id]);
+    logAudit({ req, category: 'compliance', verb: 'deleted', resource: 'Incident', detail: `Incident ${req.params.id} deleted` });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+function mapIncident(r) {
+  return {
+    id: r.id, volunteerId: r.volunteer_id, eventId: r.event_id,
+    volunteerName: r.first_name ? `${r.first_name} ${r.last_name}`.trim() : undefined,
+    type: r.type, description: r.description, severity: r.severity,
+    occurredAt: r.occurred_at, location: r.location, witnesses: r.witnesses,
+    medicalAttention: r.medical_attention, reportedBy: r.reported_by,
+    followUpRequired: r.follow_up_required, followUpNotes: r.follow_up_notes,
+    status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+
+// ── Health certifications ──────────────────────────────────────────────────────
+
+app.get('/api/volunteers/:id/health-certs', requireAuth, async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'health_certs_enabled')) return res.status(403).json({ success: false, error: 'Health certs not enabled' });
+    await logHipaaAccess(req, 'view', 'health_certs', req.params.id);
+    const { rows } = await pool.query(
+      'SELECT * FROM health_certs WHERE org_id=$1 AND volunteer_id=$2 ORDER BY created_at DESC',
+      [req.orgId, req.params.id]
+    );
+    res.json({ success: true, data: rows.map(r => mapHealthCert(r)) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.post('/api/volunteers/:id/health-certs', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'health_certs_enabled')) return res.status(403).json({ success: false, error: 'Health certs not enabled' });
+    const { certType, certName, issuedDate, expiryDate, issuedBy, fileUrl, fileName, notes } = req.body;
+    if (!certName?.trim()) return res.status(400).json({ success: false, error: 'Cert name required' });
+    const id = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO health_certs (id, org_id, volunteer_id, cert_type, cert_name, issued_date, expiry_date, issued_by, file_url, file_name, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [id, req.orgId, req.params.id, certType || 'vaccination', certName.trim(),
+       issuedDate || '', expiryDate || '', issuedBy || '', fileUrl || '', fileName || '', notes || '']
+    );
+    await logHipaaAccess(req, 'create', 'health_cert', id);
+    logAudit({ req, category: 'compliance', verb: 'created', resource: 'HealthCert', detail: `Health cert added for volunteer ${req.params.id}: ${certName}` });
+    const { rows } = await pool.query('SELECT * FROM health_certs WHERE id=$1', [id]);
+    res.json({ success: true, data: mapHealthCert(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.patch('/api/health-certs/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows: existing } = await pool.query('SELECT * FROM health_certs WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
+    const cur = existing[0];
+    await pool.query(
+      `UPDATE health_certs SET cert_type=$2, cert_name=$3, issued_date=$4, expiry_date=$5, issued_by=$6, file_url=$7, file_name=$8, notes=$9, status=$10, updated_at=NOW()
+       WHERE id=$1`,
+      [req.params.id,
+       req.body.certType   ?? cur.cert_type,   req.body.certName    ?? cur.cert_name,
+       req.body.issuedDate ?? cur.issued_date,  req.body.expiryDate  ?? cur.expiry_date,
+       req.body.issuedBy   ?? cur.issued_by,    req.body.fileUrl     ?? cur.file_url,
+       req.body.fileName   ?? cur.file_name,    req.body.notes       ?? cur.notes,
+       req.body.status     ?? cur.status]
+    );
+    await logHipaaAccess(req, 'update', 'health_cert', req.params.id);
+    const { rows } = await pool.query('SELECT * FROM health_certs WHERE id=$1', [req.params.id]);
+    res.json({ success: true, data: mapHealthCert(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.delete('/api/health-certs/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT id FROM health_certs WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    await pool.query('DELETE FROM health_certs WHERE id=$1', [req.params.id]);
+    logAudit({ req, category: 'compliance', verb: 'deleted', resource: 'HealthCert', detail: `Health cert ${req.params.id} deleted` });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+function mapHealthCert(r) {
+  return {
+    id: r.id, volunteerId: r.volunteer_id,
+    certType: r.cert_type, certName: r.cert_name,
+    issuedDate: r.issued_date, expiryDate: r.expiry_date,
+    issuedBy: r.issued_by, fileUrl: r.file_url, fileName: r.file_name,
+    notes: r.notes, status: r.status,
+    createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+
+// ── Insurance certificates ─────────────────────────────────────────────────────
+
+app.get('/api/volunteers/:id/insurance-certs', requireAuth, async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'insurance_certs_enabled')) return res.status(403).json({ success: false, error: 'Insurance certs not enabled' });
+    const { rows } = await pool.query(
+      'SELECT * FROM volunteer_insurance_certs WHERE org_id=$1 AND volunteer_id=$2 ORDER BY uploaded_at DESC',
+      [req.orgId, req.params.id]
+    );
+    res.json({ success: true, data: rows.map(r => mapInsuranceCert(r)) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.post('/api/volunteers/:id/insurance-certs', requireAuth, writeLimiter, upload.single('file'), async (req, res) => {
+  try {
+    if (!await checkFeatureEnabled(req.orgId, 'insurance_certs_enabled')) return res.status(403).json({ success: false, error: 'Insurance certs not enabled' });
+    const { insurer, policyNumber, coverageType, startDate, expiryDate, notes } = req.body;
+    let fileUrl = '', fileName = '', fileSize = 0;
+    if (req.file && storageEnabled) {
+      const ext = req.file.originalname.split('.').pop();
+      const key = `insurance-certs/${req.orgId}/${req.params.id}/${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from(SUPABASE_BUCKET).upload(key, req.file.buffer, { contentType: req.file.mimetype, upsert: false });
+      if (!error) {
+        const { data } = supabase.storage.from(SUPABASE_BUCKET).getPublicUrl(key);
+        fileUrl = data?.publicUrl || '';
+        fileName = req.file.originalname;
+        fileSize = req.file.size;
+      }
+    }
+    const id = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO volunteer_insurance_certs (id, org_id, volunteer_id, insurer, policy_number, coverage_type, start_date, expiry_date, file_url, file_name, file_size, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [id, req.orgId, req.params.id, insurer || '', policyNumber || '', coverageType || '', startDate || '', expiryDate || '', fileUrl, fileName, fileSize, notes || '']
+    );
+    logAudit({ req, category: 'compliance', verb: 'created', resource: 'InsuranceCert', detail: `Insurance cert added for volunteer ${req.params.id}` });
+    const { rows } = await pool.query('SELECT * FROM volunteer_insurance_certs WHERE id=$1', [id]);
+    res.json({ success: true, data: mapInsuranceCert(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.delete('/api/insurance-certs/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT id FROM volunteer_insurance_certs WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    await pool.query('DELETE FROM volunteer_insurance_certs WHERE id=$1', [req.params.id]);
+    logAudit({ req, category: 'compliance', verb: 'deleted', resource: 'InsuranceCert', detail: `Insurance cert ${req.params.id} deleted` });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+function mapInsuranceCert(r) {
+  return {
+    id: r.id, volunteerId: r.volunteer_id,
+    insurer: r.insurer, policyNumber: r.policy_number, coverageType: r.coverage_type,
+    startDate: r.start_date, expiryDate: r.expiry_date,
+    fileUrl: r.file_url, fileName: r.file_name, fileSize: r.file_size,
+    notes: r.notes, uploadedAt: r.uploaded_at,
+  };
+}
 
 // ── Onboarding task templates ──────────────────────────────────────────────────
 

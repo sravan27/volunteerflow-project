@@ -1429,6 +1429,81 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_org_goals_org ON org_goals(org_id)`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS public_board_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS map_view_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS embeddable_widget_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION`);
+    await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION`);
+    // ── Compliance / Safety feature flags ────────────────────────────────────────
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS incident_reporting_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS health_certs_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS insurance_certs_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS hipaa_mode_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    // ── Incident / injury reports ─────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS incidents (
+        id                       TEXT        PRIMARY KEY,
+        org_id                   TEXT        NOT NULL,
+        volunteer_id             TEXT        NOT NULL,
+        event_id                 TEXT,
+        type                     TEXT        NOT NULL DEFAULT 'injury',
+        description              TEXT        NOT NULL DEFAULT '',
+        severity                 TEXT        NOT NULL DEFAULT 'minor',
+        occurred_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        location                 TEXT        NOT NULL DEFAULT '',
+        witnesses                TEXT        NOT NULL DEFAULT '',
+        medical_attention        BOOLEAN     NOT NULL DEFAULT FALSE,
+        reported_by              TEXT        NOT NULL DEFAULT '',
+        follow_up_required       BOOLEAN     NOT NULL DEFAULT FALSE,
+        follow_up_notes          TEXT        NOT NULL DEFAULT '',
+        status                   TEXT        NOT NULL DEFAULT 'open',
+        created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_incidents_org ON incidents(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_incidents_volunteer ON incidents(volunteer_id)`);
+    // ── Vaccination / health certifications ───────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS health_certs (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        volunteer_id TEXT        NOT NULL,
+        cert_type    TEXT        NOT NULL DEFAULT 'vaccination',
+        cert_name    TEXT        NOT NULL,
+        issued_date  TEXT        NOT NULL DEFAULT '',
+        expiry_date  TEXT        NOT NULL DEFAULT '',
+        issued_by    TEXT        NOT NULL DEFAULT '',
+        file_url     TEXT        NOT NULL DEFAULT '',
+        file_name    TEXT        NOT NULL DEFAULT '',
+        notes        TEXT        NOT NULL DEFAULT '',
+        status       TEXT        NOT NULL DEFAULT 'valid',
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_health_certs_org ON health_certs(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_health_certs_volunteer ON health_certs(volunteer_id)`);
+    // ── Insurance certificates ────────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS volunteer_insurance_certs (
+        id            TEXT        PRIMARY KEY,
+        org_id        TEXT        NOT NULL,
+        volunteer_id  TEXT        NOT NULL,
+        insurer       TEXT        NOT NULL DEFAULT '',
+        policy_number TEXT        NOT NULL DEFAULT '',
+        coverage_type TEXT        NOT NULL DEFAULT '',
+        start_date    TEXT        NOT NULL DEFAULT '',
+        expiry_date   TEXT        NOT NULL DEFAULT '',
+        file_url      TEXT        NOT NULL DEFAULT '',
+        file_name     TEXT        NOT NULL DEFAULT '',
+        file_size     INTEGER     NOT NULL DEFAULT 0,
+        notes         TEXT        NOT NULL DEFAULT '',
+        uploaded_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ins_certs_org ON volunteer_insurance_certs(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ins_certs_volunteer ON volunteer_insurance_certs(volunteer_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

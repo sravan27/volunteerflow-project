@@ -11,7 +11,7 @@ import {
   Hash, Clock, History, FileText, ExternalLink, TrendingUp, Award, Target,
   Users, Briefcase, CheckSquare, Square, Plus, Trash2, CheckCircle2,
   Settings, Shield, BadgeCheck, AlarmCheck, CheckCircle, AlertTriangle,
-  GraduationCap, Tag, ShieldCheck, RefreshCw, Crown, Lock, MessageSquare,
+  GraduationCap, Tag, ShieldCheck, RefreshCw, Crown, Lock, MessageSquare, FileCheck2,
 } from 'lucide-react';
 import { usePlan } from '@/context/usePlan';
 import {
@@ -71,6 +71,34 @@ interface OrientationRecord {
   title: string;
   attendedDate: string;
   notes?: string;
+}
+
+interface Incident {
+  id: string;
+  incidentDate: string;
+  title: string;
+  description: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  status: 'open' | 'investigating' | 'resolved' | 'closed';
+  createdAt: string;
+}
+
+interface HealthCert {
+  id: string;
+  certType: string;
+  issuedDate: string;
+  expiresDate: string | null;
+  notes: string;
+  status: string;
+  createdAt: string;
+}
+
+interface InsuranceCert {
+  id: string;
+  fileName: string;
+  fileUrl: string;
+  uploadedAt: string;
+  notes: string;
 }
 
 const generateId = () => Math.random().toString(36).substring(2, 10);
@@ -144,7 +172,7 @@ export default function VolunteerDetail() {
 
   const [volunteer, setVolunteer] = useState<Volunteer | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training' | 'orientation' | 'comms'>('overview');
+  const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training' | 'orientation' | 'comms' | 'safety'>('overview');
   const [commsLog, setCommsLog] = useState<{ id: string; channel: string; subject: string; body: string; source: string; sentAt: string }[]>([]);
   const [commsLoading, setCommsLoading] = useState(false);
   const [commsLoaded, setCommsLoaded] = useState(false);
@@ -182,6 +210,37 @@ export default function VolunteerDetail() {
   const [showAddRef, setShowAddRef] = useState(false);
   const [editingRefNotes, setEditingRefNotes] = useState<string | null>(null);
   const [editingRefNotesValue, setEditingRefNotesValue] = useState('');
+
+  // Compliance feature flags
+  const [incidentReportingEnabled, setIncidentReportingEnabled] = useState(false);
+  const [healthCertsEnabled, setHealthCertsEnabled] = useState(false);
+  const [insuranceCertsEnabled, setInsuranceCertsEnabled] = useState(false);
+  const [hipaaModeEnabled, setHipaaModeEnabled] = useState(false);
+
+  // Incidents
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [loadingIncidents, setLoadingIncidents] = useState(false);
+  const [safetyLoaded, setSafetyLoaded] = useState(false);
+  const [showAddIncident, setShowAddIncident] = useState(false);
+  const [newIncidentTitle, setNewIncidentTitle] = useState('');
+  const [newIncidentDate, setNewIncidentDate] = useState('');
+  const [newIncidentSeverity, setNewIncidentSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('low');
+  const [newIncidentDescription, setNewIncidentDescription] = useState('');
+  const [addingIncident, setAddingIncident] = useState(false);
+
+  // Health certs
+  const [healthCerts, setHealthCerts] = useState<HealthCert[]>([]);
+  const [showAddHealthCert, setShowAddHealthCert] = useState(false);
+  const [newHealthCertType, setNewHealthCertType] = useState('');
+  const [newHealthCertIssued, setNewHealthCertIssued] = useState('');
+  const [newHealthCertExpires, setNewHealthCertExpires] = useState('');
+  const [newHealthCertNotes, setNewHealthCertNotes] = useState('');
+  const [addingHealthCert, setAddingHealthCert] = useState(false);
+
+  // Insurance certs
+  const [insuranceCerts, setInsuranceCerts] = useState<InsuranceCert[]>([]);
+  const [uploadingInsurance, setUploadingInsurance] = useState(false);
+  const insuranceFileRef = useRef<HTMLInputElement>(null);
 
   // Org templates
   const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(defaultChecklistTemplates);
@@ -242,6 +301,27 @@ export default function VolunteerDetail() {
       .then((res) => setBgCheck((res as any).check ?? null))
       .catch(() => {});
   }, [id]);
+
+  useEffect(() => {
+    if (rightTab !== 'safety' || safetyLoaded || !id) return;
+    setSafetyLoaded(true);
+    setLoadingIncidents(true);
+    Promise.all([
+      incidentReportingEnabled
+        ? api.get<{ data: Incident[] }>(`/volunteers/${id}/incidents`).catch(() => ({ data: [] }))
+        : Promise.resolve({ data: [] }),
+      healthCertsEnabled
+        ? api.get<{ data: HealthCert[] }>(`/volunteers/${id}/health-certs`).catch(() => ({ data: [] }))
+        : Promise.resolve({ data: [] }),
+      insuranceCertsEnabled
+        ? api.get<{ data: InsuranceCert[] }>(`/volunteers/${id}/insurance-certs`).catch(() => ({ data: [] }))
+        : Promise.resolve({ data: [] }),
+    ]).then(([inc, hc, ic]) => {
+      setIncidents((inc as any).data ?? []);
+      setHealthCerts((hc as any).data ?? []);
+      setInsuranceCerts((ic as any).data ?? []);
+    }).finally(() => setLoadingIncidents(false));
+  }, [rightTab, safetyLoaded, id, incidentReportingEnabled, healthCertsEnabled, insuranceCertsEnabled]);
 
   useEffect(() => {
     if (rightTab !== 'comms' || commsLoaded || !id) return;
@@ -378,7 +458,7 @@ export default function VolunteerDetail() {
   // Load feature flags + onboarding tasks + references + orientation
   useEffect(() => {
     if (!id) return;
-    api.get<{ onboardingWorkflowEnabled: boolean; referenceChecksEnabled: boolean; orientationTrackingEnabled: boolean }>('/settings/features')
+    api.get<{ onboardingWorkflowEnabled: boolean; referenceChecksEnabled: boolean; orientationTrackingEnabled: boolean; incidentReportingEnabled: boolean; healthCertsEnabled: boolean; insuranceCertsEnabled: boolean; hipaaModeEnabled: boolean }>('/settings/features')
       .then(res => {
         const onboarding    = res.onboardingWorkflowEnabled   === true;
         const refChecks     = res.referenceChecksEnabled      === true;
@@ -386,6 +466,10 @@ export default function VolunteerDetail() {
         setOnboardingEnabled(onboarding);
         setReferenceChecksEnabled(refChecks);
         setOrientationTrackingEnabled(orientation);
+        setIncidentReportingEnabled(res.incidentReportingEnabled === true);
+        setHealthCertsEnabled(res.healthCertsEnabled === true);
+        setInsuranceCertsEnabled(res.insuranceCertsEnabled === true);
+        setHipaaModeEnabled(res.hipaaModeEnabled === true);
         if (onboarding) {
           setLoadingOnboarding(true);
           api.get<{ data: OnboardingTask[] }>(`/volunteers/${id}/onboarding`)
@@ -1098,6 +1182,7 @@ export default function VolunteerDetail() {
                 { id: 'training',     label: 'Training',     icon: GraduationCap },
                 ...(orientationTrackingEnabled ? [{ id: 'orientation' as const, label: 'Orientation', icon: AlarmCheck }] : []),
                 { id: 'comms',        label: 'Comms',        icon: MessageSquare },
+                ...((incidentReportingEnabled || healthCertsEnabled || insuranceCertsEnabled) ? [{ id: 'safety' as const, label: 'Safety', icon: Shield }] : []),
               ] as { id: typeof rightTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -1133,6 +1218,11 @@ export default function VolunteerDetail() {
                   {id === 'comms' && commsLog.length > 0 && (
                     <span className="text-[10px] font-bold bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 px-1.5 py-0.5 rounded-full">
                       {commsLog.length}
+                    </span>
+                  )}
+                  {id === 'safety' && incidents.filter(i => i.status === 'open' || i.status === 'investigating').length > 0 && (
+                    <span className="text-[10px] font-bold bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 px-1.5 py-0.5 rounded-full">
+                      {incidents.filter(i => i.status === 'open' || i.status === 'investigating').length}
                     </span>
                   )}
                 </button>
@@ -1853,6 +1943,282 @@ export default function VolunteerDetail() {
                   </div>
                 )}
               </Card>
+            )}
+
+            {/* ── SAFETY TAB ────────────────────────────────────────────── */}
+            {rightTab === 'safety' && (
+              <div className="space-y-6">
+                {hipaaModeEnabled && (
+                  <div className="flex items-center gap-2 px-4 py-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-xl text-xs text-amber-700 dark:text-amber-400">
+                    <Lock className="w-4 h-4 flex-shrink-0" />
+                    HIPAA Mode is active — all access to this section is logged for audit compliance.
+                  </div>
+                )}
+
+                {/* Incidents */}
+                {incidentReportingEnabled && (
+                  <Card className="p-6">
+                    <div className="flex items-center justify-between mb-5">
+                      <div className="flex items-center gap-3">
+                        <AlertTriangle className="w-5 h-5 text-red-500 dark:text-red-400" />
+                        <div>
+                          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Incidents</h3>
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400">Injuries and safety incidents</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setShowAddIncident(v => !v)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-700 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Report
+                      </button>
+                    </div>
+
+                    {showAddIncident && (
+                      <div className="mb-5 p-4 bg-neutral-50 dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Title *</label>
+                            <input className={inputClass} placeholder="e.g. Slip and fall" value={newIncidentTitle} onChange={e => setNewIncidentTitle(e.target.value)} />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Date *</label>
+                            <input type="date" className={inputClass} value={newIncidentDate} onChange={e => setNewIncidentDate(e.target.value)} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Severity</label>
+                          <select className={inputClass} value={newIncidentSeverity} onChange={e => setNewIncidentSeverity(e.target.value as any)}>
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="critical">Critical</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Description</label>
+                          <textarea className={`${inputClass} resize-none`} rows={3} placeholder="What happened?" value={newIncidentDescription} onChange={e => setNewIncidentDescription(e.target.value)} />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <button onClick={() => { setShowAddIncident(false); setNewIncidentTitle(''); setNewIncidentDate(''); setNewIncidentDescription(''); setNewIncidentSeverity('low'); }} className="px-3 py-1.5 text-xs text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">Cancel</button>
+                          <button
+                            disabled={addingIncident || !newIncidentTitle.trim() || !newIncidentDate}
+                            onClick={async () => {
+                              if (!volunteer || !newIncidentTitle.trim() || !newIncidentDate) return;
+                              setAddingIncident(true);
+                              try {
+                                const r = await api.post<{ data: Incident }>(`/volunteers/${volunteer.id}/incidents`, { title: newIncidentTitle.trim(), incidentDate: newIncidentDate, severity: newIncidentSeverity, description: newIncidentDescription.trim() });
+                                setIncidents(prev => [(r as any).data, ...prev]);
+                                setShowAddIncident(false);
+                                setNewIncidentTitle(''); setNewIncidentDate(''); setNewIncidentDescription(''); setNewIncidentSeverity('low');
+                              } catch { /* ignore */ } finally { setAddingIncident(false); }
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            {addingIncident ? 'Saving…' : 'Save Incident'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {loadingIncidents ? (
+                      <div className="flex justify-center py-8"><div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" /></div>
+                    ) : incidents.length === 0 ? (
+                      <p className="text-sm text-neutral-400 dark:text-neutral-500 text-center py-6">No incidents recorded.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {incidents.map(inc => {
+                          const sev = { low: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-400', medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400', high: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400', critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' }[inc.severity];
+                          const sta = { open: 'text-red-600 dark:text-red-400', investigating: 'text-orange-600 dark:text-orange-400', resolved: 'text-green-600 dark:text-green-400', closed: 'text-neutral-400' }[inc.status];
+                          return (
+                            <div key={inc.id} className="flex items-start gap-3 p-3 rounded-xl border border-neutral-100 dark:border-neutral-700">
+                              <AlertTriangle className="w-4 h-4 text-red-400 mt-0.5 flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{inc.title}</span>
+                                  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${sev}`}>{inc.severity}</span>
+                                  <span className={`text-[11px] font-medium capitalize ${sta}`}>{inc.status}</span>
+                                </div>
+                                {inc.description && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{inc.description}</p>}
+                                <p className="text-[11px] text-neutral-400 mt-1">{new Date(inc.incidentDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Card>
+                )}
+
+                {/* Health Certifications */}
+                {healthCertsEnabled && (
+                  <Card className="p-6">
+                    <div className="flex items-center justify-between mb-5">
+                      <div className="flex items-center gap-3">
+                        <FileCheck2 className="w-5 h-5 text-teal-500 dark:text-teal-400" />
+                        <div>
+                          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Health Certifications</h3>
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400">Vaccines, screenings &amp; health records</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setShowAddHealthCert(v => !v)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-700 rounded-lg hover:bg-teal-100 dark:hover:bg-teal-900/50 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add
+                      </button>
+                    </div>
+
+                    {showAddHealthCert && (
+                      <div className="mb-5 p-4 bg-neutral-50 dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 space-y-3">
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Certification Type *</label>
+                          <input className={inputClass} placeholder="e.g. COVID-19 Vaccine, TB Test" value={newHealthCertType} onChange={e => setNewHealthCertType(e.target.value)} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Issued Date *</label>
+                            <input type="date" className={inputClass} value={newHealthCertIssued} onChange={e => setNewHealthCertIssued(e.target.value)} />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Expiry Date</label>
+                            <input type="date" className={inputClass} value={newHealthCertExpires} onChange={e => setNewHealthCertExpires(e.target.value)} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Notes</label>
+                          <input className={inputClass} placeholder="Optional notes" value={newHealthCertNotes} onChange={e => setNewHealthCertNotes(e.target.value)} />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <button onClick={() => { setShowAddHealthCert(false); setNewHealthCertType(''); setNewHealthCertIssued(''); setNewHealthCertExpires(''); setNewHealthCertNotes(''); }} className="px-3 py-1.5 text-xs text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">Cancel</button>
+                          <button
+                            disabled={addingHealthCert || !newHealthCertType.trim() || !newHealthCertIssued}
+                            onClick={async () => {
+                              if (!volunteer || !newHealthCertType.trim() || !newHealthCertIssued) return;
+                              setAddingHealthCert(true);
+                              try {
+                                const r = await api.post<{ data: HealthCert }>(`/volunteers/${volunteer.id}/health-certs`, { certType: newHealthCertType.trim(), issuedDate: newHealthCertIssued, expiresDate: newHealthCertExpires || null, notes: newHealthCertNotes.trim() });
+                                setHealthCerts(prev => [(r as any).data, ...prev]);
+                                setShowAddHealthCert(false);
+                                setNewHealthCertType(''); setNewHealthCertIssued(''); setNewHealthCertExpires(''); setNewHealthCertNotes('');
+                              } catch { /* ignore */ } finally { setAddingHealthCert(false); }
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            {addingHealthCert ? 'Saving…' : 'Save'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {healthCerts.length === 0 && !loadingIncidents ? (
+                      <p className="text-sm text-neutral-400 dark:text-neutral-500 text-center py-6">No health certifications on file.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {healthCerts.map(hc => {
+                          const expired = hc.expiresDate && new Date(hc.expiresDate) < new Date();
+                          const expiringSoon = hc.expiresDate && !expired && (new Date(hc.expiresDate).getTime() - Date.now()) < 30 * 86400000;
+                          return (
+                            <div key={hc.id} className="flex items-start gap-3 p-3 rounded-xl border border-neutral-100 dark:border-neutral-700">
+                              <FileCheck2 className="w-4 h-4 text-teal-400 mt-0.5 flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{hc.certType}</span>
+                                  {expired && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">Expired</span>}
+                                  {expiringSoon && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">Expiring soon</span>}
+                                </div>
+                                <p className="text-[11px] text-neutral-400 mt-0.5">
+                                  Issued {new Date(hc.issuedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                  {hc.expiresDate && ` · Expires ${new Date(hc.expiresDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`}
+                                </p>
+                                {hc.notes && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{hc.notes}</p>}
+                              </div>
+                              <button
+                                onClick={async () => {
+                                  try { await api.delete(`/health-certs/${hc.id}`); setHealthCerts(prev => prev.filter(x => x.id !== hc.id)); } catch { /* ignore */ }
+                                }}
+                                className="p-1 text-neutral-300 hover:text-red-500 dark:text-neutral-600 dark:hover:text-red-400 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Card>
+                )}
+
+                {/* Insurance Certificates */}
+                {insuranceCertsEnabled && (
+                  <Card className="p-6">
+                    <div className="flex items-center justify-between mb-5">
+                      <div className="flex items-center gap-3">
+                        <Shield className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
+                        <div>
+                          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Insurance Certificates</h3>
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400">Uploaded proof of insurance</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => insuranceFileRef.current?.click()}
+                        disabled={uploadingInsurance}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-700 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5" /> {uploadingInsurance ? 'Uploading…' : 'Upload'}
+                      </button>
+                      <input
+                        ref={insuranceFileRef}
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file || !volunteer) return;
+                          setUploadingInsurance(true);
+                          try {
+                            const fd = new FormData();
+                            fd.append('file', file);
+                            const r = await fetch(`/api/volunteers/${volunteer.id}/insurance-certs`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('vf_token')}` }, body: fd });
+                            const json = await r.json();
+                            if (json.data) setInsuranceCerts(prev => [json.data, ...prev]);
+                          } catch { /* ignore */ } finally {
+                            setUploadingInsurance(false);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </div>
+
+                    {insuranceCerts.length === 0 ? (
+                      <p className="text-sm text-neutral-400 dark:text-neutral-500 text-center py-6">No insurance certificates uploaded.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        {insuranceCerts.map(ic => (
+                          <div key={ic.id} className="flex items-center gap-3 p-3 rounded-xl border border-neutral-100 dark:border-neutral-700">
+                            <FileText className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{ic.fileName}</p>
+                              <p className="text-[11px] text-neutral-400">{new Date(ic.uploadedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                            </div>
+                            <a href={ic.fileUrl} target="_blank" rel="noopener noreferrer" className="p-1 text-neutral-400 hover:text-primary-500 transition-colors">
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                            <button
+                              onClick={async () => {
+                                try { await api.delete(`/insurance-certs/${ic.id}`); setInsuranceCerts(prev => prev.filter(x => x.id !== ic.id)); } catch { /* ignore */ }
+                              }}
+                              className="p-1 text-neutral-300 hover:text-red-500 dark:text-neutral-600 dark:hover:text-red-400 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                )}
+              </div>
             )}
 
             {/* ── COMMS TAB ─────────────────────────────────────────────── */}
