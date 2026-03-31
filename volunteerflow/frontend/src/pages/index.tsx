@@ -468,31 +468,66 @@ export default function Dashboard() {
 
           {/* Events by Category */}
           <Card className="p-5">
-            <div className="mb-4">
+            <div className="mb-5">
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Events by Category</h2>
-              <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">Distribution across categories</p>
+              <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">Distribution across event types</p>
             </div>
             {loading ? (
-              <div className="h-[300px] flex items-end gap-3 pb-4 px-2">
-                {[60, 90, 45, 75, 55].map((h, i) => (
-                  <div key={i} className="flex-1 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" style={{ height: `${h}%` }} />
+              <div className="space-y-3">
+                {[78, 55, 90, 42, 68].map((w, i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <div className="w-24 h-3 bg-neutral-100 dark:bg-neutral-700 rounded-full animate-pulse shrink-0" />
+                    <div className="h-7 bg-neutral-100 dark:bg-neutral-700 rounded-lg animate-pulse" style={{ width: `${w}%` }} />
+                  </div>
                 ))}
               </div>
             ) : categoryData.length === 0 ? (
-              <div className="h-[300px] flex items-center justify-center text-neutral-400 dark:text-neutral-500 text-sm">
-                No events yet
+              <div className="h-[260px] flex flex-col items-center justify-center gap-2 text-neutral-400 dark:text-neutral-500">
+                <Calendar className="w-8 h-8 opacity-30" />
+                <span className="text-sm">No events yet</span>
               </div>
-            ) : (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={categoryData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
-                  <XAxis dataKey="category" stroke="#737373" style={{ fontSize: '12px' }} />
-                  <YAxis stroke="#737373" style={{ fontSize: '12px' }} />
-                  <Tooltip contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #e5e5e5', borderRadius: '8px', fontSize: '14px' }} />
-                  <Bar dataKey="count" fill="#2563eb" radius={[8, 8, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
+            ) : (() => {
+              const sorted = [...categoryData].sort((a, b) => b.count - a.count);
+              const max = sorted[0]?.count ?? 1;
+              const total = sorted.reduce((s, d) => s + d.count, 0);
+              const BAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626'];
+              return (
+                <div className="space-y-2.5">
+                  {sorted.map((item, i) => {
+                    const pct = Math.max(4, (item.count / max) * 100);
+                    const sharePct = total > 0 ? Math.round((item.count / total) * 100) : 0;
+                    const color = BAR_COLORS[i % BAR_COLORS.length];
+                    return (
+                      <div key={item.category} className="group">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300 truncate max-w-[160px]">
+                            {item.category || 'Uncategorized'}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs text-neutral-400 dark:text-neutral-500">{sharePct}%</span>
+                            <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 tabular-nums w-6 text-right">{item.count}</span>
+                          </div>
+                        </div>
+                        <div className="h-5 w-full bg-neutral-100 dark:bg-neutral-700/60 rounded-md overflow-hidden">
+                          <div
+                            className="h-full rounded-md transition-all duration-500 ease-out"
+                            style={{ width: `${pct}%`, backgroundColor: color, opacity: 0.85 }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-3 mt-1 border-t border-neutral-100 dark:border-neutral-700/60">
+                    {sorted.map((item, i) => (
+                      <div key={item.category} className="flex items-center gap-1.5">
+                        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: BAR_COLORS[i % BAR_COLORS.length] }} />
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400">{item.category || 'Uncategorized'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </Card>
         </div>
 
