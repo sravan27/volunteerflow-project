@@ -4,6 +4,8 @@ import { useRouter } from 'next/router';
 import { Eye, EyeOff, Check, ArrowRight, Camera, X as XIcon } from 'lucide-react';
 import { getFormConfig, type FormField } from '@/lib/signupForms';
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const inputCls =
@@ -152,7 +154,9 @@ export default function CreateAccountPage() {
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [submitError, setSubmitError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const e2: Record<string, string> = {};
     if (!password) e2.password = 'Please create a password';
@@ -162,13 +166,59 @@ export default function CreateAccountPage() {
     setErrors(e2);
     if (Object.keys(e2).length) return;
 
+    const email = (values.email || prefill.email || '').trim().toLowerCase();
+    if (!email) { setErrors({ email: 'Email is required' }); return; }
+
     setSubmitting(true);
-    // TODO: POST /api/volunteers/activate with { ...values, password } once auth is wired up
-    setTimeout(() => {
-      setSubmitting(false);
+    setSubmitError('');
+    try {
+      // 1. Set password
+      const setupRes = await fetch(`${API_BASE}/portal/setup-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const setupJson = await setupRes.json();
+      if (!setupRes.ok) throw new Error(setupJson.error || 'Failed to set password');
+
+      // 2. Auto-login to get portal token
+      const loginRes = await fetch(`${API_BASE}/portal/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const loginJson = await loginRes.json();
+      if (!loginRes.ok) throw new Error(loginJson.error || 'Login failed');
+      sessionStorage.setItem('vp_token', loginJson.data?.token ?? loginJson.token ?? '');
+
+      // 3. Update basic profile data from form
+      const nameParts = (values.name || prefill.name || '').trim().split(/\s+/);
+      const firstName = nameParts[0] || '';
+      const lastName  = nameParts.slice(1).join(' ') || '';
+      const phone     = (values.phone || prefill.phone || '').trim() || undefined;
+      const token     = loginJson.data?.token ?? loginJson.token ?? '';
+      if (firstName || lastName || phone) {
+        await fetch(`${API_BASE}/portal/profile`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            firstName: firstName || undefined,
+            lastName:  lastName  || undefined,
+            phone:     phone,
+            emergencyContactName:         values.emergency_contact_name         || undefined,
+            emergencyContactPhone:        values.emergency_contact_phone        || undefined,
+            emergencyContactRelationship: values.emergency_contact_relationship || undefined,
+          }),
+        }).catch(() => {}); // non-blocking — profile can be updated later
+      }
+
       setDone(true);
-      setTimeout(() => router.push('/volunteerportal'), 2000);
-    }, 1000);
+      setTimeout(() => router.push('/volunteerportal'), 1800);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Activation failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (done) {
@@ -298,6 +348,10 @@ export default function CreateAccountPage() {
               </div>
             </div>
           </div>
+
+          {submitError && (
+            <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{submitError}</p>
+          )}
 
           <div className="pt-1">
             <button

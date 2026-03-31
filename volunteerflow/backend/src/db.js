@@ -639,6 +639,44 @@ const SCHEMA_SQL = `
 
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS public_profiles_enabled BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE volunteers   ADD COLUMN IF NOT EXISTS share_token TEXT UNIQUE DEFAULT NULL;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS slack_config      JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS teams_config      JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS mailchimp_config  JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS bloomerang_config JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS salesforce_config JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS donorperfect_config JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS quickbooks_config   JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS bgc_provider        TEXT  NOT NULL DEFAULT 'checkr';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS sterling_config     JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS bgc_settings        JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE volunteers   ADD COLUMN IF NOT EXISTS sterling_candidate_id TEXT;
+  ALTER TABLE volunteers   ADD COLUMN IF NOT EXISTS sterling_order_id    TEXT;
+  ALTER TABLE volunteers   ADD COLUMN IF NOT EXISTS sterling_status      TEXT;
+  ALTER TABLE volunteers   ADD COLUMN IF NOT EXISTS sterling_report_url  TEXT;
+
+  -- ── BGC deeper integration additions ─────────────────────────────────────────
+  -- Adverse action tracking (FCRA compliance)
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS bgc_invited_at              TIMESTAMPTZ;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS adverse_action_pre_sent_at  TIMESTAMPTZ;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS adverse_action_final_sent_at TIMESTAMPTZ;
+
+  -- Full history of every background check run per volunteer
+  CREATE TABLE IF NOT EXISTS background_check_runs (
+    id           TEXT        PRIMARY KEY,
+    org_id       TEXT        NOT NULL,
+    volunteer_id TEXT        NOT NULL,
+    provider     TEXT        NOT NULL,               -- 'checkr' | 'sterling'
+    candidate_id TEXT,
+    report_id    TEXT,
+    order_id     TEXT,
+    status       TEXT,                               -- pending | processing | clear | consider | suspended | expired | adverse_action
+    report_url   TEXT,
+    invited_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+    metadata     JSONB       NOT NULL DEFAULT '{}'   -- provider-specific raw data snapshot
+  );
+  CREATE INDEX IF NOT EXISTS idx_bgc_runs_volunteer ON background_check_runs(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_bgc_runs_org       ON background_check_runs(org_id);
 
   -- ── Backward-compat migrations (no-ops on fresh installs) ────────────────────
   ALTER TABLE users            ADD COLUMN IF NOT EXISTS org_id TEXT NOT NULL DEFAULT '';

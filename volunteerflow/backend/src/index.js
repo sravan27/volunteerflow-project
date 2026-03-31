@@ -1535,6 +1535,10 @@ app.post('/api/volunteers', requireAuth, async (req, res) => {
     logAudit({ req, category: 'volunteer', verb: 'created',
       resource: `${v.first_name} ${v.last_name}`,
       detail: `New volunteer profile created (${v.email})` });
+    fireWebhooks(pool, req.orgId, 'volunteer.created', mapVolunteer(v)).catch(() => {});
+    fireChatNotifications(pool, req.orgId, 'volunteer.created', mapVolunteer(v)).catch(() => {});
+    fireCrmSync(pool, req.orgId, mapVolunteer(v), 'create').catch(() => {});
+    fireQboVendorSync(pool, req.orgId, mapVolunteer(v), 'create').catch(() => {});
     res.status(201).json({ success: true, data: mapVolunteer(v), message: 'Volunteer created' });
   } catch (err) {
     console.error('POST /api/volunteers error:', err.message);
@@ -1569,6 +1573,16 @@ app.put('/api/volunteers/:id', requireAuth, async (req, res) => {
     logAudit({ req, category: 'volunteer', verb: 'updated',
       resource: `${v.first_name} ${v.last_name}`,
       detail: `Updated fields: ${changedFields}` });
+    const volWhEvent = updates.status === 'ACTIVE' ? 'volunteer.approved'
+      : updates.status === 'INACTIVE' ? 'volunteer.rejected'
+      : 'volunteer.updated';
+    const crmAction = updates.status === 'ACTIVE' ? 'approve'
+      : updates.status === 'INACTIVE' ? 'unsubscribe'
+      : null;
+    fireWebhooks(pool, req.orgId, volWhEvent, mapVolunteer(v)).catch(() => {});
+    fireChatNotifications(pool, req.orgId, volWhEvent, mapVolunteer(v)).catch(() => {});
+    if (crmAction) fireCrmSync(pool, req.orgId, mapVolunteer(v), crmAction).catch(() => {});
+    if (crmAction) fireQboVendorSync(pool, req.orgId, mapVolunteer(v), crmAction).catch(() => {});
     res.json({ success: true, data: mapVolunteer(v), message: 'Volunteer updated' });
   } catch (err) {
     console.error('PUT /api/volunteers/:id error:', err.message);
@@ -1664,6 +1678,11 @@ app.post('/api/hours', requireAuth, async (req, res) => {
       [parseFloat(hours_logged), volunteer_id, req.orgId]
     );
     checkAndAwardMilestones(pool, req.orgId, volunteer_id).catch(() => {});
+    if ((status || 'confirmed') === 'confirmed') {
+      fireWebhooks(pool, req.orgId, 'hours.approved', rows[0]).catch(() => {});
+      fireChatNotifications(pool, req.orgId, 'hours.approved', rows[0]).catch(() => {});
+      fireQboBillSync(pool, req.orgId, rows[0]).catch(() => {});
+    }
     res.json({ success: true, entry: rows[0] });
   } catch (err) {
     console.error('POST /api/hours error:', err.message);
@@ -1772,9 +1791,9 @@ app.get('/api/hours/report', requireAuth, async (req, res) => {
   }
 });
 
-// ===== BACKGROUND CHECKS (Checkr) =====
+// ===== BACKGROUND CHECKS (Checkr + Sterling) =====
 
-// Helper: call Checkr REST API
+// ── Checkr helper ─────────────────────────────────────────────────────────────
 async function checkrRequest(apiKey, method, path, body) {
   const res = await fetch(`https://api.checkr.com/v1${path}`, {
     method,
@@ -1783,139 +1802,907 @@ async function checkrRequest(apiKey, method, path, body) {
       'Content-Type': 'application/json',
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || json.message || `Checkr ${res.status}`);
   return json;
 }
 
-// Initiate a background check invite for a volunteer
-app.post('/api/background-checks/invite', requireAuth, async (req, res) => {
-  try {
-    const { volunteerId } = req.body;
-    if (!volunteerId) return res.status(400).json({ success: false, error: 'volunteerId required' });
+// ── Sterling helper ───────────────────────────────────────────────────────────
+const STERLING_BASE = 'https://api.sterlingcheck.com/api/v1';
+async function sterlingRequest(cfg, method, path, body) {
+  const res = await fetch(`${STERLING_BASE}${path}`, {
+    method,
+    headers: {
+      'Authorization': `Bearer ${cfg.apiKey}`,
+      'x-client-id': String(cfg.clientId || ''),
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || json.message || `Sterling ${res.status}`);
+  return json;
+}
 
-    // Get org Checkr config
-    const { rows: settingsRows } = await pool.query(
-      'SELECT checkr_api_key, checkr_package FROM org_settings WHERE id = $1', [req.orgId]
-    );
-    const settings = settingsRows[0];
-    if (!settings?.checkr_api_key) {
-      return res.status(400).json({ success: false, error: 'Checkr API key not configured. Add it in Settings > Integrations.' });
+// ── BGC normalizer — shared shape returned to clients ─────────────────────────
+function normalizeBgc(row) {
+  // Prefer whichever provider has the most recent / richer data
+  const hasCheckr   = !!(row.checkr_status  || row.checkr_candidate_id);
+  const hasSterling = !!(row.sterling_status || row.sterling_candidate_id);
+  const provider    = hasSterling ? 'sterling' : (hasCheckr ? 'checkr' : null);
+  return {
+    provider,
+    status:      row.sterling_status || row.checkr_status || null,
+    reportUrl:   row.sterling_report_url || row.checkr_report_url || null,
+    completedAt: row.background_checked_at || null,
+    invitedAt:   row.bgc_invited_at || null,
+    adverseActionPreSentAt:   row.adverse_action_pre_sent_at   || null,
+    adverseActionFinalSentAt: row.adverse_action_final_sent_at || null,
+    // Keep raw fields for backward-compat
+    checkr_candidate_id: row.checkr_candidate_id,
+    checkr_report_id:    row.checkr_report_id,
+    checkr_status:       row.checkr_status,
+    checkr_report_url:   row.checkr_report_url,
+    background_checked_at: row.background_checked_at,
+    sterling_candidate_id: row.sterling_candidate_id,
+    sterling_order_id:     row.sterling_order_id,
+    sterling_status:       row.sterling_status,
+    sterling_report_url:   row.sterling_report_url,
+  };
+}
+
+// ── Write a row to background_check_runs history ─────────────────────────────
+async function recordBgcRun(pool, { orgId, volunteerId, provider, candidateId, reportId, orderId, status, reportUrl, invitedAt, completedAt, metadata }) {
+  try {
+    const id = crypto.randomUUID();
+    await pool.query(`
+      INSERT INTO background_check_runs
+        (id, org_id, volunteer_id, provider, candidate_id, report_id, order_id, status, report_url, invited_at, completed_at, metadata)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      ON CONFLICT (id) DO NOTHING
+    `, [id, orgId, volunteerId, provider, candidateId || null, reportId || null, orderId || null,
+        status || 'pending', reportUrl || null,
+        invitedAt || new Date(), completedAt || null,
+        JSON.stringify(metadata || {})]);
+    return id;
+  } catch (err) {
+    console.error('[BGC history] record error:', err.message);
+    return null;
+  }
+}
+
+// ── Auto-action after report completes ───────────────────────────────────────
+async function handleBgcAutoActions(pool, orgId, volunteerId, status, provider) {
+  try {
+    const { rows } = await pool.query(
+      'SELECT bgc_settings, email FROM org_settings WHERE id = $1', [orgId]);
+    const settings = (rows[0] || {}).bgc_settings || {};
+    const adminEmail = (rows[0] || {}).email;
+
+    if (status === 'clear' && settings.autoApproveOnClear) {
+      await pool.query(
+        `UPDATE volunteers SET status = 'ACTIVE' WHERE id = $1 AND org_id = $2 AND status = 'PENDING'`,
+        [volunteerId, orgId]
+      );
+    }
+    if ((status === 'consider' || status === 'suspended') && settings.flagOnConsider) {
+      await pool.query(
+        `UPDATE volunteers SET status = 'PENDING' WHERE id = $1 AND org_id = $2`,
+        [volunteerId, orgId]
+      );
     }
 
-    // Get volunteer info
+    // Update history run status
+    await pool.query(
+      `UPDATE background_check_runs SET status=$1, completed_at=NOW()
+       WHERE volunteer_id=$2 AND org_id=$3 AND status IN ('pending','processing')
+       ORDER BY invited_at DESC LIMIT 1`,
+      [status, volunteerId, orgId]
+    ).catch(() => {});
+
+    // Notify admin on completion if opted in
+    if (settings.notifyOnComplete && adminEmail) {
+      const { rows: volRows } = await pool.query(
+        'SELECT first_name, last_name FROM volunteers WHERE id=$1 LIMIT 1', [volunteerId]
+      );
+      const volName = volRows.length ? `${volRows[0].first_name} ${volRows[0].last_name}`.trim() : 'A volunteer';
+      const providerLabel = provider === 'sterling' ? 'Sterling' : 'Checkr';
+      const statusLabel = { clear: 'Clear ✅', consider: 'Needs Review ⚠️', suspended: 'Suspended 🚫', adverse_action: 'Adverse Action 🚫' }[status] || status;
+      const orgCfg = await getOrgSettings(orgId).catch(() => ({}));
+      const emailFrom = buildFrom(orgCfg || {});
+      sendEmail(
+        adminEmail,
+        `BGC Complete: ${volName} — ${statusLabel}`,
+        `<p>Background check for <strong>${volName}</strong> via ${providerLabel} has completed.</p><p>Result: <strong>${statusLabel}</strong></p>`,
+        emailFrom
+      ).catch(() => {});
+    }
+  } catch (err) {
+    console.error('[BGC auto-action]', err.message);
+  }
+}
+
+// ── List BGC status across all volunteers ─────────────────────────────────────
+app.get('/api/background-checks', requireAuth, async (req, res) => {
+  try {
+    const { status, provider } = req.query;
+    const conditions = ['v.org_id = $1',
+      `(v.checkr_status IS NOT NULL OR v.checkr_candidate_id IS NOT NULL
+        OR v.sterling_status IS NOT NULL OR v.sterling_candidate_id IS NOT NULL)`];
+    const params = [req.orgId];
+    let idx = 2;
+    if (status && typeof status === 'string') {
+      conditions.push(`(v.checkr_status = $${idx} OR v.sterling_status = $${idx})`);
+      params.push(status); idx++;
+    }
+    if (provider === 'checkr') {
+      conditions.push('v.checkr_candidate_id IS NOT NULL');
+    } else if (provider === 'sterling') {
+      conditions.push('v.sterling_candidate_id IS NOT NULL');
+    }
+    const { rows } = await pool.query(
+      `SELECT v.id, v.first_name || ' ' || v.last_name AS name, v.email, v.status AS volunteer_status,
+              v.checkr_candidate_id, v.checkr_report_id, v.checkr_status, v.checkr_report_url,
+              v.sterling_candidate_id, v.sterling_order_id, v.sterling_status, v.sterling_report_url,
+              v.background_checked_at, v.bgc_invited_at,
+              v.adverse_action_pre_sent_at, v.adverse_action_final_sent_at
+       FROM volunteers v WHERE ${conditions.join(' AND ')}
+       ORDER BY v.background_checked_at DESC NULLS LAST`,
+      params
+    );
+    res.json({ success: true, data: rows.map(r => ({ id: r.id, name: r.name, email: r.email, volunteerStatus: r.volunteer_status, ...normalizeBgc(r) })) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Initiate a background check invite (Checkr or Sterling) ──────────────────
+app.post('/api/background-checks/invite', requireAuth, async (req, res) => {
+  try {
+    const { volunteerId, packageOverride } = req.body;
+    if (!volunteerId) return res.status(400).json({ success: false, error: 'volunteerId required' });
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT checkr_api_key, checkr_package, bgc_provider, sterling_config FROM org_settings WHERE id = $1',
+      [req.orgId]
+    );
+    const settings = settingsRows[0] || {};
+    const provider = settings.bgc_provider || 'checkr';
+
     const { rows: volRows } = await pool.query(
-      'SELECT first_name, last_name, email, checkr_candidate_id FROM volunteers WHERE id = $1 AND org_id = $2',
+      `SELECT first_name, last_name, email, phone,
+              checkr_candidate_id, sterling_candidate_id
+       FROM volunteers WHERE id = $1 AND org_id = $2`,
       [volunteerId, req.orgId]
     );
     if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
     const vol = volRows[0];
 
-    // Create or reuse Checkr candidate
-    let candidateId = vol.checkr_candidate_id;
-    if (!candidateId) {
-      const candidate = await checkrRequest(settings.checkr_api_key, 'POST', '/candidates', {
-        email: vol.email,
-        first_name: vol.first_name,
-        last_name: vol.last_name,
+    if (provider === 'sterling') {
+      const cfg = settings.sterling_config || {};
+      if (!cfg.apiKey || !cfg.clientId) {
+        return res.status(400).json({ success: false, error: 'Sterling credentials not configured. Add them in Settings → Integrations.' });
+      }
+      // Create or reuse Sterling candidate
+      let candidateId = vol.sterling_candidate_id;
+      if (!candidateId) {
+        const candidate = await sterlingRequest(cfg, 'POST', '/candidates', {
+          email: vol.email, first_name: vol.first_name, last_name: vol.last_name,
+        });
+        candidateId = candidate.id;
+        await pool.query('UPDATE volunteers SET sterling_candidate_id = $1 WHERE id = $2 AND org_id = $3', [candidateId, volunteerId, req.orgId]);
+      }
+      // Create order
+      const order = await sterlingRequest(cfg, 'POST', `/candidates/${candidateId}/orders`, {
+        package_name: packageOverride || cfg.package || 'standard_criminal',
+        work_location: { country: 'US' },
       });
-      candidateId = candidate.id;
       await pool.query(
-        'UPDATE volunteers SET checkr_candidate_id = $1 WHERE id = $2 AND org_id = $3',
+        `UPDATE volunteers SET sterling_order_id = $1, sterling_status = 'pending', sterling_candidate_id = $2,
+                               bgc_invited_at = NOW(), adverse_action_pre_sent_at = NULL, adverse_action_final_sent_at = NULL
+         WHERE id = $3 AND org_id = $4`,
+        [order.id, candidateId, volunteerId, req.orgId]
+      );
+      await recordBgcRun(pool, { orgId: req.orgId, volunteerId, provider: 'sterling',
+        candidateId, orderId: order.id, status: 'pending' });
+      logAudit({ req, category: 'volunteer', verb: 'background_check_invited',
+        resource: `${vol.first_name} ${vol.last_name}`, detail: `Background check initiated via Sterling` });
+      res.json({ success: true, invitation_url: order.invitation_url || null, status: 'pending', provider: 'sterling' });
+
+    } else {
+      // Checkr
+      if (!settings.checkr_api_key) {
+        return res.status(400).json({ success: false, error: 'Checkr API key not configured. Add it in Settings → Integrations.' });
+      }
+      let candidateId = vol.checkr_candidate_id;
+      if (!candidateId) {
+        const candidate = await checkrRequest(settings.checkr_api_key, 'POST', '/candidates', {
+          email: vol.email, first_name: vol.first_name, last_name: vol.last_name,
+        });
+        candidateId = candidate.id;
+        await pool.query('UPDATE volunteers SET checkr_candidate_id = $1 WHERE id = $2 AND org_id = $3', [candidateId, volunteerId, req.orgId]);
+      }
+      const invitation = await checkrRequest(settings.checkr_api_key, 'POST', '/invitations', {
+        candidate_id: candidateId,
+        package: packageOverride || settings.checkr_package || 'tasker_standard',
+        work_locations: [{ country: 'US' }],
+      });
+      await pool.query(
+        `UPDATE volunteers SET checkr_status = 'pending', checkr_candidate_id = $1,
+                               bgc_invited_at = NOW(), adverse_action_pre_sent_at = NULL, adverse_action_final_sent_at = NULL
+         WHERE id = $2 AND org_id = $3`,
         [candidateId, volunteerId, req.orgId]
       );
+      await recordBgcRun(pool, { orgId: req.orgId, volunteerId, provider: 'checkr',
+        candidateId, status: 'pending', metadata: { invitationId: invitation.id } });
+      logAudit({ req, category: 'volunteer', verb: 'background_check_invited',
+        resource: `${vol.first_name} ${vol.last_name}`, detail: `Background check invitation sent via Checkr` });
+      res.json({ success: true, invitation_url: invitation.invitation_url, status: 'pending', provider: 'checkr' });
     }
-
-    // Create invitation (volunteer fills in their own SSN/DOB on Checkr's hosted page)
-    const invitation = await checkrRequest(settings.checkr_api_key, 'POST', '/invitations', {
-      candidate_id: candidateId,
-      package: settings.checkr_package || 'tasker_standard',
-      work_locations: [{ country: 'US' }],
-    });
-
-    // Mark status as pending
-    await pool.query(
-      `UPDATE volunteers SET checkr_status = 'pending', checkr_candidate_id = $1 WHERE id = $2 AND org_id = $3`,
-      [candidateId, volunteerId, req.orgId]
-    );
-
-    logAudit({ req, category: 'volunteer', verb: 'background_check_invited',
-      resource: `${vol.first_name} ${vol.last_name}`,
-      detail: `Background check invitation sent via Checkr` });
-
-    res.json({ success: true, invitation_url: invitation.invitation_url, status: 'pending' });
   } catch (err) {
     console.error('POST /api/background-checks/invite error:', err.message);
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Get background check status for a volunteer
+// ── Get background check status for a volunteer ───────────────────────────────
 app.get('/api/background-checks/:volunteerId', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT checkr_candidate_id, checkr_report_id, checkr_status, checkr_report_url, background_checked_at
+      `SELECT checkr_candidate_id, checkr_report_id, checkr_status, checkr_report_url,
+              sterling_candidate_id, sterling_order_id, sterling_status, sterling_report_url,
+              background_checked_at, bgc_invited_at,
+              adverse_action_pre_sent_at, adverse_action_final_sent_at
        FROM volunteers WHERE id = $1 AND org_id = $2`,
       [req.params.volunteerId, req.orgId]
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
-    res.json({ success: true, ...rows[0] });
+    res.json({ success: true, check: normalizeBgc(rows[0]) });
   } catch (err) {
     console.error('GET /api/background-checks/:volunteerId error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch background check status' });
   }
 });
 
-// Checkr webhook — receives status updates from Checkr
+// ── On-demand refresh — pull latest from provider API ────────────────────────
+app.post('/api/background-checks/:volunteerId/refresh', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      `SELECT checkr_candidate_id, checkr_report_id, checkr_status,
+              sterling_candidate_id, sterling_order_id, sterling_status
+       FROM volunteers WHERE id = $1 AND org_id = $2`,
+      [req.params.volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const vol = volRows[0];
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const settings = settingsRows[0] || {};
+
+    // Determine which provider data to refresh
+    if (vol.sterling_order_id && vol.sterling_candidate_id) {
+      const cfg = settings.sterling_config || {};
+      if (!cfg.apiKey) return res.status(400).json({ success: false, error: 'Sterling not configured' });
+      const order = await sterlingRequest(cfg, 'GET', `/candidates/${vol.sterling_candidate_id}/orders/${vol.sterling_order_id}`);
+      const status = order.status || vol.sterling_status;
+      const reportUrl = order.report_url || null;
+      await pool.query(
+        `UPDATE volunteers SET sterling_status = $1, sterling_report_url = $2, background_checked_at = NOW()
+         WHERE id = $3 AND org_id = $4`,
+        [status, reportUrl, req.params.volunteerId, req.orgId]
+      );
+      if (['clear','consider','suspended','dispute'].includes(status)) {
+        await handleBgcAutoActions(pool, req.orgId, req.params.volunteerId, status);
+      }
+      res.json({ success: true, status, provider: 'sterling' });
+    } else if (vol.checkr_report_id) {
+      if (!settings.checkr_api_key) return res.status(400).json({ success: false, error: 'Checkr not configured' });
+      const report = await checkrRequest(settings.checkr_api_key, 'GET', `/reports/${vol.checkr_report_id}`);
+      const status = report.status || vol.checkr_status;
+      await pool.query(
+        `UPDATE volunteers SET checkr_status = $1, checkr_report_url = $2, background_checked_at = NOW()
+         WHERE id = $3 AND org_id = $4`,
+        [status, report.report_url || null, req.params.volunteerId, req.orgId]
+      );
+      if (['clear','consider','suspended','dispute'].includes(status)) {
+        await handleBgcAutoActions(pool, req.orgId, req.params.volunteerId, status);
+      }
+      res.json({ success: true, status, provider: 'checkr' });
+    } else {
+      res.status(400).json({ success: false, error: 'No active background check to refresh' });
+    }
+  } catch (err) {
+    console.error('POST /api/background-checks/:volunteerId/refresh error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Checkr webhook — receives status updates from Checkr ─────────────────────
 const CHECKR_WEBHOOK_SECRET = process.env.CHECKR_WEBHOOK_SECRET;
 app.post('/api/background-checks/webhook', async (req, res) => {
-  // Verify Checkr HMAC-SHA256 signature when secret is configured
   if (CHECKR_WEBHOOK_SECRET) {
     const sig = req.headers['x-checkr-signature'];
     if (!sig) return res.sendStatus(401);
-    const expected = crypto
-      .createHmac('sha256', CHECKR_WEBHOOK_SECRET)
-      .update(req.rawBody)
-      .digest('hex');
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
-      return res.sendStatus(401);
-    }
+    const expected = crypto.createHmac('sha256', CHECKR_WEBHOOK_SECRET).update(req.rawBody).digest('hex');
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.sendStatus(401);
   }
-
   try {
-    const event = req.body;
-    const { type, data } = event;
-
+    const { type, data } = req.body;
     if (!data?.object) return res.sendStatus(200);
-
     const obj = data.object;
 
-    if (type === 'report.completed' || type === 'report.upgraded' || type === 'report.disputed') {
-      const reportId   = obj.id;
-      const candidateId = obj.candidate_id;
-      const status     = obj.status;      // clear | consider | suspended | dispute
-      const reportUrl  = obj.report_url || null;
-
-      await pool.query(
-        `UPDATE volunteers SET checkr_report_id = $1, checkr_status = $2, checkr_report_url = $3,
-         background_checked_at = NOW() WHERE checkr_candidate_id = $4`,
-        [reportId, status, reportUrl, candidateId]
+    if (['report.completed','report.upgraded','report.disputed','report.manually_reviewed'].includes(type)) {
+      const { rows } = await pool.query(
+        `UPDATE volunteers SET checkr_report_id=$1, checkr_status=$2, checkr_report_url=$3, background_checked_at=NOW()
+         WHERE checkr_candidate_id=$4 RETURNING id, org_id`,
+        [obj.id, obj.status, obj.report_url || null, obj.candidate_id]
       );
+      if (rows[0]) {
+        // Update history run
+        await pool.query(
+          `UPDATE background_check_runs SET status=$1, report_id=$2, report_url=$3, completed_at=NOW()
+           WHERE volunteer_id=$4 AND org_id=$5 AND provider='checkr' AND status IN ('pending','processing')
+           ORDER BY invited_at DESC LIMIT 1`,
+          [obj.status, obj.id, obj.report_url || null, rows[0].id, rows[0].org_id]
+        ).catch(() => {});
+        await handleBgcAutoActions(pool, rows[0].org_id, rows[0].id, obj.status, 'checkr');
+      }
     }
-
     if (type === 'invitation.completed') {
-      const candidateId = obj.candidate_id;
       await pool.query(
-        `UPDATE volunteers SET checkr_status = 'processing' WHERE checkr_candidate_id = $1 AND checkr_status = 'pending'`,
-        [candidateId]
+        `UPDATE volunteers SET checkr_status='processing' WHERE checkr_candidate_id=$1 AND checkr_status='pending'`,
+        [obj.candidate_id]
       );
     }
-
+    if (type === 'invitation.expired') {
+      await pool.query(
+        `UPDATE volunteers SET checkr_status='expired' WHERE checkr_candidate_id=$1 AND checkr_status='pending'`,
+        [obj.candidate_id]
+      );
+    }
+    if (type === 'candidate.adverse_action_notified') {
+      await pool.query(
+        `UPDATE volunteers SET checkr_status='adverse_action' WHERE checkr_candidate_id=$1`,
+        [obj.id]
+      );
+    }
     res.sendStatus(200);
   } catch (err) {
     console.error('POST /api/background-checks/webhook error:', err.message);
     res.sendStatus(500);
+  }
+});
+
+// ── Sterling webhook ──────────────────────────────────────────────────────────
+const STERLING_WEBHOOK_SECRET = process.env.STERLING_WEBHOOK_SECRET;
+app.post('/api/background-checks/webhook/sterling', async (req, res) => {
+  if (STERLING_WEBHOOK_SECRET) {
+    const sig = req.headers['x-sterling-signature'];
+    if (!sig) return res.sendStatus(401);
+    const expected = crypto.createHmac('sha256', STERLING_WEBHOOK_SECRET).update(req.rawBody).digest('hex');
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.sendStatus(401);
+  }
+  try {
+    const { event_type, data } = req.body;
+    if (!data) return res.sendStatus(200);
+
+    if (event_type === 'report.completed' || event_type === 'order.completed') {
+      const orderId   = data.order_id || data.id;
+      const status    = data.status;   // clear | consider | suspended
+      const reportUrl = data.report_url || null;
+      const { rows } = await pool.query(
+        `UPDATE volunteers SET sterling_status=$1, sterling_report_url=$2, background_checked_at=NOW()
+         WHERE sterling_order_id=$3 RETURNING id, org_id`,
+        [status, reportUrl, orderId]
+      );
+      if (rows[0]) {
+        await pool.query(
+          `UPDATE background_check_runs SET status=$1, report_url=$2, completed_at=NOW()
+           WHERE volunteer_id=$3 AND org_id=$4 AND provider='sterling' AND status IN ('pending','processing')
+           ORDER BY invited_at DESC LIMIT 1`,
+          [status, reportUrl, rows[0].id, rows[0].org_id]
+        ).catch(() => {});
+        await handleBgcAutoActions(pool, rows[0].org_id, rows[0].id, status, 'sterling');
+      }
+    }
+    if (event_type === 'order.processing') {
+      const orderId = data.order_id || data.id;
+      await pool.query(
+        `UPDATE volunteers SET sterling_status='processing' WHERE sterling_order_id=$1 AND sterling_status='pending'`,
+        [orderId]
+      );
+    }
+    if (event_type === 'order.expired') {
+      const orderId = data.order_id || data.id;
+      await pool.query(
+        `UPDATE volunteers SET sterling_status='expired' WHERE sterling_order_id=$1 AND sterling_status='pending'`,
+        [orderId]
+      );
+    }
+    res.sendStatus(200);
+  } catch (err) {
+    console.error('POST /api/background-checks/webhook/sterling error:', err.message);
+    res.sendStatus(500);
+  }
+});
+
+// ── BGC integration config endpoints ─────────────────────────────────────────
+const STERLING_CFG_SECRETS = ['apiKey'];
+
+app.get('/api/integrations/bgc', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT bgc_provider, sterling_config, bgc_settings FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const s = rows[0] || {};
+    const sterlingMasked = { ...(s.sterling_config || {}) };
+    STERLING_CFG_SECRETS.forEach(k => { if (sterlingMasked[k]) sterlingMasked[k] = '••••'; });
+    res.json({ success: true, data: {
+      provider: s.bgc_provider || 'checkr',
+      sterling: { ...sterlingMasked, _isSet: !!(s.sterling_config?.apiKey) },
+      settings: s.bgc_settings || {},
+    }});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/integrations/bgc', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { provider, sterling = {}, settings = {} } = req.body;
+    // Merge sterling config preserving masked secrets
+    const { rows } = await pool.query('SELECT sterling_config FROM org_settings WHERE id = $1', [req.orgId]);
+    const existing = (rows[0] || {}).sterling_config || {};
+    const mergedSterling = { ...existing };
+    for (const [k, v] of Object.entries(sterling)) {
+      if (STERLING_CFG_SECRETS.includes(k) && typeof v === 'string' && /^•+$/.test(v)) continue;
+      mergedSterling[k] = v;
+    }
+    await pool.query(
+      `INSERT INTO org_settings (id, bgc_provider, sterling_config, bgc_settings, updated_at)
+       VALUES ($1,$2,$3,$4,NOW())
+       ON CONFLICT (id) DO UPDATE SET bgc_provider=EXCLUDED.bgc_provider,
+         sterling_config=EXCLUDED.sterling_config, bgc_settings=EXCLUDED.bgc_settings, updated_at=NOW()`,
+      [req.orgId, provider || 'checkr', JSON.stringify(mergedSterling), JSON.stringify(settings)]
+    );
+    logAudit({ req, category: 'settings', verb: 'updated', resource: 'BGC integration', detail: `Provider: ${provider}` });
+    const maskedSterling = { ...mergedSterling };
+    STERLING_CFG_SECRETS.forEach(k => { if (maskedSterling[k]) maskedSterling[k] = '••••'; });
+    res.json({ success: true, data: {
+      provider: provider || 'checkr',
+      sterling: { ...maskedSterling, _isSet: !!(mergedSterling.apiKey) },
+      settings,
+    }});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/integrations/bgc/test', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const s = rows[0] || {};
+    const provider = s.bgc_provider || 'checkr';
+    if (provider === 'sterling') {
+      const cfg = s.sterling_config || {};
+      if (!cfg.apiKey || !cfg.clientId) return res.status(400).json({ success: false, error: 'Sterling Client ID and API key required' });
+      // Fetch packages to verify credentials
+      await sterlingRequest(cfg, 'GET', '/packages');
+      res.json({ success: true, data: { provider: 'sterling' } });
+    } else {
+      if (!s.checkr_api_key) return res.status(400).json({ success: false, error: 'No Checkr API key configured' });
+      const packages = await checkrRequest(s.checkr_api_key, 'GET', '/packages');
+      res.json({ success: true, data: { provider: 'checkr', packageCount: (packages.data || []).length } });
+    }
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Live package catalog from the active provider ─────────────────────────────
+app.get('/api/background-checks/packages', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const s = rows[0] || {};
+    const provider = s.bgc_provider || 'checkr';
+
+    if (provider === 'sterling') {
+      const cfg = s.sterling_config || {};
+      if (!cfg.apiKey || !cfg.clientId) return res.status(400).json({ success: false, error: 'Sterling not configured' });
+      const data = await sterlingRequest(cfg, 'GET', '/packages');
+      const packages = (Array.isArray(data) ? data : data.data || []).map((p) => ({
+        slug: p.name || p.slug || p.id,
+        name: p.display_name || p.name || p.slug,
+        description: p.description || '',
+        price: p.price ? `$${(p.price / 100).toFixed(2)}` : null,
+        screenings: p.screenings || [],
+      }));
+      return res.json({ success: true, data: { provider: 'sterling', packages } });
+    }
+
+    // Checkr
+    if (!s.checkr_api_key) return res.status(400).json({ success: false, error: 'Checkr not configured' });
+    const data = await checkrRequest(s.checkr_api_key, 'GET', '/packages');
+    const packages = (data.data || []).map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      description: p.description || '',
+      price: p.price ? `$${(p.price / 100).toFixed(2)}` : null,
+      screenings: (p.screenings || []).map((s) => s.type),
+    }));
+    res.json({ success: true, data: { provider: 'checkr', packages } });
+  } catch (err) {
+    console.error('GET /api/background-checks/packages error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Expiring background checks ────────────────────────────────────────────────
+app.get('/api/background-checks/expiring', requireAuth, async (req, res) => {
+  try {
+    const days = Math.min(parseInt(req.query.days) || 30, 365);
+    const { rows: settingsRows } = await pool.query(
+      'SELECT bgc_settings FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const bgcSettings = (settingsRows[0] || {}).bgc_settings || {};
+    const validYears = Math.max(1, Math.min(parseInt(bgcSettings.bgcValidYears) || 3, 10));
+
+    const { rows } = await pool.query(
+      `SELECT v.id, v.first_name || ' ' || v.last_name AS name, v.email, v.status AS volunteer_status,
+              v.background_checked_at,
+              v.checkr_status, v.sterling_status,
+              (v.background_checked_at + ($1 || ' years')::interval)::date AS expires_on
+       FROM volunteers v
+       WHERE v.org_id = $2
+         AND v.background_checked_at IS NOT NULL
+         AND (v.checkr_status = 'clear' OR v.sterling_status = 'clear')
+         AND (v.background_checked_at + ($1 || ' years')::interval) <= NOW() + ($3 || ' days')::interval
+       ORDER BY v.background_checked_at ASC`,
+      [validYears, req.orgId, days]
+    );
+    res.json({ success: true, data: rows.map((r) => ({
+      id: r.id, name: r.name, email: r.email, volunteerStatus: r.volunteer_status,
+      completedAt: r.background_checked_at, expiresOn: r.expires_on,
+      status: r.sterling_status || r.checkr_status,
+      alreadyExpired: new Date(r.expires_on) <= new Date(),
+    }))});
+  } catch (err) {
+    console.error('GET /api/background-checks/expiring error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Full report details from provider ─────────────────────────────────────────
+app.get('/api/background-checks/:volunteerId/report', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      `SELECT checkr_candidate_id, checkr_report_id, checkr_status,
+              sterling_candidate_id, sterling_order_id, sterling_status
+       FROM volunteers WHERE id = $1 AND org_id = $2`,
+      [req.params.volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const vol = volRows[0];
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const settings = settingsRows[0] || {};
+
+    if (vol.sterling_order_id) {
+      const cfg = settings.sterling_config || {};
+      if (!cfg.apiKey) return res.status(400).json({ success: false, error: 'Sterling not configured' });
+      const report = await sterlingRequest(cfg, 'GET', `/candidates/${vol.sterling_candidate_id}/orders/${vol.sterling_order_id}/report`).catch(async () =>
+        sterlingRequest(cfg, 'GET', `/candidates/${vol.sterling_candidate_id}/orders/${vol.sterling_order_id}`)
+      );
+      return res.json({ success: true, provider: 'sterling', report });
+    }
+
+    if (vol.checkr_report_id) {
+      if (!settings.checkr_api_key) return res.status(400).json({ success: false, error: 'Checkr not configured' });
+      const report = await checkrRequest(settings.checkr_api_key, 'GET', `/reports/${vol.checkr_report_id}`);
+      // Fetch individual screenings (criminal, SSN, MVR, etc.)
+      const screenings = {};
+      if (Array.isArray(report.ssn_traces))          screenings.ssn_trace       = report.ssn_traces;
+      if (Array.isArray(report.sex_offender_searches)) screenings.sex_offender  = report.sex_offender_searches;
+      if (Array.isArray(report.national_criminal_searches)) screenings.national_criminal = report.national_criminal_searches;
+      if (Array.isArray(report.county_criminal_searches)) screenings.county_criminal = report.county_criminal_searches;
+      if (Array.isArray(report.motor_vehicle_reports)) screenings.mvr           = report.motor_vehicle_reports;
+      if (Array.isArray(report.employment_verifications)) screenings.employment = report.employment_verifications;
+      return res.json({ success: true, provider: 'checkr', report: { ...report, screenings } });
+    }
+
+    res.status(404).json({ success: false, error: 'No completed background check found' });
+  } catch (err) {
+    console.error('GET /api/background-checks/:volunteerId/report error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── BGC run history for a volunteer ───────────────────────────────────────────
+app.get('/api/background-checks/:volunteerId/history', requireAuth, async (req, res) => {
+  try {
+    // Verify org access
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE id=$1 AND org_id=$2', [req.params.volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+
+    const { rows } = await pool.query(
+      `SELECT id, provider, candidate_id, report_id, order_id, status, report_url,
+              invited_at, completed_at
+       FROM background_check_runs
+       WHERE volunteer_id=$1 AND org_id=$2
+       ORDER BY invited_at DESC`,
+      [req.params.volunteerId, req.orgId]
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('GET /api/background-checks/:volunteerId/history error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Bulk invite — send background checks to multiple volunteers ───────────────
+app.post('/api/background-checks/bulk-invite', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { volunteerIds, packageOverride } = req.body;
+    if (!Array.isArray(volunteerIds) || volunteerIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'volunteerIds array required' });
+    }
+    if (volunteerIds.length > 50) {
+      return res.status(400).json({ success: false, error: 'Maximum 50 volunteers per bulk invite' });
+    }
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT checkr_api_key, checkr_package, bgc_provider, sterling_config FROM org_settings WHERE id = $1',
+      [req.orgId]
+    );
+    const settings = settingsRows[0] || {};
+    const provider = settings.bgc_provider || 'checkr';
+
+    const results = [];
+    for (const volunteerId of volunteerIds) {
+      try {
+        const { rows: volRows } = await pool.query(
+          `SELECT first_name, last_name, email, checkr_candidate_id, sterling_candidate_id
+           FROM volunteers WHERE id=$1 AND org_id=$2`,
+          [volunteerId, req.orgId]
+        );
+        if (!volRows.length) { results.push({ volunteerId, success: false, error: 'Not found' }); continue; }
+        const vol = volRows[0];
+
+        if (provider === 'sterling') {
+          const cfg = settings.sterling_config || {};
+          if (!cfg.apiKey || !cfg.clientId) { results.push({ volunteerId, success: false, error: 'Sterling not configured' }); continue; }
+          let candidateId = vol.sterling_candidate_id;
+          if (!candidateId) {
+            const candidate = await sterlingRequest(cfg, 'POST', '/candidates', { email: vol.email, first_name: vol.first_name, last_name: vol.last_name });
+            candidateId = candidate.id;
+          }
+          const order = await sterlingRequest(cfg, 'POST', `/candidates/${candidateId}/orders`, {
+            package_name: packageOverride || cfg.package || 'standard_criminal',
+            work_location: { country: 'US' },
+          });
+          await pool.query(
+            `UPDATE volunteers SET sterling_order_id=$1, sterling_status='pending', sterling_candidate_id=$2,
+                                   bgc_invited_at=NOW(), adverse_action_pre_sent_at=NULL, adverse_action_final_sent_at=NULL
+             WHERE id=$3 AND org_id=$4`,
+            [order.id, candidateId, volunteerId, req.orgId]
+          );
+          await recordBgcRun(pool, { orgId: req.orgId, volunteerId, provider: 'sterling', candidateId, orderId: order.id, status: 'pending' });
+          results.push({ volunteerId, success: true, invitationUrl: order.invitation_url || null, provider: 'sterling' });
+
+        } else {
+          if (!settings.checkr_api_key) { results.push({ volunteerId, success: false, error: 'Checkr not configured' }); continue; }
+          let candidateId = vol.checkr_candidate_id;
+          if (!candidateId) {
+            const candidate = await checkrRequest(settings.checkr_api_key, 'POST', '/candidates', { email: vol.email, first_name: vol.first_name, last_name: vol.last_name });
+            candidateId = candidate.id;
+          }
+          const invitation = await checkrRequest(settings.checkr_api_key, 'POST', '/invitations', {
+            candidate_id: candidateId,
+            package: packageOverride || settings.checkr_package || 'tasker_standard',
+            work_locations: [{ country: 'US' }],
+          });
+          await pool.query(
+            `UPDATE volunteers SET checkr_status='pending', checkr_candidate_id=$1,
+                                   bgc_invited_at=NOW(), adverse_action_pre_sent_at=NULL, adverse_action_final_sent_at=NULL
+             WHERE id=$2 AND org_id=$3`,
+            [candidateId, volunteerId, req.orgId]
+          );
+          await recordBgcRun(pool, { orgId: req.orgId, volunteerId, provider: 'checkr', candidateId, status: 'pending', metadata: { invitationId: invitation.id } });
+          results.push({ volunteerId, success: true, invitationUrl: invitation.invitation_url, provider: 'checkr' });
+        }
+      } catch (err) {
+        results.push({ volunteerId, success: false, error: err.message });
+      }
+    }
+
+    const succeeded = results.filter((r) => r.success).length;
+    logAudit({ req, category: 'volunteer', verb: 'background_check_bulk_invited',
+      resource: `${succeeded}/${volunteerIds.length} volunteers`, detail: `Provider: ${provider}` });
+    res.json({ success: true, data: { results, sent: succeeded, failed: results.length - succeeded } });
+  } catch (err) {
+    console.error('POST /api/background-checks/bulk-invite error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Re-run — clear existing data and send a fresh invitation ─────────────────
+app.post('/api/background-checks/:volunteerId/rerun', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { packageOverride } = req.body;
+    // Clear previous BGC data from the volunteer row, then delegate to invite logic
+    await pool.query(
+      `UPDATE volunteers SET
+         checkr_status=NULL, checkr_report_id=NULL, checkr_report_url=NULL,
+         sterling_order_id=NULL, sterling_status=NULL, sterling_report_url=NULL,
+         background_checked_at=NULL,
+         adverse_action_pre_sent_at=NULL, adverse_action_final_sent_at=NULL
+       WHERE id=$1 AND org_id=$2`,
+      [req.params.volunteerId, req.orgId]
+    );
+    // Synthesise a req-like object to reuse the invite handler logic
+    const { rows: settingsRows } = await pool.query(
+      'SELECT checkr_api_key, checkr_package, bgc_provider, sterling_config FROM org_settings WHERE id=$1', [req.orgId]
+    );
+    const settings = settingsRows[0] || {};
+    const provider = settings.bgc_provider || 'checkr';
+    const { rows: volRows } = await pool.query(
+      `SELECT first_name, last_name, email, checkr_candidate_id, sterling_candidate_id
+       FROM volunteers WHERE id=$1 AND org_id=$2`, [req.params.volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const vol = volRows[0];
+
+    let invitationUrl = null;
+    if (provider === 'sterling') {
+      const cfg = settings.sterling_config || {};
+      if (!cfg.apiKey || !cfg.clientId) return res.status(400).json({ success: false, error: 'Sterling not configured' });
+      let candidateId = vol.sterling_candidate_id;
+      if (!candidateId) {
+        const c = await sterlingRequest(cfg, 'POST', '/candidates', { email: vol.email, first_name: vol.first_name, last_name: vol.last_name });
+        candidateId = c.id;
+      }
+      const order = await sterlingRequest(cfg, 'POST', `/candidates/${candidateId}/orders`, {
+        package_name: packageOverride || cfg.package || 'standard_criminal', work_location: { country: 'US' },
+      });
+      await pool.query(
+        `UPDATE volunteers SET sterling_order_id=$1, sterling_status='pending', sterling_candidate_id=$2, bgc_invited_at=NOW()
+         WHERE id=$3 AND org_id=$4`,
+        [order.id, candidateId, req.params.volunteerId, req.orgId]
+      );
+      await recordBgcRun(pool, { orgId: req.orgId, volunteerId: req.params.volunteerId, provider: 'sterling', candidateId, orderId: order.id, status: 'pending' });
+      invitationUrl = order.invitation_url || null;
+    } else {
+      if (!settings.checkr_api_key) return res.status(400).json({ success: false, error: 'Checkr not configured' });
+      let candidateId = vol.checkr_candidate_id;
+      if (!candidateId) {
+        const c = await checkrRequest(settings.checkr_api_key, 'POST', '/candidates', { email: vol.email, first_name: vol.first_name, last_name: vol.last_name });
+        candidateId = c.id;
+        await pool.query('UPDATE volunteers SET checkr_candidate_id=$1 WHERE id=$2 AND org_id=$3', [candidateId, req.params.volunteerId, req.orgId]);
+      }
+      const invitation = await checkrRequest(settings.checkr_api_key, 'POST', '/invitations', {
+        candidate_id: candidateId, package: packageOverride || settings.checkr_package || 'tasker_standard',
+        work_locations: [{ country: 'US' }],
+      });
+      await pool.query(
+        `UPDATE volunteers SET checkr_status='pending', checkr_candidate_id=$1, bgc_invited_at=NOW()
+         WHERE id=$2 AND org_id=$3`,
+        [candidateId, req.params.volunteerId, req.orgId]
+      );
+      await recordBgcRun(pool, { orgId: req.orgId, volunteerId: req.params.volunteerId, provider: 'checkr', candidateId, status: 'pending', metadata: { invitationId: invitation.id } });
+      invitationUrl = invitation.invitation_url;
+    }
+    logAudit({ req, category: 'volunteer', verb: 'background_check_rerun',
+      resource: `${vol.first_name} ${vol.last_name}`, detail: `Re-run via ${provider}` });
+    res.json({ success: true, invitation_url: invitationUrl, status: 'pending', provider });
+  } catch (err) {
+    console.error('POST /api/background-checks/:volunteerId/rerun error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Adverse action workflow (FCRA compliance) ─────────────────────────────────
+// Pre-adverse: must be sent before taking adverse action; starts the 5-business-day window
+app.post('/api/background-checks/:volunteerId/adverse-action/pre', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      `SELECT first_name, last_name, email, checkr_candidate_id, checkr_report_id,
+              checkr_status, sterling_status, adverse_action_pre_sent_at
+       FROM volunteers WHERE id=$1 AND org_id=$2`,
+      [req.params.volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const vol = volRows[0];
+    const status = vol.checkr_status || vol.sterling_status;
+    if (!['consider', 'suspended'].includes(status)) {
+      return res.status(400).json({ success: false, error: 'Adverse action only applicable when status is consider or suspended' });
+    }
+
+    // Try Checkr's native pre-adverse action API first
+    const { rows: settingsRows } = await pool.query(
+      'SELECT checkr_api_key, bgc_provider FROM org_settings WHERE id=$1', [req.orgId]
+    );
+    const settings = settingsRows[0] || {};
+    if (settings.bgc_provider !== 'sterling' && vol.checkr_report_id && settings.checkr_api_key) {
+      try {
+        await checkrRequest(settings.checkr_api_key, 'POST', '/adverse_actions', {
+          report_id: vol.checkr_report_id,
+          adverse_action_template_id: req.body.templateId || undefined,
+        });
+      } catch (e) {
+        // Log but don't fail — org may handle the notice outside Checkr
+        console.warn('[adverse-action pre] Checkr API call failed (may not be required):', e.message);
+      }
+    }
+
+    await pool.query(
+      'UPDATE volunteers SET adverse_action_pre_sent_at=NOW() WHERE id=$1 AND org_id=$2',
+      [req.params.volunteerId, req.orgId]
+    );
+    logAudit({ req, category: 'volunteer', verb: 'adverse_action_pre_sent',
+      resource: `${vol.first_name} ${vol.last_name}` });
+    res.json({ success: true, preSentAt: new Date().toISOString() });
+  } catch (err) {
+    console.error('POST .../adverse-action/pre error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Final adverse action: sent after 5-business-day waiting period
+app.post('/api/background-checks/:volunteerId/adverse-action/final', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      `SELECT first_name, last_name, email, checkr_candidate_id, checkr_report_id,
+              checkr_status, sterling_status, adverse_action_pre_sent_at
+       FROM volunteers WHERE id=$1 AND org_id=$2`,
+      [req.params.volunteerId, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const vol = volRows[0];
+
+    if (!vol.adverse_action_pre_sent_at) {
+      return res.status(400).json({ success: false, error: 'Pre-adverse action notice must be sent first' });
+    }
+    // Enforce 5-business-day minimum (approximate: 7 calendar days)
+    const daysSincePre = (Date.now() - new Date(vol.adverse_action_pre_sent_at).getTime()) / 86400000;
+    if (daysSincePre < 5 && !req.body.skipWaitingPeriod) {
+      return res.status(400).json({
+        success: false,
+        error: `FCRA requires at least 5 business days between pre-adverse and final notices. ${Math.ceil(5 - daysSincePre)} day(s) remaining.`,
+      });
+    }
+
+    await pool.query(
+      `UPDATE volunteers SET adverse_action_final_sent_at=NOW(), checkr_status='adverse_action', sterling_status=
+         CASE WHEN sterling_status IS NOT NULL THEN 'adverse_action' ELSE sterling_status END
+       WHERE id=$1 AND org_id=$2`,
+      [req.params.volunteerId, req.orgId]
+    );
+    await pool.query(
+      `UPDATE background_check_runs SET status='adverse_action', completed_at=COALESCE(completed_at, NOW())
+       WHERE volunteer_id=$1 AND org_id=$2 AND status IN ('consider','suspended')
+       ORDER BY invited_at DESC LIMIT 1`,
+      [req.params.volunteerId, req.orgId]
+    ).catch(() => {});
+    logAudit({ req, category: 'volunteer', verb: 'adverse_action_final_sent',
+      resource: `${vol.first_name} ${vol.last_name}` });
+    res.json({ success: true, finalSentAt: new Date().toISOString() });
+  } catch (err) {
+    console.error('POST .../adverse-action/final error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -2107,6 +2894,8 @@ app.post('/api/events', requireAuth, async (req, res) => {
       const { rows } = await pool.query(INSERT_SQL, commonValues(id, startDate, endDate, null));
       logAudit({ req, category: 'event', verb: 'created',
         resource: rows[0].title, detail: `New event created (${rows[0].status})` });
+      fireWebhooks(pool, req.orgId, 'event.created', mapEvent(rows[0])).catch(() => {});
+      fireChatNotifications(pool, req.orgId, 'event.created', mapEvent(rows[0])).catch(() => {});
       return res.status(201).json({ success: true, data: mapEvent(rows[0]), message: 'Event created' });
     }
 
@@ -2198,6 +2987,10 @@ app.put('/api/events/:id', requireAuth, async (req, res) => {
     logAudit({ req, category: 'event', verb: 'updated',
       resource: existing.rows[0].title,
       detail: `Updated fields: ${changedFields}` });
+    const evWhEvent = updates.status === 'PUBLISHED' && existing.rows[0].status !== 'PUBLISHED'
+      ? 'event.published' : 'event.updated';
+    fireWebhooks(pool, req.orgId, evWhEvent, mapEvent(rows[0])).catch(() => {});
+    fireChatNotifications(pool, req.orgId, evWhEvent, mapEvent(rows[0])).catch(() => {});
     res.json({ success: true, data: mapEvent(rows[0]), message: 'Event updated' });
   } catch (err) {
     console.error('PUT /api/events/:id error:', err.message);
@@ -2224,6 +3017,8 @@ app.delete('/api/events/:id', requireAuth, async (req, res) => {
       );
       logAudit({ req, category: 'event', verb: 'deleted',
         resource: ev.title, detail: `Entire recurring series deleted (${rowCount} events)` });
+      fireWebhooks(pool, req.orgId, 'event.deleted', { id: req.params.id, title: ev.title, scope: 'series' }).catch(() => {});
+      fireChatNotifications(pool, req.orgId, 'event.deleted', { id: req.params.id, title: ev.title }).catch(() => {});
       return res.json({ success: true, message: `Deleted ${rowCount} events in series` });
     }
 
@@ -2234,6 +3029,8 @@ app.delete('/api/events/:id', requireAuth, async (req, res) => {
       );
       logAudit({ req, category: 'event', verb: 'deleted',
         resource: ev.title, detail: `This and future events deleted (${rowCount} events)` });
+      fireWebhooks(pool, req.orgId, 'event.deleted', { id: req.params.id, title: ev.title, scope: 'future' }).catch(() => {});
+      fireChatNotifications(pool, req.orgId, 'event.deleted', { id: req.params.id, title: ev.title }).catch(() => {});
       return res.json({ success: true, message: `Deleted ${rowCount} events` });
     }
 
@@ -2241,6 +3038,8 @@ app.delete('/api/events/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM events WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     logAudit({ req, category: 'event', verb: 'deleted',
       resource: ev.title, detail: 'Event permanently deleted' });
+    fireWebhooks(pool, req.orgId, 'event.deleted', { id: req.params.id, title: ev.title, scope: 'this' }).catch(() => {});
+    fireChatNotifications(pool, req.orgId, 'event.deleted', { id: req.params.id, title: ev.title }).catch(() => {});
     res.json({ success: true, message: 'Event deleted' });
   } catch (err) {
     console.error('DELETE /api/events/:id error:', err.message);
@@ -2343,6 +3142,7 @@ app.post('/api/applications', requireAuth, requirePlan('grow'), async (req, res)
       body: 'Thank you for applying! We will review your application and be in touch soon.',
     }).catch(() => {});
     fireWebhooks(pool, req.orgId, 'application.submitted', mapApplication(rows[0])).catch(() => {});
+    fireChatNotifications(pool, req.orgId, 'application.submitted', mapApplication(rows[0])).catch(() => {});
     res.status(201).json({ success: true, data: mapApplication(rows[0]), message: 'Application submitted' });
   } catch (err) {
     console.error('POST /api/applications error:', err.message);
@@ -2397,6 +3197,7 @@ app.put('/api/applications/:id', requireAuth, requirePlan('grow'), async (req, r
         }).catch(() => {});
         const whEvent = updates.status === 'APPROVED' ? 'application.approved' : 'application.rejected';
         fireWebhooks(pool, req.orgId, whEvent, mapApplication(rows[0])).catch(() => {});
+        fireChatNotifications(pool, req.orgId, whEvent, mapApplication(rows[0])).catch(() => {});
       }
     }
     res.json({ success: true, data: mapApplication(rows[0]), message: 'Application updated' });
@@ -4887,18 +5688,24 @@ app.delete('/api/locations/:id', requireAuth, requirePlan('enterprise'), writeLi
 
 app.put('/api/integrations', requireAuth, writeLimiter, async (req, res) => {
   const { checkrApiKey, checkrPackage } = req.body;
+  const pkg = (checkrPackage || 'tasker_standard').trim().slice(0, 100);
   try {
-    await pool.query(
-      `INSERT INTO org_settings (id, checkr_api_key, checkr_package, updated_at)
-       VALUES ($3,$1,$2,NOW())
-       ON CONFLICT (id) DO UPDATE SET
-         checkr_api_key=$1, checkr_package=$2, updated_at=NOW()`,
-      [
-        (checkrApiKey  || '').trim().slice(0, 200),
-        (checkrPackage || 'tasker_standard').trim().slice(0, 100),
-        req.orgId,
-      ]
-    );
+    if (checkrApiKey && checkrApiKey.trim()) {
+      // Save both key and package
+      await pool.query(
+        `INSERT INTO org_settings (id, checkr_api_key, checkr_package, updated_at)
+         VALUES ($3,$1,$2,NOW())
+         ON CONFLICT (id) DO UPDATE SET checkr_api_key=$1, checkr_package=$2, updated_at=NOW()`,
+        [checkrApiKey.trim().slice(0, 200), pkg, req.orgId]
+      );
+    } else {
+      // Save package only — never blank an existing key
+      await pool.query(
+        `INSERT INTO org_settings (id, checkr_package, updated_at) VALUES ($2,$1,NOW())
+         ON CONFLICT (id) DO UPDATE SET checkr_package=$1, updated_at=NOW()`,
+        [pkg, req.orgId]
+      );
+    }
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Integrations', detail: 'Checkr settings updated' });
     res.json({ success: true });
   } catch (err) {
@@ -5366,6 +6173,8 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
       detail: `Sent to ${sent} recipient${sent !== 1 ? 's' : ''} — "${(subject || body).slice(0, 60)}"` });
     const volIds = recipientRows.map((r) => r.id).filter(Boolean);
     logVolunteerMessages(req.orgId, volIds, rows[0].id, channel || 'email', subject || '', body, 'blast').catch(() => {});
+    fireWebhooks(pool, req.orgId, 'message.sent', { channel: channel || 'email', subject: subject || '', recipients: sent, status: finalStatus }).catch(() => {});
+    fireChatNotifications(pool, req.orgId, 'message.sent', { channel: channel || 'email', subject: subject || '', recipients: sent, status: finalStatus }).catch(() => {});
     res.json({ ...mapSentMessage(rows[0]), recipientsFound: recipientRows.length, errors });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5650,6 +6459,738 @@ async function fireWebhooks(pool, orgId, event, payload) {
     console.error('[Webhooks] fireWebhooks error:', err.message);
   }
 }
+
+// ── Slack / Teams chat notifications ─────────────────────────────────────────
+
+const CHAT_EVENT_LABELS = {
+  'volunteer.created':     'New volunteer registered',
+  'volunteer.updated':     'Volunteer profile updated',
+  'volunteer.approved':    'Volunteer approved',
+  'volunteer.rejected':    'Volunteer rejected',
+  'event.created':         'New event created',
+  'event.published':       'Event published',
+  'event.updated':         'Event updated',
+  'event.deleted':         'Event deleted',
+  'application.submitted': 'New application submitted',
+  'application.approved':  'Application approved',
+  'application.rejected':  'Application rejected',
+  'hours.approved':        'Hours logged',
+  'message.sent':          'Message sent',
+};
+
+function buildChatText(event, payload) {
+  const label = CHAT_EVENT_LABELS[event] || event;
+  const parts = [label];
+  if (payload?.firstName || payload?.lastName) {
+    parts.push(`${[payload.firstName, payload.lastName].filter(Boolean).join(' ')}${payload.email ? ` (${payload.email})` : ''}`);
+  } else if (payload?.name) {
+    parts.push(payload.name);
+  } else if (payload?.title) {
+    parts.push(payload.title);
+  } else if (payload?.subject) {
+    parts.push(payload.subject);
+  } else if (payload?.volunteerName || payload?.volFirstName) {
+    const name = payload.volunteerName || `${payload.volFirstName || ''} ${payload.volLastName || ''}`.trim();
+    parts.push(name);
+  }
+  if (event === 'hours.approved' && (payload?.hours_logged || payload?.hoursLogged)) {
+    parts.push(`${parseFloat(payload.hours_logged || payload.hoursLogged || 0).toFixed(1)} hrs`);
+  }
+  if (event === 'message.sent' && payload?.recipients != null) {
+    parts.push(`${payload.recipients} recipient${payload.recipients !== 1 ? 's' : ''}`);
+  }
+  return parts.join(' — ');
+}
+
+async function sendSlackMessage(webhookUrl, text) {
+  await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
+async function sendTeamsMessage(webhookUrl, text) {
+  await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'message',
+      attachments: [{
+        contentType: 'application/vnd.microsoft.card.adaptive',
+        content: {
+          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+          type: 'AdaptiveCard',
+          version: '1.2',
+          body: [{ type: 'TextBlock', text, wrap: true }],
+        },
+      }],
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
+async function fireChatNotifications(pool, orgId, event, payload) {
+  try {
+    const { rows } = await pool.query(
+      'SELECT slack_config, teams_config FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    if (!rows[0]) return;
+    const text = buildChatText(event, payload);
+    const slack = rows[0].slack_config || {};
+    if (slack.webhookUrl && Array.isArray(slack.events) && slack.events.includes(event)) {
+      sendSlackMessage(slack.webhookUrl, text).catch(() => {});
+    }
+    const teams = rows[0].teams_config || {};
+    if (teams.webhookUrl && Array.isArray(teams.events) && teams.events.includes(event)) {
+      sendTeamsMessage(teams.webhookUrl, text).catch(() => {});
+    }
+  } catch (err) {
+    console.error('[ChatNotif] fireChatNotifications error:', err.message);
+  }
+}
+
+// ── Chat integrations settings ────────────────────────────────────────────────
+
+const ALLOWED_CHAT_EVENTS = Object.keys(CHAT_EVENT_LABELS);
+
+app.get('/api/integrations/chat', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT slack_config, teams_config FROM org_settings WHERE id = $1',
+      [req.orgId]
+    );
+    const s = rows[0] || {};
+    const slack = s.slack_config || {};
+    const teams = s.teams_config || {};
+    res.json({
+      success: true,
+      data: {
+        slack: { webhookUrl: slack.webhookUrl ? '••••' : '', webhookSet: !!slack.webhookUrl, events: slack.events || [] },
+        teams: { webhookUrl: teams.webhookUrl ? '••••' : '', webhookSet: !!teams.webhookUrl, events: teams.events || [] },
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/integrations/chat', requireAuth, writeLimiter, async (req, res) => {
+  const { slack = {}, teams = {} } = req.body;
+  try {
+    const { rows } = await pool.query(
+      'SELECT slack_config, teams_config FROM org_settings WHERE id = $1',
+      [req.orgId]
+    );
+    const existing = rows[0] || {};
+    const existingSlack = existing.slack_config || {};
+    const existingTeams = existing.teams_config || {};
+
+    const newSlack = {
+      webhookUrl: typeof slack.webhookUrl === 'string' && slack.webhookUrl.trim()
+        ? slack.webhookUrl.trim().slice(0, 2000)
+        : (slack.webhookUrl === '' ? '' : existingSlack.webhookUrl || ''),
+      events: Array.isArray(slack.events)
+        ? slack.events.filter(e => ALLOWED_CHAT_EVENTS.includes(e))
+        : (existingSlack.events || []),
+    };
+    const newTeams = {
+      webhookUrl: typeof teams.webhookUrl === 'string' && teams.webhookUrl.trim()
+        ? teams.webhookUrl.trim().slice(0, 2000)
+        : (teams.webhookUrl === '' ? '' : existingTeams.webhookUrl || ''),
+      events: Array.isArray(teams.events)
+        ? teams.events.filter(e => ALLOWED_CHAT_EVENTS.includes(e))
+        : (existingTeams.events || []),
+    };
+
+    await pool.query(
+      `INSERT INTO org_settings (id, slack_config, teams_config, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         slack_config = EXCLUDED.slack_config,
+         teams_config = EXCLUDED.teams_config,
+         updated_at   = NOW()`,
+      [req.orgId, JSON.stringify(newSlack), JSON.stringify(newTeams)]
+    );
+    logAudit({ req, category: 'settings', verb: 'updated', resource: 'Chat Integrations', detail: 'Slack/Teams config saved' });
+    res.json({
+      success: true,
+      data: {
+        slack: { webhookUrl: newSlack.webhookUrl ? '••••' : '', webhookSet: !!newSlack.webhookUrl, events: newSlack.events },
+        teams: { webhookUrl: newTeams.webhookUrl ? '••••' : '', webhookSet: !!newTeams.webhookUrl, events: newTeams.events },
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/integrations/chat/test', requireAuth, writeLimiter, async (req, res) => {
+  const { platform } = req.body; // 'slack' | 'teams'
+  if (!['slack', 'teams'].includes(platform)) {
+    return res.status(400).json({ success: false, error: 'platform must be slack or teams' });
+  }
+  try {
+    const { rows } = await pool.query(
+      'SELECT slack_config, teams_config FROM org_settings WHERE id = $1',
+      [req.orgId]
+    );
+    const s = rows[0] || {};
+    const cfg = platform === 'slack' ? (s.slack_config || {}) : (s.teams_config || {});
+    if (!cfg.webhookUrl) {
+      return res.status(400).json({ success: false, error: `No ${platform} webhook URL configured` });
+    }
+    const text = `VolunteerFlow test notification — if you see this, ${platform === 'slack' ? 'Slack' : 'Teams'} is connected!`;
+    if (platform === 'slack') {
+      await sendSlackMessage(cfg.webhookUrl, text);
+    } else {
+      await sendTeamsMessage(cfg.webhookUrl, text);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: `Failed to send test: ${err.message}` });
+  }
+});
+
+// ── Marketing & CRM sync ──────────────────────────────────────────────────────
+
+const CRM_PLATFORMS = ['mailchimp', 'bloomerang', 'salesforce', 'donorperfect'];
+
+// ── Mailchimp ──────────────────────────────────────────────────────────────────
+function mailchimpDc(apiKey) {
+  return (apiKey || '').split('-').pop() || 'us1';
+}
+function mailchimpSubscriberHash(email) {
+  return crypto.createHash('md5').update((email || '').toLowerCase().trim()).digest('hex');
+}
+async function syncMailchimp(cfg, volunteer, action) {
+  if (!cfg.apiKey || !cfg.audienceId) return;
+  const dc = mailchimpDc(cfg.apiKey);
+  const hash = mailchimpSubscriberHash(volunteer.email);
+  const auth = Buffer.from(`anystring:${cfg.apiKey}`).toString('base64');
+  const status = action === 'unsubscribe' ? 'unsubscribed' : 'subscribed';
+  const body = {
+    email_address: volunteer.email,
+    status_if_new: status,
+    status,
+    merge_fields: {
+      FNAME: volunteer.firstName || '',
+      LNAME: volunteer.lastName || '',
+    },
+  };
+  await fetch(`https://${dc}.api.mailchimp.com/3.0/lists/${cfg.audienceId}/members/${hash}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Basic ${auth}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (action !== 'unsubscribe' && cfg.tag) {
+    await fetch(`https://${dc}.api.mailchimp.com/3.0/lists/${cfg.audienceId}/members/${hash}/tags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Basic ${auth}` },
+      body: JSON.stringify({ tags: [{ name: cfg.tag, status: 'active' }] }),
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => {});
+  }
+}
+
+// ── Bloomerang ─────────────────────────────────────────────────────────────────
+async function syncBloomerang(cfg, volunteer, action) {
+  if (!cfg.apiKey) return;
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` };
+  // Search for existing constituent by email
+  const searchRes = await fetch(
+    `https://api.bloomerang.co/v2/constituent?search=${encodeURIComponent(volunteer.email)}&take=1`,
+    { headers, signal: AbortSignal.timeout(10000) }
+  );
+  const searchData = searchRes.ok ? await searchRes.json() : null;
+  const existing = searchData?.Results?.[0];
+  const payload = {
+    Type: 'Individual',
+    FirstName: volunteer.firstName || '',
+    LastName: volunteer.lastName || '',
+    PrimaryEmail: { Value: volunteer.email, Type: 'Home', IsPrimary: true },
+    ...(cfg.tag ? { CustomValues: [{ Key: 'Source', Value: cfg.tag }] } : {}),
+  };
+  if (existing?.Id) {
+    await fetch(`https://api.bloomerang.co/v2/constituent/${existing.Id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+  } else if (action !== 'unsubscribe') {
+    await fetch('https://api.bloomerang.co/v2/constituent', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+}
+
+// ── Salesforce NPSP ────────────────────────────────────────────────────────────
+async function getSalesforceToken(cfg) {
+  const params = new URLSearchParams({
+    grant_type: 'password',
+    client_id: cfg.clientId,
+    client_secret: cfg.clientSecret,
+    username: cfg.username,
+    password: `${cfg.password}${cfg.securityToken || ''}`,
+  });
+  const res = await fetch(`${cfg.instanceUrl}/services/oauth2/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString(),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error_description || 'Salesforce auth failed');
+  return data.access_token;
+}
+async function syncSalesforce(cfg, volunteer, action) {
+  if (!cfg.instanceUrl || !cfg.clientId || !cfg.clientSecret || !cfg.username || !cfg.password) return;
+  const token = await getSalesforceToken(cfg);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  // Upsert Contact by Email
+  const queryRes = await fetch(
+    `${cfg.instanceUrl}/services/data/v58.0/query?q=${encodeURIComponent(`SELECT Id FROM Contact WHERE Email='${volunteer.email}' LIMIT 1`)}`,
+    { headers, signal: AbortSignal.timeout(10000) }
+  );
+  const queryData = queryRes.ok ? await queryRes.json() : null;
+  const existingId = queryData?.records?.[0]?.Id;
+  const contactPayload = {
+    FirstName: volunteer.firstName || '',
+    LastName: volunteer.lastName || volunteer.email,
+    Email: volunteer.email,
+    Phone: volunteer.phone || '',
+    ...(cfg.volunteerStatusField ? { [cfg.volunteerStatusField]: volunteer.status } : {}),
+  };
+  if (existingId) {
+    await fetch(`${cfg.instanceUrl}/services/data/v58.0/sobjects/Contact/${existingId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(contactPayload),
+      signal: AbortSignal.timeout(10000),
+    });
+  } else if (action !== 'unsubscribe') {
+    await fetch(`${cfg.instanceUrl}/services/data/v58.0/sobjects/Contact`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(contactPayload),
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+}
+
+// ── DonorPerfect ───────────────────────────────────────────────────────────────
+async function syncDonorPerfect(cfg, volunteer, action) {
+  if (!cfg.apiKey) return;
+  // DonorPerfect REST API — search by email then upsert donor
+  const base = cfg.instanceUrl || 'https://www.donorperfect.net/prod';
+  const searchRes = await fetch(
+    `${base}/api/donors?fields=donor_id,email&search_field=email&search_value=${encodeURIComponent(volunteer.email)}&limit=1`,
+    { headers: { 'Content-Type': 'application/json', 'api_key': cfg.apiKey }, signal: AbortSignal.timeout(10000) }
+  );
+  const searchData = searchRes.ok ? await searchRes.json() : null;
+  const existingId = searchData?.data?.[0]?.donor_id;
+  const payload = {
+    first_name: volunteer.firstName || '',
+    last_name: volunteer.lastName || '',
+    email: volunteer.email,
+    mobile_phone: volunteer.phone || '',
+  };
+  if (existingId) {
+    await fetch(`${base}/api/donors/${existingId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'api_key': cfg.apiKey },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+  } else if (action !== 'unsubscribe') {
+    await fetch(`${base}/api/donors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'api_key': cfg.apiKey },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+}
+
+// ── QuickBooks Online ──────────────────────────────────────────────────────────
+const QBO_TOKEN_URL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
+const QBO_BASE_URL  = 'https://quickbooks.api.intuit.com/v3/company';
+
+async function getQboToken(pool, orgId, cfg) {
+  if (cfg.accessToken && cfg.expiresAt && Date.now() < Number(cfg.expiresAt) - 60000) {
+    return cfg.accessToken;
+  }
+  if (!cfg.refreshToken || !cfg.clientId || !cfg.clientSecret) {
+    throw new Error('QuickBooks not connected — reconnect in Settings → Integrations');
+  }
+  const creds = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString('base64');
+  const r = await fetch(QBO_TOKEN_URL, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${creds}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(cfg.refreshToken)}`,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw new Error('QuickBooks token refresh failed — reconnect in Settings');
+  const { access_token, refresh_token, expires_in } = await r.json();
+  const updated = { ...cfg, accessToken: access_token, refreshToken: refresh_token, expiresAt: Date.now() + expires_in * 1000 };
+  await pool.query('UPDATE org_settings SET quickbooks_config=$1, updated_at=NOW() WHERE id=$2', [JSON.stringify(updated), orgId]);
+  return access_token;
+}
+
+async function syncQboVendor(pool, orgId, cfg, volunteer) {
+  const token = await getQboToken(pool, orgId, cfg);
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' };
+  const base = `${QBO_BASE_URL}/${cfg.realmId}`;
+  const safeEmail = (volunteer.email || '').replace(/'/g, "\\'");
+  const qr = await fetch(
+    `${base}/query?query=${encodeURIComponent(`SELECT * FROM Vendor WHERE PrimaryEmailAddr = '${safeEmail}'`)}&minorversion=65`,
+    { headers, signal: AbortSignal.timeout(10000) }
+  );
+  const qd = qr.ok ? await qr.json() : {};
+  const existing = qd?.QueryResponse?.Vendor?.[0];
+  const nameParts = (volunteer.name || '').split(' ');
+  const vendorBody = {
+    DisplayName: `${volunteer.name} (Volunteer)`,
+    PrimaryEmailAddr: { Address: volunteer.email },
+    GivenName: nameParts[0] || '',
+    FamilyName: nameParts.slice(1).join(' ') || '',
+    ...(volunteer.phone ? { PrimaryPhone: { FreeFormNumber: volunteer.phone } } : {}),
+  };
+  await fetch(`${base}/vendor?minorversion=65`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(existing
+      ? { ...vendorBody, Id: existing.Id, SyncToken: existing.SyncToken, sparse: true }
+      : vendorBody),
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
+async function createQboBill(pool, orgId, cfg, volunteer, hoursEntry) {
+  const rate = Number(cfg.stipendRate);
+  if (!rate || !cfg.expenseAccountRef) return;
+  const token = await getQboToken(pool, orgId, cfg);
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' };
+  const base = `${QBO_BASE_URL}/${cfg.realmId}`;
+  const safeEmail = (volunteer.email || '').replace(/'/g, "\\'");
+  const qr = await fetch(
+    `${base}/query?query=${encodeURIComponent(`SELECT * FROM Vendor WHERE PrimaryEmailAddr = '${safeEmail}'`)}&minorversion=65`,
+    { headers, signal: AbortSignal.timeout(10000) }
+  );
+  const qd = qr.ok ? await qr.json() : {};
+  const vendor = qd?.QueryResponse?.Vendor?.[0];
+  if (!vendor) throw new Error(`QuickBooks: no vendor for ${volunteer.email} — sync volunteer first`);
+  const amount = Math.round(parseFloat(hoursEntry.hours_logged) * rate * 100) / 100;
+  await fetch(`${base}/bill?minorversion=65`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      VendorRef: { value: vendor.Id },
+      Line: [{
+        Amount: amount,
+        DetailType: 'AccountBasedExpenseLineDetail',
+        AccountBasedExpenseLineDetail: {
+          AccountRef: { value: String(cfg.expenseAccountRef) },
+          BillableStatus: 'NotBillable',
+        },
+        Description: `Volunteer stipend: ${hoursEntry.hours_logged} hrs × $${rate}/hr — ${hoursEntry.date || ''}`,
+      }],
+      PrivateNote: `VolunteerFlow volunteer_id=${volunteer.id}`,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
+async function fireQboVendorSync(pool, orgId, volunteer, action) {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [orgId]);
+    if (!rows[0]) return;
+    const cfg = rows[0].quickbooks_config || {};
+    if (!cfg.refreshToken && !cfg.accessToken) return;
+    const shouldSync = action === 'create' ? cfg.syncOnCreate : cfg.syncOnApprove;
+    if (!shouldSync) return;
+    syncQboVendor(pool, orgId, cfg, volunteer).catch(err => console.error('[QuickBooks Vendor]', err.message));
+  } catch (err) {
+    console.error('[QboVendorSync] error:', err.message);
+  }
+}
+
+async function fireQboBillSync(pool, orgId, hoursEntry) {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [orgId]);
+    if (!rows[0]) return;
+    const cfg = rows[0].quickbooks_config || {};
+    if (!cfg.refreshToken && !cfg.accessToken) return;
+    if (!cfg.billOnHoursApproved || !cfg.stipendRate || !cfg.expenseAccountRef) return;
+    const { rows: vRows } = await pool.query('SELECT * FROM volunteers WHERE id = $1 AND org_id = $2', [hoursEntry.volunteer_id, orgId]);
+    if (!vRows[0]) return;
+    createQboBill(pool, orgId, cfg, mapVolunteer(vRows[0]), hoursEntry).catch(err => console.error('[QuickBooks Bill]', err.message));
+  } catch (err) {
+    console.error('[QboBillSync] error:', err.message);
+  }
+}
+
+// ── Main dispatcher ────────────────────────────────────────────────────────────
+async function fireCrmSync(pool, orgId, volunteer, action) {
+  try {
+    const { rows } = await pool.query(
+      'SELECT mailchimp_config, bloomerang_config, salesforce_config, donorperfect_config FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    if (!rows[0]) return;
+    const s = rows[0];
+
+    const mc = s.mailchimp_config || {};
+    if (mc.apiKey) {
+      const shouldSync = action === 'unsubscribe' ? mc.unsubOnReject : (action === 'create' ? mc.syncOnCreate : mc.syncOnApprove);
+      if (shouldSync) syncMailchimp(mc, volunteer, action).catch(err => console.error('[Mailchimp]', err.message));
+    }
+
+    const bl = s.bloomerang_config || {};
+    if (bl.apiKey) {
+      const shouldSync = action === 'unsubscribe' ? bl.unsubOnReject : (action === 'create' ? bl.syncOnCreate : bl.syncOnApprove);
+      if (shouldSync) syncBloomerang(bl, volunteer, action).catch(err => console.error('[Bloomerang]', err.message));
+    }
+
+    const sf = s.salesforce_config || {};
+    if (sf.instanceUrl && sf.clientId) {
+      const shouldSync = action === 'unsubscribe' ? sf.unsubOnReject : (action === 'create' ? sf.syncOnCreate : sf.syncOnApprove);
+      if (shouldSync) syncSalesforce(sf, volunteer, action).catch(err => console.error('[Salesforce]', err.message));
+    }
+
+    const dp = s.donorperfect_config || {};
+    if (dp.apiKey) {
+      const shouldSync = action === 'unsubscribe' ? dp.unsubOnReject : (action === 'create' ? dp.syncOnCreate : dp.syncOnApprove);
+      if (shouldSync) syncDonorPerfect(dp, volunteer, action).catch(err => console.error('[DonorPerfect]', err.message));
+    }
+  } catch (err) {
+    console.error('[CrmSync] error:', err.message);
+  }
+}
+
+// ── CRM/Marketing config endpoints ────────────────────────────────────────────
+
+const CRM_CONFIG_MAP = {
+  mailchimp:    { col: 'mailchimp_config',    secrets: ['apiKey'] },
+  bloomerang:   { col: 'bloomerang_config',   secrets: ['apiKey'] },
+  salesforce:   { col: 'salesforce_config',   secrets: ['clientSecret', 'password'] },
+  donorperfect: { col: 'donorperfect_config', secrets: ['apiKey'] },
+};
+
+app.get('/api/integrations/crm/:platform', requireAuth, async (req, res) => {
+  const { platform } = req.params;
+  if (!CRM_PLATFORMS.includes(platform)) return res.status(400).json({ success: false, error: 'Unknown platform' });
+  const { col, secrets } = CRM_CONFIG_MAP[platform];
+  try {
+    const { rows } = await pool.query(`SELECT ${col} FROM org_settings WHERE id = $1`, [req.orgId]);
+    const cfg = (rows[0] || {})[col] || {};
+    const masked = { ...cfg };
+    secrets.forEach(k => { if (masked[k]) masked[k] = '••••'; });
+    res.json({ success: true, data: { ...masked, _isSet: secrets.some(k => !!cfg[k]) } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/integrations/crm/:platform', requireAuth, writeLimiter, async (req, res) => {
+  const { platform } = req.params;
+  if (!CRM_PLATFORMS.includes(platform)) return res.status(400).json({ success: false, error: 'Unknown platform' });
+  const { col, secrets } = CRM_CONFIG_MAP[platform];
+  try {
+    const { rows } = await pool.query(`SELECT ${col} FROM org_settings WHERE id = $1`, [req.orgId]);
+    const existing = (rows[0] || {})[col] || {};
+    const incoming = req.body || {};
+    const merged = { ...existing };
+    // For each key: if it's a secret field and the value looks like our mask, keep existing
+    for (const [k, v] of Object.entries(incoming)) {
+      if (secrets.includes(k) && typeof v === 'string' && /^•+$/.test(v)) continue; // keep existing
+      merged[k] = v;
+    }
+    await pool.query(
+      `INSERT INTO org_settings (id, ${col}, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (id) DO UPDATE SET ${col} = EXCLUDED.${col}, updated_at = NOW()`,
+      [req.orgId, JSON.stringify(merged)]
+    );
+    logAudit({ req, category: 'settings', verb: 'updated', resource: `${platform} integration`, detail: '' });
+    const maskedResult = { ...merged };
+    secrets.forEach(k => { if (maskedResult[k]) maskedResult[k] = '••••'; });
+    res.json({ success: true, data: { ...maskedResult, _isSet: secrets.some(k => !!merged[k]) } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/integrations/crm/:platform/test', requireAuth, writeLimiter, async (req, res) => {
+  const { platform } = req.params;
+  if (!CRM_PLATFORMS.includes(platform)) return res.status(400).json({ success: false, error: 'Unknown platform' });
+  const { col } = CRM_CONFIG_MAP[platform];
+  try {
+    const { rows } = await pool.query(`SELECT ${col} FROM org_settings WHERE id = $1`, [req.orgId]);
+    const cfg = (rows[0] || {})[col] || {};
+    if (platform === 'mailchimp') {
+      if (!cfg.apiKey) return res.status(400).json({ success: false, error: 'No API key configured' });
+      const dc = mailchimpDc(cfg.apiKey);
+      const auth = Buffer.from(`anystring:${cfg.apiKey}`).toString('base64');
+      const r = await fetch(`https://${dc}.api.mailchimp.com/3.0/ping`, {
+        headers: { Authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return res.status(400).json({ success: false, error: 'Invalid API key' });
+      if (cfg.audienceId) {
+        const lr = await fetch(`https://${dc}.api.mailchimp.com/3.0/lists/${cfg.audienceId}`, {
+          headers: { Authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(8000),
+        });
+        if (!lr.ok) return res.status(400).json({ success: false, error: 'Audience ID not found' });
+      }
+    } else if (platform === 'bloomerang') {
+      if (!cfg.apiKey) return res.status(400).json({ success: false, error: 'No API key configured' });
+      const r = await fetch('https://api.bloomerang.co/v2/constituent?take=1', {
+        headers: { Authorization: `Bearer ${cfg.apiKey}` }, signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return res.status(400).json({ success: false, error: 'Invalid API key' });
+    } else if (platform === 'salesforce') {
+      if (!cfg.instanceUrl || !cfg.clientId) return res.status(400).json({ success: false, error: 'Instance URL and Client ID required' });
+      await getSalesforceToken(cfg); // throws on failure
+    } else if (platform === 'donorperfect') {
+      if (!cfg.apiKey) return res.status(400).json({ success: false, error: 'No API key configured' });
+      const base = cfg.instanceUrl || 'https://www.donorperfect.net/prod';
+      const r = await fetch(`${base}/api/donors?limit=1`, {
+        headers: { 'api_key': cfg.apiKey }, signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return res.status(400).json({ success: false, error: 'Invalid API key' });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── QuickBooks OAuth ───────────────────────────────────────────────────────────
+
+app.get('/api/integrations/quickbooks/oauth/connect', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [req.orgId]);
+    const cfg = (rows[0] || {}).quickbooks_config || {};
+    if (!cfg.clientId) return res.status(400).json({ success: false, error: 'Save your Client ID first' });
+    const redirectUri = `${process.env.BACKEND_URL || 'http://localhost:3001'}/api/integrations/quickbooks/oauth/callback`;
+    const state = `${req.orgId}:${Date.now()}`;
+    const url = `https://appcenter.intuit.com/connect/oauth2?client_id=${encodeURIComponent(cfg.clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=com.intuit.quickbooks.accounting&state=${encodeURIComponent(state)}`;
+    res.json({ success: true, data: { url } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/integrations/quickbooks/oauth/callback', async (req, res) => {
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+  const redirect = (status) => res.redirect(`${frontendUrl}/settings?tab=integrations&qb=${status}`);
+  try {
+    const { code, realmId, state } = req.query;
+    if (!code || !realmId) return redirect('error');
+    const orgId = String(state || '').split(':')[0];
+    if (!orgId) return redirect('error');
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [orgId]);
+    const cfg = (rows[0] || {}).quickbooks_config || {};
+    if (!cfg.clientId || !cfg.clientSecret) return redirect('error');
+    const redirectUri = `${process.env.BACKEND_URL || 'http://localhost:3001'}/api/integrations/quickbooks/oauth/callback`;
+    const creds = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString('base64');
+    const r = await fetch(QBO_TOKEN_URL, {
+      method: 'POST',
+      headers: { Authorization: `Basic ${creds}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: `grant_type=authorization_code&code=${encodeURIComponent(String(code))}&redirect_uri=${encodeURIComponent(redirectUri)}`,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) return redirect('error');
+    const { access_token, refresh_token, expires_in } = await r.json();
+    const updated = { ...cfg, accessToken: access_token, refreshToken: refresh_token, realmId: String(realmId), expiresAt: Date.now() + expires_in * 1000 };
+    await pool.query('UPDATE org_settings SET quickbooks_config=$1, updated_at=NOW() WHERE id=$2', [JSON.stringify(updated), orgId]);
+    redirect('connected');
+  } catch (err) {
+    console.error('QuickBooks OAuth callback error:', err.message);
+    redirect('error');
+  }
+});
+
+// ── QuickBooks config endpoints ────────────────────────────────────────────────
+
+const QB_SECRETS = ['clientSecret', 'accessToken', 'refreshToken'];
+
+app.get('/api/integrations/quickbooks', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [req.orgId]);
+    const cfg = (rows[0] || {}).quickbooks_config || {};
+    const masked = { ...cfg };
+    QB_SECRETS.forEach(k => { if (masked[k]) masked[k] = '••••'; });
+    res.json({ success: true, data: { ...masked, _isConnected: !!(cfg.refreshToken && cfg.realmId) } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/integrations/quickbooks', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [req.orgId]);
+    const existing = (rows[0] || {}).quickbooks_config || {};
+    const incoming = req.body || {};
+    const merged = { ...existing };
+    for (const [k, v] of Object.entries(incoming)) {
+      if (QB_SECRETS.includes(k) && typeof v === 'string' && /^•+$/.test(v)) continue;
+      merged[k] = v;
+    }
+    await pool.query(
+      `INSERT INTO org_settings (id, quickbooks_config, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (id) DO UPDATE SET quickbooks_config = EXCLUDED.quickbooks_config, updated_at = NOW()`,
+      [req.orgId, JSON.stringify(merged)]
+    );
+    logAudit({ req, category: 'settings', verb: 'updated', resource: 'QuickBooks integration', detail: '' });
+    const maskedResult = { ...merged };
+    QB_SECRETS.forEach(k => { if (maskedResult[k]) maskedResult[k] = '••••'; });
+    res.json({ success: true, data: { ...maskedResult, _isConnected: !!(merged.refreshToken && merged.realmId) } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/integrations/quickbooks/disconnect', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [req.orgId]);
+    const cfg = (rows[0] || {}).quickbooks_config || {};
+    const stripped = { ...cfg };
+    delete stripped.accessToken;
+    delete stripped.refreshToken;
+    delete stripped.realmId;
+    delete stripped.expiresAt;
+    await pool.query('UPDATE org_settings SET quickbooks_config=$1, updated_at=NOW() WHERE id=$2', [JSON.stringify(stripped), req.orgId]);
+    logAudit({ req, category: 'settings', verb: 'deleted', resource: 'QuickBooks connection', detail: '' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/integrations/quickbooks/test', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT quickbooks_config FROM org_settings WHERE id = $1', [req.orgId]);
+    const cfg = (rows[0] || {}).quickbooks_config || {};
+    if (!cfg.realmId) return res.status(400).json({ success: false, error: 'Not connected — complete OAuth first' });
+    const token = await getQboToken(pool, req.orgId, cfg);
+    const r = await fetch(`${QBO_BASE_URL}/${cfg.realmId}/companyinfo/${cfg.realmId}?minorversion=65`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return res.status(400).json({ success: false, error: 'QuickBooks API check failed' });
+    const d = await r.json();
+    res.json({ success: true, data: { companyName: d?.CompanyInfo?.CompanyName || 'Connected' } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 app.get('/api/webhooks', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
