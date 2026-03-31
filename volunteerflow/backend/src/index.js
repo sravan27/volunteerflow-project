@@ -2563,6 +2563,77 @@ app.delete('/api/files/:id', requireAuth, requirePlan('grow'), async (req, res) 
 });
 
 // ===== DASHBOARD STATS =====
+app.get('/api/dashboard/trends', requireAuth, async (req, res) => {
+  try {
+    const orgId = req.orgId;
+
+    // Build last-12-month bucket list
+    const buckets = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(1);
+      d.setHours(0, 0, 0, 0);
+      d.setMonth(d.getMonth() - i);
+      buckets.push(d);
+    }
+
+    const [volRows, hoursRows, signupRows, retRows] = await Promise.all([
+      pool.query(`
+        SELECT DATE_TRUNC('month', created_at) AS month, COUNT(*) AS count
+        FROM volunteers WHERE org_id = $1 AND created_at >= NOW() - INTERVAL '12 months'
+        GROUP BY 1 ORDER BY 1
+      `, [orgId]),
+      pool.query(`
+        SELECT DATE_TRUNC('month', date::timestamptz) AS month,
+               ROUND(SUM(hours_logged)::numeric, 1) AS total
+        FROM volunteer_hours_log WHERE org_id = $1
+          AND date >= (NOW() - INTERVAL '12 months')::date
+        GROUP BY 1 ORDER BY 1
+      `, [orgId]),
+      pool.query(`
+        SELECT DATE_TRUNC('month', created_at) AS month, COUNT(*) AS count
+        FROM applications WHERE org_id = $1 AND status = 'APPROVED'
+          AND created_at >= NOW() - INTERVAL '12 months'
+        GROUP BY 1 ORDER BY 1
+      `, [orgId]),
+      pool.query(`
+        SELECT
+          COUNT(*) AS total,
+          COUNT(*) FILTER (WHERE LOWER(status) = 'active') AS active
+        FROM volunteers WHERE org_id = $1
+      `, [orgId]),
+    ]);
+
+    const toKey = (d) => new Date(d).toISOString().slice(0, 7);
+    const volMap   = Object.fromEntries(volRows.rows.map(r   => [toKey(r.month), parseInt(r.count, 10)]));
+    const hoursMap = Object.fromEntries(hoursRows.rows.map(r => [toKey(r.month), parseFloat(r.total)]));
+    const sigMap   = Object.fromEntries(signupRows.rows.map(r => [toKey(r.month), parseInt(r.count, 10)]));
+
+    const months = buckets.map(d => {
+      const key   = d.toISOString().slice(0, 7);
+      const label = d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+      return { month: label, newVolunteers: volMap[key] ?? 0, hours: hoursMap[key] ?? 0, signups: sigMap[key] ?? 0 };
+    });
+
+    const total  = parseInt(retRows.rows[0].total,  10) || 0;
+    const active = parseInt(retRows.rows[0].active, 10) || 0;
+    const retentionRate = total > 0 ? Math.round((active / total) * 100) : 0;
+
+    // Engagement = avg hours per active volunteer, last 3 vs prior 3 months
+    const sumH = (arr) => arr.reduce((s, m) => s + m.hours, 0);
+    const base = active || 1;
+    const engRecent = sumH(months.slice(-3)) / base;
+    const engPrev   = sumH(months.slice(-6, -3)) / base;
+    const engagementScore = Math.round(engRecent * 10) / 10;
+    const engagementTrend = Math.round((engRecent - engPrev) * 10) / 10;
+
+    res.json({ success: true, data: { months, retentionRate, active, total, engagementScore, engagementTrend } });
+  } catch (err) {
+    console.error('/api/dashboard/trends error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/dashboard/stats', requireAuth, async (req, res) => {
   try {
     const [volStats, evStats, appStats, hoursRes, catRes] = await Promise.all([

@@ -22,8 +22,12 @@ import {
   QrCode,
 } from 'lucide-react';
 import {
+  AreaChart,
+  Area,
   BarChart,
   Bar,
+  LineChart,
+  Line,
   PieChart,
   Pie,
   Cell,
@@ -75,6 +79,15 @@ interface DashVolunteer {
   status: string;
 }
 
+interface TrendsData {
+  months: { month: string; newVolunteers: number; hours: number; signups: number }[];
+  retentionRate: number;
+  active: number;
+  total: number;
+  engagementScore: number;
+  engagementTrend: number;
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmtNum = (n: number) => n.toLocaleString();
@@ -110,6 +123,8 @@ export default function Dashboard() {
   const [volunteers, setVolunteers]     = useState<DashVolunteer[]>([]);
   const [loading, setLoading]           = useState(true);
   const [userName, setUserName]         = useState('');
+  const [trends, setTrends]             = useState<TrendsData | null>(null);
+  const [trendTab, setTrendTab]         = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
 
   useEffect(() => {
     try {
@@ -128,13 +143,15 @@ export default function Dashboard() {
       api.get<DashEvent[]>('/events?status=PUBLISHED&limit=3').catch(() => []),
       api.get<DashApplication[]>('/applications?limit=4').catch(() => []),
       api.get<DashVolunteer[]>('/volunteers?limit=10').catch(() => []),
-    ]).then(([statsData, eventsData, appsData, volsData]) => {
+      api.get<TrendsData>('/dashboard/trends').catch(() => null),
+    ]).then(([statsData, eventsData, appsData, volsData, trendsData]) => {
       if (cancelled) return;
       if (statsData) setStats(statsData);
       setEvents(eventsData ?? []);
       setApplications(appsData ?? []);
       const sorted = [...(volsData ?? [])].sort((a, b) => b.hoursContributed - a.hoursContributed).slice(0, 5);
       setVolunteers(sorted);
+      if (trendsData) setTrends(trendsData);
       setLoading(false);
     });
     return () => { cancelled = true; };
@@ -258,6 +275,148 @@ export default function Dashboard() {
               </Card>
             );
           })}
+        </div>
+
+        {/* Trends */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Area chart — full width on mobile, 2/3 on desktop */}
+          <Card className="lg:col-span-2 p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Trends</h2>
+                <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">Last 12 months</p>
+              </div>
+              <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/60 rounded-lg p-1">
+                {([
+                  { id: 'newVolunteers', label: 'Growth' },
+                  { id: 'hours',         label: 'Hours' },
+                  { id: 'signups',       label: 'Signups' },
+                ] as const).map(t => (
+                  <button
+                    key={t.id}
+                    onClick={() => setTrendTab(t.id)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                      trendTab === t.id
+                        ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {loading || !trends ? (
+              <div className="h-[220px] flex items-end gap-2 pb-2">
+                {[40, 65, 50, 80, 55, 70, 45, 85, 60, 75, 50, 90].map((h, i) => (
+                  <div key={i} className="flex-1 bg-neutral-100 dark:bg-neutral-700 rounded-t animate-pulse" style={{ height: `${h}%` }} />
+                ))}
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={220}>
+                <AreaChart data={trends.months} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-neutral-100 dark:text-neutral-700" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'currentColor' }} className="text-neutral-400" tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} className="text-neutral-400" tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: 'var(--tooltip-bg, #fff)', border: '1px solid #e5e7eb', borderRadius: '10px', fontSize: '13px', boxShadow: '0 4px 16px rgba(0,0,0,0.08)' }}
+                    labelStyle={{ fontWeight: 600, marginBottom: 2 }}
+                    cursor={{ stroke: '#2563eb', strokeWidth: 1, strokeDasharray: '4 2' }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey={trendTab}
+                    stroke="#2563eb"
+                    strokeWidth={2.5}
+                    fill="url(#trendGrad)"
+                    dot={false}
+                    activeDot={{ r: 4, strokeWidth: 0, fill: '#2563eb' }}
+                    name={trendTab === 'newVolunteers' ? 'New Volunteers' : trendTab === 'hours' ? 'Hours Logged' : 'Event Signups'}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </Card>
+
+          {/* Right column — retention + engagement stacked */}
+          <div className="flex flex-col gap-4">
+            {/* Retention Rate */}
+            <Card className="p-5 flex-1">
+              <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Retention Rate</p>
+              {loading || !trends ? (
+                <div className="space-y-2">
+                  <div className="h-10 w-24 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
+                  <div className="h-3 w-full bg-neutral-100 dark:bg-neutral-700 rounded-full animate-pulse" />
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-end gap-2 mb-3">
+                    <span className="text-4xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums leading-none">
+                      {trends.retentionRate}%
+                    </span>
+                    <span className="text-sm text-neutral-400 dark:text-neutral-500 mb-1">
+                      {trends.active}/{trends.total} active
+                    </span>
+                  </div>
+                  {/* Segmented bar */}
+                  <div className="w-full h-2.5 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${trends.retentionRate}%`,
+                        background: trends.retentionRate >= 70 ? '#22c55e' : trends.retentionRate >= 40 ? '#f59e0b' : '#ef4444',
+                      }}
+                    />
+                  </div>
+                  <p className={`text-xs font-medium mt-2 ${trends.retentionRate >= 70 ? 'text-success-600 dark:text-success-400' : trends.retentionRate >= 40 ? 'text-warning-600 dark:text-warning-400' : 'text-danger-600 dark:text-danger-400'}`}>
+                    {trends.retentionRate >= 70 ? '● Healthy' : trends.retentionRate >= 40 ? '● Moderate' : '● Needs attention'}
+                  </p>
+                </>
+              )}
+            </Card>
+
+            {/* Engagement Score */}
+            <Card className="p-5 flex-1">
+              <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Avg Engagement</p>
+              {loading || !trends ? (
+                <div className="space-y-2">
+                  <div className="h-10 w-20 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
+                  <div className="h-12 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-end gap-2 mb-1">
+                    <span className="text-4xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums leading-none">
+                      {trends.engagementScore}
+                    </span>
+                    <span className="text-sm text-neutral-400 dark:text-neutral-500 mb-1">hrs / volunteer</span>
+                  </div>
+                  <div className="flex items-center gap-1 mb-2">
+                    {trends.engagementTrend > 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-success-500" />
+                    ) : trends.engagementTrend < 0 ? (
+                      <TrendingDown className="w-3.5 h-3.5 text-danger-500" />
+                    ) : null}
+                    <span className={`text-xs font-medium ${trends.engagementTrend > 0 ? 'text-success-600 dark:text-success-400' : trends.engagementTrend < 0 ? 'text-danger-600 dark:text-danger-400' : 'text-neutral-400'}`}>
+                      {trends.engagementTrend > 0 ? '+' : ''}{trends.engagementTrend} vs prior period
+                    </span>
+                  </div>
+                  {/* Sparkline */}
+                  <ResponsiveContainer width="100%" height={48}>
+                    <LineChart data={trends.months.slice(-6)} margin={{ top: 2, right: 0, left: 0, bottom: 2 }}>
+                      <Line type="monotone" dataKey="hours" stroke="#2563eb" strokeWidth={2} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </>
+              )}
+            </Card>
+          </div>
         </div>
 
         {/* Charts */}
