@@ -533,7 +533,7 @@ function isLightColor(hex: string): boolean {
 
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 
-type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile' | 'swaps';
+type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile';
 
 interface SwapRequest {
   id: string;
@@ -785,7 +785,6 @@ function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: 
     { id: 'training', emoji: '🎓', label: 'Training'  },
     { id: 'waivers',  emoji: '📋', label: 'Waivers'   },
     { id: 'surveys',  emoji: '📝', label: 'Surveys'   },
-    { id: 'swaps',    emoji: '🔄', label: 'Swaps'     },
     { id: 'profile',  emoji: '👤', label: 'Profile'   },
   ];
   return (
@@ -1810,7 +1809,7 @@ function MyEventsTab({
   showToast: (msg: string) => void;
   portalColors: PortalColors;
 }) {
-  const [subTab, setSubTab]       = useState<'upcoming' | 'past'>('upcoming');
+  const [subTab, setSubTab]       = useState<'upcoming' | 'past' | 'swaps'>('upcoming');
   const [busy, setBusy]           = useState<string | null>(null);
   const [swapTarget, setSwapTarget] = useState<PortalSignup | null>(null);
   const [swapReason, setSwapReason] = useState('');
@@ -1909,8 +1908,12 @@ function MyEventsTab({
         </div>
       )}
 
-      <div className="flex gap-2 mb-4">
-        {([['upcoming', `Upcoming (${upcomingList.length})`], ['past', `Past (${pastList.length})`]] as const).map(([id, label]) => (
+      <div className="flex gap-2 mb-4 flex-wrap">
+        {([
+          ['upcoming', `Upcoming (${upcomingList.length})`],
+          ['past',     `Past (${pastList.length})`],
+          ['swaps',    '🔄 Swap Board'],
+        ] as const).map(([id, label]) => (
           <button
             key={id}
             onClick={() => setSubTab(id)}
@@ -2035,6 +2038,10 @@ function MyEventsTab({
             );
           })
         )
+      )}
+
+      {subTab === 'swaps' && (
+        <SwapsTab signups={signups} showToast={showToast} portalColors={portalColors} />
       )}
 
       {/* Swap request modal */}
@@ -3356,7 +3363,6 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
         {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
-        {tab === 'swaps'    && <SwapsTab signups={signups} showToast={showToast} portalColors={portalColors} />}
         {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
       </div>
       <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} />
