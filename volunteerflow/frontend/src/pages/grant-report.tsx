@@ -21,6 +21,7 @@ import {
   Mail,
   Clock,
   X,
+  TrendingUp,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -702,6 +703,671 @@ function CustomBuilderPanel() {
   );
 }
 
+// ─── Impact Report ────────────────────────────────────────────────────────────
+
+function ImpactReportPrint({ data, from, to, funder }: {
+  data: ReportData; from: string; to: string; funder: string;
+}) {
+  const totalHours  = Math.round(Number(data.summary.total_hours) * 10) / 10;
+  const uniqueVols  = Number(data.summary.unique_volunteers);
+  const totalSess   = Number(data.summary.total_sessions);
+  const programs    = data.by_category.length;
+  const avgHours    = uniqueVols > 0 ? (totalHours / uniqueVols).toFixed(1) : '0';
+  const topVols     = data.by_volunteer.slice(0, 10);
+  const catTotal    = data.by_category.reduce((s, c) => s + Number(c.total_hours), 0);
+  const uniqueEvts  = new Set(
+    data.by_volunteer.flatMap(v => (v.sessions ?? []).map(s => s.event).filter(Boolean))
+  ).size;
+
+  const fmtPeriod = (d: string) =>
+    d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+
+  const accent  = '#2563eb';
+  const divider = '1px solid #e5e7eb';
+
+  const StatBlock = ({ value, label, sub }: { value: string | number; label: string; sub?: string }) => (
+    <div style={{ textAlign: 'center', padding: '20px 16px', border: '1px solid #e5e7eb', borderRadius: 12, flex: 1 }}>
+      <div style={{ fontSize: 38, fontWeight: 800, color: accent, lineHeight: 1 }}>
+        {typeof value === 'number' ? value.toLocaleString() : value}
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginTop: 6 }}>{label}</div>
+      {sub && <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+
+  return (
+    <div id="impact-report-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6 }}>
+
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: `3px solid ${accent}` }}>
+        <div style={{ flex: 1 }}>
+          {(data.org.logo_base64 || data.org.logo_url) && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={data.org.logo_base64 || data.org.logo_url}
+              alt={data.org.org_name}
+              style={{ maxHeight: 56, maxWidth: 180, objectFit: 'contain', marginBottom: 12, display: 'block' }}
+            />
+          )}
+          <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0, color: '#111827' }}>{data.org.org_name}</h1>
+          {data.org.address && <p style={{ fontSize: 12, color: '#6b7280', margin: '4px 0 0' }}>{data.org.address}</p>}
+          {data.org.tax_id && <p style={{ fontSize: 12, color: '#6b7280', margin: '2px 0 0' }}>Tax ID: {data.org.tax_id}</p>}
+        </div>
+        <div style={{ textAlign: 'right', flexShrink: 0, paddingLeft: 24 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: accent, textTransform: 'uppercase' as const, letterSpacing: '0.05em' }}>
+            Community Impact Report
+          </div>
+          <div style={{ fontSize: 13, color: '#6b7280', marginTop: 6 }}>
+            {fmtPeriod(from)} — {fmtPeriod(to)}
+          </div>
+          {funder && (
+            <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+              Prepared for: <strong>{funder}</strong>
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>
+            Generated {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+          </div>
+        </div>
+      </div>
+
+      {/* At a Glance */}
+      <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: accent, marginBottom: 14, marginTop: 0 }}>
+        At a Glance
+      </h2>
+      <div style={{ display: 'flex', gap: 14, marginBottom: 36 }}>
+        <StatBlock value={totalHours.toLocaleString()} label="Volunteer Hours" sub="confirmed hours served" />
+        <StatBlock value={uniqueVols} label="Active Volunteers" sub={`avg ${avgHours} hrs each`} />
+        <StatBlock value={uniqueEvts || totalSess} label={uniqueEvts ? 'Events Supported' : 'Sessions Logged'} sub={uniqueEvts ? 'unique events' : 'check-ins'} />
+        <StatBlock value={programs} label="Programs Served" sub="service areas" />
+      </div>
+
+      {/* Impact by Program */}
+      {data.by_category.length > 0 && (
+        <div style={{ marginBottom: 36 }}>
+          <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: accent, marginBottom: 12, marginTop: 0 }}>
+            Impact by Program
+          </h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ borderBottom: `2px solid ${accent}` }}>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151', width: '38%' }}>Program Area</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '12%' }}>Hours</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '14%' }}>Volunteers</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '10%' }}>Share</th>
+                <th style={{ padding: '8px 0 8px 10px', width: '26%' }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.by_category.map((c, i) => {
+                const pct = catTotal > 0 ? Math.round((Number(c.total_hours) / catTotal) * 100) : 0;
+                return (
+                  <tr key={i} style={{ borderBottom: divider }}>
+                    <td style={{ padding: '9px 0', fontWeight: i === 0 ? 600 : 400 }}>{c.category}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px', fontVariantNumeric: 'tabular-nums' }}>{Number(c.total_hours).toLocaleString()}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px' }}>{c.volunteers}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px', color: '#6b7280' }}>{pct}%</td>
+                    <td style={{ padding: '9px 0 9px 10px' }}>
+                      <div style={{ background: '#dbeafe', borderRadius: 4, height: 10, overflow: 'hidden' }}>
+                        <div style={{ background: accent, width: `${pct}%`, height: '100%', borderRadius: 4 }} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              <tr style={{ borderTop: `2px solid ${accent}` }}>
+                <td style={{ padding: '8px 0', fontWeight: 700 }}>Total</td>
+                <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700 }}>{totalHours.toLocaleString()}</td>
+                <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700 }}>{uniqueVols}</td>
+                <td colSpan={2}></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Top Volunteer Contributions */}
+      {topVols.length > 0 && (
+        <div style={{ marginBottom: 48 }}>
+          <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: accent, marginBottom: 12, marginTop: 0 }}>
+            Top Volunteer Contributions
+          </h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ borderBottom: `2px solid ${accent}` }}>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151', width: '6%' }}>#</th>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151' }}>Volunteer</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '14%' }}>Hours</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '14%' }}>Sessions</th>
+                <th style={{ textAlign: 'right', padding: '8px 0', fontWeight: 700, color: '#374151', width: '14%' }}>Events</th>
+              </tr>
+            </thead>
+            <tbody>
+              {topVols.map((v, i) => (
+                <tr key={v.id} style={{ borderBottom: divider, background: i === 0 ? '#eff6ff' : 'transparent' }}>
+                  <td style={{ padding: '8px 0', color: i < 3 ? accent : '#9ca3af', fontWeight: i < 3 ? 700 : 400 }}>{i + 1}</td>
+                  <td style={{ padding: '8px 0', fontWeight: i < 3 ? 600 : 400 }}>{v.name}</td>
+                  <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: i < 3 ? 600 : 400, fontVariantNumeric: 'tabular-nums' }}>
+                    {Number(v.total_hours).toLocaleString()}
+                  </td>
+                  <td style={{ textAlign: 'right', padding: '8px 10px', color: '#6b7280' }}>{(v.sessions ?? []).length}</td>
+                  <td style={{ textAlign: 'right', padding: '8px 0', color: '#6b7280' }}>{v.events_attended}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Certification & Signature */}
+      <div style={{ paddingTop: 24, borderTop: divider }}>
+        <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 32, fontStyle: 'italic' }}>
+          We hereby certify that the above volunteer service data is accurate and complete to the best of our knowledge, as recorded in our volunteer management system.
+        </p>
+        <div style={{ display: 'flex', gap: 40 }}>
+          {['Authorized Signature', 'Title / Position', 'Date'].map(label => (
+            <div key={label} style={{ flex: 1 }}>
+              <div style={{ borderBottom: '1px solid #374151', minHeight: 32, marginBottom: 5 }}></div>
+              <div style={{ fontSize: 11, color: '#6b7280' }}>{label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ImpactReportPanel() {
+  const [from, setFrom]     = useState(THIS_YEAR_START);
+  const [to, setTo]         = useState(TODAY);
+  const [funder, setFunder] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [data, setData]     = useState<ReportData | null>(null);
+  const [error, setError]   = useState('');
+
+  const generate = async () => {
+    setLoading(true); setError('');
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set('from', from);
+      if (to)   params.set('to', to);
+      const d = await api.get<ReportData>(`/hours/report?${params.toString()}`);
+      setData(d);
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message ?? 'Failed to generate report');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <Card className="mb-6 print:hidden">
+        <div className="flex items-end gap-4 flex-wrap">
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
+            <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">To date</label>
+            <input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} />
+          </div>
+          <div className="flex items-center gap-2">
+            {QUICK_RANGES.map(r => (
+              <button key={r.label} onClick={() => { setFrom(r.from); setTo(r.to); }} className={presetBtn}>{r.label}</button>
+            ))}
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">Prepared for (optional)</label>
+            <input
+              type="text" value={funder} onChange={e => setFunder(e.target.value)}
+              placeholder="e.g. Smith Family Foundation"
+              className={inputCls}
+              style={{ minWidth: 220 }}
+            />
+          </div>
+          <Button onClick={generate} disabled={loading} className="flex items-center gap-2 text-sm">
+            <FileText className="w-4 h-4" />{loading ? 'Generating…' : 'Generate Report'}
+          </Button>
+          {data && (
+            <Button onClick={() => window.print()} className="flex items-center gap-2 text-sm">
+              <Printer className="w-4 h-4" /> Print / Save PDF
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {error && (
+        <div className="flex items-center gap-3 px-4 py-3 mb-6 bg-danger-50 dark:bg-danger-900/20 text-danger-700 dark:text-danger-400 rounded-xl border border-danger-200 dark:border-danger-800 text-sm print:hidden">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+        </div>
+      )}
+
+      {loading && (
+        <div className="space-y-4 print:hidden">
+          <div className="h-28 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+          <div className="h-52 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+          <div className="h-40 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+        </div>
+      )}
+
+      {!loading && !data && !error && (
+        <div className="flex flex-col items-center justify-center py-24 text-center print:hidden">
+          <div className="w-16 h-16 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-4">
+            <TrendingUp className="w-8 h-8 text-primary-500" />
+          </div>
+          <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-2">Generate your impact report</p>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-sm">
+            Select a date range and optionally enter a funder name. Your impact report will include program breakdowns, volunteer engagement stats, and a printable signature block.
+          </p>
+        </div>
+      )}
+
+      {!loading && data && <ImpactReportPrint data={data} from={from} to={to} funder={funder} />}
+    </>
+  );
+}
+
+// ─── Program Breakdown Report ─────────────────────────────────────────────────
+
+function ProgramBreakdownPrint({ data, from, to }: { data: ReportData; from: string; to: string }) {
+  const totalHours = Number(data.summary.total_hours);
+  const accent     = '#2563eb';
+  const fmtP = (d: string) =>
+    d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+
+  // Derive per-program volunteer contributions from session data
+  const progContribs = new Map<string, { name: string; hours: number; sessions: number }[]>();
+  for (const vol of data.by_volunteer) {
+    const perProg = new Map<string, { hours: number; count: number }>();
+    for (const s of (vol.sessions ?? [])) {
+      const cat = s.category || 'Uncategorized';
+      const cur = perProg.get(cat) ?? { hours: 0, count: 0 };
+      perProg.set(cat, { hours: cur.hours + Number(s.hours), count: cur.count + 1 });
+    }
+    for (const [cat, stats] of perProg) {
+      const list = progContribs.get(cat) ?? [];
+      list.push({ name: vol.name, hours: stats.hours, sessions: stats.count });
+      progContribs.set(cat, list);
+    }
+  }
+  for (const list of progContribs.values()) list.sort((a, b) => b.hours - a.hours);
+
+  return (
+    <div id="program-breakdown-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6 }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: `3px solid ${accent}` }}>
+        <div style={{ flex: 1 }}>
+          {(data.org.logo_base64 || data.org.logo_url) && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={data.org.logo_base64 || data.org.logo_url} alt={data.org.org_name}
+              style={{ maxHeight: 52, maxWidth: 160, objectFit: 'contain', marginBottom: 10, display: 'block' }} />
+          )}
+          <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>{data.org.org_name}</h1>
+          {data.org.address && <p style={{ fontSize: 12, color: '#6b7280', margin: '3px 0 0' }}>{data.org.address}</p>}
+        </div>
+        <div style={{ textAlign: 'right', flexShrink: 0, paddingLeft: 24 }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: accent, textTransform: 'uppercase' as const, letterSpacing: '0.05em' }}>
+            Program Service Breakdown
+          </div>
+          <div style={{ fontSize: 13, color: '#6b7280', marginTop: 6 }}>{fmtP(from)} — {fmtP(to)}</div>
+          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 3 }}>
+            {data.by_category.length} programs · {Number(data.summary.unique_volunteers)} volunteers · {totalHours.toLocaleString()} total hours
+          </div>
+        </div>
+      </div>
+
+      {/* Program sections */}
+      {data.by_category.map((cat, i) => {
+        const pct         = totalHours > 0 ? Math.round((Number(cat.total_hours) / totalHours) * 100) : 0;
+        const contributors = progContribs.get(cat.category) ?? [];
+        const sessTotal   = contributors.reduce((s, c) => s + c.sessions, 0);
+
+        return (
+          <div key={i} style={{ marginBottom: 40, pageBreakInside: 'avoid' as const }}>
+            {/* Program header row */}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, borderBottom: `2px solid ${accent}`, paddingBottom: 8, marginBottom: 14 }}>
+              <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>{cat.category}</h2>
+              <span style={{ fontSize: 12, color: '#6b7280' }}>{pct}% of total hours</span>
+            </div>
+
+            {/* Stats + bar */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 32, marginBottom: 14 }}>
+              <div style={{ display: 'flex', gap: 24 }}>
+                {[
+                  { v: Number(cat.total_hours).toLocaleString(), l: 'Hours' },
+                  { v: cat.volunteers,                            l: 'Volunteers' },
+                  { v: sessTotal,                                 l: 'Sessions' },
+                ].map(({ v, l }) => (
+                  <div key={l}>
+                    <div style={{ fontSize: 26, fontWeight: 800, color: accent, lineHeight: 1 }}>{v}</div>
+                    <div style={{ fontSize: 10, color: '#9ca3af', textTransform: 'uppercase' as const, letterSpacing: '0.06em', marginTop: 3 }}>{l}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ background: '#dbeafe', borderRadius: 6, height: 14, overflow: 'hidden' }}>
+                  <div style={{ background: accent, width: `${pct}%`, height: '100%', borderRadius: 6 }} />
+                </div>
+              </div>
+            </div>
+
+            {/* Top contributors */}
+            {contributors.slice(0, 6).length > 0 && (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
+                    {['#', 'Volunteer', 'Hours', 'Sessions'].map((h, j) => (
+                      <th key={h} style={{ textAlign: j > 1 ? 'right' : 'left', padding: '5px 8px 5px 0', color: '#9ca3af', fontWeight: 600, width: j === 0 ? '5%' : j === 2 || j === 3 ? '14%' : undefined }}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {contributors.slice(0, 6).map((c, j) => (
+                    <tr key={j} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                      <td style={{ padding: '6px 8px 6px 0', color: '#d1d5db' }}>{j + 1}</td>
+                      <td style={{ padding: '6px 8px 6px 0', fontWeight: j === 0 ? 600 : 400 }}>{c.name}</td>
+                      <td style={{ textAlign: 'right', padding: '6px 8px 6px 0', fontVariantNumeric: 'tabular-nums' }}>{c.hours.toFixed(1)}</td>
+                      <td style={{ textAlign: 'right', padding: '6px 0', color: '#9ca3af' }}>{c.sessions}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ProgramBreakdownPanel() {
+  const [from, setFrom]       = useState(THIS_YEAR_START);
+  const [to, setTo]           = useState(TODAY);
+  const [loading, setLoading] = useState(false);
+  const [data, setData]       = useState<ReportData | null>(null);
+  const [error, setError]     = useState('');
+
+  const generate = async () => {
+    setLoading(true); setError('');
+    try {
+      const p = new URLSearchParams();
+      if (from) p.set('from', from);
+      if (to)   p.set('to', to);
+      setData(await api.get<ReportData>(`/hours/report?${p.toString()}`));
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message ?? 'Failed to generate report');
+    } finally { setLoading(false); }
+  };
+
+  return (
+    <>
+      <Card className="mb-6 print:hidden">
+        <div className="flex items-end gap-4 flex-wrap">
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
+            <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">To date</label>
+            <input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} />
+          </div>
+          <div className="flex items-center gap-2">
+            {QUICK_RANGES.map(r => (
+              <button key={r.label} onClick={() => { setFrom(r.from); setTo(r.to); }} className={presetBtn}>{r.label}</button>
+            ))}
+          </div>
+          <Button onClick={generate} disabled={loading} className="flex items-center gap-2 text-sm">
+            <FileText className="w-4 h-4" />{loading ? 'Generating…' : 'Generate Report'}
+          </Button>
+          {data && (
+            <Button onClick={() => window.print()} className="flex items-center gap-2 text-sm">
+              <Printer className="w-4 h-4" /> Print / Save PDF
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {error && (
+        <div className="flex items-center gap-3 px-4 py-3 mb-6 bg-danger-50 dark:bg-danger-900/20 text-danger-700 dark:text-danger-400 rounded-xl border border-danger-200 dark:border-danger-800 text-sm print:hidden">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+        </div>
+      )}
+      {loading && (
+        <div className="space-y-4 print:hidden">
+          {[1, 2, 3].map(i => <div key={i} className="h-32 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />)}
+        </div>
+      )}
+      {!loading && !data && !error && (
+        <div className="flex flex-col items-center justify-center py-24 text-center print:hidden">
+          <div className="w-16 h-16 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-4">
+            <BarChart2 className="w-8 h-8 text-primary-500" />
+          </div>
+          <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-2">Program breakdown report</p>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-sm">
+            Select a date range to generate a per-program breakdown showing hours, volunteers, sessions, and top contributors for each department.
+          </p>
+        </div>
+      )}
+      {!loading && data && <ProgramBreakdownPrint data={data} from={from} to={to} />}
+    </>
+  );
+}
+
+// ─── Volunteer Year-End Certificate ───────────────────────────────────────────
+
+function YearEndCert({ vol, org, from, to }: {
+  vol: VolunteerRow; org: ReportData['org']; from: string; to: string;
+}) {
+  const fmtP = (d: string) =>
+    d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+
+  const progHours = new Map<string, number>();
+  for (const s of (vol.sessions ?? [])) {
+    const cat = s.category || 'Uncategorized';
+    progHours.set(cat, (progHours.get(cat) ?? 0) + Number(s.hours));
+  }
+  const programs = Array.from(progHours.entries()).sort((a, b) => b[1] - a[1]);
+  const accent = '#2563eb';
+
+  return (
+    <div style={{
+      width: '100%', minHeight: '100vh', display: 'flex', flexDirection: 'column' as const,
+      alignItems: 'center', justifyContent: 'center', padding: '60px 80px',
+      fontFamily: 'Georgia, serif', background: '#fff', color: '#111827',
+      boxSizing: 'border-box' as const, textAlign: 'center' as const,
+    }}>
+      {/* Logo */}
+      {(org.logo_base64 || org.logo_url) && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={org.logo_base64 || org.logo_url} alt={org.org_name}
+          style={{ maxHeight: 64, maxWidth: 200, objectFit: 'contain', marginBottom: 28, display: 'block', margin: '0 auto 28px' }} />
+      )}
+
+      {/* Title */}
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase' as const, color: accent, marginBottom: 10 }}>
+        Certificate of Volunteer Service
+      </div>
+      <div style={{ width: 64, height: 3, background: accent, borderRadius: 2, margin: '0 auto 32px' }} />
+
+      <p style={{ fontSize: 14, color: '#6b7280', margin: '0 0 14px' }}>This certificate recognizes that</p>
+      <div style={{ fontSize: 34, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' as const, marginBottom: 20 }}>
+        {vol.name}
+      </div>
+      <p style={{ fontSize: 14, color: '#6b7280', margin: '0 0 8px' }}>has contributed</p>
+      <div style={{ fontSize: 80, fontWeight: 800, color: accent, lineHeight: 1, marginBottom: 4 }}>
+        {Number(vol.total_hours).toLocaleString()}
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase' as const, color: '#374151', marginBottom: 22 }}>
+        Volunteer Hours
+      </div>
+      <p style={{ fontSize: 14, color: '#6b7280', margin: '0 0 4px' }}>
+        of dedicated service to <strong style={{ color: '#111827' }}>{org.org_name}</strong>
+      </p>
+      <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 32px' }}>
+        {fmtP(from)} — {fmtP(to)}
+      </p>
+
+      {programs.length > 0 && (
+        <div style={{ marginBottom: 28 }}>
+          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase' as const, color: '#9ca3af', marginBottom: 7 }}>
+            Programs Served
+          </div>
+          <div style={{ fontSize: 13, color: '#374151' }}>
+            {programs.map(([cat, hrs], i) => (
+              <span key={cat}>{i > 0 ? '  ·  ' : ''}{cat} ({Number(hrs).toFixed(1)} hrs)</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Stats row */}
+      <div style={{ display: 'flex', gap: 40, justifyContent: 'center', paddingBottom: 32, borderBottom: '1px solid #e5e7eb', marginBottom: 32, width: '100%', maxWidth: 380 }}>
+        {[
+          { v: vol.events_attended,         l: 'Events' },
+          { v: (vol.sessions ?? []).length, l: 'Sessions' },
+          { v: programs.length,             l: 'Programs' },
+        ].map(({ v, l }) => (
+          <div key={l}>
+            <div style={{ fontSize: 22, fontWeight: 700 }}>{v}</div>
+            <div style={{ fontSize: 10, color: '#9ca3af', textTransform: 'uppercase' as const, letterSpacing: '0.07em' }}>{l}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Signature block */}
+      <div style={{ display: 'flex', gap: 56, width: '100%', maxWidth: 420 }}>
+        {['Authorized Signature', 'Date'].map(label => (
+          <div key={label} style={{ flex: 1 }}>
+            <div style={{ borderBottom: '1px solid #374151', minHeight: 38, marginBottom: 6 }} />
+            <div style={{ fontSize: 11, color: '#9ca3af' }}>{label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function YearEndPanel() {
+  const [from, setFrom]           = useState(THIS_YEAR_START);
+  const [to, setTo]               = useState(TODAY);
+  const [loading, setLoading]     = useState(false);
+  const [data, setData]           = useState<ReportData | null>(null);
+  const [error, setError]         = useState('');
+  const [selectedVolId, setSelId] = useState('');
+  const [printAll, setPrintAll]   = useState(false);
+
+  const generate = async () => {
+    setLoading(true); setError(''); setSelId('');
+    try {
+      const p = new URLSearchParams();
+      if (from) p.set('from', from);
+      if (to)   p.set('to', to);
+      setData(await api.get<ReportData>(`/hours/report?${p.toString()}`));
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message ?? 'Failed to generate report');
+    } finally { setLoading(false); }
+  };
+
+  // Trigger print after printAll state change re-renders the DOM
+  useEffect(() => {
+    if (!printAll) return;
+    const id = setTimeout(() => { window.print(); setPrintAll(false); }, 80);
+    return () => clearTimeout(id);
+  }, [printAll]);
+
+  const vols        = data?.by_volunteer ?? [];
+  const previewVol  = vols.find(v => v.id === selectedVolId) ?? vols[0] ?? null;
+  const printedVols = printAll ? vols : (previewVol ? [previewVol] : []);
+
+  return (
+    <>
+      <Card className="mb-6 print:hidden">
+        <div className="flex items-end gap-4 flex-wrap">
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
+            <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">To date</label>
+            <input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} />
+          </div>
+          <div className="flex items-center gap-2">
+            {QUICK_RANGES.map(r => (
+              <button key={r.label} onClick={() => { setFrom(r.from); setTo(r.to); }} className={presetBtn}>{r.label}</button>
+            ))}
+          </div>
+          <Button onClick={generate} disabled={loading} className="flex items-center gap-2 text-sm">
+            <FileText className="w-4 h-4" />{loading ? 'Generating…' : 'Generate'}
+          </Button>
+          {data && vols.length > 0 && (
+            <>
+              <select
+                value={selectedVolId}
+                onChange={e => setSelId(e.target.value)}
+                className={inputCls}
+                style={{ minWidth: 200 }}
+              >
+                {vols.map(v => (
+                  <option key={v.id} value={v.id}>{v.name} — {Number(v.total_hours).toLocaleString()} hrs</option>
+                ))}
+              </select>
+              <Button onClick={() => window.print()} className="flex items-center gap-2 text-sm">
+                <Printer className="w-4 h-4" /> Print Certificate
+              </Button>
+              <Button variant="secondary" onClick={() => setPrintAll(true)} className="flex items-center gap-2 text-sm">
+                <Download className="w-4 h-4" /> Print All ({vols.length})
+              </Button>
+            </>
+          )}
+        </div>
+      </Card>
+
+      {error && (
+        <div className="flex items-center gap-3 px-4 py-3 mb-6 bg-danger-50 dark:bg-danger-900/20 text-danger-700 dark:text-danger-400 rounded-xl border border-danger-200 dark:border-danger-800 text-sm print:hidden">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+        </div>
+      )}
+      {loading && (
+        <div className="space-y-4 print:hidden">
+          <div className="h-96 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+        </div>
+      )}
+      {!loading && !data && !error && (
+        <div className="flex flex-col items-center justify-center py-24 text-center print:hidden">
+          <div className="w-16 h-16 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-4">
+            <FileText className="w-8 h-8 text-primary-500" />
+          </div>
+          <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100 mb-2">Volunteer year-end certificates</p>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-sm">
+            Generate printable certificates for every volunteer showing their total hours, programs served, and a signature block. Print one or all at once.
+          </p>
+        </div>
+      )}
+
+      {/* Screen preview */}
+      {!loading && previewVol && data && (
+        <div className="print:hidden border border-neutral-200 dark:border-neutral-700 rounded-2xl overflow-hidden shadow-sm">
+          <YearEndCert vol={previewVol} org={data.org} from={from} to={to} />
+        </div>
+      )}
+
+      {/* Print-only: renders printedVols (single or all) */}
+      {data && (
+        <div id="yearend-print" className="hidden">
+          {printedVols.map((vol, i) => (
+            <div key={vol.id} style={{ pageBreakAfter: i < printedVols.length - 1 ? 'always' : 'auto' }}>
+              <YearEndCert vol={vol} org={data.org} from={from} to={to} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 // ─── Scheduled Reports Panel ──────────────────────────────────────────────────
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -960,7 +1626,7 @@ function ScheduledPanel() {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function GrantReportPage() {
-  const [tab, setTab]         = useState<'grant' | 'custom' | 'scheduled'>('grant');
+  const [tab, setTab]         = useState<'grant' | 'impact' | 'programs' | 'yearend' | 'custom' | 'scheduled'>('grant');
   const [from, setFrom]       = useState(THIS_YEAR_START);
   const [to, setTo]           = useState(TODAY);
   const [loading, setLoading] = useState(false);
@@ -1036,6 +1702,24 @@ export default function GrantReportPage() {
               className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'grant' ? activeTab : inactiveTab}`}
             >
               <FileText className="w-4 h-4" /> Grant Report
+            </button>
+            <button
+              onClick={() => setTab('impact')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'impact' ? activeTab : inactiveTab}`}
+            >
+              <TrendingUp className="w-4 h-4" /> Impact Report
+            </button>
+            <button
+              onClick={() => setTab('programs')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'programs' ? activeTab : inactiveTab}`}
+            >
+              <BarChart2 className="w-4 h-4" /> Programs
+            </button>
+            <button
+              onClick={() => setTab('yearend')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'yearend' ? activeTab : inactiveTab}`}
+            >
+              <FileText className="w-4 h-4" /> Year-End
             </button>
             <button
               onClick={() => setTab('custom')}
@@ -1118,6 +1802,15 @@ export default function GrantReportPage() {
             </>
           )}
 
+          {/* ── Impact Report tab ── */}
+          {tab === 'impact' && <ImpactReportPanel />}
+
+          {/* ── Program Breakdown tab ── */}
+          {tab === 'programs' && <ProgramBreakdownPanel />}
+
+          {/* ── Year-End Certificates tab ── */}
+          {tab === 'yearend' && <YearEndPanel />}
+
           {/* ── Custom Builder tab ── */}
           {tab === 'custom' && <CustomBuilderPanel />}
 
@@ -1132,6 +1825,9 @@ export default function GrantReportPage() {
           body > *:not(#__next) { display: none !important; }
           header, nav, aside, [data-sidebar], .sidebar { display: none !important; }
           #grant-report-print { display: block !important; }
+          #impact-report-print { display: block !important; }
+          #program-breakdown-print { display: block !important; }
+          #yearend-print { display: block !important; }
           @page { margin: 0.75in; size: letter portrait; }
         }
       `}</style>
