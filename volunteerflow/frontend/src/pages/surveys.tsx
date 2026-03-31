@@ -151,6 +151,8 @@ function QuestionEditor({ q, onChange, onDelete, onMove, isFirst, isLast }: {
 function ResultsView({ surveyId, onBack }: { surveyId: string; onBack: () => void }) {
   const [data, setData] = useState<{ survey: { title: string; questions: Question[] }; responses: Response[] } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [resultsTab, setResultsTab] = useState<'summary' | 'individual'>('summary');
+  const [expandedResponse, setExpandedResponse] = useState<string | null>(null);
 
   useEffect(() => {
     api.get<{ survey: { title: string; questions: Question[] }; responses: Response[] }>(`/surveys/${surveyId}/responses`)
@@ -184,9 +186,16 @@ function ResultsView({ surveyId, onBack }: { surveyId: string; onBack: () => voi
     return { texts: vals };
   };
 
+  const formatAnswer = (q: Question, answer: string | undefined): string => {
+    if (!answer) return '—';
+    if (q.type === 'rating') return `${'★'.repeat(Number(answer))}${'☆'.repeat(5 - Number(answer))} (${answer}/5)`;
+    if (q.type === 'yes_no') return answer === 'yes' ? 'Yes' : 'No';
+    return answer;
+  };
+
   return (
     <div>
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center gap-3 mb-5">
         <Button variant="outline" size="sm" onClick={onBack}><X className="w-4 h-4 mr-1" />Close</Button>
         <div>
           <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">{survey.title}</h2>
@@ -194,12 +203,35 @@ function ResultsView({ surveyId, onBack }: { surveyId: string; onBack: () => voi
         </div>
       </div>
 
+      {/* Tab switcher */}
+      <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl p-1 w-fit mb-5">
+        <button
+          onClick={() => setResultsTab('summary')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${resultsTab === 'summary' ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'}`}
+        >
+          <BarChart2 className="w-4 h-4" />
+          Summary
+        </button>
+        <button
+          onClick={() => setResultsTab('individual')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${resultsTab === 'individual' ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'}`}
+        >
+          <Users className="w-4 h-4" />
+          Individual
+          {responses.length > 0 && (
+            <span className="ml-1 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
+              {responses.length}
+            </span>
+          )}
+        </button>
+      </div>
+
       {responses.length === 0 ? (
         <Card className="p-12 text-center">
           <Users className="w-10 h-10 text-neutral-300 dark:text-neutral-600 mx-auto mb-3" />
           <p className="text-neutral-500 dark:text-neutral-400">No responses yet.</p>
         </Card>
-      ) : (
+      ) : resultsTab === 'summary' ? (
         <div className="space-y-4">
           {survey.questions.map(q => {
             const agg = aggregate(q);
@@ -266,6 +298,58 @@ function ResultsView({ surveyId, onBack }: { surveyId: string; onBack: () => voi
                       <p key={i} className="text-sm text-neutral-700 dark:text-neutral-300 p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg">{t}</p>
                     ))}
                     {((agg as any).texts ?? []).length === 0 && <p className="text-sm text-neutral-400 italic">No text responses yet.</p>}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        /* Individual responses */
+        <div className="space-y-3">
+          {responses.map(r => {
+            const isExpanded = expandedResponse === r.id;
+            const answeredCount = survey.questions.filter(q => r.answers[q.id]).length;
+            return (
+              <Card key={r.id} className="overflow-hidden">
+                <button
+                  className="w-full flex items-center gap-4 p-4 text-left hover:bg-neutral-50 dark:hover:bg-neutral-750 transition-colors"
+                  onClick={() => setExpandedResponse(isExpanded ? null : r.id)}
+                >
+                  {/* Avatar */}
+                  <div className="w-9 h-9 rounded-full bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center shrink-0 text-sm font-bold text-primary-700 dark:text-primary-300">
+                    {r.volunteer.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                  </div>
+                  {/* Name + email */}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{r.volunteer.name || 'Anonymous'}</p>
+                    {r.volunteer.email && (
+                      <p className="text-xs text-neutral-400 dark:text-neutral-500 truncate">{r.volunteer.email}</p>
+                    )}
+                  </div>
+                  {/* Meta */}
+                  <div className="text-right shrink-0">
+                    <p className="text-xs text-neutral-400 dark:text-neutral-500">
+                      {new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </p>
+                    <p className="text-xs text-neutral-300 dark:text-neutral-600 mt-0.5">{answeredCount}/{survey.questions.length} answered</p>
+                  </div>
+                  <Eye className={`w-4 h-4 shrink-0 transition-colors ${isExpanded ? 'text-primary-500' : 'text-neutral-300 dark:text-neutral-600'}`} />
+                </button>
+
+                {isExpanded && (
+                  <div className="border-t border-neutral-100 dark:border-neutral-700 divide-y divide-neutral-100 dark:divide-neutral-700">
+                    {survey.questions.map((q, i) => (
+                      <div key={q.id} className="px-4 py-3 flex gap-3">
+                        <span className="text-xs font-bold text-neutral-400 dark:text-neutral-500 mt-0.5 w-5 shrink-0">Q{i + 1}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">{q.question}</p>
+                          <p className={`text-sm font-medium ${r.answers[q.id] ? 'text-neutral-900 dark:text-neutral-100' : 'text-neutral-300 dark:text-neutral-600 italic'}`}>
+                            {formatAnswer(q, r.answers[q.id])}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </Card>
