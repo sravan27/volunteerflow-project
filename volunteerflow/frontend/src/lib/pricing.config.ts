@@ -82,6 +82,7 @@ export interface PlanFeatures {
   qr_analytics: boolean;
   locations: boolean;
   waivers: boolean;
+  surveys: boolean;
 }
 
 export interface Plan {
@@ -260,6 +261,7 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_analytics: false,
       locations: false,
       waivers: false,
+      surveys: false,
     },
   },
 
@@ -315,6 +317,7 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_analytics: true,
       locations: false,
       waivers: true,
+      surveys: false,
     },
   },
 
@@ -369,6 +372,7 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_analytics: true,
       locations: true,
       waivers: true,
+      surveys: true,
     },
   },
 };
