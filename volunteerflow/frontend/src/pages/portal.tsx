@@ -22,11 +22,27 @@ import {
   Users,
   UserCheck,
   Briefcase,
+  Megaphone,
+  Pin,
+  Trash2,
+  Plus,
+  Pencil,
+  Calendar,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type PortalTab = 'themes' | 'custom' | 'preview';
+type PortalTab = 'themes' | 'custom' | 'preview' | 'announcements';
+
+interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  expiresAt: string | null;
+  createdBy: string;
+  createdAt: string;
+}
 type PortalType = 'volunteer' | 'member' | 'employee';
 
 const PORTAL_TYPES: { id: PortalType; label: string; icon: React.ComponentType<{ className?: string }>; orgLabel: string; heroHeading: string; heroSubtext: string }[] = [
@@ -618,6 +634,14 @@ export default function PortalDesignerPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [themes, setThemes] = useState<Theme[]>(THEMES);
 
+  // Announcements state
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [annLoading, setAnnLoading] = useState(false);
+  const [annLoaded, setAnnLoaded] = useState(false);
+  const [annForm, setAnnForm] = useState<{ title: string; body: string; pinned: boolean; expiresAt: string } | null>(null);
+  const [annEditId, setAnnEditId] = useState<string | null>(null);
+  const [annSaving, setAnnSaving] = useState(false);
+
   // Read org name from the stored user object (set at login)
   const orgName = (() => {
     if (typeof window === 'undefined') return '';
@@ -663,6 +687,55 @@ export default function PortalDesignerPage() {
   }, []);
 
   useEffect(() => { loadPortalType(portalType); }, [portalType]);
+
+  // Load announcements when tab first opened
+  useEffect(() => {
+    if (activeTab !== 'announcements' || annLoaded) return;
+    setAnnLoading(true);
+    api.get<Announcement[]>('/announcements')
+      .then(data => { setAnnouncements(Array.isArray(data) ? data : []); setAnnLoaded(true); })
+      .catch(() => {})
+      .finally(() => setAnnLoading(false));
+  }, [activeTab, annLoaded]);
+
+  async function handleAnnSave() {
+    if (!annForm || !annForm.title.trim()) return;
+    setAnnSaving(true);
+    try {
+      if (annEditId) {
+        const updated = await api.put<Announcement>(`/announcements/${annEditId}`, annForm);
+        setAnnouncements(prev => prev.map(a => a.id === annEditId ? updated : a));
+      } else {
+        const created = await api.post<Announcement>('/announcements', annForm);
+        setAnnouncements(prev => [created, ...prev]);
+      }
+      setAnnForm(null);
+      setAnnEditId(null);
+    } catch {
+      toast.error('Failed to save announcement');
+    } finally {
+      setAnnSaving(false);
+    }
+  }
+
+  async function handleAnnDelete(id: string) {
+    if (!confirm('Delete this announcement?')) return;
+    try {
+      await api.delete(`/announcements/${id}`);
+      setAnnouncements(prev => prev.filter(a => a.id !== id));
+    } catch {
+      toast.error('Failed to delete');
+    }
+  }
+
+  async function handleAnnTogglePin(ann: Announcement) {
+    try {
+      const updated = await api.put<Announcement>(`/announcements/${ann.id}`, { ...ann, pinned: !ann.pinned });
+      setAnnouncements(prev => prev.map(a => a.id === ann.id ? updated : a));
+    } catch {
+      toast.error('Failed to update');
+    }
+  }
 
   const cur = settings[portalType];
   const portalMeta = PORTAL_TYPES.find(p => p.id === portalType)!;
@@ -731,9 +804,10 @@ export default function PortalDesignerPage() {
   }
 
   const TABS: { id: PortalTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'themes', label: 'Themes', icon: Palette },
-    { id: 'custom', label: 'Custom HTML', icon: Code2 },
-    { id: 'preview', label: 'Preview', icon: Eye },
+    { id: 'themes',        label: 'Themes',        icon: Palette },
+    { id: 'custom',        label: 'Custom HTML',   icon: Code2 },
+    { id: 'preview',       label: 'Preview',       icon: Eye },
+    { id: 'announcements', label: 'Announcements', icon: Megaphone },
   ];
 
   return (
@@ -1009,6 +1083,152 @@ export default function PortalDesignerPage() {
                 onFullscreen={() => setFullscreen(true)}
               />
             </div>
+          </div>
+        )}
+
+        {/* ── ANNOUNCEMENTS TAB ────────────────────────────────────────────── */}
+        {activeTab === 'announcements' && (
+          <div className="max-w-3xl space-y-4">
+            {/* Header row */}
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                Post news and updates that appear in the volunteer portal home feed.
+              </p>
+              <button
+                onClick={() => { setAnnEditId(null); setAnnForm({ title: '', body: '', pinned: false, expiresAt: '' }); }}
+                className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                New Announcement
+              </button>
+            </div>
+
+            {/* Form */}
+            {annForm && (
+              <div className="bg-white dark:bg-neutral-800 border border-primary-200 dark:border-primary-800 rounded-xl p-5 shadow-sm space-y-3">
+                <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                  {annEditId ? 'Edit Announcement' : 'New Announcement'}
+                </h3>
+                <input
+                  type="text"
+                  placeholder="Title"
+                  value={annForm.title}
+                  onChange={e => setAnnForm(f => f && ({ ...f, title: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+                <textarea
+                  placeholder="Message body (supports line breaks)"
+                  value={annForm.body}
+                  rows={4}
+                  onChange={e => setAnnForm(f => f && ({ ...f, body: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+                />
+                <div className="flex flex-wrap gap-4 items-center">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={annForm.pinned}
+                      onChange={e => setAnnForm(f => f && ({ ...f, pinned: e.target.checked }))}
+                      className="w-4 h-4 rounded accent-primary-600"
+                    />
+                    <span className="text-sm text-neutral-700 dark:text-neutral-300 flex items-center gap-1">
+                      <Pin className="w-3.5 h-3.5" /> Pin to top
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-3.5 h-3.5 text-neutral-400" />
+                    <label className="text-sm text-neutral-500 dark:text-neutral-400">Expires</label>
+                    <input
+                      type="date"
+                      value={annForm.expiresAt}
+                      onChange={e => setAnnForm(f => f && ({ ...f, expiresAt: e.target.value }))}
+                      className="text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg px-2 py-1 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
+                  </div>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={handleAnnSave}
+                    disabled={annSaving || !annForm.title.trim()}
+                    className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
+                  >
+                    {annSaving ? 'Saving…' : (annEditId ? 'Save Changes' : 'Post')}
+                  </button>
+                  <button
+                    onClick={() => { setAnnForm(null); setAnnEditId(null); }}
+                    className="px-4 py-2 border border-neutral-200 dark:border-neutral-600 text-sm text-neutral-600 dark:text-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* List */}
+            {annLoading ? (
+              <div className="py-12 text-center text-neutral-400">
+                <RefreshCw className="w-5 h-5 mx-auto mb-2 animate-spin opacity-40" />
+                <p className="text-sm">Loading…</p>
+              </div>
+            ) : announcements.length === 0 ? (
+              <div className="py-14 text-center text-neutral-400 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+                <Megaphone className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                <p className="text-sm font-medium">No announcements yet</p>
+                <p className="text-xs mt-1 text-neutral-300 dark:text-neutral-500">Create one to show a news feed in the volunteer portal.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {announcements.map(ann => (
+                  <div key={ann.id} className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 shadow-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          {ann.pinned && (
+                            <span className="flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded uppercase tracking-wide">
+                              <Pin className="w-2.5 h-2.5" /> Pinned
+                            </span>
+                          )}
+                          {ann.expiresAt && (
+                            <span className="flex items-center gap-1 text-[11px] text-neutral-400 dark:text-neutral-500">
+                              <Calendar className="w-3 h-3" />
+                              Expires {new Date(ann.expiresAt).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{ann.title}</p>
+                        {ann.body && (
+                          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1 whitespace-pre-wrap line-clamp-3">{ann.body}</p>
+                        )}
+                        <p className="text-xs text-neutral-300 dark:text-neutral-600 mt-2">
+                          Posted by {ann.createdBy} · {new Date(ann.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => handleAnnTogglePin(ann)}
+                          title={ann.pinned ? 'Unpin' : 'Pin to top'}
+                          className={`p-1.5 rounded-lg transition-colors ${ann.pinned ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700'}`}
+                        >
+                          <Pin className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => { setAnnEditId(ann.id); setAnnForm({ title: ann.title, body: ann.body, pinned: ann.pinned, expiresAt: ann.expiresAt ? ann.expiresAt.slice(0, 10) : '' }); }}
+                          className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleAnnDelete(ann.id)}
+                          className="p-1.5 rounded-lg text-neutral-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/20 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

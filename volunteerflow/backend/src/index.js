@@ -6403,6 +6403,112 @@ app.get('/api/messages/log', requireAuth, async (req, res) => {
   }
 });
 
+// ── Announcements ────────────────────────────────────────────────────────────
+
+function mapAnnouncement(r) {
+  return {
+    id:        r.id,
+    title:     r.title,
+    body:      r.body,
+    pinned:    r.pinned,
+    expiresAt: r.expires_at,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+// GET /api/announcements — admin: all announcements for org
+app.get('/api/announcements', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM announcements WHERE org_id = $1 ORDER BY pinned DESC, created_at DESC',
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapAnnouncement) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/announcements — create
+app.post('/api/announcements', requireAuth, async (req, res) => {
+  try {
+    const { title, body, pinned = false, expiresAt } = req.body;
+    if (!title?.trim()) return res.status(400).json({ success: false, error: 'Title is required' });
+    const id = 'ann_' + generateId();
+    const { rows } = await pool.query(
+      'INSERT INTO announcements (id, org_id, title, body, pinned, expires_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+      [id, req.orgId, title.trim(), (body || '').trim(), !!pinned, expiresAt || null, req.user?.fullName || 'Admin']
+    );
+    logAudit(req.orgId, req.userId, req.user?.fullName || 'Admin', req.user?.role || 'admin',
+      'message', 'created', 'Announcement', title.trim(), req.ip);
+    res.json({ success: true, data: mapAnnouncement(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// PUT /api/announcements/:id — update
+app.put('/api/announcements/:id', requireAuth, async (req, res) => {
+  try {
+    const { title, body, pinned, expiresAt } = req.body;
+    const { rows } = await pool.query(
+      `UPDATE announcements SET title=$1, body=$2, pinned=$3, expires_at=$4, updated_at=NOW()
+       WHERE id=$5 AND org_id=$6 RETURNING *`,
+      [title?.trim() ?? '', (body || '').trim(), !!pinned, expiresAt || null, req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    res.json({ success: true, data: mapAnnouncement(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// DELETE /api/announcements/:id — delete
+app.delete('/api/announcements/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM announcements WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/portal/announcements — public (volunteer portal, no auth) — only active/non-expired
+app.get('/api/portal/announcements', async (req, res) => {
+  try {
+    const orgId = req.query.orgId;
+    if (!orgId) return res.status(400).json({ success: false, error: 'orgId required' });
+    const { rows } = await pool.query(
+      `SELECT * FROM announcements
+       WHERE org_id = $1 AND (expires_at IS NULL OR expires_at > NOW())
+       ORDER BY pinned DESC, created_at DESC
+       LIMIT 20`,
+      [orgId]
+    );
+    res.json({ success: true, data: rows.map(mapAnnouncement) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/portal/my/announcements — authenticated volunteer via vp_token
+app.get('/api/portal/my/announcements', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT * FROM announcements
+       WHERE org_id = $1 AND (expires_at IS NULL OR expires_at > NOW())
+       ORDER BY pinned DESC, created_at DESC
+       LIMIT 20`,
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapAnnouncement) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/volunteers/:id/milestones', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(

@@ -598,6 +598,15 @@ function DateBlock({ month, day, dark = false, muted = false }: { month: string;
 
 // ─── Home Tab ─────────────────────────────────────────────────────────────────
 
+interface PortalAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
 function HomeTab({
   profile, signups, events, setTab, portalColors,
 }: {
@@ -607,6 +616,15 @@ function HomeTab({
   setTab: (t: Tab) => void;
   portalColors: PortalColors;
 }) {
+  const [announcements, setAnnouncements] = useState<PortalAnnouncement[]>([]);
+  const [expandedAnnId, setExpandedAnnId] = useState<string | null>(null);
+
+  useEffect(() => {
+    portalApi.get<PortalAnnouncement[]>('/portal/my/announcements')
+      .then(data => setAnnouncements(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, []);
+
   const now = new Date();
   const upcomingSignups = signups.filter(s => isUpcoming(s.start_date));
   const pastSignups     = signups.filter(s => !isUpcoming(s.start_date));
@@ -670,6 +688,59 @@ function HomeTab({
               View all {upcomingSignups.length} events →
             </button>
           )}
+        </div>
+      )}
+
+      {/* Announcements feed */}
+      {announcements.length > 0 && (
+        <div className="mb-5">
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 mb-3">Announcements</h3>
+          <div className="space-y-2.5">
+            {announcements.map(ann => {
+              const isExpanded = expandedAnnId === ann.id;
+              const isLong = ann.body.length > 140;
+              return (
+                <div key={ann.id} className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 shadow-sm">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style={{ backgroundColor: portalColors.accent + '22' }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={portalColors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                      </svg>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        {ann.pinned && (
+                          <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded" style={{ backgroundColor: portalColors.accent + '22', color: portalColors.accent }}>
+                            📌 Pinned
+                          </span>
+                        )}
+                        <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                          {new Date(ann.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-1">{ann.title}</p>
+                      {ann.body && (
+                        <>
+                          <p className={`text-sm text-neutral-600 dark:text-neutral-400 whitespace-pre-wrap ${isLong && !isExpanded ? 'line-clamp-2' : ''}`}>
+                            {ann.body}
+                          </p>
+                          {isLong && (
+                            <button
+                              onClick={() => setExpandedAnnId(isExpanded ? null : ann.id)}
+                              className="text-xs font-medium mt-1 hover:underline"
+                              style={{ color: portalColors.accent }}
+                            >
+                              {isExpanded ? 'Show less' : 'Read more'}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
