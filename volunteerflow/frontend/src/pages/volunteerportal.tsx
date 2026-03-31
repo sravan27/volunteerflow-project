@@ -849,23 +849,58 @@ interface PortalAnnouncement {
   createdAt: string;
 }
 
+interface LeaderboardEntry {
+  rank: number; id: string; name: string; avatar: string | null;
+  hours: number; isYou: boolean;
+}
+interface OrgGoalProgress {
+  id: string; title: string; targetHours: number;
+  period: string; currentHours: number;
+}
+
 function HomeTab({
-  profile, signups, events, setTab, portalColors,
+  profile, signups, events, setTab, portalColors, portalName,
 }: {
   profile: VolunteerProfile;
   signups: PortalSignup[];
   events: PortalEvent[];
   setTab: (t: Tab) => void;
   portalColors: PortalColors;
+  portalName: string;
 }) {
   const [announcements, setAnnouncements] = useState<PortalAnnouncement[]>([]);
   const [expandedAnnId, setExpandedAnnId] = useState<string | null>(null);
+  const [leaderboard, setLeaderboard] = useState<{ entries: LeaderboardEntry[]; myEntry: LeaderboardEntry | null } | null>(null);
+  const [orgGoals, setOrgGoals] = useState<OrgGoalProgress[]>([]);
+  const [personalGoal, setPersonalGoal] = useState<number | null>(null);
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [goalInput, setGoalInput] = useState('');
+  const [shareCopied, setShareCopied] = useState(false);
 
   useEffect(() => {
     portalApi.get<PortalAnnouncement[]>('/portal/my/announcements')
       .then(data => setAnnouncements(Array.isArray(data) ? data : []))
       .catch(() => {});
+    portalApi.get<{ entries: LeaderboardEntry[]; myEntry: LeaderboardEntry | null }>('/portal/leaderboard')
+      .then(data => setLeaderboard(data ?? null))
+      .catch(() => {});
+    portalApi.get<{ orgGoals: OrgGoalProgress[]; personalGoal: number | null; myHours: number }>('/portal/goals')
+      .then(data => {
+        setOrgGoals(data?.orgGoals ?? []);
+        setPersonalGoal(data?.personalGoal ?? null);
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSavePersonalGoal = async () => {
+    const val = goalInput === '' ? null : parseInt(goalInput, 10);
+    if (val !== null && (isNaN(val) || val <= 0)) return;
+    try {
+      await portalApi.put('/portal/profile/personal-goal', { goal: val });
+      setPersonalGoal(val);
+      setEditingGoal(false);
+    } catch { /* ignore */ }
+  };
 
   const now = new Date();
   const upcomingSignups = signups.filter(s => isUpcoming(s.start_date));
@@ -878,6 +913,21 @@ function HomeTab({
   const firstName = profile.firstName || profile.name.split(' ')[0] || 'there';
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  // Profile completion
+  const profileChecks = [
+    !!profile.phone?.trim(),
+    !!profile.emergencyContactName?.trim(),
+    !!profile.emergencyContactPhone?.trim(),
+    !!profile.emergencyContactRelationship?.trim(),
+    !!(profile.availability?.days?.length || profile.availability?.times?.length),
+  ];
+  const profilePct = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
+
+  const PERIOD_LABELS: Record<string, string> = {
+    this_month: 'this month', this_quarter: 'this quarter',
+    this_year: 'this year', all_time: 'all time',
+  };
 
   return (
     <div>
@@ -982,6 +1032,215 @@ function HomeTab({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Profile completion nudge */}
+      {profilePct < 100 && (
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-xl p-4 flex items-start gap-3">
+          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center mt-0.5">
+            <svg className="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-200 mb-0.5">
+              Your profile is {profilePct}% complete
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mb-2">
+              Add your phone, emergency contact, and availability so coordinators can reach you.
+            </p>
+            <div className="w-full bg-amber-200 dark:bg-amber-800/50 rounded-full h-1.5 mb-3">
+              <div className="h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 transition-all" style={{ width: `${profilePct}%` }} />
+            </div>
+            <button
+              onClick={() => setTab('profile')}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors"
+            >
+              Complete profile →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Goals */}
+      {(orgGoals.length > 0 || personalGoal !== null || true) && (
+        <div>
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 mb-3">Goals</h3>
+          <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 shadow-sm space-y-5">
+            {/* Org goals */}
+            {orgGoals.length > 0 && (
+              <div className="space-y-4">
+                {orgGoals.map(goal => {
+                  const pct = Math.min(100, Math.round((goal.currentHours / goal.targetHours) * 100));
+                  return (
+                    <div key={goal.id}>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-medium text-neutral-800 dark:text-neutral-200">{goal.title}</span>
+                        <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                          {goal.currentHours}h / {goal.targetHours}h {PERIOD_LABELS[goal.period] ?? goal.period}
+                        </span>
+                      </div>
+                      <div className="w-full bg-neutral-100 dark:bg-neutral-700 rounded-full h-2">
+                        <div
+                          className="h-2 rounded-full transition-all"
+                          style={{ width: `${pct}%`, backgroundColor: portalColors.accent }}
+                        />
+                      </div>
+                      <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">{pct}% of community goal reached</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Personal goal */}
+            <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-neutral-800 dark:text-neutral-200">My personal goal</span>
+                {!editingGoal && (
+                  <button
+                    onClick={() => { setEditingGoal(true); setGoalInput(personalGoal !== null ? String(personalGoal) : ''); }}
+                    className="text-xs font-medium hover:underline"
+                    style={{ color: portalColors.accent }}
+                  >
+                    {personalGoal !== null ? 'Edit' : 'Set a goal'}
+                  </button>
+                )}
+              </div>
+              {editingGoal ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="e.g. 50"
+                    value={goalInput}
+                    onChange={e => setGoalInput(e.target.value)}
+                    className="w-24 px-2 py-1.5 text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                  <span className="text-sm text-neutral-500">hours</span>
+                  <button onClick={handleSavePersonalGoal} className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white transition-colors" style={{ backgroundColor: portalColors.accent }}>Save</button>
+                  <button onClick={() => setEditingGoal(false)} className="text-xs font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300">Cancel</button>
+                </div>
+              ) : personalGoal !== null ? (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                      {profile.hoursContributed}h / {personalGoal}h
+                    </span>
+                    <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                      {Math.min(100, Math.round((profile.hoursContributed / personalGoal) * 100))}%
+                    </span>
+                  </div>
+                  <div className="w-full bg-neutral-100 dark:bg-neutral-700 rounded-full h-2">
+                    <div
+                      className="h-2 rounded-full transition-all"
+                      style={{ width: `${Math.min(100, Math.round((profile.hoursContributed / personalGoal) * 100))}%`, backgroundColor: portalColors.accent }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-neutral-400 dark:text-neutral-500">Set a personal hours goal to track your progress.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Leaderboard */}
+      {leaderboard && leaderboard.entries.length > 0 && (
+        <div>
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 mb-3">Leaderboard</h3>
+          <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-sm overflow-hidden">
+            {leaderboard.entries.map((entry, i) => (
+              <div
+                key={entry.id}
+                className={`flex items-center gap-3 px-4 py-3 ${i < leaderboard.entries.length - 1 ? 'border-b border-neutral-100 dark:border-neutral-700' : ''} ${entry.isYou ? 'dark:bg-neutral-700/40' : ''}`}
+                style={entry.isYou ? { backgroundColor: portalColors.accent + '12' } : undefined}
+              >
+                <span className={`w-6 text-center text-sm font-bold ${entry.rank <= 3 ? 'text-amber-500' : 'text-neutral-400 dark:text-neutral-500'}`}>
+                  {entry.rank <= 3 ? ['🥇','🥈','🥉'][entry.rank - 1] : entry.rank}
+                </span>
+                <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0" style={{ backgroundColor: portalColors.accent }}>
+                  {entry.avatar ? (
+                    <img src={entry.avatar} alt="" className="w-7 h-7 rounded-full object-cover" />
+                  ) : (
+                    entry.name.charAt(0).toUpperCase()
+                  )}
+                </div>
+                <span className={`flex-1 text-sm ${entry.isYou ? 'font-semibold' : 'font-medium'} text-neutral-800 dark:text-neutral-200`}>
+                  {entry.isYou ? 'You' : entry.name}
+                </span>
+                <span className="text-sm font-semibold text-neutral-600 dark:text-neutral-300">{entry.hours}h</span>
+              </div>
+            ))}
+            {leaderboard.myEntry && !leaderboard.entries.some(e => e.isYou) && (
+              <>
+                <div className="flex items-center gap-3 px-4 py-1.5 bg-neutral-50 dark:bg-neutral-750">
+                  <span className="w-6 text-center text-neutral-300 dark:text-neutral-600 text-xs">•••</span>
+                </div>
+                <div
+                  className="flex items-center gap-3 px-4 py-3 border-t border-neutral-100 dark:border-neutral-700"
+                  style={{ backgroundColor: portalColors.accent + '12' }}
+                >
+                  <span className="w-6 text-center text-sm font-bold text-neutral-400 dark:text-neutral-500">{leaderboard.myEntry.rank}</span>
+                  <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0" style={{ backgroundColor: portalColors.accent }}>
+                    {leaderboard.myEntry.name.charAt(0).toUpperCase()}
+                  </div>
+                  <span className="flex-1 text-sm font-semibold text-neutral-800 dark:text-neutral-200">You</span>
+                  <span className="text-sm font-semibold text-neutral-600 dark:text-neutral-300">{leaderboard.myEntry.hours}h</span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Social share */}
+      {profile.hoursContributed > 0 && (
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 shadow-sm">
+          <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-1">Share your impact</p>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-3">
+            "I've contributed {profile.hoursContributed} volunteer hour{profile.hoursContributed !== 1 ? 's' : ''} with {portalName}! 🙌"
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`I've contributed ${profile.hoursContributed} volunteer hour${profile.hoursContributed !== 1 ? 's' : ''} with ${portalName}! 🙌 #Volunteer #Community`)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-black hover:bg-neutral-800 text-white transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.737-8.835L1.254 2.25H8.08l4.259 5.631 5.905-5.631zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
+              X / Twitter
+            </a>
+            <a
+              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://volunteerflow.app')}&summary=${encodeURIComponent(`I've contributed ${profile.hoursContributed} volunteer hours with ${portalName}!`)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0A66C2] hover:bg-[#0958a8] text-white transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" /></svg>
+              LinkedIn
+            </a>
+            <a
+              href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent('https://volunteerflow.app')}&quote=${encodeURIComponent(`I've contributed ${profile.hoursContributed} volunteer hours with ${portalName}! 🙌`)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1877F2] hover:bg-[#1565d8] text-white transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>
+              Facebook
+            </a>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(`I've contributed ${profile.hoursContributed} volunteer hour${profile.hoursContributed !== 1 ? 's' : ''} with ${portalName}! 🙌`).then(() => {
+                  setShareCopied(true);
+                  setTimeout(() => setShareCopied(false), 2000);
+                }).catch(() => {});
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 text-neutral-700 dark:text-neutral-200 transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+              {shareCopied ? 'Copied!' : 'Copy text'}
+            </button>
           </div>
         </div>
       )}
@@ -3373,7 +3632,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: portalColors.bg }}>
       <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} />
       <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
-        {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} />}
+        {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} portalName={portalName} />}
         {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} availability={profile?.availability} />}
         {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} portalColors={portalColors} />}
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}

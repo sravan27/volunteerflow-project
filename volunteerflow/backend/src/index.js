@@ -3332,6 +3332,109 @@ app.get('/api/events/:id/suggested-volunteers', requireAuth, async (req, res) =>
   }
 });
 
+// ── Orientation sessions (org-level templates) ────────────────────────────────
+
+function mapOrientationSession(r) {
+  return { id: r.id, title: r.title, description: r.description, isRequired: r.is_required, sortOrder: r.sort_order, createdAt: r.created_at };
+}
+
+function mapOrientationRecord(r) {
+  return { id: r.id, sessionId: r.session_id || null, title: r.title, attendedDate: r.attended_date, notes: r.notes, createdAt: r.created_at };
+}
+
+app.get('/api/settings/orientation-sessions', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM orientation_sessions WHERE org_id=$1 ORDER BY sort_order, created_at', [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapOrientationSession) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.post('/api/settings/orientation-sessions', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { title, description, isRequired } = req.body;
+    if (!title?.trim()) return res.status(400).json({ success: false, error: 'Title required' });
+    const { rows: cnt } = await pool.query('SELECT COUNT(*) FROM orientation_sessions WHERE org_id=$1', [req.orgId]);
+    const sortOrder = parseInt(cnt[0].count, 10);
+    const id = crypto.randomUUID();
+    const { rows } = await pool.query(
+      `INSERT INTO orientation_sessions (id, org_id, title, description, is_required, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [id, req.orgId, title.trim(), (description || '').trim(), isRequired !== false, sortOrder]
+    );
+    res.status(201).json({ success: true, data: mapOrientationSession(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.put('/api/settings/orientation-sessions/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { title, description, isRequired } = req.body;
+    const { rows } = await pool.query(
+      `UPDATE orientation_sessions SET
+         title=$1, description=$2, is_required=$3
+       WHERE id=$4 AND org_id=$5 RETURNING *`,
+      [(title || '').trim(), (description || '').trim(), isRequired !== false, req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    res.json({ success: true, data: mapOrientationSession(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.delete('/api/settings/orientation-sessions/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM orientation_sessions WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+// ── Volunteer orientation records ─────────────────────────────────────────────
+
+app.get('/api/volunteers/:id/orientation', requireAuth, async (req, res) => {
+  try {
+    const [sessions, records] = await Promise.all([
+      pool.query('SELECT * FROM orientation_sessions WHERE org_id=$1 ORDER BY sort_order, created_at', [req.orgId]),
+      pool.query('SELECT * FROM volunteer_orientation_records WHERE volunteer_id=$1 AND org_id=$2 ORDER BY attended_date DESC, created_at DESC', [req.params.id, req.orgId]),
+    ]);
+    res.json({ success: true, sessions: sessions.rows.map(mapOrientationSession), records: records.rows.map(mapOrientationRecord) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.post('/api/volunteers/:id/orientation', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { sessionId, title, attendedDate, notes } = req.body;
+    if (!title?.trim()) return res.status(400).json({ success: false, error: 'Title required' });
+    if (!attendedDate) return res.status(400).json({ success: false, error: 'Date required' });
+    const id = crypto.randomUUID();
+    const { rows } = await pool.query(
+      `INSERT INTO volunteer_orientation_records (id, org_id, volunteer_id, session_id, title, attended_date, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [id, req.orgId, req.params.id, sessionId || null, title.trim(), attendedDate, (notes || '').trim()]
+    );
+    res.status(201).json({ success: true, data: mapOrientationRecord(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.put('/api/volunteers/:id/orientation/:recordId', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { attendedDate, notes } = req.body;
+    const { rows } = await pool.query(
+      `UPDATE volunteer_orientation_records SET attended_date=COALESCE($1, attended_date), notes=COALESCE($2, notes)
+       WHERE id=$3 AND org_id=$4 RETURNING *`,
+      [attendedDate || null, notes !== undefined ? notes : null, req.params.recordId, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    res.json({ success: true, data: mapOrientationRecord(rows[0]) });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
+app.delete('/api/volunteers/:id/orientation/:recordId', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM volunteer_orientation_records WHERE id=$1 AND org_id=$2', [req.params.recordId, req.orgId]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
+
 // ── Volunteer references ───────────────────────────────────────────────────────
 
 function mapRef(r) {
@@ -5901,9 +6004,10 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
   try {
     const s = await getOrgSettings(req.orgId);
     res.json({ success: true, data: {
-      skillsMatchingEnabled:     s.skills_matching_enabled     === true,
-      onboardingWorkflowEnabled: s.onboarding_workflow_enabled === true,
-      referenceChecksEnabled:    s.reference_checks_enabled    === true,
+      skillsMatchingEnabled:       s.skills_matching_enabled       === true,
+      onboardingWorkflowEnabled:   s.onboarding_workflow_enabled   === true,
+      referenceChecksEnabled:      s.reference_checks_enabled      === true,
+      orientationTrackingEnabled:  s.orientation_tracking_enabled  === true,
     }});
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -5912,24 +6016,26 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
 
 app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled } = req.body;
+    const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled, orientationTrackingEnabled } = req.body;
     const s = await getOrgSettings(req.orgId);
-    const nextSkills     = skillsMatchingEnabled     !== undefined ? skillsMatchingEnabled     === true : s.skills_matching_enabled     === true;
-    const nextOnboarding = onboardingWorkflowEnabled !== undefined ? onboardingWorkflowEnabled === true : s.onboarding_workflow_enabled === true;
-    const nextRefChecks  = referenceChecksEnabled    !== undefined ? referenceChecksEnabled    === true : s.reference_checks_enabled    === true;
+    const nextSkills      = skillsMatchingEnabled      !== undefined ? skillsMatchingEnabled      === true : s.skills_matching_enabled      === true;
+    const nextOnboarding  = onboardingWorkflowEnabled  !== undefined ? onboardingWorkflowEnabled  === true : s.onboarding_workflow_enabled  === true;
+    const nextRefChecks   = referenceChecksEnabled     !== undefined ? referenceChecksEnabled     === true : s.reference_checks_enabled     === true;
+    const nextOrientation = orientationTrackingEnabled !== undefined ? orientationTrackingEnabled === true : s.orientation_tracking_enabled !== undefined ? s.orientation_tracking_enabled === true : false;
     await pool.query(
-      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, updated_at)
-       VALUES ($1, $2, $3, $4, NOW())
+      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, orientation_tracking_enabled, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
        ON CONFLICT (id) DO UPDATE SET
-         skills_matching_enabled     = EXCLUDED.skills_matching_enabled,
-         onboarding_workflow_enabled = EXCLUDED.onboarding_workflow_enabled,
-         reference_checks_enabled    = EXCLUDED.reference_checks_enabled,
-         updated_at                  = NOW()`,
-      [req.orgId, nextSkills, nextOnboarding, nextRefChecks]
+         skills_matching_enabled      = EXCLUDED.skills_matching_enabled,
+         onboarding_workflow_enabled  = EXCLUDED.onboarding_workflow_enabled,
+         reference_checks_enabled     = EXCLUDED.reference_checks_enabled,
+         orientation_tracking_enabled = EXCLUDED.orientation_tracking_enabled,
+         updated_at                   = NOW()`,
+      [req.orgId, nextSkills, nextOnboarding, nextRefChecks, nextOrientation]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Features',
-      detail: `features updated: skillsMatching=${nextSkills} onboardingWorkflow=${nextOnboarding} referenceChecks=${nextRefChecks}` });
-    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks } });
+      detail: `features updated: skillsMatching=${nextSkills} onboardingWorkflow=${nextOnboarding} referenceChecks=${nextRefChecks} orientationTracking=${nextOrientation}` });
+    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks, orientationTrackingEnabled: nextOrientation } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -8596,6 +8702,206 @@ app.post('/api/portal/milestones/ack', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('POST /api/portal/milestones/ack error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to acknowledge milestones' });
+  }
+});
+
+// ── Portal leaderboard ───────────────────────────────────────────────────────
+
+app.get('/api/portal/leaderboard', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    const myId = volRows[0]?.id ?? null;
+
+    const { rows } = await pool.query(`
+      SELECT v.id, v.first_name, v.last_name, v.avatar,
+             COALESCE(SUM(h.hours_logged), 0) AS total_hours
+        FROM volunteers v
+        LEFT JOIN volunteer_hours_log h ON h.volunteer_id = v.id AND h.org_id = v.org_id AND h.status = 'confirmed'
+       WHERE v.org_id = $1 AND v.status = 'active'
+       GROUP BY v.id, v.first_name, v.last_name, v.avatar
+       ORDER BY total_hours DESC
+       LIMIT 20
+    `, [req.orgId]);
+
+    const entries = rows.map((r, i) => ({
+      rank: i + 1,
+      id: r.id,
+      name: `${r.first_name} ${r.last_name}`.trim(),
+      avatar: r.avatar || null,
+      hours: parseFloat(r.total_hours) || 0,
+      isYou: r.id === myId,
+    }));
+
+    // If the current volunteer is not in the top 20, append their position
+    let myEntry = entries.find(e => e.isYou);
+    if (!myEntry && myId) {
+      const { rows: rankRows } = await pool.query(`
+        SELECT COUNT(*) + 1 AS my_rank,
+               COALESCE(SUM(h.hours_logged), 0) AS my_hours
+          FROM volunteers v
+          LEFT JOIN volunteer_hours_log h ON h.volunteer_id = v.id AND h.org_id = v.org_id AND h.status = 'confirmed'
+         WHERE v.org_id = $1 AND v.status = 'active'
+           AND COALESCE((SELECT SUM(hours_logged) FROM volunteer_hours_log WHERE volunteer_id = $2 AND org_id = $1 AND status = 'confirmed'), 0)
+               < COALESCE((SELECT SUM(hours_logged) FROM volunteer_hours_log WHERE volunteer_id = v.id AND org_id = $1 AND status = 'confirmed'), 0)
+      `, [req.orgId, myId]);
+      const { rows: meRows } = await pool.query(
+        'SELECT first_name, last_name, avatar FROM volunteers WHERE id = $1', [myId]
+      );
+      const { rows: myHoursRows } = await pool.query(
+        `SELECT COALESCE(SUM(hours_logged), 0) AS h FROM volunteer_hours_log WHERE volunteer_id = $1 AND org_id = $2 AND status = 'confirmed'`,
+        [myId, req.orgId]
+      );
+      if (meRows.length) {
+        myEntry = {
+          rank: parseInt(rankRows[0]?.my_rank) || entries.length + 1,
+          id: myId,
+          name: `${meRows[0].first_name} ${meRows[0].last_name}`.trim(),
+          avatar: meRows[0].avatar || null,
+          hours: parseFloat(myHoursRows[0]?.h) || 0,
+          isYou: true,
+        };
+      }
+    }
+
+    res.json({ success: true, data: { entries: entries.slice(0, 10), myEntry: myEntry ?? null } });
+  } catch (err) {
+    console.error('GET /api/portal/leaderboard error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch leaderboard' });
+  }
+});
+
+// ── Portal goals ─────────────────────────────────────────────────────────────
+
+function periodToDateRange(period) {
+  const now = new Date();
+  if (period === 'this_month') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { start: start.toISOString(), end: null };
+  }
+  if (period === 'this_quarter') {
+    const q = Math.floor(now.getMonth() / 3);
+    const start = new Date(now.getFullYear(), q * 3, 1);
+    return { start: start.toISOString(), end: null };
+  }
+  if (period === 'this_year') {
+    const start = new Date(now.getFullYear(), 0, 1);
+    return { start: start.toISOString(), end: null };
+  }
+  return { start: null, end: null }; // all_time
+}
+
+app.get('/api/portal/goals', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id, personal_hours_goal, hours_contributed FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    const vol = volRows[0] ?? null;
+
+    const { rows: goals } = await pool.query(
+      'SELECT * FROM org_goals WHERE org_id = $1 AND is_active = TRUE ORDER BY sort_order, created_at',
+      [req.orgId]
+    );
+
+    // For each goal, compute current period progress
+    const goalsWithProgress = await Promise.all(goals.map(async (g) => {
+      const { start } = periodToDateRange(g.period);
+      let progressQuery, progressParams;
+      if (start) {
+        progressQuery = `SELECT COALESCE(SUM(hours_logged), 0) AS total FROM volunteer_hours_log WHERE org_id = $1 AND status = 'confirmed' AND date >= $2`;
+        progressParams = [req.orgId, start];
+      } else {
+        progressQuery = `SELECT COALESCE(SUM(hours_logged), 0) AS total FROM volunteer_hours_log WHERE org_id = $1 AND status = 'confirmed'`;
+        progressParams = [req.orgId];
+      }
+      const { rows: pRows } = await pool.query(progressQuery, progressParams);
+      return {
+        id: g.id, title: g.title, targetHours: g.target_hours, period: g.period,
+        currentHours: parseFloat(pRows[0]?.total) || 0,
+      };
+    }));
+
+    res.json({ success: true, data: {
+      orgGoals: goalsWithProgress,
+      personalGoal: vol?.personal_hours_goal ?? null,
+      myHours: parseFloat(vol?.hours_contributed) || 0,
+    }});
+  } catch (err) {
+    console.error('GET /api/portal/goals error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch goals' });
+  }
+});
+
+app.put('/api/portal/profile/personal-goal', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { goal } = req.body;
+    const parsed = goal === null ? null : parseInt(goal, 10);
+    if (parsed !== null && (isNaN(parsed) || parsed < 0)) {
+      return res.status(400).json({ success: false, error: 'goal must be a non-negative integer or null' });
+    }
+    const { rows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    await pool.query(
+      'UPDATE volunteers SET personal_hours_goal = $1 WHERE id = $2',
+      [parsed, rows[0].id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('PUT /api/portal/profile/personal-goal error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update personal goal' });
+  }
+});
+
+// ── Admin: org goals CRUD ─────────────────────────────────────────────────────
+
+app.get('/api/settings/goals', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM org_goals WHERE org_id = $1 ORDER BY sort_order, created_at',
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(g => ({
+      id: g.id, title: g.title, targetHours: g.target_hours,
+      period: g.period, isActive: g.is_active, sortOrder: g.sort_order,
+    }))});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/settings/goals', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { title, targetHours, period } = req.body;
+    if (!title || !targetHours) return res.status(400).json({ success: false, error: 'title and targetHours required' });
+    const id = require('crypto').randomUUID();
+    const { rows: orderRows } = await pool.query(
+      'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM org_goals WHERE org_id = $1',
+      [req.orgId]
+    );
+    const sortOrder = orderRows[0]?.next_order ?? 0;
+    const { rows } = await pool.query(
+      'INSERT INTO org_goals (id, org_id, title, target_hours, period, sort_order) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [id, req.orgId, title, parseInt(targetHours, 10), period || 'all_time', sortOrder]
+    );
+    const g = rows[0];
+    res.status(201).json({ success: true, data: { id: g.id, title: g.title, targetHours: g.target_hours, period: g.period, isActive: g.is_active, sortOrder: g.sort_order }});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/settings/goals/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM org_goals WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

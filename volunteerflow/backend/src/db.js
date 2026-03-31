@@ -157,6 +157,33 @@ const SCHEMA_SQL = `
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS skills_matching_enabled BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS onboarding_workflow_enabled BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS reference_checks_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS orientation_tracking_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+
+  -- ── Orientation / induction sessions (org-defined templates) ─────────────
+  CREATE TABLE IF NOT EXISTS orientation_sessions (
+    id          TEXT        PRIMARY KEY,
+    org_id      TEXT        NOT NULL,
+    title       TEXT        NOT NULL,
+    description TEXT        NOT NULL DEFAULT '',
+    is_required BOOLEAN     NOT NULL DEFAULT TRUE,
+    sort_order  INTEGER     NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_orientation_sessions_org ON orientation_sessions(org_id);
+
+  -- ── Per-volunteer orientation attendance records ───────────────────────────
+  CREATE TABLE IF NOT EXISTS volunteer_orientation_records (
+    id            TEXT        PRIMARY KEY,
+    org_id        TEXT        NOT NULL,
+    volunteer_id  TEXT        NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+    session_id    TEXT,
+    title         TEXT        NOT NULL,
+    attended_date DATE        NOT NULL,
+    notes         TEXT        NOT NULL DEFAULT '',
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_orientation_records_vol ON volunteer_orientation_records(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_orientation_records_org ON volunteer_orientation_records(org_id);
 
   -- ── Volunteer references (for reference check collection) ─────────────────
   CREATE TABLE IF NOT EXISTS volunteer_references (
@@ -1388,6 +1415,20 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`CREATE INDEX IF NOT EXISTS idx_report_schedules_org ON report_schedules(org_id)`);
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS referral_tracking_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS referred_by TEXT`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS personal_hours_goal INTEGER`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS org_goals (
+        id         TEXT        PRIMARY KEY,
+        org_id     TEXT        NOT NULL,
+        title      TEXT        NOT NULL,
+        target_hours INTEGER   NOT NULL,
+        period     TEXT        NOT NULL DEFAULT 'all_time',
+        is_active  BOOLEAN     NOT NULL DEFAULT TRUE,
+        sort_order INTEGER     NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_org_goals_org ON org_goals(org_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

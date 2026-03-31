@@ -53,6 +53,8 @@ import {
   Crown,
   MessageSquare,
   Send,
+  AlarmCheck,
+  Target,
 } from 'lucide-react';
 
 import { PlanGate } from '@/components/PlanGate';
@@ -198,7 +200,25 @@ function OrganizationTab() {
   const [skillsMatchingEnabled, setSkillsMatchingEnabled] = useState(false);
   const [onboardingWorkflowEnabled, setOnboardingWorkflowEnabled] = useState(false);
   const [referenceChecksEnabled, setReferenceChecksEnabled] = useState(false);
+  const [orientationTrackingEnabled, setOrientationTrackingEnabled] = useState(false);
   const [savingFeatures, setSavingFeatures] = useState(false);
+
+  // Orientation sessions
+  interface OrientationSession { id: string; title: string; description: string; isRequired: boolean; sortOrder: number; }
+  const [orientationSessions, setOrientationSessions] = useState<OrientationSession[]>([]);
+  const [newSessionTitle, setNewSessionTitle] = useState('');
+  const [newSessionRequired, setNewSessionRequired] = useState(true);
+  const [addingSession, setAddingSession] = useState(false);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+
+  // Org goals
+  interface OrgGoal { id: string; title: string; targetHours: number; period: string; isActive: boolean; }
+  const [orgGoals, setOrgGoals] = useState<OrgGoal[]>([]);
+  const [newGoalTitle, setNewGoalTitle] = useState('');
+  const [newGoalHours, setNewGoalHours] = useState('');
+  const [newGoalPeriod, setNewGoalPeriod] = useState('this_year');
+  const [addingGoal, setAddingGoal] = useState(false);
+  const [deletingGoalId, setDeletingGoalId] = useState<string | null>(null);
 
   // Onboarding task templates
   interface OnboardingTask { id: string; title: string; description: string; required: boolean; sortOrder: number; }
@@ -247,6 +267,16 @@ function OrganizationTab() {
         const fd = (featuresResult.value as any)?.data ?? {};
         setSkillsMatchingEnabled(fd.skillsMatchingEnabled === true);
         setReferenceChecksEnabled(fd.referenceChecksEnabled === true);
+        api.get<{ data: OrgGoal[] }>('/settings/goals')
+          .then((r) => setOrgGoals((r as any)?.data ?? []))
+          .catch(() => {});
+        const orientationOn = fd.orientationTrackingEnabled === true;
+        setOrientationTrackingEnabled(orientationOn);
+        if (orientationOn) {
+          api.get<{ data: OrientationSession[] }>('/settings/orientation-sessions')
+            .then((r) => setOrientationSessions((r as any)?.data ?? []))
+            .catch(() => {});
+        }
         const onboardingOn = fd.onboardingWorkflowEnabled === true;
         setOnboardingWorkflowEnabled(onboardingOn);
         if (onboardingOn) {
@@ -306,6 +336,65 @@ function OrganizationTab() {
     } finally {
       setSavingFeatures(false);
     }
+  };
+
+  const handleToggleOrientationTracking = async () => {
+    const next = !orientationTrackingEnabled;
+    setOrientationTrackingEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { orientationTrackingEnabled: next });
+      if (next && orientationSessions.length === 0) {
+        const r = await api.get<{ data: OrientationSession[] }>('/settings/orientation-sessions');
+        setOrientationSessions((r as any)?.data ?? []);
+      }
+    } catch {
+      setOrientationTrackingEnabled(!next);
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleAddOrientationSession = async () => {
+    if (!newSessionTitle.trim()) return;
+    setAddingSession(true);
+    try {
+      const r = await api.post<{ data: OrientationSession }>('/settings/orientation-sessions', {
+        title: newSessionTitle.trim(), isRequired: newSessionRequired,
+      });
+      setOrientationSessions((s) => [...s, (r as any).data]);
+      setNewSessionTitle('');
+    } catch { /* ignore */ } finally { setAddingSession(false); }
+  };
+
+  const handleDeleteOrientationSession = async (sessionId: string) => {
+    setDeletingSessionId(sessionId);
+    try {
+      await api.delete(`/settings/orientation-sessions/${sessionId}`);
+      setOrientationSessions((s) => s.filter((t) => t.id !== sessionId));
+    } catch { /* ignore */ } finally { setDeletingSessionId(null); }
+  };
+
+  const handleAddGoal = async () => {
+    const hours = parseInt(newGoalHours, 10);
+    if (!newGoalTitle.trim() || !hours || hours <= 0) return;
+    setAddingGoal(true);
+    try {
+      const r = await api.post<{ data: OrgGoal }>('/settings/goals', {
+        title: newGoalTitle.trim(), targetHours: hours, period: newGoalPeriod,
+      });
+      setOrgGoals((g) => [...g, (r as any).data]);
+      setNewGoalTitle('');
+      setNewGoalHours('');
+    } catch { /* ignore */ } finally { setAddingGoal(false); }
+  };
+
+  const handleDeleteGoal = async (goalId: string) => {
+    setDeletingGoalId(goalId);
+    try {
+      await api.delete(`/settings/goals/${goalId}`);
+      setOrgGoals((g) => g.filter((x) => x.id !== goalId));
+    } catch { /* ignore */ } finally { setDeletingGoalId(null); }
   };
 
   const handleToggleReferenceChecks = async () => {
@@ -547,6 +636,20 @@ function OrganizationTab() {
             </div>
             <Toggle checked={referenceChecksEnabled} onChange={handleToggleReferenceChecks} />
           </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <AlarmCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Orientation &amp; Induction Tracking</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Track attendance at orientation and induction sessions, separate from online training courses.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={orientationTrackingEnabled} onChange={handleToggleOrientationTracking} />
+          </div>
         </div>
         {savingFeatures && (
           <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-3">Saving…</p>
@@ -619,6 +722,134 @@ function OrganizationTab() {
           </p>
         </Card>
       )}
+
+      {orientationTrackingEnabled && (
+        <Card className="p-6">
+          <SectionTitle
+            title="Orientation Sessions"
+            subtitle="Define the sessions volunteers attend during induction. These appear on each volunteer's Orientation tab."
+          />
+          <div className="space-y-2 mb-4">
+            {orientationSessions.length === 0 && (
+              <p className="text-sm text-neutral-400 dark:text-neutral-500 italic text-center py-4">
+                No sessions yet — add one below.
+              </p>
+            )}
+            {orientationSessions.map((session) => (
+              <div key={session.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-700">
+                <AlarmCheck className="w-4 h-4 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
+                <span className="flex-1 text-sm text-neutral-900 dark:text-neutral-100">{session.title}</span>
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                  session.isRequired
+                    ? 'bg-warning-100 dark:bg-warning-900/40 text-warning-700 dark:text-warning-400 border-warning-200 dark:border-warning-800'
+                    : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-600'
+                }`}>
+                  {session.isRequired ? 'Required' : 'Optional'}
+                </span>
+                <button
+                  onClick={() => handleDeleteOrientationSession(session.id)}
+                  disabled={deletingSessionId === session.id}
+                  className="p-1 rounded text-neutral-400 hover:text-danger-500 dark:hover:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-40"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2 items-center">
+            <input
+              type="text"
+              value={newSessionTitle}
+              onChange={(e) => setNewSessionTitle(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleAddOrientationSession(); }}
+              placeholder="e.g., Welcome briefing, Health & safety induction, Site tour…"
+              className={inputClass + ' flex-1'}
+            />
+            <button
+              onClick={() => setNewSessionRequired((r) => !r)}
+              className={`shrink-0 text-xs font-medium px-3 py-2.5 rounded-lg border transition-colors ${
+                newSessionRequired
+                  ? 'bg-warning-50 dark:bg-warning-900/20 text-warning-700 dark:text-warning-400 border-warning-200 dark:border-warning-700'
+                  : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-600'
+              }`}
+              title="Toggle required/optional for new session"
+            >
+              {newSessionRequired ? 'Required' : 'Optional'}
+            </button>
+            <Button onClick={handleAddOrientationSession} disabled={addingSession || !newSessionTitle.trim()}>
+              <Plus className="w-4 h-4 mr-1" />Add
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      <Card className="p-6">
+        <SectionTitle
+          title="Community Goals"
+          subtitle="Set org-wide hours targets that appear on the volunteer portal. Volunteers can see group progress and feel motivated to contribute."
+        />
+        <div className="space-y-2 mb-4">
+          {orgGoals.length === 0 && (
+            <p className="text-sm text-neutral-400 dark:text-neutral-500 italic text-center py-4">
+              No goals yet — add one below.
+            </p>
+          )}
+          {orgGoals.map((goal) => {
+            const periodLabels: Record<string, string> = {
+              this_month: 'This month', this_quarter: 'This quarter',
+              this_year: 'This year', all_time: 'All time',
+            };
+            return (
+              <div key={goal.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-700">
+                <Target className="w-4 h-4 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
+                <span className="flex-1 text-sm text-neutral-900 dark:text-neutral-100">{goal.title}</span>
+                <span className="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">{goal.targetHours}h</span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-400 border border-primary-200 dark:border-primary-800 shrink-0">
+                  {periodLabels[goal.period] ?? goal.period}
+                </span>
+                <button
+                  onClick={() => handleDeleteGoal(goal.id)}
+                  disabled={deletingGoalId === goal.id}
+                  className="p-1 rounded text-neutral-400 hover:text-danger-500 dark:hover:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-40"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex gap-2 items-center">
+          <input
+            type="text"
+            value={newGoalTitle}
+            onChange={(e) => setNewGoalTitle(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleAddGoal(); }}
+            placeholder="e.g., 500 volunteer hours in Q2…"
+            className={inputClass + ' flex-1'}
+          />
+          <input
+            type="number"
+            value={newGoalHours}
+            onChange={(e) => setNewGoalHours(e.target.value)}
+            placeholder="Hours"
+            min={1}
+            className={inputClass + ' w-24 shrink-0'}
+          />
+          <select
+            value={newGoalPeriod}
+            onChange={(e) => setNewGoalPeriod(e.target.value)}
+            className="shrink-0 px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
+          >
+            <option value="this_month">This month</option>
+            <option value="this_quarter">This quarter</option>
+            <option value="this_year">This year</option>
+            <option value="all_time">All time</option>
+          </select>
+          <Button onClick={handleAddGoal} disabled={addingGoal || !newGoalTitle.trim() || !newGoalHours}>
+            <Plus className="w-4 h-4 mr-1" />Add
+          </Button>
+        </div>
+      </Card>
 
       {saveError && (
         <div className="flex items-center gap-2 text-sm text-danger-600 dark:text-danger-400 bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 rounded-lg px-3 py-2">

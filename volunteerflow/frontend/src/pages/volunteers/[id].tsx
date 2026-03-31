@@ -58,6 +58,21 @@ interface OnboardingTask {
   completedAt?: string;
 }
 
+interface OrientationSession {
+  id: string;
+  title: string;
+  description?: string;
+  isRequired: boolean;
+}
+
+interface OrientationRecord {
+  id: string;
+  sessionId: string;
+  title: string;
+  attendedDate: string;
+  notes?: string;
+}
+
 const generateId = () => Math.random().toString(36).substring(2, 10);
 const inputClass = 'w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500';
 
@@ -129,7 +144,7 @@ export default function VolunteerDetail() {
 
   const [volunteer, setVolunteer] = useState<Volunteer | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training' | 'comms'>('overview');
+  const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training' | 'orientation' | 'comms'>('overview');
   const [commsLog, setCommsLog] = useState<{ id: string; channel: string; subject: string; body: string; source: string; sentAt: string }[]>([]);
   const [commsLoading, setCommsLoading] = useState(false);
   const [commsLoaded, setCommsLoaded] = useState(false);
@@ -145,6 +160,16 @@ export default function VolunteerDetail() {
   const [onboardingTasks, setOnboardingTasks] = useState<OnboardingTask[]>([]);
   const [loadingOnboarding, setLoadingOnboarding] = useState(false);
   const [autoActivated, setAutoActivated] = useState(false);
+
+  // Orientation tracking
+  const [orientationTrackingEnabled, setOrientationTrackingEnabled] = useState(false);
+  const [orientationSessions, setOrientationSessions] = useState<OrientationSession[]>([]);
+  const [orientationRecords, setOrientationRecords] = useState<OrientationRecord[]>([]);
+  const [loadingOrientation, setLoadingOrientation] = useState(false);
+  const [addingOrientationRecord, setAddingOrientationRecord] = useState<string | null>(null);
+  const [orientationRecordDate, setOrientationRecordDate] = useState('');
+  const [orientationRecordNotes, setOrientationRecordNotes] = useState('');
+  const [deletingOrientationRecordId, setDeletingOrientationRecordId] = useState<string | null>(null);
 
   // Reference checks
   const [referenceChecksEnabled, setReferenceChecksEnabled] = useState(false);
@@ -350,15 +375,17 @@ export default function VolunteerDetail() {
       });
   }, [id]);
 
-  // Load feature flags + onboarding tasks + references
+  // Load feature flags + onboarding tasks + references + orientation
   useEffect(() => {
     if (!id) return;
-    api.get<{ onboardingWorkflowEnabled: boolean; referenceChecksEnabled: boolean }>('/settings/features')
+    api.get<{ onboardingWorkflowEnabled: boolean; referenceChecksEnabled: boolean; orientationTrackingEnabled: boolean }>('/settings/features')
       .then(res => {
-        const onboarding = res.onboardingWorkflowEnabled === true;
-        const refChecks  = res.referenceChecksEnabled    === true;
+        const onboarding    = res.onboardingWorkflowEnabled   === true;
+        const refChecks     = res.referenceChecksEnabled      === true;
+        const orientation   = res.orientationTrackingEnabled  === true;
         setOnboardingEnabled(onboarding);
         setReferenceChecksEnabled(refChecks);
+        setOrientationTrackingEnabled(orientation);
         if (onboarding) {
           setLoadingOnboarding(true);
           api.get<{ data: OnboardingTask[] }>(`/volunteers/${id}/onboarding`)
@@ -370,6 +397,16 @@ export default function VolunteerDetail() {
           api.get<{ data: { id: string; name: string; relationship: string; email: string; phone: string; status: string; notes: string }[] }>(`/volunteers/${id}/references`)
             .then(r => setReferences((r as any).data ?? []))
             .catch(() => {});
+        }
+        if (orientation) {
+          setLoadingOrientation(true);
+          api.get<{ sessions: OrientationSession[]; records: OrientationRecord[] }>(`/volunteers/${id}/orientation`)
+            .then(r => {
+              setOrientationSessions((r as any).sessions ?? []);
+              setOrientationRecords((r as any).records ?? []);
+            })
+            .catch(() => {})
+            .finally(() => setLoadingOrientation(false));
         }
       })
       .catch(() => {});
@@ -496,6 +533,37 @@ export default function VolunteerDetail() {
       await api.delete(`/volunteers/${id}/references/${refId}`);
     } catch {
       // no revert needed — worst case user can refresh
+    }
+  };
+
+  const handleAddOrientationRecord = async (sessionId: string, sessionTitle: string) => {
+    if (!orientationRecordDate) return;
+    setAddingOrientationRecord(sessionId);
+    try {
+      const created = await api.post<OrientationRecord>(`/volunteers/${id}/orientation`, {
+        sessionId,
+        title: sessionTitle,
+        attendedDate: orientationRecordDate,
+        notes: orientationRecordNotes,
+      });
+      setOrientationRecords(prev => [...prev, created as OrientationRecord]);
+      setAddingOrientationRecord(null);
+      setOrientationRecordDate('');
+      setOrientationRecordNotes('');
+    } catch {
+      setAddingOrientationRecord(null);
+    }
+  };
+
+  const handleDeleteOrientationRecord = async (recordId: string) => {
+    setDeletingOrientationRecordId(recordId);
+    setOrientationRecords(prev => prev.filter(r => r.id !== recordId));
+    try {
+      await api.delete(`/volunteers/${id}/orientation/${recordId}`);
+    } catch {
+      // no revert needed
+    } finally {
+      setDeletingOrientationRecordId(null);
     }
   };
 
@@ -1027,8 +1095,9 @@ export default function VolunteerDetail() {
                 { id: 'overview',  label: 'Overview',  icon: Target },
                 { id: 'hours',     label: 'Hours',     icon: Clock },
                 { id: 'badges',    label: 'Badges',    icon: BadgeCheck },
-                { id: 'training',  label: 'Training',  icon: GraduationCap },
-                { id: 'comms',     label: 'Comms',     icon: MessageSquare },
+                { id: 'training',     label: 'Training',     icon: GraduationCap },
+                ...(orientationTrackingEnabled ? [{ id: 'orientation' as const, label: 'Orientation', icon: AlarmCheck }] : []),
+                { id: 'comms',        label: 'Comms',        icon: MessageSquare },
               ] as { id: typeof rightTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -1054,6 +1123,11 @@ export default function VolunteerDetail() {
                   {id === 'training' && (volunteer.completedTrainings ?? []).length > 0 && (
                     <span className="text-[10px] font-bold bg-success-100 dark:bg-success-900/40 text-success-700 dark:text-success-300 px-1.5 py-0.5 rounded-full">
                       {(volunteer.completedTrainings ?? []).length}
+                    </span>
+                  )}
+                  {id === 'orientation' && orientationRecords.length > 0 && (
+                    <span className="text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded-full">
+                      {orientationRecords.length}
                     </span>
                   )}
                   {id === 'comms' && commsLog.length > 0 && (
@@ -1670,6 +1744,112 @@ export default function VolunteerDetail() {
                         </span>
                       </div>
                     ))}
+                  </div>
+                )}
+              </Card>
+            )}
+
+            {/* ── ORIENTATION TAB ───────────────────────────────────────── */}
+            {rightTab === 'orientation' && (
+              <Card className="p-6">
+                <div className="flex items-center gap-3 mb-5">
+                  <AlarmCheck className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                  <div>
+                    <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Orientation &amp; Induction</h3>
+                    <p className="text-sm text-neutral-500 dark:text-neutral-400">Sessions attended during induction</p>
+                  </div>
+                </div>
+
+                {loadingOrientation ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : orientationSessions.length === 0 ? (
+                  <div className="text-center py-12 text-neutral-400 dark:text-neutral-500">
+                    <AlarmCheck className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm">No orientation sessions configured yet.</p>
+                    <p className="text-xs mt-1">Add sessions in <span className="font-medium">Settings → Features → Orientation Sessions</span>.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {orientationSessions.map((session) => {
+                      const record = orientationRecords.find(r => r.sessionId === session.id);
+                      const isAdding = addingOrientationRecord === session.id;
+                      return (
+                        <div key={session.id} className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+                          <div className="flex items-center gap-3 px-4 py-3 bg-neutral-50 dark:bg-neutral-800/60">
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${record ? 'bg-success-100 dark:bg-success-900/40' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                              {record ? (
+                                <CheckCircle className="w-3.5 h-3.5 text-success-600 dark:text-success-400" />
+                              ) : (
+                                <div className="w-2 h-2 rounded-full bg-neutral-400 dark:bg-neutral-500" />
+                              )}
+                            </div>
+                            <span className="flex-1 text-sm font-medium text-neutral-900 dark:text-neutral-100">{session.title}</span>
+                            {session.isRequired && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-warning-100 dark:bg-warning-900/40 text-warning-700 dark:text-warning-400 border border-warning-200 dark:border-warning-800">
+                                Required
+                              </span>
+                            )}
+                          </div>
+
+                          {record ? (
+                            <div className="px-4 py-3 flex items-start justify-between gap-3">
+                              <div>
+                                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                                  Attended <span className="font-medium text-neutral-700 dark:text-neutral-300">{new Date(record.attendedDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                                </p>
+                                {record.notes && (
+                                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 italic">{record.notes}</p>
+                                )}
+                              </div>
+                              <button
+                                onClick={() => handleDeleteOrientationRecord(record.id)}
+                                disabled={deletingOrientationRecordId === record.id}
+                                className="p-1.5 rounded hover:bg-danger-50 dark:hover:bg-danger-900/20 text-neutral-400 hover:text-danger-500 dark:hover:text-danger-400 transition-colors disabled:opacity-40"
+                                title="Remove attendance record"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : isAdding ? (
+                            <div className="px-4 py-3 space-y-2">
+                              <div className="flex gap-2">
+                                <input
+                                  type="date"
+                                  value={orientationRecordDate}
+                                  onChange={e => setOrientationRecordDate(e.target.value)}
+                                  className="flex-1 px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none"
+                                />
+                                <Button size="sm" onClick={() => handleAddOrientationRecord(session.id, session.title)} disabled={!orientationRecordDate}>
+                                  <Save className="w-3.5 h-3.5" />
+                                </Button>
+                                <Button size="sm" variant="secondary" onClick={() => { setAddingOrientationRecord(null); setOrientationRecordDate(''); setOrientationRecordNotes(''); }}>
+                                  <X className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
+                              <input
+                                type="text"
+                                value={orientationRecordNotes}
+                                onChange={e => setOrientationRecordNotes(e.target.value)}
+                                placeholder="Notes (optional)"
+                                className="w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500"
+                              />
+                            </div>
+                          ) : (
+                            <div className="px-4 py-2">
+                              <button
+                                onClick={() => { setAddingOrientationRecord(session.id); setOrientationRecordDate(new Date().toISOString().split('T')[0]); }}
+                                className="text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-medium flex items-center gap-1 py-1"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                Mark attended
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </Card>
