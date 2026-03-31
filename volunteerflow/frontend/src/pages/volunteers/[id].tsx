@@ -131,8 +131,8 @@ export default function VolunteerDetail() {
   useEffect(() => {
     if (rightTab !== 'comms' || commsLoaded || !id) return;
     setCommsLoading(true);
-    api.get<{ data: typeof commsLog }>(`/volunteers/${id}/messages`)
-      .then((res) => setCommsLog((res as any).data ?? []))
+    api.get<typeof commsLog>(`/volunteers/${id}/messages`)
+      .then((res) => setCommsLog(Array.isArray(res) ? res : []))
       .catch(() => {})
       .finally(() => { setCommsLoading(false); setCommsLoaded(true); });
   }, [rightTab, id, commsLoaded]);
