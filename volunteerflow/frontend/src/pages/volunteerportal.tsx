@@ -1803,14 +1803,19 @@ function PortalAddToCalendarMenu({ title, startDate, endDate, description, locat
 // ─── My Events Tab ────────────────────────────────────────────────────────────
 
 function MyEventsTab({
-  signups, onCancel, showToast,
+  signups, onCancel, showToast, portalColors,
 }: {
   signups: PortalSignup[];
   onCancel: (eventId: string, shiftId?: string) => Promise<void>;
   showToast: (msg: string) => void;
+  portalColors: PortalColors;
 }) {
-  const [subTab, setSubTab] = useState<'upcoming' | 'past'>('upcoming');
-  const [busy, setBusy]     = useState<string | null>(null);
+  const [subTab, setSubTab]       = useState<'upcoming' | 'past'>('upcoming');
+  const [busy, setBusy]           = useState<string | null>(null);
+  const [swapTarget, setSwapTarget] = useState<PortalSignup | null>(null);
+  const [swapReason, setSwapReason] = useState('');
+  const [swapSaving, setSwapSaving] = useState(false);
+  const [requestedSwaps, setRequestedSwaps] = useState<Set<string>>(new Set());
   const [calToken, setCalToken]   = useState<string | null>(null);
   const [calLoading, setCalLoading] = useState(false);
   const [calCopied, setCalCopied]  = useState(false);
@@ -1850,6 +1855,26 @@ function MyEventsTab({
       showToast('❌ Could not cancel signup');
     } finally {
       setBusy(null);
+    }
+  };
+
+  const handleRequestSwap = async () => {
+    if (!swapTarget?.shift_id) return;
+    setSwapSaving(true);
+    try {
+      await portalApi.post('/portal/swap-requests', {
+        eventId: swapTarget.event_id,
+        shiftId: swapTarget.shift_id,
+        reason: swapReason.trim(),
+      });
+      setRequestedSwaps(prev => new Set(prev).add(`${swapTarget.event_id}:${swapTarget.shift_id}`));
+      showToast('Swap request posted');
+      setSwapTarget(null);
+      setSwapReason('');
+    } catch (err: unknown) {
+      showToast((err instanceof Error ? err.message : null) ?? '❌ Failed to post swap request');
+    } finally {
+      setSwapSaving(false);
     }
   };
 
@@ -1936,7 +1961,7 @@ function MyEventsTab({
                     )}
                     {s.shift_id && <span className="text-[11px] text-neutral-400 dark:text-neutral-500 px-1">Shift signup</span>}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap justify-end">
                     {s.status !== 'WAITLISTED' && (
                       <PortalAddToCalendarMenu
                         title={s.shift_name ? `${s.title} — ${s.shift_name}` : s.title}
@@ -1948,6 +1973,20 @@ function MyEventsTab({
                         startTime={s.shift_start_time}
                         endTime={s.shift_end_time}
                       />
+                    )}
+                    {s.shift_id && s.status === 'APPROVED' && (
+                      requestedSwaps.has(`${s.event_id}:${s.shift_id}`) ? (
+                        <span className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+                          🔄 Swap requested
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => { setSwapTarget(s); setSwapReason(''); }}
+                          className="px-3 py-1.5 border border-neutral-200 dark:border-neutral-600 text-neutral-600 dark:text-neutral-300 text-xs font-semibold rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                        >
+                          🔄 Request swap
+                        </button>
+                      )
                     )}
                     <button
                       onClick={() => handleCancel(s.id, s.event_id, s.shift_id ?? undefined)}
@@ -1996,6 +2035,53 @@ function MyEventsTab({
             );
           })
         )
+      )}
+
+      {/* Swap request modal */}
+      {swapTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-neutral-800 shadow-2xl p-5 space-y-4">
+            <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Request Shift Swap</h3>
+            <div className="rounded-xl bg-neutral-50 dark:bg-neutral-700/50 p-3 space-y-0.5">
+              <p className="text-sm font-medium text-neutral-800 dark:text-neutral-100">{swapTarget.title}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                {swapTarget.shift_name ?? swapTarget.shift_id}
+                {swapTarget.shift_date ? ` · ${swapTarget.shift_date}` : ''}
+                {swapTarget.shift_start_time ? ` · ${swapTarget.shift_start_time}–${swapTarget.shift_end_time}` : ''}
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                Reason <span className="font-normal text-neutral-400">(optional)</span>
+              </label>
+              <textarea
+                value={swapReason}
+                onChange={e => setSwapReason(e.target.value)}
+                placeholder="e.g. conflict with another commitment…"
+                rows={3}
+                className="w-full text-sm border border-neutral-200 dark:border-neutral-600 rounded-xl p-3 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 resize-none focus:outline-none focus:ring-2 focus:ring-blue-400"
+              />
+            </div>
+            <p className="text-xs text-neutral-400 dark:text-neutral-500">
+              Your swap request will be visible to other volunteers. An admin will approve before the swap is finalised.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setSwapTarget(null)}
+                className="flex-1 py-2.5 rounded-xl text-sm font-semibold border border-neutral-200 dark:border-neutral-600 text-neutral-700 dark:text-neutral-200"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRequestSwap}
+                disabled={swapSaving}
+                className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60"
+              >
+                {swapSaving ? 'Posting…' : 'Post Request'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -3266,7 +3352,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
       <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
         {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} />}
         {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} availability={profile?.availability} />}
-        {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} />}
+        {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} portalColors={portalColors} />}
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
         {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
