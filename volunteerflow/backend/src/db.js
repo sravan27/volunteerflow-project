@@ -1227,6 +1227,22 @@ async function initDb() {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_survey_responses_org    ON survey_responses(org_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_survey_responses_survey ON survey_responses(survey_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_survey_responses_vol    ON survey_responses(volunteer_id)`);
+    // ── Volunteer message log ─────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS volunteer_message_log (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        volunteer_id TEXT        NOT NULL,
+        sent_msg_id  TEXT,
+        channel      TEXT        NOT NULL DEFAULT 'email',
+        subject      TEXT        NOT NULL DEFAULT '',
+        body         TEXT        NOT NULL DEFAULT '',
+        source       TEXT        NOT NULL DEFAULT 'blast',
+        sent_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_vol_msg_log_vol  ON volunteer_message_log(volunteer_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_vol_msg_log_org  ON volunteer_message_log(org_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

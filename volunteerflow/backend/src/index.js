@@ -3844,6 +3844,28 @@ function mapSentMessage(r) {
   };
 }
 
+function mapCommLog(r) {
+  return {
+    id: r.id,
+    channel: r.channel,
+    subject: r.subject,
+    body: r.body,
+    source: r.source,
+    sentAt: r.sent_at,
+  };
+}
+
+async function logVolunteerMessages(orgId, volunteerIds, sentMsgId, channel, subject, body, source) {
+  if (!volunteerIds || !volunteerIds.length) return;
+  for (const vid of volunteerIds) {
+    const logId = 'vml_' + generateId();
+    await pool.query(
+      'INSERT INTO volunteer_message_log (id, org_id, volunteer_id, sent_msg_id, channel, subject, body, source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING',
+      [logId, orgId, vid, sentMsgId || null, channel, subject, body, source]
+    );
+  }
+}
+
 function mapScheduledMessage(r) {
   return {
     id: r.id,
@@ -5221,7 +5243,7 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
     let recipientRows = [];
     if (recipientMode === 'event' && eventId) {
       const { rows } = await pool.query(
-        `SELECT v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
+        `SELECT v.id, v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
          JOIN applications a ON a.volunteer_id = v.id
          WHERE a.event_id = $1 AND a.status NOT IN ('REJECTED') AND v.org_id = $2`,
         [eventId, req.orgId]
@@ -5229,14 +5251,14 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
       recipientRows = rows;
     } else if (recipientMode === 'select' && Array.isArray(volunteerIds) && volunteerIds.length) {
       const { rows } = await pool.query(
-        "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE id = ANY($1) AND org_id = $2",
+        "SELECT id, email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE id = ANY($1) AND org_id = $2",
         [volunteerIds, req.orgId]
       );
       recipientRows = rows;
     } else {
       // 'all' — send to all active volunteers in this org
       const { rows } = await pool.query(
-        "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
+        "SELECT id, email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
         [req.orgId]
       );
       recipientRows = rows;
@@ -5268,6 +5290,8 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
     logAudit({ req, category: 'message', verb: 'sent',
       resource: `${(channel || 'email').toUpperCase()} Blast`,
       detail: `Sent to ${sent} recipient${sent !== 1 ? 's' : ''} — "${(subject || body).slice(0, 60)}"` });
+    const volIds = recipientRows.map((r) => r.id).filter(Boolean);
+    logVolunteerMessages(req.orgId, volIds, rows[0].id, channel || 'email', subject || '', body, 'blast').catch(() => {});
     res.json({ ...mapSentMessage(rows[0]), recipientsFound: recipientRows.length, errors });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -6318,6 +6342,67 @@ app.post('/api/portal/milestones/ack', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/volunteers/:id/messages', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM volunteer_message_log WHERE volunteer_id = $1 AND org_id = $2 ORDER BY sent_at DESC LIMIT 200',
+      [req.params.id, req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapCommLog) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/messages/log', requireAuth, async (req, res) => {
+  try {
+    const page     = Math.max(1, parseInt(req.query.page) || 1);
+    const limit    = Math.min(100, parseInt(req.query.limit) || 50);
+    const offset   = (page - 1) * limit;
+    const channel  = req.query.channel || '';
+    const source   = req.query.source  || '';
+    const search   = req.query.search  || '';
+
+    const conditions = ['vml.org_id = $1'];
+    const params = [req.orgId];
+    let idx = 2;
+
+    if (channel) { conditions.push(`vml.channel = $${idx++}`); params.push(channel); }
+    if (source)  { conditions.push(`vml.source = $${idx++}`);  params.push(source); }
+    if (search) {
+      conditions.push(`(v.first_name || ' ' || v.last_name ILIKE $${idx} OR vml.subject ILIKE $${idx} OR vml.body ILIKE $${idx})`);
+      params.push(`%${search}%`);
+      idx++;
+    }
+
+    const where = conditions.join(' AND ');
+
+    const { rows: countRows } = await pool.query(
+      `SELECT COUNT(*) FROM volunteer_message_log vml LEFT JOIN volunteers v ON v.id = vml.volunteer_id WHERE ${where}`,
+      params
+    );
+    const total = parseInt(countRows[0].count);
+
+    const { rows } = await pool.query(
+      `SELECT vml.*, v.first_name || ' ' || v.last_name AS volunteer_name, v.email AS volunteer_email
+       FROM volunteer_message_log vml
+       LEFT JOIN volunteers v ON v.id = vml.volunteer_id
+       WHERE ${where}
+       ORDER BY vml.sent_at DESC
+       LIMIT $${idx++} OFFSET $${idx++}`,
+      [...params, limit, offset]
+    );
+
+    res.json({
+      success: true,
+      entries: rows.map((r) => ({ ...mapCommLog(r), volunteerId: r.volunteer_id, volunteerName: r.volunteer_name || 'Unknown', volunteerEmail: r.volunteer_email || '' })),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/volunteers/:id/milestones', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -6964,7 +7049,7 @@ async function processScheduledMessages() {
         let recipientRows = [];
         if (msg.recipient_mode === 'event' && msg.event_id) {
           const { rows } = await pool.query(
-            `SELECT v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
+            `SELECT v.id, v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
              JOIN applications a ON a.volunteer_id = v.id
              WHERE a.event_id = $1 AND a.status NOT IN ('REJECTED') AND v.org_id = $2`,
             [msg.event_id, orgId]
@@ -6974,14 +7059,14 @@ async function processScheduledMessages() {
           const ids = Array.isArray(msg.volunteer_ids) ? msg.volunteer_ids : [];
           if (ids.length) {
             const { rows } = await pool.query(
-              "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE id = ANY($1) AND org_id = $2",
+              "SELECT id, email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE id = ANY($1) AND org_id = $2",
               [ids, orgId]
             );
             recipientRows = rows;
           }
         } else {
           const { rows } = await pool.query(
-            "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
+            "SELECT id, email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
             [orgId]
           );
           recipientRows = rows;
@@ -7008,6 +7093,8 @@ async function processScheduledMessages() {
           "UPDATE scheduled_messages SET status = 'sent' WHERE id = $1",
           [msg.id]
         );
+        const schedVolIds = recipientRows.map((r) => r.id).filter(Boolean);
+        logVolunteerMessages(orgId, schedVolIds, sentId, msg.channel, msg.subject || '', msg.body, 'scheduled').catch(() => {});
         console.log(`[ScheduledMsg] "${(msg.subject || msg.body).slice(0, 50)}" → ${sent} recipients (${finalStatus})`);
         if (errors.length) console.error('[ScheduledMsg] Errors:', errors);
       } catch (innerErr) {
@@ -7058,14 +7145,14 @@ async function processAutoReminders() {
         let vols;
         if (reminder.event_scope === 'specific') {
           ({ rows: vols } = await pool.query(
-            `SELECT v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
+            `SELECT v.id, v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
              JOIN applications a ON a.volunteer_id = v.id
              WHERE a.event_id = $1 AND a.status NOT IN ('REJECTED') AND v.org_id = $2`,
             [event.id, reminderOrgId]
           ));
         } else {
           ({ rows: vols } = await pool.query(
-            "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
+            "SELECT id, email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
             [reminderOrgId]
           ));
         }
@@ -7094,6 +7181,8 @@ async function processAutoReminders() {
           'INSERT INTO sent_auto_reminders (reminder_id, event_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
           [reminder.id, event.id]
         );
+        const reminderVolIds = vols.map((v) => v.id).filter(Boolean);
+        logVolunteerMessages(reminderOrgId, reminderVolIds, null, reminder.channel, `Reminder: ${event.title}`, msgBody, 'reminder').catch(() => {});
         console.log(`[AutoReminder] "${reminder.name}" → "${event.title}" (${vols.length} recipients)`);
       }
     }

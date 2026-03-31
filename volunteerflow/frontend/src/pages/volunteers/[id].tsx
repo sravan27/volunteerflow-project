@@ -11,7 +11,7 @@ import {
   Hash, Clock, History, FileText, ExternalLink, TrendingUp, Award, Target,
   Users, Briefcase, CheckSquare, Square, Plus, Trash2, CheckCircle2,
   Settings, Shield, BadgeCheck, AlarmCheck, CheckCircle, AlertTriangle,
-  GraduationCap, Tag, ShieldCheck, RefreshCw, Crown, Lock,
+  GraduationCap, Tag, ShieldCheck, RefreshCw, Crown, Lock, MessageSquare,
 } from 'lucide-react';
 import { usePlan } from '@/context/usePlan';
 import {
@@ -58,7 +58,10 @@ export default function VolunteerDetail() {
 
   const [volunteer, setVolunteer] = useState<Volunteer | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training'>('overview');
+  const [rightTab, setRightTab] = useState<'overview' | 'hours' | 'badges' | 'training' | 'comms'>('overview');
+  const [commsLog, setCommsLog] = useState<{ id: string; channel: string; subject: string; body: string; source: string; sentAt: string }[]>([]);
+  const [commsLoading, setCommsLoading] = useState(false);
+  const [commsLoaded, setCommsLoaded] = useState(false);
   const [milestones, setMilestones] = useState<{ id: string; type: string; value: number; achieved_at: string }[]>([]);
   const [avatarPreview, setAvatarPreview] = useState('');
   const [showChecklistInput, setShowChecklistInput] = useState(false);
@@ -124,6 +127,15 @@ export default function VolunteerDetail() {
       .then((res) => setBgCheck((res as any).check ?? null))
       .catch(() => {});
   }, [id]);
+
+  useEffect(() => {
+    if (rightTab !== 'comms' || commsLoaded || !id) return;
+    setCommsLoading(true);
+    api.get<{ data: typeof commsLog }>(`/volunteers/${id}/messages`)
+      .then((res) => setCommsLog((res as any).data ?? []))
+      .catch(() => {})
+      .finally(() => { setCommsLoading(false); setCommsLoaded(true); });
+  }, [rightTab, id, commsLoaded]);
 
   const handleRunCheck = async () => {
     if (!volunteer) return;
@@ -820,6 +832,7 @@ export default function VolunteerDetail() {
                 { id: 'hours',     label: 'Hours',     icon: Clock },
                 { id: 'badges',    label: 'Badges',    icon: BadgeCheck },
                 { id: 'training',  label: 'Training',  icon: GraduationCap },
+                { id: 'comms',     label: 'Comms',     icon: MessageSquare },
               ] as { id: typeof rightTab; label: string; icon: React.ComponentType<{ className?: string }> }[]).map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -845,6 +858,11 @@ export default function VolunteerDetail() {
                   {id === 'training' && (volunteer.completedTrainings ?? []).length > 0 && (
                     <span className="text-[10px] font-bold bg-success-100 dark:bg-success-900/40 text-success-700 dark:text-success-300 px-1.5 py-0.5 rounded-full">
                       {(volunteer.completedTrainings ?? []).length}
+                    </span>
+                  )}
+                  {id === 'comms' && commsLog.length > 0 && (
+                    <span className="text-[10px] font-bold bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 px-1.5 py-0.5 rounded-full">
+                      {commsLog.length}
                     </span>
                   )}
                 </button>
@@ -1270,6 +1288,74 @@ export default function VolunteerDetail() {
                         </span>
                       </div>
                     ))}
+                  </div>
+                )}
+              </Card>
+            )}
+
+            {/* ── COMMS TAB ─────────────────────────────────────────────── */}
+            {rightTab === 'comms' && (
+              <Card className="p-6">
+                <div className="flex items-center gap-3 mb-5">
+                  <MessageSquare className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                  <div>
+                    <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Communication History</h3>
+                    <p className="text-sm text-neutral-500 dark:text-neutral-400">All messages sent to this volunteer</p>
+                  </div>
+                </div>
+
+                {commsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : commsLog.length === 0 ? (
+                  <div className="text-center py-12 text-neutral-400 dark:text-neutral-500">
+                    <MessageSquare className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm">No messages sent to this volunteer yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    {commsLog.map((entry, i) => {
+                      const isEmail = entry.channel === 'email';
+                      const fmtDate = (iso: string) => {
+                        try { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+                        catch { return iso; }
+                      };
+                      const sourceLabel: Record<string, string> = { blast: 'Blast', reminder: 'Auto-reminder', scheduled: 'Scheduled' };
+                      const sourceBg: Record<string, string> = {
+                        blast: 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-400',
+                        reminder: 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400',
+                        scheduled: 'bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-400',
+                      };
+                      return (
+                        <div key={entry.id} className="flex items-start gap-3 px-3 py-3 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700/40 transition-colors group">
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 ${isEmail ? 'bg-primary-100 dark:bg-primary-900/40' : 'bg-violet-100 dark:bg-violet-900/40'}`}>
+                            {isEmail
+                              ? <Mail className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                              : <MessageSquare className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sourceBg[entry.source] ?? sourceBg.blast}`}>
+                                {sourceLabel[entry.source] ?? entry.source}
+                              </span>
+                              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">
+                                {entry.channel}
+                              </span>
+                            </div>
+                            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                              {entry.subject || entry.body.slice(0, 80)}
+                            </p>
+                            {entry.subject && (
+                              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 line-clamp-1">{entry.body.slice(0, 100)}</p>
+                            )}
+                          </div>
+                          <span className="text-xs text-neutral-400 dark:text-neutral-500 whitespace-nowrap flex-shrink-0 mt-1">
+                            {fmtDate(entry.sentAt)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </Card>

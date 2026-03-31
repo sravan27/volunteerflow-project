@@ -75,7 +75,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' },
   { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' },
   { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
-  { name: 'Audit Log', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
+  { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },
 ];
 

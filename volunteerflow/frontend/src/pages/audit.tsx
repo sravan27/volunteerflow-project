@@ -27,7 +27,10 @@ import {
   Folder,
   FileText,
   RefreshCw,
+  MessageSquare,
+  ExternalLink,
 } from 'lucide-react';
+import Link from 'next/link';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -76,6 +79,17 @@ interface AuditData {
   entries: AuditEntry[];
   users: string[];
   pagination: { page: number; limit: number; total: number; pages: number };
+}
+
+interface CommLogEntry {
+  id: string;
+  volunteerId: string;
+  volunteerName: string;
+  channel: string;
+  subject: string;
+  body: string;
+  source: string;
+  sentAt: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -159,6 +173,9 @@ const ALL_VERBS: ActionVerb[] = [
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function AuditPage() {
+  const [tab, setTab] = useState<'audit' | 'comms'>('audit');
+
+  // ── Audit tab state ──────────────────────────────────────────────────────
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [allUsers, setAllUsers] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
@@ -174,6 +191,44 @@ export default function AuditPage() {
   const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+
+  // ── Comms tab state ──────────────────────────────────────────────────────
+  const [commEntries, setCommEntries] = useState<CommLogEntry[]>([]);
+  const [commTotal, setCommTotal] = useState(0);
+  const [commPages, setCommPages] = useState(1);
+  const [commLoading, setCommLoading] = useState(false);
+  const [commLoaded, setCommLoaded] = useState(false);
+  const [commPage, setCommPage] = useState(1);
+  const [commSearch, setCommSearch] = useState('');
+  const [commChannel, setCommChannel] = useState('');
+  const [commSource, setCommSource] = useState('');
+
+  const fetchComms = useCallback(async () => {
+    setCommLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(commPage), limit: '50' });
+      if (commSearch)  params.set('search', commSearch);
+      if (commChannel) params.set('channel', commChannel);
+      if (commSource)  params.set('source', commSource);
+      const res = await api.get<{ entries: CommLogEntry[]; pagination: { total: number; pages: number } }>(`/messages/log?${params}`);
+      setCommEntries(Array.isArray(res?.entries) ? res.entries : []);
+      setCommTotal(res?.pagination?.total ?? 0);
+      setCommPages(res?.pagination?.pages ?? 1);
+      setCommLoaded(true);
+    } catch {
+      // leave existing shown
+    } finally {
+      setCommLoading(false);
+    }
+  }, [commPage, commSearch, commChannel, commSource]);
+
+  useEffect(() => {
+    if (tab === 'comms') fetchComms();
+  }, [tab, fetchComms]);
+
+  useEffect(() => {
+    setCommPage(1);
+  }, [commSearch, commChannel, commSource]);
 
   const fetchAudit = useCallback(async () => {
     setLoading(true);
@@ -233,7 +288,7 @@ export default function AuditPage() {
 
   return (
     <Layout>
-      <Head><title>Audit Log — VolunteerFlow</title></Head>
+      <Head><title>Logs — VolunteerFlow</title></Head>
       <PlanGate feature="audit_logs">
       <div className="p-6 space-y-6">
         {/* Header */}
@@ -241,29 +296,76 @@ export default function AuditPage() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <ScrollText className="w-6 h-6 text-primary-600" />
-              <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Audit Log</h1>
+              <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Logs</h1>
             </div>
             <p className="text-neutral-500 dark:text-neutral-400 text-sm">
-              Complete history of all system actions by admins, leaders, and automated processes
+              {tab === 'audit'
+                ? 'Complete history of all system actions by admins, leaders, and automated processes'
+                : 'All messages sent to volunteers — blasts, scheduled messages, and auto-reminders'}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={fetchAudit}
-              disabled={loading}
-              className="flex items-center gap-2 px-3 py-2 border border-neutral-200 dark:border-neutral-600 rounded-lg text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              onClick={exportCSV}
-              className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              Export CSV
-            </button>
+            {tab === 'audit' ? (
+              <>
+                <button
+                  onClick={fetchAudit}
+                  disabled={loading}
+                  className="flex items-center gap-2 px-3 py-2 border border-neutral-200 dark:border-neutral-600 rounded-lg text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  onClick={exportCSV}
+                  className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  Export CSV
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={fetchComms}
+                disabled={commLoading}
+                className="flex items-center gap-2 px-3 py-2 border border-neutral-200 dark:border-neutral-600 rounded-lg text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+              >
+                <RefreshCw className={`w-4 h-4 ${commLoading ? 'animate-spin' : ''}`} />
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Tab switcher */}
+        <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl w-fit">
+          <button
+            onClick={() => setTab('audit')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              tab === 'audit'
+                ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
+            }`}
+          >
+            <ScrollText className="w-4 h-4" />
+            Audit Log
+          </button>
+          <button
+            onClick={() => setTab('comms')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              tab === 'comms'
+                ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            Communications
+            {commLoaded && commTotal > 0 && (
+              <span className="ml-1 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300">
+                {commTotal}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {tab === 'audit' && (<>
 
         {/* Search & Filter Bar */}
         <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 space-y-3">
@@ -540,6 +642,150 @@ export default function AuditPage() {
             </button>
           </div>
         )}
+        </>)}
+
+        {tab === 'comms' && (<>
+
+        {/* Comms filters */}
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-4">
+          <div className="flex flex-wrap gap-3">
+            <div className="relative flex-1 min-w-48">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+              <input
+                type="text"
+                placeholder="Search volunteer, subject…"
+                value={commSearch}
+                onChange={e => setCommSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-neutral-200 dark:border-neutral-600 rounded-lg text-sm bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+            <select
+              value={commChannel}
+              onChange={e => setCommChannel(e.target.value)}
+              className="text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg px-3 py-2 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="">All channels</option>
+              <option value="email">Email</option>
+              <option value="sms">SMS</option>
+            </select>
+            <select
+              value={commSource}
+              onChange={e => setCommSource(e.target.value)}
+              className="text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg px-3 py-2 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="">All sources</option>
+              <option value="blast">Blast</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="reminder">Auto-reminder</option>
+            </select>
+            {(commSearch || commChannel || commSource) && (
+              <button
+                onClick={() => { setCommSearch(''); setCommChannel(''); setCommSource(''); }}
+                className="text-sm text-danger-600 hover:text-danger-700 font-medium px-2 py-1.5"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Comms count */}
+        <div className="text-sm text-neutral-500 dark:text-neutral-400">
+          {commLoading ? 'Loading…' : `Showing ${commEntries.length} of ${commTotal} messages`}
+        </div>
+
+        {/* Comms table */}
+        <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+          {commLoading && commEntries.length === 0 ? (
+            <div className="py-16 text-center text-neutral-400">
+              <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin opacity-40" />
+              <p className="text-sm">Loading communications…</p>
+            </div>
+          ) : commEntries.length === 0 ? (
+            <div className="py-16 text-center text-neutral-400">
+              <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              <p className="text-sm">No messages sent yet</p>
+              <p className="text-xs mt-1 text-neutral-300">Messages will appear here after sending to volunteers</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-100 dark:divide-neutral-700">
+              {commEntries.map(entry => {
+                const sourceColors: Record<string, string> = {
+                  blast:     'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+                  scheduled: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+                  reminder:  'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300',
+                };
+                const sourceLabels: Record<string, string> = {
+                  blast: 'Blast', scheduled: 'Scheduled', reminder: 'Auto-reminder',
+                };
+                return (
+                  <div key={entry.id} className="px-5 py-3.5 flex items-start gap-4 hover:bg-neutral-50 dark:hover:bg-neutral-750 transition-colors">
+                    {/* Timestamp */}
+                    <div className="w-24 shrink-0 text-right pt-0.5">
+                      <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                        {formatTimestamp(entry.sentAt)}
+                      </span>
+                    </div>
+                    {/* Volunteer */}
+                    <div className="w-36 shrink-0">
+                      <Link
+                        href={`/volunteers/${entry.volunteerId}`}
+                        className="flex items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400 hover:underline"
+                      >
+                        {entry.volunteerName}
+                        <ExternalLink className="w-3 h-3 opacity-60" />
+                      </Link>
+                    </div>
+                    {/* Badges */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 capitalize">
+                        {entry.channel}
+                      </span>
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${sourceColors[entry.source] ?? 'bg-neutral-100 text-neutral-600'}`}>
+                        {sourceLabels[entry.source] ?? entry.source}
+                      </span>
+                    </div>
+                    {/* Subject + body */}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-neutral-800 dark:text-neutral-200 truncate">
+                        {entry.subject || '(no subject)'}
+                      </p>
+                      {entry.body && (
+                        <p className="text-xs text-neutral-400 dark:text-neutral-500 truncate mt-0.5">
+                          {entry.body.slice(0, 120)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Comms pagination */}
+        {commPages > 1 && (
+          <div className="flex items-center justify-center gap-2">
+            <button
+              onClick={() => setCommPage(p => Math.max(1, p - 1))}
+              disabled={commPage === 1 || commLoading}
+              className="px-3 py-1.5 border border-neutral-200 dark:border-neutral-600 rounded-lg text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <span className="text-sm text-neutral-500">
+              Page {commPage} of {commPages}
+            </span>
+            <button
+              onClick={() => setCommPage(p => Math.min(commPages, p + 1))}
+              disabled={commPage === commPages || commLoading}
+              className="px-3 py-1.5 border border-neutral-200 dark:border-neutral-600 rounded-lg text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
+        )}
+        </>)}
       </div>
       </PlanGate>
     </Layout>
