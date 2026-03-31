@@ -70,7 +70,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Training', href: '/training', icon: GraduationCap },
   { name: 'QR Codes', href: '/qr', icon: QrCode },
   { name: 'Hours', href: '/hours', icon: Clock },
-  { name: 'Grant Report', href: '/grant-report', icon: BarChart2 },
+  { name: 'Reports', href: '/grant-report', icon: BarChart2 },
   { name: 'Messages', href: '/messages', icon: MessageSquare },
   { name: 'Portal Designer', href: '/portal', icon: Globe },
   { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' },
