@@ -49,6 +49,14 @@ interface BgCheck {
   background_checked_at: string | null;
 }
 
+interface OnboardingTask {
+  id: string;
+  title: string;
+  required: boolean;
+  completed: boolean;
+  completedAt?: string;
+}
+
 const generateId = () => Math.random().toString(36).substring(2, 10);
 const inputClass = 'w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500';
 
@@ -130,6 +138,12 @@ export default function VolunteerDetail() {
   const [newChecklistItem, setNewChecklistItem] = useState('');
   const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
   const [editingChecklistLabel, setEditingChecklistLabel] = useState('');
+
+  // Onboarding workflow (API-backed)
+  const [onboardingEnabled, setOnboardingEnabled] = useState(false);
+  const [onboardingTasks, setOnboardingTasks] = useState<OnboardingTask[]>([]);
+  const [loadingOnboarding, setLoadingOnboarding] = useState(false);
+  const [autoActivated, setAutoActivated] = useState(false);
 
   // Org templates
   const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(defaultChecklistTemplates);
@@ -323,6 +337,24 @@ export default function VolunteerDetail() {
       });
   }, [id]);
 
+  // Load onboarding feature flag + tasks
+  useEffect(() => {
+    if (!id) return;
+    api.get<{ onboardingWorkflowEnabled: boolean }>('/settings/features')
+      .then(res => {
+        const enabled = res.onboardingWorkflowEnabled === true;
+        setOnboardingEnabled(enabled);
+        if (enabled) {
+          setLoadingOnboarding(true);
+          api.get<{ data: OnboardingTask[] }>(`/volunteers/${id}/onboarding`)
+            .then(r => setOnboardingTasks((r as any).data ?? []))
+            .catch(() => {})
+            .finally(() => setLoadingOnboarding(false));
+        }
+      })
+      .catch(() => {});
+  }, [id]);
+
   if (!volunteer) {
     return (<Layout><div className="flex items-center justify-center h-64"><p className="text-neutral-600 dark:text-neutral-400">Loading volunteer details...</p></div></Layout>);
   }
@@ -384,6 +416,26 @@ export default function VolunteerDetail() {
     setEditingChecklistId(null); setEditingChecklistLabel('');
   };
   const handleCancelEditChecklistItem = () => { setEditingChecklistId(null); setEditingChecklistLabel(''); };
+
+  const handleToggleOnboardingTask = async (taskId: string) => {
+    if (!id) return;
+    const task = onboardingTasks.find(t => t.id === taskId);
+    if (!task) return;
+    // Optimistic update
+    setOnboardingTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t));
+    try {
+      const res = await api.put<{ task: OnboardingTask; autoActivated?: boolean }>(`/volunteers/${id}/onboarding/${taskId}`, { completed: !task.completed });
+      const updated = (res as any).task as OnboardingTask;
+      setOnboardingTasks(prev => prev.map(t => t.id === taskId ? updated : t));
+      if ((res as any).autoActivated) {
+        setAutoActivated(true);
+        setVolunteer(v => v ? { ...v, status: 'active' } : v);
+      }
+    } catch {
+      // Revert on failure
+      setOnboardingTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: task.completed } : t));
+    }
+  };
 
   const seedChecklistFromTemplates = () => {
     const existing = (volunteer.checklist || []).map(c => c.label.toLowerCase());
@@ -1005,64 +1057,133 @@ export default function VolunteerDetail() {
               )}
             </Card>
 
-            {/* Checklist */}
-            <Card className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <CheckSquare className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-                  <div><h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Onboarding Checklist</h3><p className="text-sm text-neutral-600 dark:text-neutral-400">Track requirements and milestones</p></div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {checklistStats.total > 0 && (
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
-                      <CheckCircle2 className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-                      <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{checklistStats.completed} / {checklistStats.total}</span>
-                    </div>
-                  )}
-                  <Button size="sm" variant="outline" onClick={seedChecklistFromTemplates} title="Add any missing org template items"><Plus className="w-3.5 h-3.5 mr-1" />Sync Templates</Button>
-                </div>
-              </div>
-
-              {checklistStats.total > 0 && (
-                <div className="mb-4"><div className="h-2 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden"><div className="h-full bg-success-500 rounded-full transition-all" style={{ width: `${(checklistStats.completed / checklistStats.total) * 100}%` }} /></div></div>
-              )}
-
-              <div className="space-y-2 mb-4">
-                {(volunteer.checklist || []).length > 0 ? (volunteer.checklist || []).map(item => (
-                  <div key={item.id} className="flex items-center gap-3 p-3 border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors group">
-                    <button onClick={() => handleToggleChecklistItem(item.id)} className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
-                      {item.checked ? <CheckSquare className="w-5 h-5 text-success-600 dark:text-success-400" /> : <Square className="w-5 h-5 text-neutral-400 dark:text-neutral-600 group-hover:text-neutral-600 dark:group-hover:text-neutral-400" />}
-                    </button>
-                    {editingChecklistId === item.id ? (
-                      <div className="flex-1 flex items-center gap-2">
-                        <input type="text" value={editingChecklistLabel} onChange={e => setEditingChecklistLabel(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleSaveChecklistItem(); if (e.key === 'Escape') handleCancelEditChecklistItem(); }} className="flex-1 px-3 py-1.5 border border-primary-300 dark:border-primary-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500" autoFocus />
-                        <Button size="sm" onClick={handleSaveChecklistItem}><Save className="w-3 h-3" /></Button>
-                        <Button size="sm" variant="outline" onClick={handleCancelEditChecklistItem}><X className="w-3 h-3" /></Button>
-                      </div>
-                    ) : (<>
-                      <span className={`flex-1 text-sm ${item.checked ? 'line-through text-neutral-500 dark:text-neutral-400' : 'text-neutral-900 dark:text-neutral-100'}`}>{item.label}</span>
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button onClick={() => handleStartEditChecklistItem(item)} className="p-1.5 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded transition-colors" title="Edit"><Edit className="w-3.5 h-3.5 text-primary-600 dark:text-primary-400" /></button>
-                        <button onClick={() => handleDeleteChecklistItem(item.id)} className="p-1.5 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded transition-colors" title="Delete"><Trash2 className="w-3.5 h-3.5 text-danger-600 dark:text-danger-400" /></button>
-                      </div>
-                      <span className="text-xs text-neutral-400 dark:text-neutral-600">{new Date(item.createdDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                    </>)}
+            {/* Checklist / Onboarding Workflow */}
+            {onboardingEnabled ? (
+              <Card className="p-6">
+                {autoActivated && (
+                  <div className="flex items-center gap-3 mb-4 px-4 py-3 bg-success-50 dark:bg-success-900/20 border border-success-200 dark:border-success-800 rounded-lg">
+                    <CheckCircle className="w-5 h-5 text-success-600 dark:text-success-400 flex-shrink-0" />
+                    <p className="text-sm font-medium text-success-700 dark:text-success-400">All required tasks complete — volunteer automatically activated!</p>
                   </div>
-                )) : (
-                  <div className="text-center py-8 text-neutral-500 dark:text-neutral-400"><CheckSquare className="w-12 h-12 mx-auto mb-3 opacity-30" /><p className="text-sm">No checklist items yet</p><p className="text-xs mt-1">Click <strong>Sync Templates</strong> to pull from org templates, or add custom items below</p></div>
                 )}
-              </div>
-
-              {showChecklistInput ? (
-                <div className="flex gap-2">
-                  <input type="text" value={newChecklistItem} onChange={e => setNewChecklistItem(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleAddChecklistItem(); if (e.key === 'Escape') { setShowChecklistInput(false); setNewChecklistItem(''); } }} placeholder="e.g., Uniform Received, Safety Training..." className={inputClass + ' flex-1'} autoFocus />
-                  <Button onClick={handleAddChecklistItem}><Save className="w-4 h-4 mr-2" />Add</Button>
-                  <Button variant="outline" onClick={() => { setShowChecklistInput(false); setNewChecklistItem(''); }}>Cancel</Button>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <CheckSquare className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                    <div>
+                      <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Onboarding Checklist</h3>
+                      <p className="text-sm text-neutral-600 dark:text-neutral-400">Tasks required before volunteer is activated</p>
+                    </div>
+                  </div>
+                  {onboardingTasks.length > 0 && (() => {
+                    const req = onboardingTasks.filter(t => t.required);
+                    const done = req.filter(t => t.completed).length;
+                    return req.length > 0 ? (
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
+                        <CheckCircle2 className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                        <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{done} / {req.length} required</span>
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
-              ) : (
-                <Button variant="outline" className="w-full" onClick={() => setShowChecklistInput(true)}><Plus className="w-4 h-4 mr-2" />Add Custom Checklist Item</Button>
-              )}
-            </Card>
+
+                {(() => {
+                  const req = onboardingTasks.filter(t => t.required);
+                  if (req.length === 0) return null;
+                  const pct = Math.round((req.filter(t => t.completed).length / req.length) * 100);
+                  return (
+                    <div className="mb-4">
+                      <div className="h-2 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
+                        <div className="h-full bg-success-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {loadingOnboarding ? (
+                  <div className="text-center py-8 text-neutral-400 dark:text-neutral-500 text-sm">Loading tasks…</div>
+                ) : onboardingTasks.length > 0 ? (
+                  <div className="space-y-2">
+                    {onboardingTasks.map(task => (
+                      <div key={task.id} className="flex items-center gap-3 p-3 border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors">
+                        <button onClick={() => handleToggleOnboardingTask(task.id)} className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
+                          {task.completed
+                            ? <CheckSquare className="w-5 h-5 text-success-600 dark:text-success-400" />
+                            : <Square className="w-5 h-5 text-neutral-400 dark:text-neutral-600" />}
+                        </button>
+                        <span className={`flex-1 text-sm ${task.completed ? 'line-through text-neutral-500 dark:text-neutral-400' : 'text-neutral-900 dark:text-neutral-100'}`}>{task.title}</span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-semibold flex-shrink-0 ${task.required ? 'bg-danger-100 dark:bg-danger-900/30 text-danger-700 dark:text-danger-400' : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400'}`}>
+                          {task.required ? 'Required' : 'Optional'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-neutral-500 dark:text-neutral-400">
+                    <CheckSquare className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm">No onboarding tasks configured</p>
+                    <p className="text-xs mt-1">Add tasks in <strong>Settings → Features → Onboarding Tasks</strong></p>
+                  </div>
+                )}
+              </Card>
+            ) : (
+              <Card className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <CheckSquare className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                    <div><h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Onboarding Checklist</h3><p className="text-sm text-neutral-600 dark:text-neutral-400">Track requirements and milestones</p></div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {checklistStats.total > 0 && (
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
+                        <CheckCircle2 className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                        <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{checklistStats.completed} / {checklistStats.total}</span>
+                      </div>
+                    )}
+                    <Button size="sm" variant="outline" onClick={seedChecklistFromTemplates} title="Add any missing org template items"><Plus className="w-3.5 h-3.5 mr-1" />Sync Templates</Button>
+                  </div>
+                </div>
+
+                {checklistStats.total > 0 && (
+                  <div className="mb-4"><div className="h-2 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden"><div className="h-full bg-success-500 rounded-full transition-all" style={{ width: `${(checklistStats.completed / checklistStats.total) * 100}%` }} /></div></div>
+                )}
+
+                <div className="space-y-2 mb-4">
+                  {(volunteer.checklist || []).length > 0 ? (volunteer.checklist || []).map(item => (
+                    <div key={item.id} className="flex items-center gap-3 p-3 border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors group">
+                      <button onClick={() => handleToggleChecklistItem(item.id)} className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
+                        {item.checked ? <CheckSquare className="w-5 h-5 text-success-600 dark:text-success-400" /> : <Square className="w-5 h-5 text-neutral-400 dark:text-neutral-600 group-hover:text-neutral-600 dark:group-hover:text-neutral-400" />}
+                      </button>
+                      {editingChecklistId === item.id ? (
+                        <div className="flex-1 flex items-center gap-2">
+                          <input type="text" value={editingChecklistLabel} onChange={e => setEditingChecklistLabel(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleSaveChecklistItem(); if (e.key === 'Escape') handleCancelEditChecklistItem(); }} className="flex-1 px-3 py-1.5 border border-primary-300 dark:border-primary-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500" autoFocus />
+                          <Button size="sm" onClick={handleSaveChecklistItem}><Save className="w-3 h-3" /></Button>
+                          <Button size="sm" variant="outline" onClick={handleCancelEditChecklistItem}><X className="w-3 h-3" /></Button>
+                        </div>
+                      ) : (<>
+                        <span className={`flex-1 text-sm ${item.checked ? 'line-through text-neutral-500 dark:text-neutral-400' : 'text-neutral-900 dark:text-neutral-100'}`}>{item.label}</span>
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button onClick={() => handleStartEditChecklistItem(item)} className="p-1.5 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded transition-colors" title="Edit"><Edit className="w-3.5 h-3.5 text-primary-600 dark:text-primary-400" /></button>
+                          <button onClick={() => handleDeleteChecklistItem(item.id)} className="p-1.5 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded transition-colors" title="Delete"><Trash2 className="w-3.5 h-3.5 text-danger-600 dark:text-danger-400" /></button>
+                        </div>
+                        <span className="text-xs text-neutral-400 dark:text-neutral-600">{new Date(item.createdDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                      </>)}
+                    </div>
+                  )) : (
+                    <div className="text-center py-8 text-neutral-500 dark:text-neutral-400"><CheckSquare className="w-12 h-12 mx-auto mb-3 opacity-30" /><p className="text-sm">No checklist items yet</p><p className="text-xs mt-1">Click <strong>Sync Templates</strong> to pull from org templates, or add custom items below</p></div>
+                  )}
+                </div>
+
+                {showChecklistInput ? (
+                  <div className="flex gap-2">
+                    <input type="text" value={newChecklistItem} onChange={e => setNewChecklistItem(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleAddChecklistItem(); if (e.key === 'Escape') { setShowChecklistInput(false); setNewChecklistItem(''); } }} placeholder="e.g., Uniform Received, Safety Training..." className={inputClass + ' flex-1'} autoFocus />
+                    <Button onClick={handleAddChecklistItem}><Save className="w-4 h-4 mr-2" />Add</Button>
+                    <Button variant="outline" onClick={() => { setShowChecklistInput(false); setNewChecklistItem(''); }}>Cancel</Button>
+                  </div>
+                ) : (
+                  <Button variant="outline" className="w-full" onClick={() => setShowChecklistInput(true)}><Plus className="w-4 h-4 mr-2" />Add Custom Checklist Item</Button>
+                )}
+              </Card>
+            )}
 
             {/* Events */}
             {upcomingEvents.length > 0 && (

@@ -154,6 +154,56 @@ const SCHEMA_SQL = `
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS retention_applications TEXT NOT NULL DEFAULT '24';
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS volunteer_form_id TEXT;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS skills_matching_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS onboarding_workflow_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS reference_checks_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+
+  -- ── Volunteer references (for reference check collection) ─────────────────
+  CREATE TABLE IF NOT EXISTS volunteer_references (
+    id           TEXT        PRIMARY KEY,
+    org_id       TEXT        NOT NULL,
+    volunteer_id TEXT        NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+    name         TEXT        NOT NULL,
+    relationship TEXT        NOT NULL DEFAULT '',
+    email        TEXT        NOT NULL DEFAULT '',
+    phone        TEXT        NOT NULL DEFAULT '',
+    status       TEXT        NOT NULL DEFAULT 'pending',
+    notes        TEXT        NOT NULL DEFAULT '',
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    contacted_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS idx_vol_refs_volunteer ON volunteer_references(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_vol_refs_org ON volunteer_references(org_id);
+
+  -- ── Onboarding task templates (org-level, configurable in Settings) ──────────
+  CREATE TABLE IF NOT EXISTS onboarding_task_templates (
+    id          TEXT        PRIMARY KEY,
+    org_id      TEXT        NOT NULL,
+    title       TEXT        NOT NULL,
+    description TEXT        NOT NULL DEFAULT '',
+    required    BOOLEAN     NOT NULL DEFAULT TRUE,
+    sort_order  INTEGER     NOT NULL DEFAULT 0,
+    enabled     BOOLEAN     NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_onboarding_tmpl_org ON onboarding_task_templates(org_id);
+
+  -- ── Per-volunteer onboarding tasks (seeded from template, lazily) ────────────
+  CREATE TABLE IF NOT EXISTS volunteer_onboarding_tasks (
+    id           TEXT        PRIMARY KEY,
+    org_id       TEXT        NOT NULL,
+    volunteer_id TEXT        NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+    template_id  TEXT,
+    title        TEXT        NOT NULL,
+    required     BOOLEAN     NOT NULL DEFAULT TRUE,
+    completed    BOOLEAN     NOT NULL DEFAULT FALSE,
+    completed_at TIMESTAMPTZ,
+    completed_by TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_vol_onboarding_vol ON volunteer_onboarding_tasks(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_vol_onboarding_org ON volunteer_onboarding_tasks(org_id);
 
   -- ── Volunteers ────────────────────────────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS volunteers (

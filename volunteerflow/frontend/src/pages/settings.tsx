@@ -195,6 +195,17 @@ function OrganizationTab() {
     primaryColor: '#10b981', accentColor: '#0d9488',
     welcomeHeading: '', welcomeSubtext: '', footerText: '', showPoweredBy: true,
   });
+  const [skillsMatchingEnabled, setSkillsMatchingEnabled] = useState(false);
+  const [onboardingWorkflowEnabled, setOnboardingWorkflowEnabled] = useState(false);
+  const [savingFeatures, setSavingFeatures] = useState(false);
+
+  // Onboarding task templates
+  interface OnboardingTask { id: string; title: string; description: string; required: boolean; sortOrder: number; }
+  const [onboardingTasks, setOnboardingTasks] = useState<OnboardingTask[]>([]);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskRequired, setNewTaskRequired] = useState(true);
+  const [addingTask, setAddingTask] = useState(false);
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.allSettled([
@@ -204,7 +215,8 @@ function OrganizationTab() {
         welcomeHeading: string; welcomeSubtext: string; footerText: string;
         showPoweredBy: boolean; logoBase64: string;
       }>('/branding'),
-    ]).then(([settingsResult, brandingResult]) => {
+      api.get<{ data: { skillsMatchingEnabled: boolean } }>('/settings/features'),
+    ]).then(([settingsResult, brandingResult, featuresResult]) => {
       if (settingsResult.status === 'fulfilled') {
         const data = settingsResult.value;
         setForm((f) => ({
@@ -229,6 +241,17 @@ function OrganizationTab() {
           accentColor: d.accentColor, welcomeHeading: d.welcomeHeading,
           welcomeSubtext: d.welcomeSubtext, footerText: d.footerText, showPoweredBy: d.showPoweredBy,
         });
+      }
+      if (featuresResult.status === 'fulfilled') {
+        const fd = (featuresResult.value as any)?.data ?? {};
+        setSkillsMatchingEnabled(fd.skillsMatchingEnabled === true);
+        const onboardingOn = fd.onboardingWorkflowEnabled === true;
+        setOnboardingWorkflowEnabled(onboardingOn);
+        if (onboardingOn) {
+          api.get<{ data: OnboardingTask[] }>('/settings/onboarding-tasks')
+            .then((r) => setOnboardingTasks((r as any)?.data ?? []))
+            .catch(() => {});
+        }
       }
     }).finally(() => setLoading(false));
   }, []);
@@ -267,6 +290,74 @@ function OrganizationTab() {
       setSaveError((err as { message?: string })?.message || 'Failed to save settings.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleSkillsMatching = async () => {
+    const next = !skillsMatchingEnabled;
+    setSkillsMatchingEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { skillsMatchingEnabled: next });
+    } catch {
+      setSkillsMatchingEnabled(!next);
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleToggleOnboardingWorkflow = async () => {
+    const next = !onboardingWorkflowEnabled;
+    setOnboardingWorkflowEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { onboardingWorkflowEnabled: next });
+      if (next && onboardingTasks.length === 0) {
+        const r = await api.get<{ data: OnboardingTask[] }>('/settings/onboarding-tasks');
+        setOnboardingTasks((r as any)?.data ?? []);
+      }
+    } catch {
+      setOnboardingWorkflowEnabled(!next);
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleAddOnboardingTask = async () => {
+    if (!newTaskTitle.trim()) return;
+    setAddingTask(true);
+    try {
+      const r = await api.post<{ data: OnboardingTask }>('/settings/onboarding-tasks', {
+        title: newTaskTitle.trim(), required: newTaskRequired,
+      });
+      setOnboardingTasks((t) => [...t, (r as any).data]);
+      setNewTaskTitle('');
+      setNewTaskRequired(true);
+    } catch { /* ignore */ } finally {
+      setAddingTask(false);
+    }
+  };
+
+  const handleDeleteOnboardingTask = async (id: string) => {
+    setDeletingTaskId(id);
+    try {
+      await api.delete(`/settings/onboarding-tasks/${id}`);
+      setOnboardingTasks((t) => t.filter((x) => x.id !== id));
+    } catch { /* ignore */ } finally {
+      setDeletingTaskId(null);
+    }
+  };
+
+  const handleToggleTaskRequired = async (task: OnboardingTask) => {
+    const updated = { ...task, required: !task.required };
+    setOnboardingTasks((t) => t.map((x) => x.id === task.id ? updated : x));
+    try {
+      await api.put(`/settings/onboarding-tasks/${task.id}`, {
+        title: task.title, description: task.description,
+        required: updated.required, sortOrder: task.sortOrder,
+      });
+    } catch {
+      setOnboardingTasks((t) => t.map((x) => x.id === task.id ? task : x)); // revert
     }
   };
 
@@ -395,6 +486,110 @@ function OrganizationTab() {
           </Field>
         </div>
       </Card>
+
+      <Card className="p-6">
+        <SectionTitle title="Features" subtitle="Enable or disable optional platform features for your organization." />
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Zap className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Skills &amp; Interest Matching</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Auto-suggest volunteers for events based on their skills and tags matching the event&apos;s tags.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={skillsMatchingEnabled} onChange={handleToggleSkillsMatching} />
+          </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-success-100 dark:bg-success-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <CheckCircle2 className="w-4 h-4 text-success-600 dark:text-success-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Onboarding Workflow</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Require volunteers to complete a checklist of tasks before they become active. Configure tasks below.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={onboardingWorkflowEnabled} onChange={handleToggleOnboardingWorkflow} />
+          </div>
+        </div>
+        {savingFeatures && (
+          <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-3">Saving…</p>
+        )}
+      </Card>
+
+      {onboardingWorkflowEnabled && (
+        <Card className="p-6">
+          <SectionTitle
+            title="Onboarding Tasks"
+            subtitle="These tasks are assigned to every new volunteer. All required tasks must be completed before a volunteer is auto-activated."
+          />
+          <div className="space-y-2 mb-4">
+            {onboardingTasks.length === 0 && (
+              <p className="text-sm text-neutral-400 dark:text-neutral-500 italic text-center py-4">
+                No tasks yet — add one below.
+              </p>
+            )}
+            {onboardingTasks.map((task) => (
+              <div key={task.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-700">
+                <CheckCircle2 className="w-4 h-4 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
+                <span className="flex-1 text-sm text-neutral-900 dark:text-neutral-100">{task.title}</span>
+                <button
+                  onClick={() => handleToggleTaskRequired(task)}
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-colors ${
+                    task.required
+                      ? 'bg-warning-100 dark:bg-warning-900/40 text-warning-700 dark:text-warning-400 border-warning-200 dark:border-warning-800'
+                      : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-600'
+                  }`}
+                  title="Click to toggle required/optional"
+                >
+                  {task.required ? 'Required' : 'Optional'}
+                </button>
+                <button
+                  onClick={() => handleDeleteOnboardingTask(task.id)}
+                  disabled={deletingTaskId === task.id}
+                  className="p-1 rounded text-neutral-400 hover:text-danger-500 dark:hover:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-40"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2 items-center">
+            <input
+              type="text"
+              value={newTaskTitle}
+              onChange={(e) => setNewTaskTitle(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleAddOnboardingTask(); }}
+              placeholder="e.g., Sign waiver, Attend orientation, ID verified…"
+              className={inputClass + ' flex-1'}
+            />
+            <button
+              onClick={() => setNewTaskRequired((r) => !r)}
+              className={`shrink-0 text-xs font-medium px-3 py-2.5 rounded-lg border transition-colors ${
+                newTaskRequired
+                  ? 'bg-warning-50 dark:bg-warning-900/20 text-warning-700 dark:text-warning-400 border-warning-200 dark:border-warning-700'
+                  : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-600'
+              }`}
+              title="Toggle required/optional for new task"
+            >
+              {newTaskRequired ? 'Required' : 'Optional'}
+            </button>
+            <Button onClick={handleAddOnboardingTask} disabled={addingTask || !newTaskTitle.trim()}>
+              <Plus className="w-4 h-4 mr-1" />Add
+            </Button>
+          </div>
+          <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-3">
+            Volunteers with status <span className="font-medium">Pending</span> are auto-promoted to <span className="font-medium">Active</span> when all required tasks are checked off.
+          </p>
+        </Card>
+      )}
 
       {saveError && (
         <div className="flex items-center gap-2 text-sm text-danger-600 dark:text-danger-400 bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 rounded-lg px-3 py-2">

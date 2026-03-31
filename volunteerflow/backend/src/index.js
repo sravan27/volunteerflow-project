@@ -3259,6 +3259,79 @@ app.delete('/api/events/:id', requireAuth, async (req, res) => {
   }
 });
 
+// ── Suggested volunteers for an event (skills/interest matching) ───────────────
+
+app.get('/api/events/:id/suggested-volunteers', requireAuth, async (req, res) => {
+  try {
+    // Check feature flag
+    const { rows: fs } = await pool.query(
+      'SELECT skills_matching_enabled FROM org_settings WHERE id = $1', [req.orgId]);
+    if (!fs[0]?.skills_matching_enabled) {
+      return res.json({ success: true, data: [], featureDisabled: true });
+    }
+
+    // Fetch event tags
+    const { rows: evRows } = await pool.query(
+      'SELECT tags FROM events WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    if (!evRows.length) return res.status(404).json({ success: false, error: 'Event not found' });
+
+    const eventTags = (evRows[0].tags || []).map((t) => t.toLowerCase().trim()).filter(Boolean);
+
+    // Fetch active volunteers with their skills and tags
+    const { rows: vols } = await pool.query(
+      `SELECT id, first_name, last_name, email, avatar, skills, tags, status, hours_contributed
+       FROM volunteers
+       WHERE org_id = $1 AND status NOT IN ('INACTIVE','REJECTED')
+       ORDER BY first_name, last_name`,
+      [req.orgId]
+    );
+
+    // Score each volunteer: count overlapping terms between their skills+tags and event tags
+    const scored = vols.map((v) => {
+      const volTerms = [
+        ...(v.skills || []),
+        ...(v.tags || []),
+      ].map((t) => t.toLowerCase().trim()).filter(Boolean);
+
+      let score = 0;
+      const matchedOn = [];
+      for (const term of volTerms) {
+        if (eventTags.includes(term)) {
+          score++;
+          matchedOn.push(term);
+        }
+      }
+      return { v, score, matchedOn };
+    });
+
+    // If event has no tags, return all volunteers (score=0); otherwise filter to score>0
+    const results = eventTags.length > 0
+      ? scored.filter((s) => s.score > 0)
+      : scored;
+
+    results.sort((a, b) => b.score - a.score || a.v.first_name.localeCompare(b.v.first_name));
+
+    const data = results.slice(0, 50).map(({ v, score, matchedOn }) => ({
+      id:               v.id,
+      firstName:        v.first_name,
+      lastName:         v.last_name,
+      email:            v.email,
+      avatar:           v.avatar || '',
+      skills:           v.skills || [],
+      tags:             v.tags || [],
+      hoursContributed: v.hours_contributed || 0,
+      status:           v.status,
+      score,
+      matchedOn,
+    }));
+
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('GET /api/events/:id/suggested-volunteers error:', err.message);
+    res.status(500).json({ success: false, error: 'Internal server error' });
+  }
+});
+
 // ===== APPLICATIONS CRUD =====
 const APPS_JOIN_SQL = `
   SELECT a.*,
@@ -5638,8 +5711,9 @@ function mapOrgSettings(s) {
     logoUrl:          s.logo_url           || '',
     logoBase64:       s.logo_base64        || '',
     // Checkr API key is masked — only return whether it is set, not the actual value
-    checkrApiKeySet:  !!(s.checkr_api_key),
-    checkrPackage:    s.checkr_package     || 'tasker_standard',
+    checkrApiKeySet:        !!(s.checkr_api_key),
+    checkrPackage:          s.checkr_package          || 'tasker_standard',
+    skillsMatchingEnabled:  s.skills_matching_enabled === true,
   };
 }
 
@@ -5743,6 +5817,237 @@ app.put('/api/settings/volunteer-form', requireAuth, writeLimiter, async (req, r
     res.json({ success: true, data: { volunteerFormId: formId } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Feature flags ─────────────────────────────────────────────────────────────
+
+app.get('/api/settings/features', requireAuth, async (req, res) => {
+  try {
+    const s = await getOrgSettings(req.orgId);
+    res.json({ success: true, data: {
+      skillsMatchingEnabled:     s.skills_matching_enabled     === true,
+      onboardingWorkflowEnabled: s.onboarding_workflow_enabled === true,
+    }});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { skillsMatchingEnabled, onboardingWorkflowEnabled } = req.body;
+    const s = await getOrgSettings(req.orgId);
+    const nextSkills     = skillsMatchingEnabled     !== undefined ? skillsMatchingEnabled     === true : s.skills_matching_enabled     === true;
+    const nextOnboarding = onboardingWorkflowEnabled !== undefined ? onboardingWorkflowEnabled === true : s.onboarding_workflow_enabled === true;
+    await pool.query(
+      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         skills_matching_enabled     = EXCLUDED.skills_matching_enabled,
+         onboarding_workflow_enabled = EXCLUDED.onboarding_workflow_enabled,
+         updated_at                  = NOW()`,
+      [req.orgId, nextSkills, nextOnboarding]
+    );
+    logAudit({ req, category: 'settings', verb: 'updated', resource: 'Features',
+      detail: `features updated: skillsMatching=${nextSkills} onboardingWorkflow=${nextOnboarding}` });
+    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Onboarding task templates ──────────────────────────────────────────────────
+
+app.get('/api/settings/onboarding-tasks', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM onboarding_task_templates WHERE org_id=$1 ORDER BY sort_order, created_at',
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map((r) => ({
+      id: r.id, title: r.title, description: r.description,
+      required: r.required, sortOrder: r.sort_order, enabled: r.enabled,
+    }))});
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/settings/onboarding-tasks', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { title, description, required } = req.body;
+    if (!title || typeof title !== 'string' || !title.trim())
+      return res.status(400).json({ success: false, error: 'title is required' });
+    const { rows: countRows } = await pool.query(
+      'SELECT COALESCE(MAX(sort_order),0)+1 AS next FROM onboarding_task_templates WHERE org_id=$1', [req.orgId]);
+    const sortOrder = countRows[0]?.next ?? 0;
+    const id = 'otmpl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const { rows } = await pool.query(
+      `INSERT INTO onboarding_task_templates (id, org_id, title, description, required, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [id, req.orgId, title.trim().slice(0, 200), (description || '').trim().slice(0, 500),
+       required !== false, sortOrder]
+    );
+    const r = rows[0];
+    res.json({ success: true, data: { id: r.id, title: r.title, description: r.description,
+      required: r.required, sortOrder: r.sort_order, enabled: r.enabled } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/settings/onboarding-tasks/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { title, description, required, enabled, sortOrder } = req.body;
+    const { rows: existing } = await pool.query(
+      'SELECT id FROM onboarding_task_templates WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
+    const { rows } = await pool.query(
+      `UPDATE onboarding_task_templates
+       SET title=$1, description=$2, required=$3, enabled=$4, sort_order=$5
+       WHERE id=$6 AND org_id=$7 RETURNING *`,
+      [
+        (title || '').trim().slice(0, 200),
+        (description || '').trim().slice(0, 500),
+        required !== false,
+        enabled !== false,
+        sortOrder ?? 0,
+        req.params.id, req.orgId,
+      ]
+    );
+    const r = rows[0];
+    res.json({ success: true, data: { id: r.id, title: r.title, description: r.description,
+      required: r.required, sortOrder: r.sort_order, enabled: r.enabled } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/settings/onboarding-tasks/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query(
+      'DELETE FROM onboarding_task_templates WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Per-volunteer onboarding tasks ────────────────────────────────────────────
+
+// Lazily seeds tasks from template on first GET if feature is enabled and no tasks exist yet
+app.get('/api/volunteers/:id/onboarding', requireAuth, async (req, res) => {
+  try {
+    const volId = req.params.id;
+    const { rows: volCheck } = await pool.query(
+      'SELECT id FROM volunteers WHERE id=$1 AND org_id=$2', [volId, req.orgId]);
+    if (!volCheck.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+
+    // Check if already seeded
+    const { rows: existing } = await pool.query(
+      'SELECT * FROM volunteer_onboarding_tasks WHERE volunteer_id=$1 AND org_id=$2 ORDER BY created_at',
+      [volId, req.orgId]
+    );
+
+    if (!existing.length) {
+      // Lazy-seed from template
+      const { rows: templates } = await pool.query(
+        'SELECT * FROM onboarding_task_templates WHERE org_id=$1 AND enabled=true ORDER BY sort_order, created_at',
+        [req.orgId]
+      );
+      if (templates.length) {
+        const inserts = templates.map((t) => {
+          const tid = 'otask_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+          return pool.query(
+            `INSERT INTO volunteer_onboarding_tasks (id, org_id, volunteer_id, template_id, title, required)
+             VALUES ($1,$2,$3,$4,$5,$6)`,
+            [tid, req.orgId, volId, t.id, t.title, t.required]
+          );
+        });
+        await Promise.all(inserts);
+      }
+      const { rows: seeded } = await pool.query(
+        'SELECT * FROM volunteer_onboarding_tasks WHERE volunteer_id=$1 AND org_id=$2 ORDER BY created_at',
+        [volId, req.orgId]
+      );
+      return res.json({ success: true, data: seeded.map(mapOnboardingTask) });
+    }
+
+    res.json({ success: true, data: existing.map(mapOnboardingTask) });
+  } catch (err) {
+    console.error('GET /api/volunteers/:id/onboarding error:', err.message);
+    res.status(500).json({ success: false, error: 'Internal server error' });
+  }
+});
+
+function mapOnboardingTask(r) {
+  return {
+    id:          r.id,
+    templateId:  r.template_id,
+    title:       r.title,
+    required:    r.required,
+    completed:   r.completed,
+    completedAt: r.completed_at,
+    completedBy: r.completed_by,
+  };
+}
+
+app.put('/api/volunteers/:id/onboarding/:taskId', requireAuth, async (req, res) => {
+  try {
+    const { completed } = req.body;
+    const volId  = req.params.id;
+    const taskId = req.params.taskId;
+
+    const { rows: taskRows } = await pool.query(
+      'SELECT * FROM volunteer_onboarding_tasks WHERE id=$1 AND volunteer_id=$2 AND org_id=$3',
+      [taskId, volId, req.orgId]
+    );
+    if (!taskRows.length) return res.status(404).json({ success: false, error: 'Task not found' });
+
+    const now        = completed ? new Date() : null;
+    const completedBy = completed ? req.user.sub : null;
+    await pool.query(
+      `UPDATE volunteer_onboarding_tasks
+       SET completed=$1, completed_at=$2, completed_by=$3
+       WHERE id=$4`,
+      [completed === true, now, completedBy, taskId]
+    );
+
+    // Auto-activate volunteer if all REQUIRED tasks are now complete
+    let autoActivated = false;
+    if (completed) {
+      const { rows: allTasks } = await pool.query(
+        'SELECT required, completed FROM volunteer_onboarding_tasks WHERE volunteer_id=$1 AND org_id=$2',
+        [volId, req.orgId]
+      );
+      const requiredTasks = allTasks.filter((t) => t.required);
+      if (requiredTasks.length > 0 && requiredTasks.every((t) => t.id === taskId ? true : t.completed)) {
+        // Re-query to get the freshly updated row
+        const { rows: freshTasks } = await pool.query(
+          'SELECT required, completed FROM volunteer_onboarding_tasks WHERE volunteer_id=$1 AND org_id=$2',
+          [volId, req.orgId]
+        );
+        if (freshTasks.filter((t) => t.required).every((t) => t.completed)) {
+          const { rows: volRows } = await pool.query(
+            "SELECT status FROM volunteers WHERE id=$1", [volId]);
+          if (volRows[0]?.status === 'PENDING') {
+            await pool.query(
+              "UPDATE volunteers SET status='active' WHERE id=$1", [volId]);
+            autoActivated = true;
+            logAudit({ req, category: 'volunteer', verb: 'updated', resource: volId,
+              detail: 'Auto-activated: all required onboarding tasks completed' });
+          }
+        }
+      }
+    }
+
+    const { rows: updated } = await pool.query(
+      'SELECT * FROM volunteer_onboarding_tasks WHERE id=$1', [taskId]);
+    res.json({ success: true, data: mapOnboardingTask(updated[0]), autoActivated });
+  } catch (err) {
+    console.error('PUT /api/volunteers/:id/onboarding/:taskId error:', err.message);
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 

@@ -43,6 +43,8 @@ import {
   Upload,
   RefreshCw,
   LayoutList,
+  Zap,
+  ExternalLink,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -1188,6 +1190,33 @@ export default function Events() {
   const [orgVolunteerTags, setOrgVolunteerTags] = useState<string[]>([]);
   const [leadTagInput, setLeadTagInput] = useState('');
   const [showLeadTagDropdown, setShowLeadTagDropdown] = useState(false);
+
+  // Skills matching
+  interface SuggestedVolunteer {
+    id: string; firstName: string; lastName: string; email: string;
+    avatar: string; skills: string[]; tags: string[];
+    hoursContributed: number; status: string; score: number; matchedOn: string[];
+  }
+  const [skillsMatchingEnabled, setSkillsMatchingEnabled] = useState(false);
+  const [suggestedVolunteers, setSuggestedVolunteers] = useState<SuggestedVolunteer[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+
+  // Load feature flag once
+  useEffect(() => {
+    api.get<{ data: { skillsMatchingEnabled: boolean } }>('/settings/features')
+      .then((r) => setSkillsMatchingEnabled((r as any)?.data?.skillsMatchingEnabled === true))
+      .catch(() => {});
+  }, []);
+
+  // Load suggestions when opening an event detail
+  useEffect(() => {
+    if (!activeEvent || !skillsMatchingEnabled) { setSuggestedVolunteers([]); return; }
+    setLoadingSuggestions(true);
+    api.get<{ data: SuggestedVolunteer[] }>(`/events/${activeEvent.id}/suggested-volunteers`)
+      .then((r) => setSuggestedVolunteers((r as any)?.data ?? []))
+      .catch(() => setSuggestedVolunteers([]))
+      .finally(() => setLoadingSuggestions(false));
+  }, [activeEvent?.id, skillsMatchingEnabled]);
 
   // Fetch locations for badge display
   useEffect(() => {
@@ -2731,6 +2760,80 @@ export default function Events() {
             )}
           </Card>
         </div>
+
+        {/* Suggested volunteers */}
+        {skillsMatchingEnabled && (
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <Zap className="w-4 h-4 text-primary-500" />
+              <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Suggested Volunteers</h2>
+              {!loadingSuggestions && (
+                <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                  {suggestedVolunteers.length === 0
+                    ? activeEvent.tags.length === 0 ? '— add tags to the event to match' : '— no matches'
+                    : `${suggestedVolunteers.length} match${suggestedVolunteers.length !== 1 ? 'es' : ''}`}
+                </span>
+              )}
+            </div>
+            <Card className="p-4">
+              {loadingSuggestions ? (
+                <div className="flex items-center gap-2 py-4 justify-center">
+                  <div className="w-4 h-4 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-sm text-neutral-500 dark:text-neutral-400">Finding matches…</span>
+                </div>
+              ) : suggestedVolunteers.length === 0 ? (
+                <p className="text-sm text-neutral-500 dark:text-neutral-400 text-center py-4">
+                  {activeEvent.tags.length === 0
+                    ? 'Add tags to this event to automatically match volunteers with relevant skills.'
+                    : 'No volunteers with matching skills or tags found.'}
+                </p>
+              ) : (
+                <div className="divide-y divide-neutral-100 dark:divide-neutral-700">
+                  {suggestedVolunteers.map((v) => (
+                    <div key={v.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                      {v.avatar ? (
+                        <img src={v.avatar} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center flex-shrink-0 text-xs font-semibold text-primary-600 dark:text-primary-400">
+                          {v.firstName[0]}{v.lastName[0]}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                          {v.firstName} {v.lastName}
+                        </p>
+                        <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">{v.email}</p>
+                        {v.matchedOn.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {v.matchedOn.map((t) => (
+                              <span key={t} className="px-1.5 py-0.5 bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 text-[10px] rounded font-medium">
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {v.score > 0 && (
+                          <span className="text-xs font-semibold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded-full">
+                            {v.score} match{v.score !== 1 ? 'es' : ''}
+                          </span>
+                        )}
+                        <a
+                          href={`/volunteers/${v.id}`}
+                          className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+                          title="View volunteer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
 
         {/* Internal notes */}
         {activeEvent.notes && (
