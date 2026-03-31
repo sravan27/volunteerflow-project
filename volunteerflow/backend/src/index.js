@@ -1909,6 +1909,98 @@ app.get('/api/reports/custom', requireAuth, async (req, res) => {
   }
 });
 
+// ── Report Schedules CRUD ─────────────────────────────────────────────────
+
+app.get('/api/report-schedules', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT * FROM report_schedules WHERE org_id = $1 ORDER BY created_at`,
+      [req.orgId]
+    );
+    res.json({ data: rows });
+  } catch (err) {
+    console.error('GET /api/report-schedules error:', err.message);
+    res.status(500).json({ error: 'Failed to fetch schedules' });
+  }
+});
+
+app.post('/api/report-schedules', requireAuth, async (req, res) => {
+  try {
+    const { name, frequency, day_of_week, day_of_month, hour, report_type, fields, filters, recipients, enabled } = req.body;
+    const id = require('crypto').randomUUID();
+    const { rows } = await pool.query(
+      `INSERT INTO report_schedules
+         (id, org_id, name, frequency, day_of_week, day_of_month, hour, report_type, fields, filters, recipients, enabled)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       RETURNING *`,
+      [
+        id, req.orgId,
+        name || 'Scheduled Report',
+        frequency || 'weekly',
+        day_of_week ?? 1,
+        day_of_month ?? 1,
+        hour ?? 8,
+        report_type || 'session',
+        fields || [],
+        JSON.stringify(filters || {}),
+        recipients || [],
+        enabled !== false,
+      ]
+    );
+    res.status(201).json({ data: rows[0] });
+  } catch (err) {
+    console.error('POST /api/report-schedules error:', err.message);
+    res.status(500).json({ error: 'Failed to create schedule' });
+  }
+});
+
+app.patch('/api/report-schedules/:id', requireAuth, async (req, res) => {
+  try {
+    const { name, frequency, day_of_week, day_of_month, hour, report_type, fields, filters, recipients, enabled } = req.body;
+    const { rows } = await pool.query(
+      `UPDATE report_schedules SET
+         name         = COALESCE($1,  name),
+         frequency    = COALESCE($2,  frequency),
+         day_of_week  = COALESCE($3,  day_of_week),
+         day_of_month = COALESCE($4,  day_of_month),
+         hour         = COALESCE($5,  hour),
+         report_type  = COALESCE($6,  report_type),
+         fields       = COALESCE($7,  fields),
+         filters      = COALESCE($8,  filters),
+         recipients   = COALESCE($9,  recipients),
+         enabled      = COALESCE($10, enabled),
+         updated_at   = NOW()
+       WHERE id = $11 AND org_id = $12
+       RETURNING *`,
+      [
+        name, frequency, day_of_week, day_of_month, hour,
+        report_type, fields,
+        filters !== undefined ? JSON.stringify(filters) : null,
+        recipients, enabled,
+        req.params.id, req.orgId,
+      ]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Schedule not found' });
+    res.json({ data: rows[0] });
+  } catch (err) {
+    console.error('PATCH /api/report-schedules/:id error:', err.message);
+    res.status(500).json({ error: 'Failed to update schedule' });
+  }
+});
+
+app.delete('/api/report-schedules/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query(
+      'DELETE FROM report_schedules WHERE id = $1 AND org_id = $2',
+      [req.params.id, req.orgId]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('DELETE /api/report-schedules/:id error:', err.message);
+    res.status(500).json({ error: 'Failed to delete schedule' });
+  }
+});
+
 // ===== BACKGROUND CHECKS (Checkr + Sterling) =====
 
 // ── Checkr helper ─────────────────────────────────────────────────────────────
@@ -9488,6 +9580,17 @@ app.post('/api/internal/cron/auto-reminders', requireInternalSecret, async (req,
   }
 });
 
+// Called by pg_cron every hour — sends scheduled report emails
+app.post('/api/internal/cron/scheduled-reports', requireInternalSecret, async (req, res) => {
+  try {
+    await processScheduledReports();
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[cron] scheduled-reports error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ===== 404 HANDLER =====
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'Route not found' });
@@ -9661,6 +9764,153 @@ async function processAutoReminders() {
   }
 }
 
+async function processScheduledReports() {
+  try {
+    const { rows: schedules } = await pool.query(
+      `SELECT * FROM report_schedules WHERE enabled = true`
+    );
+    if (!schedules.length) return;
+
+    const now      = new Date();
+    const nowHour  = now.getUTCHours();
+    const nowDay   = now.getUTCDay();   // 0 = Sunday
+    const nowDate  = now.getUTCDate();  // 1–31
+
+    for (const sched of schedules) {
+      // Time-of-day gate
+      if (sched.hour !== nowHour) continue;
+      // Day-of-week / day-of-month gate
+      if (sched.frequency === 'weekly'  && sched.day_of_week  !== nowDay)  continue;
+      if (sched.frequency === 'monthly' && sched.day_of_month !== nowDate) continue;
+      // Skip if already sent in the last 23 h (prevents double-send on cron overlap)
+      if (sched.last_sent_at && (now - new Date(sched.last_sent_at)) < 23 * 3600 * 1000) continue;
+      if (!sched.recipients?.length) continue;
+
+      // Date range — use stored filters.from/to or derive from frequency
+      const filters  = sched.filters || {};
+      const days     = sched.frequency === 'monthly' ? 30 : 7;
+      const fromDate = filters.from || new Date(now - days * 86400 * 1000).toISOString().slice(0, 10);
+      const toDate   = filters.to   || now.toISOString().slice(0, 10);
+
+      // Build parameterised WHERE (mirrors GET /api/reports/custom)
+      const conditions = ['h.org_id = $1'];
+      const params     = [sched.org_id];
+      let   idx        = 2;
+      conditions.push(`h.date >= $${idx++}`); params.push(fromDate);
+      conditions.push(`h.date <= $${idx++}`); params.push(toDate);
+      if (filters.status && filters.status !== 'all') {
+        conditions.push(`h.status = $${idx++}`); params.push(filters.status);
+      }
+      if (filters.category) {
+        conditions.push(`COALESCE(e.category,'Uncategorized') ILIKE $${idx++}`);
+        params.push(`%${filters.category}%`);
+      }
+      const where = conditions.join(' AND ');
+      const type  = sched.report_type || 'session';
+      let rows    = [];
+
+      if (type === 'session') {
+        const r = await pool.query(`
+          SELECT v.first_name||' '||v.last_name AS volunteer_name, v.email AS volunteer_email,
+                 COALESCE(e.title,'(no event)') AS event_name,
+                 COALESCE(e.category,'Uncategorized') AS category,
+                 h.date::text AS date, h.hours_logged AS hours, h.status
+          FROM volunteer_hours_log h
+          JOIN volunteers v ON v.id = h.volunteer_id
+          LEFT JOIN events e ON e.id = h.event_id
+          WHERE ${where} ORDER BY h.date DESC LIMIT 500`, params);
+        rows = r.rows;
+      } else if (type === 'volunteer') {
+        const minH = parseFloat(filters.min_hours) || 0;
+        const r = await pool.query(`
+          SELECT v.first_name||' '||v.last_name AS volunteer_name, v.email AS volunteer_email,
+                 ROUND(SUM(h.hours_logged)::numeric,2) AS total_hours,
+                 COUNT(h.id)::int AS session_count,
+                 MIN(h.date)::text AS first_session, MAX(h.date)::text AS last_session
+          FROM volunteer_hours_log h
+          JOIN volunteers v ON v.id = h.volunteer_id
+          LEFT JOIN events e ON e.id = h.event_id
+          WHERE ${where}
+          GROUP BY v.id, v.first_name, v.last_name, v.email
+          HAVING SUM(h.hours_logged) >= $${idx}
+          ORDER BY total_hours DESC LIMIT 500`, [...params, minH]);
+        rows = r.rows;
+      } else if (type === 'event') {
+        const r = await pool.query(`
+          SELECT COALESCE(e.title,'(no event)') AS event_name,
+                 COALESCE(e.category,'Uncategorized') AS category,
+                 MIN(h.date)::text AS date,
+                 ROUND(SUM(h.hours_logged)::numeric,2) AS total_hours,
+                 COUNT(DISTINCT h.volunteer_id)::int AS volunteer_count,
+                 COUNT(h.id)::int AS session_count
+          FROM volunteer_hours_log h
+          LEFT JOIN events e ON e.id = h.event_id
+          WHERE ${where}
+          GROUP BY e.id, e.title, e.category ORDER BY total_hours DESC LIMIT 500`, params);
+        rows = r.rows;
+      } else {
+        const r = await pool.query(`
+          SELECT COALESCE(e.category,'Uncategorized') AS category,
+                 ROUND(SUM(h.hours_logged)::numeric,2) AS total_hours,
+                 COUNT(DISTINCT h.volunteer_id)::int AS volunteer_count,
+                 COUNT(h.id)::int AS session_count
+          FROM volunteer_hours_log h
+          LEFT JOIN events e ON e.id = h.event_id
+          WHERE ${where}
+          GROUP BY COALESCE(e.category,'Uncategorized') ORDER BY total_hours DESC`, params);
+        rows = r.rows;
+      }
+
+      // Org info for sender
+      const orgCfg   = await getOrgSettings(sched.org_id);
+      const orgName  = (orgCfg?.org_name || orgCfg?.email_from_name || '').trim() || 'VolunteerFlow';
+      const emailFrom = buildFrom(orgCfg);
+
+      // Build HTML table
+      const cols   = sched.fields?.length ? sched.fields : (rows.length ? Object.keys(rows[0]) : []);
+      const labels = cols.map(f => f.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+      const thStyle = `text-align:left;padding:8px 10px;background:#f5f5f5;border-bottom:2px solid #ddd;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#555`;
+      const tdStyle = `padding:6px 10px;border-bottom:1px solid #eee;font-size:13px`;
+
+      const tableRows = rows.slice(0, 500).map(row =>
+        `<tr>${cols.map(f => `<td style="${tdStyle}">${row[f] ?? ''}</td>`).join('')}</tr>`
+      ).join('');
+
+      const totalHours =
+        type === 'session'   ? rows.reduce((s, r) => s + (parseFloat(r.hours)       || 0), 0).toFixed(1)
+        : type === 'volunteer' ? rows.reduce((s, r) => s + (parseFloat(r.total_hours) || 0), 0).toFixed(1)
+        : null;
+
+      const html = `
+<div style="font-family:sans-serif;max-width:700px;margin:0 auto;color:#1a1a1a">
+  <h2 style="margin-bottom:4px">${sched.name}</h2>
+  <p style="color:#666;margin-top:0">Period: <strong>${fromDate}</strong> to <strong>${toDate}</strong> &middot; Sent by ${orgName}</p>
+  ${totalHours !== null ? `<p style="color:#444">Total hours: <strong>${totalHours} h</strong></p>` : ''}
+  ${rows.length === 0
+    ? `<p style="color:#999;padding:20px 0">No data found for this period.</p>`
+    : `<table style="width:100%;border-collapse:collapse">
+        <thead><tr>${labels.map(l => `<th style="${thStyle}">${l}</th>`).join('')}</tr></thead>
+        <tbody>${tableRows}</tbody>
+       </table>`}
+  ${rows.length >= 500 ? `<p style="color:#999;font-size:12px;margin-top:8px">Showing first 500 records. Log in to see full data.</p>` : ''}
+  <p style="color:#bbb;font-size:11px;margin-top:24px">Automated report &mdash; manage schedules in your VolunteerFlow dashboard.</p>
+</div>`;
+
+      const subject = `${sched.name} \u2014 ${fromDate} to ${toDate}`;
+      for (const email of sched.recipients) {
+        await sendEmail({ to: email, subject, html, from: emailFrom });
+      }
+      await pool.query(
+        `UPDATE report_schedules SET last_sent_at = NOW() WHERE id = $1`,
+        [sched.id]
+      );
+      console.log(`[ScheduledReport] "${sched.name}" \u2192 ${sched.recipients.length} recipients (${rows.length} rows)`);
+    }
+  } catch (err) {
+    console.error('[ScheduledReport] Error:', err.message);
+  }
+}
+
 // ===== STARTUP =====
 async function start() {
   try {
@@ -9670,8 +9920,8 @@ async function start() {
       if (NODE_ENV !== 'test') {
         
         processAutoReminders(); // also run once immediately on startup
-        
         processScheduledMessages(); // also run once immediately on startup
+        processScheduledReports(); // check on startup in case cron was missed
       }
     });
   } catch (err) {

@@ -1315,6 +1315,27 @@ async function initDb() {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_swap_requests_org    ON shift_swap_requests(org_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_swap_requests_event  ON shift_swap_requests(event_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_swap_requests_req    ON shift_swap_requests(requester_id)`);
+    // ── Report Schedules ──────────────────────────────────────────────────────
+    await client.query(`
+CREATE TABLE IF NOT EXISTS report_schedules (
+id           TEXT        PRIMARY KEY,
+org_id       TEXT        NOT NULL,
+name         TEXT        NOT NULL DEFAULT 'Scheduled Report',
+frequency    TEXT        NOT NULL DEFAULT 'weekly',
+day_of_week  INTEGER     NOT NULL DEFAULT 1,
+day_of_month INTEGER     NOT NULL DEFAULT 1,
+hour         INTEGER     NOT NULL DEFAULT 8,
+report_type  TEXT        NOT NULL DEFAULT 'session',
+fields       TEXT[]      NOT NULL DEFAULT ARRAY[]::TEXT[],
+filters      JSONB       NOT NULL DEFAULT '{}',
+recipients   TEXT[]      NOT NULL DEFAULT ARRAY[]::TEXT[],
+enabled      BOOLEAN     NOT NULL DEFAULT TRUE,
+last_sent_at TIMESTAMPTZ,
+created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_report_schedules_org ON report_schedules(org_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

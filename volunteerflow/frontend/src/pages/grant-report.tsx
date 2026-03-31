@@ -14,6 +14,13 @@ import {
   AlertCircle,
   BarChart2,
   Filter,
+  Bell,
+  Plus,
+  Trash2,
+  Pencil,
+  Mail,
+  Clock,
+  X,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -61,6 +68,22 @@ interface FieldDef {
   key: string;
   label: string;
   fmt?: (v: unknown) => string;
+}
+
+interface ReportSchedule {
+  id: string;
+  name: string;
+  frequency: 'weekly' | 'monthly';
+  day_of_week: number;
+  day_of_month: number;
+  hour: number;
+  report_type: ReportType;
+  fields: string[];
+  filters: Record<string, string>;
+  recipients: string[];
+  enabled: boolean;
+  last_sent_at: string | null;
+  created_at: string;
 }
 
 interface CustomResult {
@@ -679,10 +702,265 @@ function CustomBuilderPanel() {
   );
 }
 
+// ─── Scheduled Reports Panel ──────────────────────────────────────────────────
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const fmtHour = (h: number) => h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`;
+const fmtLastSent = (s: string | null) =>
+  s ? new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Never';
+
+const EMPTY_FORM = {
+  name: '',
+  frequency: 'weekly' as 'weekly' | 'monthly',
+  day_of_week: 1,
+  day_of_month: 1,
+  hour: 8,
+  report_type: 'session' as ReportType,
+  recipients: '',
+};
+
+function ScheduledPanel() {
+  const [schedules, setSchedules]   = useState<ReportSchedule[]>([]);
+  const [loading, setLoading]       = useState(true);
+  const [showForm, setShowForm]     = useState(false);
+  const [editId, setEditId]         = useState<string | null>(null);
+  const [saving, setSaving]         = useState(false);
+  const [form, setForm]             = useState(EMPTY_FORM);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const r = await api.get<{ data: ReportSchedule[] }>('/report-schedules');
+      setSchedules(r.data ?? []);
+    } catch { /* ignore */ } finally { setLoading(false); }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const openNew = () => { setForm(EMPTY_FORM); setEditId(null); setShowForm(true); };
+  const openEdit = (s: ReportSchedule) => {
+    setForm({
+      name: s.name,
+      frequency: s.frequency,
+      day_of_week: s.day_of_week,
+      day_of_month: s.day_of_month,
+      hour: s.hour,
+      report_type: s.report_type,
+      recipients: s.recipients.join(', '),
+    });
+    setEditId(s.id);
+    setShowForm(true);
+  };
+
+  const save = async () => {
+    const recipients = form.recipients.split(/[\s,]+/).map(e => e.trim()).filter(Boolean);
+    if (!form.name.trim() || !recipients.length) return;
+    setSaving(true);
+    try {
+      const body = { ...form, recipients };
+      if (editId) {
+        await api.patch(`/report-schedules/${editId}`, body);
+      } else {
+        await api.post('/report-schedules', body);
+      }
+      setShowForm(false);
+      load();
+    } catch { /* ignore */ } finally { setSaving(false); }
+  };
+
+  const toggle = async (s: ReportSchedule) => {
+    await api.patch(`/report-schedules/${s.id}`, { enabled: !s.enabled });
+    setSchedules(prev => prev.map(x => x.id === s.id ? { ...x, enabled: !x.enabled } : x));
+  };
+
+  const del = async (id: string) => {
+    if (!confirm('Delete this scheduled report?')) return;
+    await api.delete(`/report-schedules/${id}`);
+    setSchedules(prev => prev.filter(x => x.id !== id));
+  };
+
+  const set = (k: keyof typeof EMPTY_FORM, v: unknown) =>
+    setForm(f => ({ ...f, [k]: v }));
+
+  const labelCls = 'block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1';
+  const inp = 'w-full px-3 py-2 text-sm rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          Automatically email reports to recipients on a weekly or monthly schedule.
+        </p>
+        {!showForm && (
+          <Button onClick={openNew} className="flex items-center gap-2 text-sm">
+            <Plus className="w-4 h-4" /> New Schedule
+          </Button>
+        )}
+      </div>
+
+      {/* Form */}
+      {showForm && (
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              {editId ? 'Edit Schedule' : 'New Scheduled Report'}
+            </h3>
+            <button onClick={() => setShowForm(false)}>
+              <X className="w-4 h-4 text-neutral-400 hover:text-neutral-600" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            {/* Name */}
+            <div className="col-span-2">
+              <label className={labelCls}>Report name</label>
+              <input className={inp} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Weekly Volunteer Summary" />
+            </div>
+
+            {/* Frequency */}
+            <div>
+              <label className={labelCls}>Frequency</label>
+              <select className={inp} value={form.frequency} onChange={e => set('frequency', e.target.value)}>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </div>
+
+            {/* Day */}
+            <div>
+              <label className={labelCls}>{form.frequency === 'weekly' ? 'Day of week' : 'Day of month'} (UTC)</label>
+              {form.frequency === 'weekly' ? (
+                <select className={inp} value={form.day_of_week} onChange={e => set('day_of_week', Number(e.target.value))}>
+                  {DAY_NAMES.map((d, i) => <option key={i} value={i}>{d}</option>)}
+                </select>
+              ) : (
+                <select className={inp} value={form.day_of_month} onChange={e => set('day_of_month', Number(e.target.value))}>
+                  {Array.from({ length: 28 }, (_, i) => i + 1).map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              )}
+            </div>
+
+            {/* Hour */}
+            <div>
+              <label className={labelCls}>Send time (UTC)</label>
+              <select className={inp} value={form.hour} onChange={e => set('hour', Number(e.target.value))}>
+                {Array.from({ length: 24 }, (_, i) => i).map(h => <option key={h} value={h}>{fmtHour(h)}</option>)}
+              </select>
+            </div>
+
+            {/* Report type */}
+            <div>
+              <label className={labelCls}>Report type</label>
+              <select className={inp} value={form.report_type} onChange={e => set('report_type', e.target.value)}>
+                <option value="session">Session Log</option>
+                <option value="volunteer">Volunteer Summary</option>
+                <option value="event">Event Summary</option>
+                <option value="category">Category Summary</option>
+              </select>
+            </div>
+
+            {/* Recipients */}
+            <div className="col-span-2">
+              <label className={labelCls}>Recipients (comma-separated emails)</label>
+              <input className={inp} value={form.recipients} onChange={e => set('recipients', e.target.value)}
+                placeholder="grants@org.com, director@org.com" />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 mt-4">
+            <Button onClick={save} disabled={saving} className="text-sm">
+              {saving ? 'Saving…' : editId ? 'Save Changes' : 'Create Schedule'}
+            </Button>
+            <Button variant="secondary" onClick={() => setShowForm(false)} className="text-sm">Cancel</Button>
+          </div>
+        </Card>
+      )}
+
+      {/* List */}
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2].map(i => <div key={i} className="h-20 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />)}
+        </div>
+      ) : schedules.length === 0 && !showForm ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-4">
+            <Bell className="w-7 h-7 text-primary-500" />
+          </div>
+          <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 mb-1">No scheduled reports yet</p>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-xs">
+            Create a schedule to automatically email reports to your team or grant managers.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {schedules.map(s => (
+            <Card key={s.id}>
+              <div className="flex items-start gap-3">
+                {/* Enable toggle */}
+                <button
+                  onClick={() => toggle(s)}
+                  className={`mt-0.5 w-10 h-5.5 relative rounded-full transition-colors shrink-0 ${s.enabled ? 'bg-primary-600' : 'bg-neutral-300 dark:bg-neutral-600'}`}
+                  style={{ width: 36, height: 20 }}
+                  title={s.enabled ? 'Disable' : 'Enable'}
+                >
+                  <span
+                    className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform"
+                    style={{ transform: s.enabled ? 'translateX(16px)' : 'translateX(0)' }}
+                  />
+                </button>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{s.name}</span>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full uppercase tracking-wide ${s.enabled ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-500'}`}>
+                      {s.enabled ? 'Active' : 'Paused'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 flex-wrap">
+                    <span className="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
+                      <Clock className="w-3 h-3" />
+                      {s.frequency === 'weekly'
+                        ? `Weekly · ${DAY_NAMES[s.day_of_week]} at ${fmtHour(s.hour)} UTC`
+                        : `Monthly · Day ${s.day_of_month} at ${fmtHour(s.hour)} UTC`}
+                    </span>
+                    <span className="text-xs text-neutral-400 dark:text-neutral-500 capitalize">{s.report_type.replace('_', ' ')}</span>
+                    <span className="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
+                      <Mail className="w-3 h-3" />
+                      {s.recipients.length} {s.recipients.length === 1 ? 'recipient' : 'recipients'}
+                    </span>
+                    <span className="text-xs text-neutral-400 dark:text-neutral-500">
+                      Last sent: {fmtLastSent(s.last_sent_at)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => openEdit(s)}
+                    className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => del(s.id)}
+                    className="p-1.5 rounded-lg text-neutral-400 hover:text-danger-600 dark:hover:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function GrantReportPage() {
-  const [tab, setTab]         = useState<'grant' | 'custom'>('grant');
+  const [tab, setTab]         = useState<'grant' | 'custom' | 'scheduled'>('grant');
   const [from, setFrom]       = useState(THIS_YEAR_START);
   const [to, setTo]           = useState(TODAY);
   const [loading, setLoading] = useState(false);
@@ -765,6 +1043,12 @@ export default function GrantReportPage() {
             >
               <BarChart2 className="w-4 h-4" /> Custom Builder
             </button>
+            <button
+              onClick={() => setTab('scheduled')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${tab === 'scheduled' ? activeTab : inactiveTab}`}
+            >
+              <Bell className="w-4 h-4" /> Scheduled
+            </button>
           </div>
 
           {/* ── Grant Report tab ── */}
@@ -836,6 +1120,9 @@ export default function GrantReportPage() {
 
           {/* ── Custom Builder tab ── */}
           {tab === 'custom' && <CustomBuilderPanel />}
+
+          {/* ── Scheduled tab ── */}
+          {tab === 'scheduled' && <ScheduledPanel />}
 
         </div>
       </PlanGate>
