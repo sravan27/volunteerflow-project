@@ -29,6 +29,7 @@ import {
   ClipboardList,
   ArrowLeftRight,
   AlertTriangle,
+  Layers,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -78,6 +79,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' },
   { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight },
   { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
+  { name: 'Programs', href: '/programs', icon: Layers },
   { name: 'Incidents', href: '/incidents', icon: AlertTriangle },
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },

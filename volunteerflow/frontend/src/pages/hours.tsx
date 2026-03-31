@@ -30,6 +30,8 @@ interface HoursEntry {
   event_id: string | null;
   event_name: string | null;
   event_category: string | null;
+  program_id: string | null;
+  program_name: string | null;
   date: string;
   hours_logged: number;
   check_in: string;
@@ -39,7 +41,8 @@ interface HoursEntry {
 }
 
 interface VolunteerOption { id: string; name: string; avatar?: string; }
-interface EventOption    { id: string; name: string; }
+interface EventOption     { id: string; name: string; }
+interface ProgramOption   { id: string; name: string; }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -237,11 +240,13 @@ export default function HoursPage() {
   const [entries, setEntries]               = useState<HoursEntry[]>([]);
   const [volunteers, setVolunteers]         = useState<VolunteerOption[]>([]);
   const [events, setEvents]                 = useState<EventOption[]>([]);
+  const [programs, setPrograms]             = useState<ProgramOption[]>([]);
   const [loading, setLoading]               = useState(true);
   const [showModal, setShowModal]           = useState(false);
   const [editEntry, setEditEntry]           = useState<HoursEntry | undefined>();
   const [search, setSearch]                 = useState('');
   const [filterEvent, setFilterEvent]       = useState('');
+  const [filterProgram, setFilterProgram]   = useState('');
   const [filterStatus, setFilterStatus]     = useState('');
   const [toast, setToast]                   = useState('');
 
@@ -258,19 +263,22 @@ export default function HoursPage() {
     Promise.all([
       api.get<{ volunteers: { id: string; first_name: string; last_name: string; avatar: string }[] }>('/volunteers?limit=500'),
       api.get<{ events: { id: string; title: string }[] }>('/events?limit=500'),
+      api.get<{ data: { id: string; name: string }[] }>('/programs'),
       loadHours(),
-    ]).then(([volData, evtData]) => {
+    ]).then(([volData, evtData, progData]) => {
       setVolunteers((volData as any).volunteers?.map((v: any) => ({ id: v.id, name: `${v.first_name} ${v.last_name}`, avatar: v.avatar })) ?? []);
       setEvents((evtData as any).events?.map((e: any) => ({ id: e.id, name: e.title })) ?? []);
+      setPrograms((progData as any).data ?? []);
     }).finally(() => setLoading(false));
   }, []);
 
   const filtered = useMemo(() => entries.filter((e) => {
     if (search && !e.volunteer_name?.toLowerCase().includes(search.toLowerCase()) && !e.event_name?.toLowerCase().includes(search.toLowerCase())) return false;
     if (filterEvent && e.event_id !== filterEvent) return false;
+    if (filterProgram && e.program_id !== filterProgram) return false;
     if (filterStatus && e.status !== filterStatus) return false;
     return true;
-  }), [entries, search, filterEvent, filterStatus]);
+  }), [entries, search, filterEvent, filterProgram, filterStatus]);
 
   const totalHours     = entries.reduce((s, e) => s + Number(e.hours_logged), 0);
   const confirmedHours = entries.filter((e) => e.status === 'confirmed').reduce((s, e) => s + Number(e.hours_logged), 0);
@@ -432,6 +440,16 @@ export default function HoursPage() {
                 <option value="">All events</option>
                 {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
+              {programs.length > 0 && (
+                <select
+                  value={filterProgram}
+                  onChange={(e) => setFilterProgram(e.target.value)}
+                  className="px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                >
+                  <option value="">All programs</option>
+                  {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              )}
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
@@ -457,6 +475,7 @@ export default function HoursPage() {
                       <tr className="border-b border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/50">
                         <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-neutral-400">Volunteer</th>
                         <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-neutral-400">Event</th>
+                        {programs.length > 0 && <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-neutral-400">Program</th>}
                         <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-neutral-400">Date</th>
                         <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-neutral-400">Check-in/out</th>
                         <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-wider text-neutral-400">Hours</th>
@@ -467,7 +486,7 @@ export default function HoursPage() {
                     <tbody>
                       {filtered.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="px-4 py-12 text-center text-neutral-400 dark:text-neutral-500 text-sm">
+                          <td colSpan={programs.length > 0 ? 8 : 7} className="px-4 py-12 text-center text-neutral-400 dark:text-neutral-500 text-sm">
                             {entries.length === 0 ? 'No hours logged yet. Click "Log Hours" to get started.' : 'No entries match your filters.'}
                           </td>
                         </tr>
@@ -480,6 +499,9 @@ export default function HoursPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300 max-w-[160px] truncate">{e.event_name ?? '—'}</td>
+                          {programs.length > 0 && (
+                            <td className="px-4 py-3 text-neutral-500 dark:text-neutral-400 max-w-[140px] truncate">{e.program_name ?? '—'}</td>
+                          )}
                           <td className="px-4 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{e.date?.slice(0, 10)}</td>
                           <td className="px-4 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap font-mono text-xs">
                             {e.check_in && e.check_out ? `${e.check_in} – ${e.check_out}` : <span className="text-danger-400">Not recorded</span>}

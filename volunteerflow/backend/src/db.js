@@ -146,6 +146,9 @@ const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS idx_portal_settings_org ON portal_settings(org_id);
 
+  ALTER TABLE portal_settings ADD COLUMN IF NOT EXISTS show_volunteer_count BOOLEAN NOT NULL DEFAULT TRUE;
+  ALTER TABLE portal_settings ADD COLUMN IF NOT EXISTS welcome_message TEXT NOT NULL DEFAULT '';
+
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS checkr_api_key TEXT NOT NULL DEFAULT '';
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS checkr_package TEXT NOT NULL DEFAULT 'tasker_standard';
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS show_powered_by BOOLEAN NOT NULL DEFAULT TRUE;
@@ -1504,6 +1507,25 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_ins_certs_org ON volunteer_insurance_certs(org_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_ins_certs_volunteer ON volunteer_insurance_certs(volunteer_id)`);
+    // ── Programs ──────────────────────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS programs (
+        id               TEXT        PRIMARY KEY,
+        org_id           TEXT        NOT NULL,
+        name             TEXT        NOT NULL,
+        description      TEXT        NOT NULL DEFAULT '',
+        color            TEXT        NOT NULL DEFAULT '#6366f1',
+        icon             TEXT        NOT NULL DEFAULT '📁',
+        manager_user_id  TEXT,
+        is_active        BOOLEAN     NOT NULL DEFAULT TRUE,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_programs_org ON programs(org_id)`);
+    await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS program_id TEXT`);
+    await client.query(`ALTER TABLE volunteer_hours_log ADD COLUMN IF NOT EXISTS program_id TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS managed_program_id TEXT`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

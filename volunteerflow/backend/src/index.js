@@ -616,7 +616,7 @@ const EVENT_UPDATABLE = [
   'title','description','category','location','address','startDate','endDate',
   'spotsAvailable','maxVolunteers','status','visibility','tags','coverImage',
   'images','contactName','contactEmail','contactPhone','notes',
-  'registrationDeadline','shifts','eligibility','needLead','leadTag',
+  'registrationDeadline','shifts','eligibility','needLead','leadTag','programId',
 ];
 const EVENT_COL_MAP = {
   title: 'title', description: 'description', category: 'category',
@@ -626,7 +626,7 @@ const EVENT_COL_MAP = {
   images: 'images', contactName: 'contact_name', contactEmail: 'contact_email',
   contactPhone: 'contact_phone', notes: 'notes',
   registrationDeadline: 'registration_deadline', shifts: 'shifts', eligibility: 'eligibility',
-  needLead: 'need_lead', leadTag: 'lead_tag',
+  needLead: 'need_lead', leadTag: 'lead_tag', programId: 'program_id',
 };
 const EVENT_JSONB = new Set(['tags', 'images', 'shifts', 'eligibility']);
 
@@ -823,12 +823,12 @@ app.post('/api/auth/login', writeLimiter, async (req, res) => {
 app.get('/api/auth/me', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      'SELECT id, email, full_name, org_name, role FROM users WHERE id = $1',
+      'SELECT id, email, full_name, org_name, role, managed_program_id FROM users WHERE id = $1',
       [req.user.sub]
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
     const u = rows[0];
-    res.json({ success: true, data: { id: u.id, email: u.email, fullName: u.full_name, orgName: u.org_name, role: u.role } });
+    res.json({ success: true, data: { id: u.id, email: u.email, fullName: u.full_name, orgName: u.org_name, role: u.role, managedProgramId: u.managed_program_id || null } });
   } catch (err) {
     console.error('Me error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch user' });
@@ -1642,15 +1642,28 @@ app.get('/api/hours', requireAuth, async (req, res) => {
     if (event_id)     { conditions.push(`h.event_id = $${idx++}`); params.push(event_id); }
     if (status)       { conditions.push(`h.status = $${idx++}`); params.push(status); }
 
+    // Program filter — explicit param or auto-scope for program managers
+    const programFilter = req.query.programId && typeof req.query.programId === 'string'
+      ? req.query.programId
+      : (req.user.managedProgramId || null);
+    if (programFilter) {
+      conditions.push(`(h.program_id = $${idx} OR e.program_id = $${idx})`);
+      params.push(programFilter);
+      idx++;
+    }
+
     const { rows } = await pool.query(`
       SELECT h.*,
         v.first_name || ' ' || v.last_name AS volunteer_name,
         v.avatar AS volunteer_avatar,
         e.title AS event_name,
-        e.category AS event_category
+        e.category AS event_category,
+        COALESCE(h.program_id, e.program_id) AS program_id,
+        p.name AS program_name
       FROM volunteer_hours_log h
       JOIN volunteers v ON v.id = h.volunteer_id
       LEFT JOIN events e ON e.id = h.event_id
+      LEFT JOIN programs p ON p.id = COALESCE(h.program_id, e.program_id)
       WHERE ${conditions.join(' AND ')}
       ORDER BY h.date DESC, h.created_at DESC
     `, params);
@@ -1752,7 +1765,7 @@ app.get('/api/hours/report', requireAuth, async (req, res) => {
     if (to)   { conditions.push(`h.date <= $${idx++}`); params.push(to); }
     const where = conditions.join(' AND ');
 
-    const [summaryRes, byVolunteerRes, byCategoryRes, orgRes] = await Promise.all([
+    const [summaryRes, byVolunteerRes, byCategoryRes, byProgramRes, orgRes] = await Promise.all([
       pool.query(`SELECT SUM(h.hours_logged) AS total_hours, COUNT(DISTINCT h.volunteer_id) AS unique_volunteers, COUNT(*) AS total_sessions FROM volunteer_hours_log h WHERE ${where}`, params),
       pool.query(`
         SELECT v.id, v.first_name || ' ' || v.last_name AS name, v.email, v.avatar,
@@ -1776,6 +1789,19 @@ app.get('/api/hours/report', requireAuth, async (req, res) => {
         GROUP BY COALESCE(e.category, 'Uncategorized')
         ORDER BY total_hours DESC
       `, params),
+      pool.query(`
+        SELECT COALESCE(p.name, 'No Program') AS program,
+          p.color AS program_color,
+          SUM(h.hours_logged) AS total_hours,
+          COUNT(DISTINCT h.volunteer_id) AS volunteers,
+          COUNT(DISTINCT COALESCE(h.event_id, '')) AS events
+        FROM volunteer_hours_log h
+        LEFT JOIN events e ON e.id = h.event_id
+        LEFT JOIN programs p ON p.id = COALESCE(h.program_id, e.program_id)
+        WHERE ${where}
+        GROUP BY COALESCE(p.name, 'No Program'), p.color
+        ORDER BY total_hours DESC
+      `, params),
       pool.query('SELECT org_name, logo_url, logo_base64, address, org_email, phone, tax_id FROM org_settings WHERE id = $1', [req.orgId]),
     ]);
 
@@ -1784,6 +1810,7 @@ app.get('/api/hours/report', requireAuth, async (req, res) => {
       summary: summaryRes.rows[0],
       by_volunteer: byVolunteerRes.rows,
       by_category: byCategoryRes.rows,
+      by_program: byProgramRes.rows,
       generated_at: new Date().toISOString(),
       date_range: { from: from || null, to: to || null },
     });
@@ -2918,6 +2945,108 @@ app.post('/api/background-checks/:volunteerId/adverse-action/final', requireAuth
   }
 });
 
+// ===== PROGRAMS CRUD =====
+
+app.get('/api/programs', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT p.*,
+        u.full_name AS manager_name,
+        u.email AS manager_email,
+        (SELECT COUNT(*) FROM events e WHERE e.org_id = $1 AND e.program_id = p.id) AS event_count,
+        COALESCE((
+          SELECT SUM(h.hours_logged)
+          FROM volunteer_hours_log h
+          LEFT JOIN events e ON e.id = h.event_id
+          WHERE h.org_id = $1 AND (h.program_id = p.id OR e.program_id = p.id)
+            AND h.status = 'confirmed'
+        ), 0) AS total_hours
+      FROM programs p
+      LEFT JOIN users u ON u.id = p.manager_user_id
+      WHERE p.org_id = $1
+      ORDER BY p.created_at DESC
+    `, [req.orgId]);
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('GET /api/programs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch programs' });
+  }
+});
+
+app.post('/api/programs', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { name, description = '', color = '#6366f1', icon = '📁', managerUserId = null } = req.body;
+    if (!name || !name.trim()) return res.status(400).json({ success: false, error: 'name is required' });
+    const id = crypto.randomUUID();
+    const { rows } = await pool.query(
+      `INSERT INTO programs (id, org_id, name, description, color, icon, manager_user_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [id, req.orgId, name.trim(), description, color, icon, managerUserId || null]
+    );
+    // If a manager is assigned, update their managed_program_id
+    if (managerUserId) {
+      await pool.query('UPDATE users SET managed_program_id = $1 WHERE id = $2 AND org_id = $3', [id, managerUserId, req.orgId]);
+    }
+    logAudit({ req, category: 'settings', verb: 'created', resource: name.trim(), detail: 'Program created' });
+    res.status(201).json({ success: true, data: rows[0] });
+  } catch (err) {
+    console.error('POST /api/programs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create program' });
+  }
+});
+
+app.put('/api/programs/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { name, description, color, icon, managerUserId, isActive } = req.body;
+    const existing = await pool.query('SELECT * FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    if (!existing.rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    const prev = existing.rows[0];
+    const { rows } = await pool.query(
+      `UPDATE programs SET name=$1, description=$2, color=$3, icon=$4, manager_user_id=$5, is_active=$6, updated_at=NOW()
+       WHERE id=$7 AND org_id=$8 RETURNING *`,
+      [
+        name ?? prev.name, description ?? prev.description, color ?? prev.color,
+        icon ?? prev.icon, managerUserId !== undefined ? (managerUserId || null) : prev.manager_user_id,
+        isActive !== undefined ? isActive : prev.is_active,
+        req.params.id, req.orgId,
+      ]
+    );
+    // Re-sync managed_program_id when manager changes
+    const newManagerId = managerUserId !== undefined ? (managerUserId || null) : prev.manager_user_id;
+    if (prev.manager_user_id && prev.manager_user_id !== newManagerId) {
+      await pool.query('UPDATE users SET managed_program_id = NULL WHERE id = $1 AND org_id = $2 AND managed_program_id = $3', [prev.manager_user_id, req.orgId, req.params.id]);
+    }
+    if (newManagerId && newManagerId !== prev.manager_user_id) {
+      await pool.query('UPDATE users SET managed_program_id = $1 WHERE id = $2 AND org_id = $3', [req.params.id, newManagerId, req.orgId]);
+    }
+    logAudit({ req, category: 'settings', verb: 'updated', resource: rows[0].name, detail: 'Program updated' });
+    res.json({ success: true, data: rows[0] });
+  } catch (err) {
+    console.error('PUT /api/programs/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update program' });
+  }
+});
+
+app.delete('/api/programs/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const existing = await pool.query('SELECT name, manager_user_id FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    if (!existing.rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    // Unlink program from events and hours
+    await pool.query('UPDATE events SET program_id = NULL WHERE program_id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    await pool.query('UPDATE volunteer_hours_log SET program_id = NULL WHERE program_id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    // Clear manager assignment
+    if (existing.rows[0].manager_user_id) {
+      await pool.query('UPDATE users SET managed_program_id = NULL WHERE id = $1 AND org_id = $2', [existing.rows[0].manager_user_id, req.orgId]);
+    }
+    await pool.query('DELETE FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    logAudit({ req, category: 'settings', verb: 'deleted', resource: existing.rows[0].name, detail: 'Program deleted' });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/programs/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete program' });
+  }
+});
+
 // ===== EVENTS CRUD =====
 const EVENTS_LIST_SQL = `
   SELECT e.*,
@@ -2940,6 +3069,15 @@ app.get('/api/events', requireAuth, async (req, res) => {
     if (locFilter) {
       conditions.push(`e.location_id = $${idx++}`);
       params.push(locFilter);
+    }
+
+    // Program filter — explicit param, or auto-scope if user is a program manager
+    const programFilter = req.query.programId && typeof req.query.programId === 'string'
+      ? req.query.programId
+      : (req.user.managedProgramId || null);
+    if (programFilter) {
+      conditions.push(`e.program_id = $${idx++}`);
+      params.push(programFilter);
     }
 
     if (status && typeof status === 'string') {
@@ -3036,6 +3174,7 @@ app.post('/api/events', requireAuth, async (req, res) => {
       tags, coverImage, images, contactName, contactEmail, contactPhone,
       notes, registrationDeadline, shifts, eligibility, needLead, leadTag,
       recurrenceType, recurrenceInterval, recurrenceDays, recurrenceEndDate, recurrenceCount,
+      programId,
     } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
@@ -3086,6 +3225,7 @@ app.post('/api/events', requireAuth, async (req, res) => {
       seriesId,
       now,
       now,
+      typeof programId === 'string' && programId ? programId : null,
     ];
 
     const INSERT_SQL = `
@@ -3095,10 +3235,10 @@ app.post('/api/events', requireAuth, async (req, res) => {
          contact_name, contact_email, contact_phone, notes, registration_deadline,
          shifts, eligibility, need_lead, lead_tag,
          recurrence_type, recurrence_interval, recurrence_days, recurrence_end_date,
-         recurrence_series_id, created_at, updated_at)
+         recurrence_series_id, created_at, updated_at, program_id)
       VALUES
         ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
-         $26,$27,$28,$29,$30,$31,$32)
+         $26,$27,$28,$29,$30,$31,$32,$33)
       RETURNING *`;
 
     if (!isRecurring) {
@@ -5257,6 +5397,8 @@ function mapPortalSettings(row) {
     themeId:                  row.theme_id,
     customHtml:               row.custom_html,
     useCustom:                row.use_custom,
+    showVolunteerCount:       row.show_volunteer_count !== false,
+    welcomeMessage:           row.welcome_message || '',
     portalName:               row.portal_name    || '',
     showPoweredBy:            row.show_powered_by !== false,
     logoBase64:               row.logo_base64    || '',
@@ -5374,17 +5516,19 @@ app.get('/api/portal/settings/:type', async (req, res) => {
 app.put('/api/portal/settings/:type', requireAuth, async (req, res) => {
   const { type } = req.params;
   if (!PORTAL_TYPES.has(type)) return res.status(400).json({ error: 'Invalid portal type' });
-  const { themeId, customHtml, useCustom } = req.body;
+  const { themeId, customHtml, useCustom, showVolunteerCount, welcomeMessage } = req.body;
   try {
     await pool.query(
-      `INSERT INTO portal_settings (id, org_id, portal_type, theme_id, custom_html, use_custom, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())
+      `INSERT INTO portal_settings (id, org_id, portal_type, theme_id, custom_html, use_custom, show_volunteer_count, welcome_message, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
        ON CONFLICT (id) DO UPDATE SET
-         theme_id   = EXCLUDED.theme_id,
-         custom_html = EXCLUDED.custom_html,
+         theme_id             = EXCLUDED.theme_id,
+         custom_html          = EXCLUDED.custom_html,
+         show_volunteer_count = EXCLUDED.show_volunteer_count,
+         welcome_message      = EXCLUDED.welcome_message,
          use_custom = EXCLUDED.use_custom,
          updated_at = NOW()`,
-      [`${req.orgId}:${type}`, req.orgId, type, themeId || 'default', customHtml || '', useCustom === true]
+      [`${req.orgId}:${type}`, req.orgId, type, themeId || 'default', customHtml || '', useCustom === true, showVolunteerCount !== false, welcomeMessage || '']
     );
     const { rows } = await pool.query(
       'SELECT * FROM portal_settings WHERE portal_type = $1 AND org_id = $2', [type, req.orgId]
@@ -7018,7 +7162,7 @@ app.delete('/api/roles/:id', requireAuth, requirePlan('grow'), writeLimiter, asy
 app.get('/api/team', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      'SELECT id, email, full_name, role, created_at, last_login FROM users WHERE org_id = $1 ORDER BY created_at ASC',
+      'SELECT id, email, full_name, role, created_at, last_login, managed_program_id FROM users WHERE org_id = $1 ORDER BY created_at ASC',
       [req.orgId]
     );
     res.json({ success: true, data: rows.map(u => ({
@@ -7029,6 +7173,7 @@ app.get('/api/team', requireAuth, async (req, res) => {
       isOwner: u.id === req.orgId,
       joinedAt: u.created_at instanceof Date ? u.created_at.toISOString() : (u.created_at || ''),
       lastLogin: u.last_login instanceof Date ? u.last_login.toISOString() : (u.last_login || null),
+      managedProgramId: u.managed_program_id || null,
     })) });
   } catch (err) {
     console.error('GET /api/team error:', err.message);

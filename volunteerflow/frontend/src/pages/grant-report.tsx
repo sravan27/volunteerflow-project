@@ -42,6 +42,14 @@ interface CategoryRow {
   volunteers: number;
 }
 
+interface ProgramRow {
+  program_id: string;
+  program_name: string;
+  total_hours: number;
+  volunteers: number;
+  sessions: number;
+}
+
 interface ReportData {
   org: {
     org_name: string;
@@ -59,6 +67,7 @@ interface ReportData {
   };
   by_volunteer: VolunteerRow[];
   by_category: CategoryRow[];
+  by_program: ProgramRow[];
   generated_at: string;
   date_range: { from: string | null; to: string | null };
 }
@@ -282,6 +291,58 @@ function PrintReport({ data }: { data: ReportData }) {
                 <td className="pt-3 font-bold text-neutral-900 dark:text-neutral-100 print:text-black">Total</td>
                 <td className="pt-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{totalHours}h</td>
                 <td className="pt-3 text-right font-bold text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{data.summary.unique_volunteers}</td>
+                <td className="pt-3 text-right text-xs text-neutral-400">100%</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+
+      {/* Hours by program */}
+      {data.by_program && data.by_program.length > 0 && (
+        <div className="px-10 py-8 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
+          <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 print:text-black mb-4">
+            Hours by Program
+          </h2>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
+                <th className="pb-2 text-left text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Program</th>
+                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Hours</th>
+                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Volunteers</th>
+                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Sessions</th>
+                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.by_program.map((prog) => {
+                const pct = data.summary.total_hours
+                  ? ((Number(prog.total_hours) / Number(data.summary.total_hours)) * 100).toFixed(1)
+                  : '0';
+                return (
+                  <tr key={prog.program_id} className="border-b border-neutral-50 dark:border-neutral-800 print:border-neutral-200">
+                    <td className="py-3 font-medium text-neutral-900 dark:text-neutral-100 print:text-black">{prog.program_name}</td>
+                    <td className="py-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{fmt(prog.total_hours)}h</td>
+                    <td className="py-3 text-right text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{prog.volunteers}</td>
+                    <td className="py-3 text-right text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{prog.sessions}</td>
+                    <td className="py-3 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <div className="w-20 h-1.5 bg-neutral-100 dark:bg-neutral-700 print:bg-neutral-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-xs text-neutral-500 print:text-neutral-600 w-10 text-right">{pct}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-neutral-300 dark:border-neutral-600 print:border-neutral-400">
+                <td className="pt-3 font-bold text-neutral-900 dark:text-neutral-100 print:text-black">Total</td>
+                <td className="pt-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{totalHours}h</td>
+                <td className="pt-3 text-right font-bold text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{data.summary.unique_volunteers}</td>
+                <td className="pt-3 text-right font-bold text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{data.summary.total_sessions}</td>
                 <td className="pt-3 text-right text-xs text-neutral-400">100%</td>
               </tr>
             </tfoot>

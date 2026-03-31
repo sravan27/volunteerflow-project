@@ -28,11 +28,12 @@ import {
   Plus,
   Pencil,
   Calendar,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type PortalTab = 'themes' | 'custom' | 'preview' | 'announcements';
+type PortalTab = 'themes' | 'settings' | 'custom' | 'preview' | 'announcements';
 
 interface Announcement {
   id: string;
@@ -440,8 +441,10 @@ const DEFAULT_CUSTOM_HTML = `<!DOCTYPE html>
 </html>`;
 
 // Build preview HTML from a theme
-function buildThemeHTML(theme: Theme, orgName: string): string {
+function buildThemeHTML(theme: Theme, orgName: string, opts?: { welcomeMessage?: string; showVolunteerCount?: boolean }): string {
   const c = theme.colors;
+  const heading = opts?.welcomeMessage?.trim() || 'Make a Difference Today';
+  const showCount = opts?.showVolunteerCount !== false;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -470,10 +473,10 @@ function buildThemeHTML(theme: Theme, orgName: string): string {
 <body>
   <header>
     <div><h1>${orgName}</h1><p>Volunteer Portal</p></div>
-    <div style="font-size:12px;opacity:0.75;">3 open opportunities</div>
+    ${showCount ? '<div style="font-size:12px;opacity:0.75;">3 open opportunities</div>' : ''}
   </header>
   <section class="hero">
-    <h2>Make a Difference Today</h2>
+    <h2>${heading}</h2>
     <p>Browse open volunteer opportunities and sign up in minutes.</p>
     <button>Browse Opportunities</button>
   </section>
@@ -604,13 +607,26 @@ const TEMPLATE_VARS = [
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-type PortalSettings = { selectedThemeId: string; customHtml: string; useCustom: boolean };
+type PortalSettings = {
+  selectedThemeId: string;
+  customHtml: string;
+  useCustom: boolean;
+  showVolunteerCount: boolean;
+  welcomeMessage: string;
+};
 
 const DEFAULT_SETTINGS: Record<PortalType, PortalSettings> = {
-  volunteer: { selectedThemeId: 'default',   customHtml: DEFAULT_CUSTOM_HTML, useCustom: false },
-  member:    { selectedThemeId: 'ocean',      customHtml: DEFAULT_CUSTOM_HTML, useCustom: false },
-  employee:  { selectedThemeId: 'dark_pro',   customHtml: DEFAULT_CUSTOM_HTML, useCustom: false },
+  volunteer: { selectedThemeId: 'default',   customHtml: DEFAULT_CUSTOM_HTML, useCustom: false, showVolunteerCount: true, welcomeMessage: '' },
+  member:    { selectedThemeId: 'ocean',      customHtml: DEFAULT_CUSTOM_HTML, useCustom: false, showVolunteerCount: true, welcomeMessage: '' },
+  employee:  { selectedThemeId: 'dark_pro',   customHtml: DEFAULT_CUSTOM_HTML, useCustom: false, showVolunteerCount: true, welcomeMessage: '' },
 };
+
+const COLOR_PRESETS = [
+  { id: 'sky_blue',      label: 'Sky Blue',      themeId: 'default',  swatch: '#2563eb' },
+  { id: 'forest_green',  label: 'Forest Green',  themeId: 'forest',   swatch: '#65a30d' },
+  { id: 'slate',         label: 'Slate',          themeId: 'charcoal', swatch: '#475569' },
+  { id: 'midnight_dark', label: 'Midnight Dark',  themeId: 'dark_pro', swatch: '#1e1b4b' },
+];
 
 export default function PortalDesignerPage() {
   const [activeTab, setActiveTab] = useState<PortalTab>('themes');
@@ -659,15 +675,17 @@ export default function PortalDesignerPage() {
     if (loadedRef.current.has(type)) return;
     loadedRef.current.add(type);
     try {
-      const data = await api.get<{ themeId: string; customHtml: string; useCustom: boolean }>(
+      const data = await api.get<{ themeId: string; customHtml: string; useCustom: boolean; showVolunteerCount: boolean; welcomeMessage: string }>(
         `/portal/settings/${type}`
       );
       setSettings(prev => ({
         ...prev,
         [type]: {
-          selectedThemeId: data.themeId || DEFAULT_SETTINGS[type].selectedThemeId,
-          customHtml: data.customHtml || DEFAULT_CUSTOM_HTML,
-          useCustom: data.useCustom,
+          selectedThemeId:    data.themeId || DEFAULT_SETTINGS[type].selectedThemeId,
+          customHtml:         data.customHtml || DEFAULT_CUSTOM_HTML,
+          useCustom:          data.useCustom,
+          showVolunteerCount: data.showVolunteerCount !== false,
+          welcomeMessage:     data.welcomeMessage || '',
         },
       }));
     } catch {
@@ -728,28 +746,32 @@ export default function PortalDesignerPage() {
 
   const cur = settings[portalType];
   const portalMeta = PORTAL_TYPES.find(p => p.id === portalType)!;
-  const selectedThemeId = cur.selectedThemeId;
-  const customHtml = cur.customHtml;
-  const useCustom = cur.useCustom;
+  const selectedThemeId    = cur.selectedThemeId;
+  const customHtml         = cur.customHtml;
+  const useCustom          = cur.useCustom;
+  const showVolunteerCount = cur.showVolunteerCount;
+  const welcomeMessage     = cur.welcomeMessage;
 
   function updateSettings(patch: Partial<PortalSettings>) {
     setSettings(prev => ({ ...prev, [portalType]: { ...prev[portalType], ...patch } }));
   }
-  const setSelectedThemeId = (id: string) => updateSettings({ selectedThemeId: id });
-  const setCustomHtml = (html: string) => updateSettings({ customHtml: html });
-  const setUseCustom = (v: boolean | ((p: boolean) => boolean)) =>
+  const setSelectedThemeId    = (id: string) => updateSettings({ selectedThemeId: id });
+  const setCustomHtml         = (html: string) => updateSettings({ customHtml: html });
+  const setUseCustom          = (v: boolean | ((p: boolean) => boolean)) =>
     updateSettings({ useCustom: typeof v === 'function' ? v(cur.useCustom) : v });
+  const setShowVolunteerCount = (v: boolean) => updateSettings({ showVolunteerCount: v });
+  const setWelcomeMessage     = (v: string)  => updateSettings({ welcomeMessage: v });
 
   const selectedTheme = themes.find(t => t.id === selectedThemeId) ?? themes[0] ?? THEMES[0];
 
   const previewHtml = useCustom
     ? customHtml
         .replace(/\{\{org_name\}\}/g, orgName)
-        .replace(/\{\{hero_heading\}\}/g, portalMeta.heroHeading)
+        .replace(/\{\{hero_heading\}\}/g, welcomeMessage.trim() || portalMeta.heroHeading)
         .replace(/\{\{hero_subtext\}\}/g, portalMeta.heroSubtext)
         .replace(/\{\{event_count\}\}/g, '3')
         .replace(/\{\{portal_url\}\}/g, `${typeof window !== 'undefined' ? window.location.origin : ''}/volunteerportal`)
-    : buildThemeHTML(selectedTheme, orgName);
+    : buildThemeHTML(selectedTheme, orgName, { welcomeMessage, showVolunteerCount });
 
   async function handleSave() {
     setSaving(true);
@@ -758,6 +780,8 @@ export default function PortalDesignerPage() {
         themeId: selectedThemeId,
         customHtml,
         useCustom,
+        showVolunteerCount,
+        welcomeMessage,
       });
       toast.success(useCustom
         ? `${portalMeta.label} custom design published!`
@@ -794,6 +818,7 @@ export default function PortalDesignerPage() {
 
   const TABS: { id: PortalTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'themes',        label: 'Themes',        icon: Palette },
+    { id: 'settings',      label: 'Settings',      icon: SlidersHorizontal },
     { id: 'custom',        label: 'Custom HTML',   icon: Code2 },
     { id: 'preview',       label: 'Preview',       icon: Eye },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
@@ -1072,6 +1097,80 @@ export default function PortalDesignerPage() {
                 onFullscreen={() => setFullscreen(true)}
               />
             </div>
+          </div>
+        )}
+
+        {/* ── SETTINGS TAB ─────────────────────────────────────────────────── */}
+        {activeTab === 'settings' && (
+          <div className="max-w-2xl space-y-6">
+            {/* Color theme presets */}
+            <Card className="p-5">
+              <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-1">Color Theme</p>
+              <p className="text-xs text-neutral-400 mb-4">Choose a preset color scheme for your portal. You can also pick any theme from the Themes tab.</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {COLOR_PRESETS.map(preset => {
+                  const isActive = selectedThemeId === preset.themeId && !useCustom;
+                  return (
+                    <button
+                      key={preset.id}
+                      onClick={() => { setSelectedThemeId(preset.themeId); setUseCustom(false); }}
+                      className={`flex flex-col items-center gap-2.5 p-3 rounded-xl border-2 transition-all ${
+                        isActive
+                          ? 'border-primary-500 ring-2 ring-primary-200 dark:ring-primary-900 bg-primary-50 dark:bg-primary-900/20'
+                          : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600'
+                      }`}
+                    >
+                      <span
+                        className="w-8 h-8 rounded-full shadow-inner border border-black/10 flex-shrink-0"
+                        style={{ background: preset.swatch }}
+                      />
+                      <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300 text-center leading-tight">{preset.label}</span>
+                      {isActive && <Check className="w-3.5 h-3.5 text-primary-500" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+
+            {/* Volunteer count visibility */}
+            <Card className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">Show volunteer count</p>
+                  <p className="text-xs text-neutral-400 mt-0.5">Display the number of open opportunities in the portal hero section.</p>
+                </div>
+                <button
+                  onClick={() => setShowVolunteerCount(!showVolunteerCount)}
+                  className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${
+                    showVolunteerCount ? 'bg-primary-600' : 'bg-neutral-300 dark:bg-neutral-600'
+                  }`}
+                >
+                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${showVolunteerCount ? 'translate-x-5' : ''}`} />
+                </button>
+              </div>
+            </Card>
+
+            {/* Custom welcome message */}
+            <Card className="p-5">
+              <label className="block text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
+                Welcome message
+              </label>
+              <p className="text-xs text-neutral-400 mb-3">
+                Replaces the default heading in the portal hero section. Leave blank to use the default.
+              </p>
+              <input
+                type="text"
+                value={welcomeMessage}
+                onChange={e => setWelcomeMessage(e.target.value)}
+                placeholder={portalMeta.heroHeading}
+                className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+              {welcomeMessage.trim() && (
+                <p className="text-xs text-neutral-400 mt-2">
+                  Preview: <span className="font-medium text-neutral-700 dark:text-neutral-300">"{welcomeMessage.trim()}"</span>
+                </p>
+              )}
+            </Card>
           </div>
         )}
 

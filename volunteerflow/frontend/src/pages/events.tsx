@@ -135,6 +135,7 @@ interface VolunteerEvent {
   needLead?: boolean;
   leadTag?: string;
   locationId?: string | null;
+  programId?: string | null;
   recurrenceType?: 'daily' | 'weekly' | 'monthly' | 'yearly' | null;
   recurrenceInterval?: number;
   recurrenceDays?: string[];
@@ -755,6 +756,7 @@ interface ApiEvent {
   createdAt?: string;
   updatedAt?: string;
   locationId?: string | null;
+  programId?: string | null;
   recurrenceType?: string | null;
   recurrenceInterval?: number;
   recurrenceDays?: string[];
@@ -807,6 +809,7 @@ function mapApiEvent(v: ApiEvent): VolunteerEvent {
     needLead: v.needLead ?? false,
     leadTag: v.leadTag,
     locationId: v.locationId ?? null,
+    programId: v.programId ?? null,
     recurrenceType: (v.recurrenceType as VolunteerEvent['recurrenceType']) ?? null,
     recurrenceInterval: v.recurrenceInterval ?? 1,
     recurrenceDays: v.recurrenceDays ?? [],
@@ -840,6 +843,7 @@ function toApiEvent(ev: VolunteerEvent): Record<string, unknown> {
     eligibility: ev.eligibility,
     needLead: ev.needLead ?? false,
     leadTag: ev.leadTag ?? '',
+    programId: ev.programId ?? null,
     recurrenceType: ev.recurrenceType ?? null,
     recurrenceInterval: ev.recurrenceInterval ?? 1,
     recurrenceDays: ev.recurrenceDays ?? [],
@@ -1186,6 +1190,9 @@ export default function Events() {
   // Custom requirement input
   const [requirementInput, setRequirementInput] = useState('');
 
+  // Programs
+  const [programs, setPrograms] = useState<{ id: string; name: string; color: string; icon: string }[]>([]);
+
   // Org volunteer tags (for lead tag picker)
   const [orgVolunteerTags, setOrgVolunteerTags] = useState<string[]>([]);
   const [leadTagInput, setLeadTagInput] = useState('');
@@ -1255,6 +1262,13 @@ export default function Events() {
       .catch(() => {});
   }, []);
 
+  // Load programs for the program selector
+  useEffect(() => {
+    api.get<{ data: { id: string; name: string; color: string; icon: string }[] }>('/programs')
+      .then(res => setPrograms((res as any).data ?? []))
+      .catch(() => {});
+  }, []);
+
   // ── Builder helpers ────────────────────────────────────────────────────
 
   const createBlankEvent = (): VolunteerEvent => ({
@@ -1272,6 +1286,7 @@ export default function Events() {
     eligibility: { ...DEFAULT_ELIGIBILITY, allowedStatuses: ['approved'], customRequirements: [] },
     tags: [],
     needLead: false,
+    programId: null,
     createdAt: new Date().toISOString().split('T')[0],
     updatedAt: new Date().toISOString().split('T')[0],
   });
@@ -1887,6 +1902,21 @@ export default function Events() {
               </select>
             </Field>
           </div>
+
+          {programs.length > 0 && (
+            <Field label="Program">
+              <select
+                value={editingEvent.programId ?? ''}
+                onChange={(e) => updateField('programId', e.target.value || null)}
+                className={selectClass + ' w-full'}
+              >
+                <option value="">— No program —</option>
+                {programs.map((p) => (
+                  <option key={p.id} value={p.id}>{p.icon} {p.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Visibility">
