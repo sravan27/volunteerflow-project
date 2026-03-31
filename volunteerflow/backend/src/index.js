@@ -90,6 +90,9 @@ const upload = multer({
   },
 });
 
+// ── Supabase internal secret (webhooks + pg_cron HTTP calls) ──────────────────
+const SUPABASE_WEBHOOK_SECRET = process.env.SUPABASE_WEBHOOK_SECRET || '';
+
 // ── Stripe ────────────────────────────────────────────────────────────────────
 const STRIPE_SECRET_KEY      = process.env.STRIPE_SECRET_KEY || '';
 const STRIPE_WEBHOOK_SECRET  = process.env.STRIPE_WEBHOOK_SECRET || '';
@@ -7778,6 +7781,54 @@ app.get('/api/volunteers/:id/service-letter', async (req, res) => {
   }
 });
 
+// ── Supabase internal endpoints ───────────────────────────────────────────────
+// Protected by SUPABASE_WEBHOOK_SECRET header. Called by Supabase Database
+// Webhooks and pg_cron jobs — never exposed to end users.
+
+function requireInternalSecret(req, res, next) {
+  const secret = req.headers['x-webhook-secret'] || req.headers['x-cron-secret'];
+  if (!SUPABASE_WEBHOOK_SECRET || secret !== SUPABASE_WEBHOOK_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  next();
+}
+
+// Called by Supabase Database Webhook on volunteer_hours_log INSERT/UPDATE
+// Triggers milestone checks without polling from Express.
+app.post('/api/internal/webhook/hours-log', requireInternalSecret, async (req, res) => {
+  try {
+    const row = req.body?.record;
+    if (!row?.volunteer_id || !row?.org_id) return res.json({ ok: true });
+    await checkAndAwardMilestones(pool, row.org_id, row.volunteer_id);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[webhook] hours-log milestone check error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Called by pg_cron every 5 minutes — processes scheduled messages
+app.post('/api/internal/cron/scheduled-messages', requireInternalSecret, async (req, res) => {
+  try {
+    await processScheduledMessages();
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[cron] scheduled-messages error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Called by pg_cron every 15 minutes — processes auto-reminders
+app.post('/api/internal/cron/auto-reminders', requireInternalSecret, async (req, res) => {
+  try {
+    await processAutoReminders();
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[cron] auto-reminders error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ===== 404 HANDLER =====
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'Route not found' });
@@ -7958,9 +8009,9 @@ async function start() {
     app.listen(PORT, () => {
       console.log(`[Server] VolunteerFlow API running on port ${PORT} (${NODE_ENV})`);
       if (NODE_ENV !== 'test') {
-        setInterval(processAutoReminders, 15 * 60 * 1000);
+        
         processAutoReminders(); // also run once immediately on startup
-        setInterval(processScheduledMessages, 5 * 60 * 1000);
+        
         processScheduledMessages(); // also run once immediately on startup
       }
     });
