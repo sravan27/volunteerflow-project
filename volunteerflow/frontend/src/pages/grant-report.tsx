@@ -991,7 +991,7 @@ function ProgramBreakdownPrint({ data, from, to }: { data: ReportData; from: str
       progContribs.set(cat, list);
     }
   }
-  for (const list of progContribs.values()) list.sort((a, b) => b.hours - a.hours);
+  for (const list of Array.from(progContribs.values())) list.sort((a, b) => b.hours - a.hours);
 
   return (
     <div id="program-breakdown-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6 }}>
