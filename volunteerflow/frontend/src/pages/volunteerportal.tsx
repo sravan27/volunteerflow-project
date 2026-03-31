@@ -2651,6 +2651,22 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
         )}
       </div>
 
+      {/* Service Letter */}
+      <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">
+        <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mb-1">Certificate of Service</p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3">
+          Download a printable letter showing your volunteer hours for grant applications, school credit, or personal records.
+        </p>
+        <a
+          href={`${BASE_URL}/volunteers/${profile.id}/service-letter?token=${typeof window !== 'undefined' ? (sessionStorage.getItem(VP_TOKEN_KEY) ?? '') : ''}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-center gap-2 w-full py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold rounded-lg transition-colors"
+        >
+          📄 Download Service Letter
+        </a>
+      </div>
+
       {/* Badges */}
       {badges.length > 0 && (
         <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-5 mb-3 shadow-sm">

@@ -7471,6 +7471,313 @@ app.post('/api/portal/surveys/:id/respond', requireAuth, writeLimiter, async (re
   }
 });
 
+// ── Certificate of Service / Hours Letter ─────────────────────────────────────
+// Returns a print-ready HTML page. Accepts auth via ?token= query param OR
+// Authorization header so it can be opened directly in a new browser tab.
+app.get('/api/volunteers/:id/service-letter', async (req, res) => {
+  try {
+    // Auth: prefer Authorization header, fall back to ?token= query param
+    const rawToken = (() => {
+      const h = req.headers.authorization;
+      if (h && h.startsWith('Bearer ')) return h.slice(7);
+      return req.query.token ?? null;
+    })();
+    if (!rawToken) return res.status(401).send('<p>Authentication required.</p>');
+
+    let orgId, callerId, callerRole;
+    try {
+      const payload = jwt.verify(rawToken, JWT_SECRET);
+      orgId = payload.orgId ?? payload.sub;
+      callerId = payload.sub;
+      callerRole = payload.role ?? 'staff';
+    } catch {
+      return res.status(401).send('<p>Invalid or expired token.</p>');
+    }
+
+    const volunteerId = req.params.id;
+
+    // Volunteers can only fetch their own letter; staff can fetch any in their org
+    if (callerRole === 'volunteer' && callerId !== volunteerId) {
+      return res.status(403).send('<p>Forbidden.</p>');
+    }
+
+    // Fetch volunteer
+    const { rows: volRows } = await pool.query(
+      'SELECT * FROM volunteers WHERE id = $1 AND org_id = $2',
+      [volunteerId, orgId]
+    );
+    if (!volRows.length) return res.status(404).send('<p>Volunteer not found.</p>');
+    const vol = volRows[0];
+
+    // Fetch org settings
+    const { rows: orgRows } = await pool.query(
+      'SELECT org_name, address, phone, org_email, website, tax_id, logo_url, logo_base64 FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    const org = orgRows[0] ?? {};
+
+    // Fetch confirmed hours with event names
+    const { rows: hourRows } = await pool.query(`
+      SELECT h.date, h.hours_logged, h.check_in, h.check_out, h.notes,
+             COALESCE(e.title, 'General Volunteering') AS event_name,
+             COALESCE(e.category, '') AS event_category
+      FROM volunteer_hours_log h
+      LEFT JOIN events e ON e.id = h.event_id
+      WHERE h.volunteer_id = $1 AND h.org_id = $2 AND h.status = 'confirmed'
+      ORDER BY h.date ASC
+    `, [volunteerId, orgId]);
+
+    const totalHours = hourRows.reduce((s, r) => s + parseFloat(r.hours_logged || 0), 0);
+    const fmtDate = (iso) => {
+      if (!iso) return '';
+      try { return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }); }
+      catch { return iso; }
+    };
+    const fmtShort = (iso) => {
+      if (!iso) return '';
+      try { return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }); }
+      catch { return iso; }
+    };
+    const todayFormatted = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const volName = `${vol.first_name} ${vol.last_name}`.trim();
+    const orgName = org.org_name || 'Our Organization';
+    const joinDate = vol.join_date ? fmtDate(vol.join_date) : null;
+    const firstDate = hourRows.length ? fmtShort(hourRows[0].date) : null;
+    const lastDate  = hourRows.length ? fmtShort(hourRows[hourRows.length - 1].date) : null;
+
+    const logoHtml = org.logo_base64
+      ? `<img src="${org.logo_base64}" alt="${orgName}" style="max-height:60px;max-width:220px;object-fit:contain;">`
+      : org.logo_url
+        ? `<img src="${org.logo_url}" alt="${orgName}" style="max-height:60px;max-width:220px;object-fit:contain;">`
+        : `<div style="font-size:22px;font-weight:700;color:#1e293b;">${orgName}</div>`;
+
+    const sessionRows = hourRows.map((r) => `
+      <tr>
+        <td>${fmtShort(r.date)}</td>
+        <td>${r.event_name.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+        <td>${r.event_category.replace(/</g, '&lt;')}</td>
+        <td style="text-align:right;">${parseFloat(r.hours_logged).toFixed(1)}</td>
+      </tr>`).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Certificate of Service — ${volName}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 11pt;
+      color: #1e293b;
+      background: #f8fafc;
+      padding: 0;
+    }
+    .page {
+      max-width: 800px;
+      margin: 40px auto;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .header {
+      background: #1e3a5f;
+      color: #fff;
+      padding: 32px 48px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .header-logo { flex-shrink: 0; }
+    .header-meta { text-align: right; }
+    .header-meta .doc-title { font-size: 10pt; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; margin-bottom: 4px; }
+    .header-meta .doc-date  { font-size: 10pt; opacity: 0.85; }
+    .body { padding: 40px 48px; }
+    .seal-line {
+      font-size: 9pt;
+      font-style: italic;
+      color: #64748b;
+      border-top: 2px solid #1e3a5f;
+      border-bottom: 2px solid #1e3a5f;
+      padding: 10px 0;
+      margin-bottom: 28px;
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+    h1 { font-size: 20pt; font-weight: 700; color: #1e3a5f; margin-bottom: 6px; }
+    .subtitle { font-size: 10pt; color: #64748b; margin-bottom: 28px; }
+    .statement {
+      font-size: 11.5pt;
+      line-height: 1.7;
+      color: #334155;
+      margin-bottom: 28px;
+    }
+    .stat-row {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+    .stat-box {
+      flex: 1;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 16px 20px;
+      background: #f8fafc;
+    }
+    .stat-label { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; margin-bottom: 4px; }
+    .stat-value { font-size: 18pt; font-weight: 700; color: #1e3a5f; }
+    .stat-sub   { font-size: 9pt; color: #64748b; margin-top: 2px; }
+    h2 { font-size: 11pt; font-weight: 700; color: #1e3a5f; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-bottom: 32px; }
+    thead tr { background: #1e3a5f; color: #fff; }
+    thead th { padding: 8px 10px; text-align: left; font-weight: 600; font-size: 8.5pt; letter-spacing: 0.04em; }
+    thead th:last-child { text-align: right; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tbody td { padding: 7px 10px; border-bottom: 1px solid #f1f5f9; color: #334155; }
+    tbody td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    tfoot tr { background: #e8eef6; font-weight: 700; }
+    tfoot td { padding: 8px 10px; font-size: 10pt; }
+    tfoot td:last-child { text-align: right; }
+    .empty-sessions { font-style: italic; color: #94a3b8; font-size: 10pt; margin-bottom: 32px; }
+    .signature-section {
+      margin-top: 24px;
+      display: flex;
+      justify-content: space-between;
+      gap: 40px;
+      padding-top: 24px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .sig-block { min-width: 200px; }
+    .sig-line { border-bottom: 1px solid #94a3b8; height: 40px; margin-bottom: 6px; }
+    .sig-label { font-size: 8.5pt; color: #64748b; }
+    .footer {
+      background: #f1f5f9;
+      padding: 16px 48px;
+      font-size: 8.5pt;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid #e2e8f0;
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .page { margin: 0; border: none; border-radius: 0; box-shadow: none; max-width: 100%; }
+      .no-print { display: none !important; }
+    }
+    .print-btn {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #1e3a5f;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 18px;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: system-ui, sans-serif;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    .print-btn:hover { background: #162d4a; }
+  </style>
+</head>
+<body>
+  <button class="print-btn no-print" onclick="window.print()">⬇ Save as PDF / Print</button>
+  <div class="page">
+    <div class="header">
+      <div class="header-logo">${logoHtml}</div>
+      <div class="header-meta">
+        <div class="doc-title">Certificate of Service</div>
+        <div class="doc-date">Issued ${todayFormatted}</div>
+      </div>
+    </div>
+    <div class="body">
+      <div class="seal-line">Official Volunteer Service Record — ${orgName}</div>
+      <h1>${volName}</h1>
+      <p class="subtitle">
+        Volunteer${vol.email ? ` · ${vol.email}` : ''}${joinDate ? ` · Member since ${joinDate}` : ''}
+      </p>
+      <p class="statement">
+        This certifies that <strong>${volName}</strong> has contributed volunteer service
+        to <strong>${orgName}</strong>${firstDate && lastDate ? `, with recorded sessions spanning
+        <strong>${firstDate}</strong> through <strong>${lastDate}</strong>` : ''}.
+        ${org.tax_id ? `${orgName} is a registered nonprofit organization (EIN&nbsp;${org.tax_id}).` : ''}
+      </p>
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="stat-label">Total Confirmed Hours</div>
+          <div class="stat-value">${totalHours % 1 === 0 ? totalHours.toFixed(0) : totalHours.toFixed(1)}</div>
+          <div class="stat-sub">hours of service</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Service Sessions</div>
+          <div class="stat-value">${hourRows.length}</div>
+          <div class="stat-sub">recorded sessions</div>
+        </div>
+        ${firstDate ? `<div class="stat-box">
+          <div class="stat-label">Service Period</div>
+          <div class="stat-value" style="font-size:12pt;">${firstDate}</div>
+          <div class="stat-sub">through ${lastDate}</div>
+        </div>` : ''}
+      </div>
+      ${hourRows.length > 0 ? `
+      <h2>Service Log</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Event / Activity</th>
+            <th>Category</th>
+            <th style="text-align:right;">Hours</th>
+          </tr>
+        </thead>
+        <tbody>${sessionRows}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3">Total Confirmed Hours</td>
+            <td>${totalHours % 1 === 0 ? totalHours.toFixed(0) : totalHours.toFixed(1)}</td>
+          </tr>
+        </tfoot>
+      </table>` : `<p class="empty-sessions">No confirmed service sessions on record at this time.</p>`}
+      <div class="signature-section">
+        <div class="sig-block">
+          <div class="sig-line"></div>
+          <div class="sig-label">Authorized Signature — ${orgName}</div>
+        </div>
+        <div class="sig-block">
+          <div class="sig-line"></div>
+          <div class="sig-label">Date</div>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <span>${org.org_email || ''}${org.phone ? (org.org_email ? ' · ' : '') + org.phone : ''}${org.website ? ' · ' + org.website : ''}</span>
+      <span>${org.tax_id ? `EIN ${org.tax_id} · ` : ''}Generated ${todayFormatted}</span>
+    </div>
+  </div>
+  <script>
+    // Auto-open print dialog after a brief delay so the page renders fully
+    window.addEventListener('load', function() {
+      if (window.location.search.includes('print=1')) {
+        setTimeout(function() { window.print(); }, 400);
+      }
+    });
+  </script>
+</body>
+</html>`;
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(html);
+  } catch (err) {
+    console.error('GET /api/volunteers/:id/service-letter error:', err.message);
+    res.status(500).send('<p>Failed to generate service letter.</p>');
+  }
+});
+
 // ===== 404 HANDLER =====
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'Route not found' });
