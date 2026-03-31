@@ -425,6 +425,7 @@ function mapVolunteer(r) {
     emergencyContactName: r.emergency_contact_name ?? '',
     emergencyContactPhone: r.emergency_contact_phone ?? '',
     emergencyContactRelationship: r.emergency_contact_relationship ?? '',
+    referredBy: r.referred_by ?? '',
   };
 }
 
@@ -601,12 +602,13 @@ function formatBytes(bytes) {
 }
 
 // ===== ALLOWED FIELDS =====
-const VOLUNTEER_UPDATABLE = ['firstName', 'lastName', 'email', 'phone', 'location', 'joinDate', 'avatar', 'skills', 'tags', 'status', 'hoursContributed', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelationship'];
+const VOLUNTEER_UPDATABLE = ['firstName', 'lastName', 'email', 'phone', 'location', 'joinDate', 'avatar', 'skills', 'tags', 'status', 'hoursContributed', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelationship', 'referredBy'];
 const VOLUNTEER_COL_MAP = {
   firstName: 'first_name', lastName: 'last_name', email: 'email',
   phone: 'phone', location: 'location', joinDate: 'join_date',
   avatar: 'avatar', skills: 'skills', tags: 'tags', hoursContributed: 'hours_contributed', status: 'status',
   emergencyContactName: 'emergency_contact_name', emergencyContactPhone: 'emergency_contact_phone', emergencyContactRelationship: 'emergency_contact_relationship',
+  referredBy: 'referred_by',
 };
 const VOLUNTEER_JSONB = new Set(['skills', 'tags']);
 
@@ -4390,10 +4392,11 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
         const ecName         = (sub.answers && sub.answers.emergency_contact_name)         ? String(sub.answers.emergency_contact_name).trim()         : '';
         const ecPhone        = (sub.answers && sub.answers.emergency_contact_phone)        ? String(sub.answers.emergency_contact_phone).trim()        : '';
         const ecRelationship = (sub.answers && sub.answers.emergency_contact_relationship) ? String(sub.answers.emergency_contact_relationship).trim() : '';
+        const referredBy     = (sub.answers && sub.answers.referred_by)                   ? String(sub.answers.referred_by).trim()                    : null;
         await pool.query(
           `INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date, password_hash,
-             emergency_contact_name, emergency_contact_phone, emergency_contact_relationship)
-           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11)
+             emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, referred_by)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11, $12)
            ON CONFLICT (email, org_id) DO UPDATE SET
              first_name                    = EXCLUDED.first_name,
              last_name                     = EXCLUDED.last_name,
@@ -4402,10 +4405,11 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
              password_hash                 = COALESCE(EXCLUDED.password_hash, volunteers.password_hash),
              emergency_contact_name        = COALESCE(NULLIF(EXCLUDED.emergency_contact_name, ''), volunteers.emergency_contact_name),
              emergency_contact_phone       = COALESCE(NULLIF(EXCLUDED.emergency_contact_phone, ''), volunteers.emergency_contact_phone),
-             emergency_contact_relationship = COALESCE(NULLIF(EXCLUDED.emergency_contact_relationship, ''), volunteers.emergency_contact_relationship)`,
+             emergency_contact_relationship = COALESCE(NULLIF(EXCLUDED.emergency_contact_relationship, ''), volunteers.emergency_contact_relationship),
+             referred_by                   = COALESCE(EXCLUDED.referred_by, volunteers.referred_by)`,
           [volId, req.orgId, firstName, lastName, email,
            sub.phone || '', new Date().toISOString().slice(0, 10), passwordHash,
-           ecName, ecPhone, ecRelationship]
+           ecName, ecPhone, ecRelationship, referredBy]
         );
 
         // Send approval email — use org's customized template if available (fire-and-forget)
@@ -4998,14 +5002,15 @@ const PORTAL_TYPES = new Set(['volunteer', 'member', 'employee']);
 
 function mapPortalSettings(row) {
   return {
-    portalType:            row.portal_type,
-    themeId:               row.theme_id,
-    customHtml:            row.custom_html,
-    useCustom:             row.use_custom,
-    portalName:            row.portal_name    || '',
-    showPoweredBy:         row.show_powered_by !== false,
-    logoBase64:            row.logo_base64    || '',
-    publicProfilesEnabled: row.public_profiles_enabled === true,
+    portalType:               row.portal_type,
+    themeId:                  row.theme_id,
+    customHtml:               row.custom_html,
+    useCustom:                row.use_custom,
+    portalName:               row.portal_name    || '',
+    showPoweredBy:            row.show_powered_by !== false,
+    logoBase64:               row.logo_base64    || '',
+    publicProfilesEnabled:    row.public_profiles_enabled === true,
+    referralTrackingEnabled:  row.referral_tracking_enabled === true,
   };
 }
 
@@ -5081,14 +5086,14 @@ app.get('/api/portal/settings/:type', async (req, res) => {
   try {
     const { rows } = orgId
       ? await pool.query(
-          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64, os.public_profiles_enabled
+          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64, os.public_profiles_enabled, os.referral_tracking_enabled
            FROM portal_settings ps
            LEFT JOIN org_settings os ON os.id = ps.org_id
            WHERE ps.portal_type = $1 AND ps.org_id = $2 LIMIT 1`,
           [type, orgId]
         )
       : await pool.query(
-          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64, os.public_profiles_enabled
+          `SELECT ps.*, os.portal_name, os.show_powered_by, os.logo_base64, os.public_profiles_enabled, os.referral_tracking_enabled
            FROM portal_settings ps
            LEFT JOIN org_settings os ON os.id = ps.org_id
            WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
@@ -5931,21 +5936,22 @@ app.get('/api/branding', requireAuth, requirePlan('grow'), async (req, res) => {
     const { rows } = await pool.query(
       `SELECT portal_name, portal_subdomain, brand_primary, brand_accent,
               welcome_heading, welcome_subtext, footer_text, show_powered_by, logo_base64,
-              public_profiles_enabled
+              public_profiles_enabled, referral_tracking_enabled
        FROM org_settings WHERE id = $1`, [req.orgId]
     );
     const r = rows[0] || {};
     res.json({ success: true, data: {
-      portalName:             r.portal_name             || '',
-      subdomain:              r.portal_subdomain         || '',
-      primaryColor:           r.brand_primary            || '#10b981',
-      accentColor:            r.brand_accent             || '#0d9488',
-      welcomeHeading:         r.welcome_heading          || '',
-      welcomeSubtext:         r.welcome_subtext          || '',
-      footerText:             r.footer_text              || '',
-      showPoweredBy:          r.show_powered_by !== false,
-      logoBase64:             r.logo_base64              || '',
-      publicProfilesEnabled:  r.public_profiles_enabled === true,
+      portalName:               r.portal_name              || '',
+      subdomain:                r.portal_subdomain          || '',
+      primaryColor:             r.brand_primary             || '#10b981',
+      accentColor:              r.brand_accent              || '#0d9488',
+      welcomeHeading:           r.welcome_heading           || '',
+      welcomeSubtext:           r.welcome_subtext           || '',
+      footerText:               r.footer_text               || '',
+      showPoweredBy:            r.show_powered_by !== false,
+      logoBase64:               r.logo_base64               || '',
+      publicProfilesEnabled:    r.public_profiles_enabled  === true,
+      referralTrackingEnabled:  r.referral_tracking_enabled === true,
     }});
   } catch (err) {
     console.error('GET /api/branding error:', err.message);
@@ -5957,21 +5963,22 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
   const {
     portalName = '', subdomain = '', primaryColor = '#10b981', accentColor = '#0d9488',
     welcomeHeading = '', welcomeSubtext = '', footerText = '', showPoweredBy = true,
-    publicProfilesEnabled = false,
+    publicProfilesEnabled = false, referralTrackingEnabled = false,
   } = req.body;
   // Logo is now managed via /settings (no plan gate). Only update logo_base64 if explicitly provided here.
   const logoBase64 = 'logoBase64' in req.body ? String(req.body.logoBase64 ?? '').slice(0, 500000) : null;
   try {
     const cleaned = {
-      portalName:            String(portalName).trim().slice(0, 200),
-      subdomain:             String(subdomain).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 63),
-      primaryColor:          String(primaryColor).slice(0, 20),
-      accentColor:           String(accentColor).slice(0, 20),
-      welcomeHeading:        String(welcomeHeading).trim().slice(0, 200),
-      welcomeSubtext:        String(welcomeSubtext).trim().slice(0, 500),
-      footerText:            String(footerText).trim().slice(0, 300),
-      showPoweredBy:         showPoweredBy !== false,
-      publicProfilesEnabled: publicProfilesEnabled === true,
+      portalName:               String(portalName).trim().slice(0, 200),
+      subdomain:                String(subdomain).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 63),
+      primaryColor:             String(primaryColor).slice(0, 20),
+      accentColor:              String(accentColor).slice(0, 20),
+      welcomeHeading:           String(welcomeHeading).trim().slice(0, 200),
+      welcomeSubtext:           String(welcomeSubtext).trim().slice(0, 500),
+      footerText:               String(footerText).trim().slice(0, 300),
+      showPoweredBy:            showPoweredBy !== false,
+      publicProfilesEnabled:    publicProfilesEnabled === true,
+      referralTrackingEnabled:  referralTrackingEnabled === true,
     };
     // Enforce enterprise-only: non-enterprise orgs cannot hide the powered-by badge
     if (!cleaned.showPoweredBy) {
@@ -5981,25 +5988,67 @@ app.put('/api/branding', requireAuth, requirePlan('grow'), writeLimiter, async (
     }
     await pool.query(
       `INSERT INTO org_settings (id, portal_name, portal_subdomain, brand_primary, brand_accent,
-         welcome_heading, welcome_subtext, footer_text, show_powered_by, public_profiles_enabled, updated_at)
-       VALUES ($9,$1,$2,$3,$4,$5,$6,$7,$8,$11,NOW())
+         welcome_heading, welcome_subtext, footer_text, show_powered_by, public_profiles_enabled,
+         referral_tracking_enabled, updated_at)
+       VALUES ($9,$1,$2,$3,$4,$5,$6,$7,$8,$11,$12,NOW())
        ON CONFLICT (id) DO UPDATE SET
          portal_name=EXCLUDED.portal_name, portal_subdomain=EXCLUDED.portal_subdomain,
          brand_primary=EXCLUDED.brand_primary, brand_accent=EXCLUDED.brand_accent,
          welcome_heading=EXCLUDED.welcome_heading, welcome_subtext=EXCLUDED.welcome_subtext,
          footer_text=EXCLUDED.footer_text, show_powered_by=EXCLUDED.show_powered_by,
          public_profiles_enabled=EXCLUDED.public_profiles_enabled,
+         referral_tracking_enabled=EXCLUDED.referral_tracking_enabled,
          logo_base64=CASE WHEN $10::text IS NULL THEN org_settings.logo_base64 ELSE $10::text END,
          updated_at=NOW()`,
       [cleaned.portalName, cleaned.subdomain, cleaned.primaryColor, cleaned.accentColor,
        cleaned.welcomeHeading, cleaned.welcomeSubtext, cleaned.footerText, cleaned.showPoweredBy,
-       req.orgId, logoBase64, cleaned.publicProfilesEnabled]
+       req.orgId, logoBase64, cleaned.publicProfilesEnabled, cleaned.referralTrackingEnabled]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Branding', detail: 'Branding settings updated' });
     res.json({ success: true, data: cleaned });
   } catch (err) {
     console.error('PUT /api/branding error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to save branding settings' });
+  }
+});
+
+// ── Referral report ───────────────────────────────────────────────────────────
+
+app.get('/api/referrals/report', requireAuth, async (req, res) => {
+  try {
+    // Check feature is enabled
+    const { rows: settingsRows } = await pool.query(
+      'SELECT referral_tracking_enabled FROM org_settings WHERE id = $1',
+      [req.orgId]
+    );
+    if (!settingsRows[0]?.referral_tracking_enabled) {
+      return res.json({ success: true, data: { referrers: [], totalReferrals: 0 } });
+    }
+    const { rows } = await pool.query(
+      `SELECT
+         referred_by,
+         COUNT(*) AS referral_count,
+         COUNT(CASE WHEN status = 'active' THEN 1 END) AS active_count
+       FROM volunteers
+       WHERE org_id = $1 AND referred_by IS NOT NULL AND referred_by <> ''
+       GROUP BY referred_by
+       ORDER BY referral_count DESC`,
+      [req.orgId]
+    );
+    const totalReferrals = rows.reduce((s, r) => s + parseInt(r.referral_count, 10), 0);
+    res.json({
+      success: true,
+      data: {
+        totalReferrals,
+        referrers: rows.map(r => ({
+          referredBy: r.referred_by,
+          referralCount: parseInt(r.referral_count, 10),
+          activeCount: parseInt(r.active_count, 10),
+        })),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

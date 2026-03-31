@@ -157,6 +157,7 @@ export default function VolunteerDetail() {
     name: '', email: '', phone: '', location: '', skills: '',
     status: 'active' as 'active' | 'inactive' | 'pending', avatar: '',
     ecName: '', ecPhone: '', ecRelationship: '',
+    referredBy: '',
   });
 
   const { can } = usePlan();
@@ -305,8 +306,9 @@ export default function VolunteerDetail() {
         (v as any).emergencyContactName = data.emergencyContactName ?? '';
         (v as any).emergencyContactPhone = data.emergencyContactPhone ?? '';
         (v as any).emergencyContactRelationship = data.emergencyContactRelationship ?? '';
+        (v as any).referredBy = data.referredBy ?? '';
         setVolunteer(v);
-        setFormData({ name: v.name, email: v.email, phone: v.phone, location: v.location, skills: v.skills.join(', '), status: v.status, avatar: v.avatar || '', ecName: data.emergencyContactName ?? '', ecPhone: data.emergencyContactPhone ?? '', ecRelationship: data.emergencyContactRelationship ?? '' });
+        setFormData({ name: v.name, email: v.email, phone: v.phone, location: v.location, skills: v.skills.join(', '), status: v.status, avatar: v.avatar || '', ecName: data.emergencyContactName ?? '', ecPhone: data.emergencyContactPhone ?? '', ecRelationship: data.emergencyContactRelationship ?? '', referredBy: data.referredBy ?? '' });
         setAvatarPreview(v.avatar || '');
       })
       .catch(() => {
@@ -315,7 +317,7 @@ export default function VolunteerDetail() {
         if (found) {
           const withDefaults = { ...found, checklist: found.checklist || [], certifications: found.certifications || [] };
           setVolunteer(withDefaults);
-          setFormData({ name: found.name, email: found.email, phone: found.phone, location: found.location, skills: found.skills.join(', '), status: found.status, avatar: found.avatar || '', ecName: '', ecPhone: '', ecRelationship: '' });
+          setFormData({ name: found.name, email: found.email, phone: found.phone, location: found.location, skills: found.skills.join(', '), status: found.status, avatar: found.avatar || '', ecName: '', ecPhone: '', ecRelationship: '', referredBy: '' });
           setAvatarPreview(found.avatar || '');
         }
       });
@@ -357,12 +359,13 @@ export default function VolunteerDetail() {
     (updated as any).emergencyContactName = formData.ecName;
     (updated as any).emergencyContactPhone = formData.ecPhone;
     (updated as any).emergencyContactRelationship = formData.ecRelationship;
+    (updated as any).referredBy = formData.referredBy;
     setVolunteer(updated);
-    api.put(`/volunteers/${volunteer.id}`, { emergencyContactName: formData.ecName, emergencyContactPhone: formData.ecPhone, emergencyContactRelationship: formData.ecRelationship }).catch(() => {});
+    api.put(`/volunteers/${volunteer.id}`, { emergencyContactName: formData.ecName, emergencyContactPhone: formData.ecPhone, emergencyContactRelationship: formData.ecRelationship, referredBy: formData.referredBy }).catch(() => {});
     setIsEditing(false); setShowSettings(false);
   };
   const handleCancel = () => {
-    setFormData({ name: volunteer.name, email: volunteer.email, phone: volunteer.phone, location: volunteer.location, skills: volunteer.skills.join(', '), status: volunteer.status, avatar: volunteer.avatar || '', ecName: (volunteer as any).emergencyContactName ?? '', ecPhone: (volunteer as any).emergencyContactPhone ?? '', ecRelationship: (volunteer as any).emergencyContactRelationship ?? '' });
+    setFormData({ name: volunteer.name, email: volunteer.email, phone: volunteer.phone, location: volunteer.location, skills: volunteer.skills.join(', '), status: volunteer.status, avatar: volunteer.avatar || '', ecName: (volunteer as any).emergencyContactName ?? '', ecPhone: (volunteer as any).emergencyContactPhone ?? '', ecRelationship: (volunteer as any).emergencyContactRelationship ?? '', referredBy: (volunteer as any).referredBy ?? '' });
     setAvatarPreview(volunteer.avatar || ''); setIsEditing(false); setShowSettings(false);
   };
 
@@ -723,6 +726,23 @@ export default function VolunteerDetail() {
                 ))}
               </div>
             </Card>
+
+            {/* Referral */}
+            {((formData.referredBy) || isEditing) && (
+              <Card className="p-6">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-4">Referral</h3>
+                <div>
+                  <label className="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Referred By</label>
+                  {isEditing ? (
+                    <input type="text" value={formData.referredBy} placeholder="Referrer name" onChange={e => setFormData({ ...formData, referredBy: e.target.value })} className="w-full mt-1 px-3 py-2 border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                  ) : (
+                    <p className="mt-1 text-sm text-neutral-900 dark:text-neutral-100">
+                      {formData.referredBy || <span className="text-neutral-400 dark:text-neutral-500 italic">Not set</span>}
+                    </p>
+                  )}
+                </div>
+              </Card>
+            )}
 
             {/* Stats */}
             <Card className="p-6">

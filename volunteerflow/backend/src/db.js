@@ -1336,6 +1336,8 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_report_schedules_org ON report_schedules(org_id)`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS referral_tracking_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS referred_by TEXT`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

@@ -188,6 +188,8 @@ export default function ApplyPage() {
 
   const [portalName, setPortalName] = useState('');
   const [showPoweredBy, setShowPoweredBy] = useState(true);
+  const [referralTrackingEnabled, setReferralTrackingEnabled] = useState(false);
+  const [referredBy, setReferredBy] = useState('');
 
   useEffect(() => {
     const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
@@ -197,6 +199,7 @@ export default function ApplyPage() {
         if (!d) return;
         if (d.portalName) setPortalName(d.portalName);
         setShowPoweredBy(d.showPoweredBy !== false);
+        setReferralTrackingEnabled(d.referralTrackingEnabled === true);
       })
       .catch(() => {});
   }, []);
@@ -248,7 +251,9 @@ export default function ApplyPage() {
           name: values.name || '',
           email: values.email || '',
           phone: values.phone || '',
-          answers: values,
+          answers: referralTrackingEnabled && referredBy.trim()
+            ? { ...values, referred_by: referredBy.trim() }
+            : values,
           applicantType: type,
         }),
       });
@@ -369,6 +374,21 @@ export default function ApplyPage() {
                       />
                     </div>
                   ),
+                )}
+
+                {referralTrackingEnabled && type === 'volunteer' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                      Who referred you? <span className="text-neutral-400 font-normal">(optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={referredBy}
+                      onChange={(e) => setReferredBy(e.target.value)}
+                      placeholder="Enter their name"
+                      className={inputCls}
+                    />
+                  </div>
                 )}
 
                 <div className="pt-2">

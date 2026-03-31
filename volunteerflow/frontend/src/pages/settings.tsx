@@ -848,14 +848,14 @@ function AppearanceTab() {
     portalName: '', subdomain: '',
     primaryColor: '#10b981', accentColor: '#0d9488', // hidden — preserved on save, edited in Portal Designer
     welcomeHeading: '', welcomeSubtext: '', footerText: '', showPoweredBy: true,
-    publicProfilesEnabled: false,
+    publicProfilesEnabled: false, referralTrackingEnabled: false,
   });
 
   useEffect(() => {
     api.get<{
       portalName: string; subdomain: string; primaryColor: string; accentColor: string;
       welcomeHeading: string; welcomeSubtext: string; footerText: string;
-      showPoweredBy: boolean; publicProfilesEnabled: boolean;
+      showPoweredBy: boolean; publicProfilesEnabled: boolean; referralTrackingEnabled: boolean;
     }>('/branding').then((d) => {
       setBrandingForm({
         portalName: d.portalName ?? '', subdomain: d.subdomain ?? '',
@@ -863,6 +863,7 @@ function AppearanceTab() {
         welcomeHeading: d.welcomeHeading ?? '', welcomeSubtext: d.welcomeSubtext ?? '',
         footerText: d.footerText ?? '', showPoweredBy: d.showPoweredBy ?? true,
         publicProfilesEnabled: d.publicProfilesEnabled ?? false,
+        referralTrackingEnabled: d.referralTrackingEnabled ?? false,
       });
     }).catch(() => {}).finally(() => setBrandingLoading(false));
   }, []);
@@ -1098,6 +1099,20 @@ function AppearanceTab() {
                     className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${brandingForm.publicProfilesEnabled ? 'bg-primary-600 dark:bg-primary-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
                   >
                     <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${brandingForm.publicProfilesEnabled ? 'translate-x-5' : ''}`} />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Volunteer referral tracking</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                      Show a "Who referred you?" field on the volunteer application form and track referral sources
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setBranding('referralTrackingEnabled')(!brandingForm.referralTrackingEnabled)}
+                    className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${brandingForm.referralTrackingEnabled ? 'bg-primary-600 dark:bg-primary-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
+                  >
+                    <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${brandingForm.referralTrackingEnabled ? 'translate-x-5' : ''}`} />
                   </button>
                 </div>
                 <div className={`flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg ${!can('white_labeling') ? 'opacity-60' : ''}`}>
