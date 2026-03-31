@@ -517,6 +517,22 @@ const SCHEMA_SQL = `
     PRIMARY KEY (reminder_id, event_id)
   );
 
+  CREATE TABLE IF NOT EXISTS scheduled_messages (
+    id             TEXT        PRIMARY KEY,
+    org_id         TEXT        NOT NULL DEFAULT 'admin-1',
+    channel        TEXT        NOT NULL DEFAULT 'email',
+    subject        TEXT        NOT NULL DEFAULT '',
+    body           TEXT        NOT NULL,
+    recipient_mode TEXT        NOT NULL DEFAULT 'all',
+    event_id       TEXT,
+    volunteer_ids  JSONB       NOT NULL DEFAULT '[]',
+    scheduled_for  TIMESTAMPTZ NOT NULL,
+    status         TEXT        NOT NULL DEFAULT 'pending',
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_scheduled_messages_org ON scheduled_messages(org_id);
+
   -- ── Notifications & audit ─────────────────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS login_notifications (
     id         TEXT        PRIMARY KEY,

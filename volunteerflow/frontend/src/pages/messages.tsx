@@ -40,7 +40,7 @@ import { type FeatureKey } from '@/lib/pricing.config';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Channel = 'email' | 'sms';
-type TabId = 'compose' | 'templates' | 'reminders' | 'history' | 'job_notifications' | 'login_notifications';
+type TabId = 'compose' | 'templates' | 'reminders' | 'scheduled' | 'history' | 'job_notifications' | 'login_notifications';
 type LoginNotifType = 'info' | 'success' | 'warning' | 'urgent';
 
 interface LoginNotification {
@@ -81,6 +81,19 @@ interface SentMessage {
   recipients: number;
   sentAt: string;
   status: 'delivered' | 'partial' | 'failed';
+}
+
+interface ScheduledMessage {
+  id: string;
+  channel: Channel;
+  subject: string;
+  body: string;
+  recipientMode: 'all' | 'event' | 'select';
+  eventId: string | null;
+  volunteerIds: string[];
+  scheduledFor: string;
+  status: string;
+  createdAt: string;
 }
 
 interface Volunteer {
@@ -148,11 +161,13 @@ function ComposeTab({
   volunteers,
   events,
   onSend,
+  onSchedule,
 }: {
   templates: MessageTemplate[];
   volunteers: Volunteer[];
   events: Event[];
   onSend: (msg: SentMessage) => void;
+  onSchedule: (msg: ScheduledMessage) => void;
 }) {
   const [channel, setChannel] = useState<Channel>('email');
   const [recipientMode, setRecipientMode] = useState<'all' | 'event' | 'select'>('all');
@@ -164,6 +179,9 @@ function ComposeTab({
   const [templateId, setTemplateId] = useState('');
   const [search, setSearch] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendLater, setSendLater] = useState(false);
+  const [scheduledFor, setScheduledFor] = useState('');
+  const [scheduling, setScheduling] = useState(false);
 
   useEffect(() => {
     if (recipientMode !== 'event' || !selectedEvent) {
@@ -224,6 +242,34 @@ function ComposeTab({
       toast.error('Failed to send message');
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleSchedule = async () => {
+    if (!body.trim() || !scheduledFor) return;
+    if (recipientMode === 'select' && selectedVolunteers.length === 0) return;
+    setScheduling(true);
+    try {
+      const result = await api.post<ScheduledMessage>('/messages/schedule', {
+        channel,
+        subject: channel === 'email' ? subject : body.slice(0, 60),
+        body,
+        recipientMode,
+        eventId: recipientMode === 'event' ? selectedEvent : undefined,
+        volunteerIds: recipientMode === 'select' ? selectedVolunteers : undefined,
+        scheduledFor: new Date(scheduledFor).toISOString(),
+      });
+      onSchedule(result);
+      setSubject('');
+      setBody('');
+      setTemplateId('');
+      setSendLater(false);
+      setScheduledFor('');
+      toast.success('Message scheduled');
+    } catch {
+      toast.error('Failed to schedule message');
+    } finally {
+      setScheduling(false);
     }
   };
 
@@ -421,18 +467,62 @@ function ComposeTab({
             </div>
           </div>
 
-          <div className="flex justify-end">
-            <Button
-              onClick={handleSend}
-              disabled={!body.trim() || sending || (recipientMode === 'select' && selectedVolunteers.length === 0)}
-              className="flex items-center gap-2"
+          {/* Send Later toggle */}
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 space-y-3">
+            <button
+              onClick={() => { setSendLater((v) => !v); setScheduledFor(''); }}
+              className={`flex items-center gap-2 text-sm font-medium transition-colors ${
+                sendLater ? 'text-primary-600 dark:text-primary-400' : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
+              }`}
             >
-              {sending ? (
-                <><div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Sending…</>
-              ) : (
-                <><Send className="w-4 h-4" />Send to {recipientCount} recipient{recipientCount !== 1 ? 's' : ''}</>
-              )}
-            </Button>
+              {sendLater
+                ? <ToggleRight className="w-5 h-5 text-primary-500" />
+                : <ToggleLeft className="w-5 h-5" />}
+              Schedule for later
+            </button>
+
+            {sendLater && (
+              <div>
+                <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
+                  Send date &amp; time
+                </label>
+                <input
+                  type="datetime-local"
+                  value={scheduledFor}
+                  min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                  onChange={(e) => setScheduledFor(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end">
+            {sendLater ? (
+              <Button
+                onClick={handleSchedule}
+                disabled={!body.trim() || !scheduledFor || scheduling || (recipientMode === 'select' && selectedVolunteers.length === 0)}
+                className="flex items-center gap-2"
+              >
+                {scheduling ? (
+                  <><div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Scheduling…</>
+                ) : (
+                  <><Calendar className="w-4 h-4" />Schedule for {scheduledFor ? new Date(scheduledFor).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '…'}</>
+                )}
+              </Button>
+            ) : (
+              <Button
+                onClick={handleSend}
+                disabled={!body.trim() || sending || (recipientMode === 'select' && selectedVolunteers.length === 0)}
+                className="flex items-center gap-2"
+              >
+                {sending ? (
+                  <><div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Sending…</>
+                ) : (
+                  <><Send className="w-4 h-4" />Send to {recipientCount} recipient{recipientCount !== 1 ? 's' : ''}</>
+                )}
+              </Button>
+            )}
           </div>
         </Card>
       </div>
@@ -1395,12 +1485,102 @@ function LoginNotificationsTab({ totalVolunteers }: { totalVolunteers: number })
   );
 }
 
+// ─── Scheduled Tab ────────────────────────────────────────────────────────────
+
+function ScheduledTab({
+  scheduled,
+  onCancel,
+}: {
+  scheduled: ScheduledMessage[];
+  onCancel: (id: string) => void;
+}) {
+  const [cancelling, setCancelling] = useState<string | null>(null);
+
+  const fmt = (iso: string) => {
+    try {
+      return new Date(iso).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      });
+    } catch { return iso; }
+  };
+
+  const handleCancel = async (id: string) => {
+    setCancelling(id);
+    try {
+      await api.delete(`/messages/scheduled/${id}`);
+      onCancel(id);
+      toast.success('Scheduled message cancelled');
+    } catch {
+      toast.error('Failed to cancel scheduled message');
+    } finally {
+      setCancelling(null);
+    }
+  };
+
+  if (scheduled.length === 0) {
+    return (
+      <div className="text-center py-16 text-neutral-400 dark:text-neutral-500">
+        <Calendar className="w-10 h-10 mx-auto mb-3 opacity-30" />
+        <p className="text-sm">No messages scheduled.</p>
+        <p className="text-xs mt-1">Use &ldquo;Schedule for later&rdquo; in the Compose tab to queue a message.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {scheduled.map((m) => (
+        <Card key={m.id} className="p-4 flex items-start gap-4">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+            m.channel === 'sms'
+              ? 'bg-violet-100 dark:bg-violet-900/40'
+              : 'bg-primary-100 dark:bg-primary-900/40'
+          }`}>
+            {m.channel === 'sms'
+              ? <MessageSquare className="w-5 h-5 text-violet-600 dark:text-violet-400" />
+              : <Mail className="w-5 h-5 text-primary-600 dark:text-primary-400" />}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-0.5">
+              <ChannelBadge channel={m.channel} />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400">
+                <Clock className="w-3 h-3" /> Pending
+              </span>
+            </div>
+            <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+              {m.subject || m.body.slice(0, 60)}
+            </p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              <Calendar className="w-3 h-3 inline mr-1" />
+              Sends {fmt(m.scheduledFor)}
+              {' · '}
+              {m.recipientMode === 'all' ? 'All volunteers' : m.recipientMode === 'event' ? 'Event volunteers' : `${m.volunteerIds.length} selected`}
+            </p>
+          </div>
+          <button
+            onClick={() => handleCancel(m.id)}
+            disabled={cancelling === m.id}
+            className="flex-shrink-0 p-1.5 rounded-lg text-neutral-400 hover:text-danger-600 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-40"
+            title="Cancel scheduled message"
+          >
+            {cancelling === m.id
+              ? <div className="w-4 h-4 border-2 border-neutral-300 border-t-neutral-500 rounded-full animate-spin" />
+              : <Trash2 className="w-4 h-4" />}
+          </button>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 const TABS: { id: TabId; label: string; icon: typeof Mail; featureKey?: FeatureKey }[] = [
   { id: 'compose',            label: 'Compose',           icon: Send },
   { id: 'templates',          label: 'Templates',          icon: FileText },
   { id: 'reminders',          label: 'Auto Reminders',     icon: Bell },
+  { id: 'scheduled',          label: 'Scheduled',          icon: Calendar },
   { id: 'job_notifications',  label: 'Job Notifications',  icon: Briefcase, featureKey: 'job_notifications' },
   { id: 'login_notifications',label: 'Sign-in Alerts',     icon: Megaphone },
   { id: 'history',            label: 'Sent History',       icon: Clock },
@@ -1414,6 +1594,7 @@ export default function MessagesPage() {
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [reminders, setReminders] = useState<AutoReminder[]>([]);
   const [history, setHistory] = useState<SentMessage[]>([]);
+  const [scheduled, setScheduled] = useState<ScheduledMessage[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -1423,7 +1604,8 @@ export default function MessagesPage() {
       api.get<MessageTemplate[]>('/messages/templates'),
       api.get<AutoReminder[]>('/messages/reminders'),
       api.get<SentMessage[]>('/messages/history'),
-    ]).then(([vols, evts, tmpls, rems, hist]) => {
+      api.get<ScheduledMessage[]>('/messages/scheduled'),
+    ]).then(([vols, evts, tmpls, rems, hist, sched]) => {
       setVolunteers(vols.map((v) => ({
         id: v.id,
         name: `${v.firstName} ${v.lastName}`.trim(),
@@ -1434,6 +1616,7 @@ export default function MessagesPage() {
       setTemplates(tmpls);
       setReminders(rems);
       setHistory(hist);
+      setScheduled(sched);
     }).catch(() => {
       toast.error('Failed to load messages data');
     }).finally(() => setLoading(false));
@@ -1443,6 +1626,11 @@ export default function MessagesPage() {
     setHistory((p) => [msg, ...p]);
     toast.success(`Message sent to ${msg.recipients} recipient${msg.recipients !== 1 ? 's' : ''}`);
     setTab('history');
+  };
+
+  const handleSchedule = (msg: ScheduledMessage) => {
+    setScheduled((p) => [...p, msg].sort((a, b) => new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime()));
+    setTab('scheduled');
   };
 
   const smsUsed = history.filter((m) => m.channel === 'sms').reduce((sum, m) => sum + m.recipients, 0);
@@ -1519,6 +1707,11 @@ export default function MessagesPage() {
                   {history.length}
                 </span>
               )}
+              {id === 'scheduled' && scheduled.length > 0 && (
+                <span className="text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded-full">
+                  {scheduled.length}
+                </span>
+              )}
               {id === 'reminders' && reminders.filter((r) => r.enabled).length > 0 && (
                 <span className="text-[10px] font-bold bg-success-100 dark:bg-success-900/40 text-success-700 dark:text-success-400 px-1.5 py-0.5 rounded-full">
                   {reminders.filter((r) => r.enabled).length} active
@@ -1536,9 +1729,10 @@ export default function MessagesPage() {
           </div>
         ) : (
           <>
-            {tab === 'compose' && <ComposeTab templates={templates} volunteers={volunteers} events={events} onSend={handleSend} />}
+            {tab === 'compose' && <ComposeTab templates={templates} volunteers={volunteers} events={events} onSend={handleSend} onSchedule={handleSchedule} />}
             {tab === 'templates' && <TemplatesTab templates={templates} setTemplates={setTemplates} />}
             {tab === 'reminders' && <RemindersTab reminders={reminders} setReminders={setReminders} templates={templates} />}
+            {tab === 'scheduled' && <ScheduledTab scheduled={scheduled} onCancel={(id) => setScheduled((p) => p.filter((m) => m.id !== id))} />}
             {tab === 'job_notifications' && <JobNotificationsTab />}
             {tab === 'login_notifications' && <LoginNotificationsTab totalVolunteers={volunteers.length} />}
             {tab === 'history' && <HistoryTab history={history} />}

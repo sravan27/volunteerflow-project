@@ -3844,6 +3844,21 @@ function mapSentMessage(r) {
   };
 }
 
+function mapScheduledMessage(r) {
+  return {
+    id: r.id,
+    channel: r.channel,
+    subject: r.subject,
+    body: r.body,
+    recipientMode: r.recipient_mode,
+    eventId: r.event_id || null,
+    volunteerIds: Array.isArray(r.volunteer_ids) ? r.volunteer_ids : (r.volunteer_ids || []),
+    scheduledFor: r.scheduled_for,
+    status: r.status,
+    createdAt: r.created_at,
+  };
+}
+
 function mapLoginNotif(r) {
   const seenBy = Array.isArray(r.seen_by) ? r.seen_by : (r.seen_by || []);
   return {
@@ -5254,6 +5269,60 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
       resource: `${(channel || 'email').toUpperCase()} Blast`,
       detail: `Sent to ${sent} recipient${sent !== 1 ? 's' : ''} — "${(subject || body).slice(0, 60)}"` });
     res.json({ ...mapSentMessage(rows[0]), recipientsFound: recipientRows.length, errors });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Scheduled Messages ────────────────────────────────────────────────────────
+
+app.get('/api/messages/scheduled', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT * FROM scheduled_messages WHERE org_id = $1 AND status = 'pending' ORDER BY scheduled_for ASC",
+      [req.orgId]
+    );
+    res.json(rows.map(mapScheduledMessage));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/messages/schedule', requireAuth, writeLimiter, async (req, res) => {
+  const { channel, subject, body, recipientMode, eventId, volunteerIds, scheduledFor } = req.body;
+  if (!body) return res.status(400).json({ error: 'body required' });
+  if (!scheduledFor) return res.status(400).json({ error: 'scheduledFor required' });
+  const sendAt = new Date(scheduledFor);
+  if (isNaN(sendAt.getTime()) || sendAt <= new Date()) {
+    return res.status(400).json({ error: 'scheduledFor must be a future date/time' });
+  }
+  try {
+    const id = 'sched_' + generateId();
+    const { rows } = await pool.query(
+      `INSERT INTO scheduled_messages (id, org_id, channel, subject, body, recipient_mode, event_id, volunteer_ids, scheduled_for)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [id, req.orgId, channel || 'email', subject || '', body,
+       recipientMode || 'all', eventId || null,
+       JSON.stringify(Array.isArray(volunteerIds) ? volunteerIds : []),
+       sendAt.toISOString()]
+    );
+    logAudit({ req, category: 'message', verb: 'scheduled',
+      resource: `${(channel || 'email').toUpperCase()} Blast`,
+      detail: `Scheduled for ${sendAt.toISOString()} — "${(subject || body).slice(0, 60)}"` });
+    res.json(mapScheduledMessage(rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/messages/scheduled/:id', requireAuth, async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(
+      "DELETE FROM scheduled_messages WHERE id = $1 AND org_id = $2 AND status = 'pending'",
+      [req.params.id, req.orgId]
+    );
+    if (!rowCount) return res.status(404).json({ error: 'Scheduled message not found or already sent' });
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -6877,6 +6946,80 @@ app.use((err, _req, res, _next) => {
 
 // ===== AUTO-REMINDER SCHEDULER ==============================================
 // Runs every 15 minutes. For each enabled reminder it finds events whose
+// ── Scheduled Message Delivery ────────────────────────────────────────────────
+// Runs every 5 minutes. Finds pending scheduled_messages whose scheduled_for
+// is now or in the past, sends them, then marks them sent/failed.
+
+async function processScheduledMessages() {
+  try {
+    const { rows: pending } = await pool.query(
+      "SELECT * FROM scheduled_messages WHERE status = 'pending' AND scheduled_for <= NOW()"
+    );
+    if (!pending.length) return;
+
+    for (const msg of pending) {
+      try {
+        const orgId = msg.org_id;
+        // Resolve recipients
+        let recipientRows = [];
+        if (msg.recipient_mode === 'event' && msg.event_id) {
+          const { rows } = await pool.query(
+            `SELECT v.email, v.phone, v.first_name || ' ' || v.last_name AS name FROM volunteers v
+             JOIN applications a ON a.volunteer_id = v.id
+             WHERE a.event_id = $1 AND a.status NOT IN ('REJECTED') AND v.org_id = $2`,
+            [msg.event_id, orgId]
+          );
+          recipientRows = rows;
+        } else if (msg.recipient_mode === 'select') {
+          const ids = Array.isArray(msg.volunteer_ids) ? msg.volunteer_ids : [];
+          if (ids.length) {
+            const { rows } = await pool.query(
+              "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE id = ANY($1) AND org_id = $2",
+              [ids, orgId]
+            );
+            recipientRows = rows;
+          }
+        } else {
+          const { rows } = await pool.query(
+            "SELECT email, phone, first_name || ' ' || last_name AS name FROM volunteers WHERE LOWER(status) = 'active' AND org_id = $1",
+            [orgId]
+          );
+          recipientRows = rows;
+        }
+
+        const orgSettings = await getOrgSettings(orgId);
+        const emailFrom   = buildFrom(orgSettings);
+        const orgName     = (orgSettings?.org_name || orgSettings?.email_from_name || '').trim() || 'Your Organization';
+        const subjectTpl  = (msg.subject || '').replace(/\[Organization Name\]/gi, orgName);
+        const bodyTpl     = msg.body.replace(/\[Organization Name\]/gi, orgName);
+
+        const { sent, failed, errors } = await dispatchBulk(msg.channel, recipientRows, subjectTpl, bodyTpl, emailFrom);
+        const finalStatus = failed === 0 ? 'delivered' : sent === 0 ? 'failed' : 'partial';
+
+        // Record in sent_messages
+        const sentId = 'msg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        await pool.query(
+          'INSERT INTO sent_messages (id, org_id, channel, subject, body, recipients, status) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [sentId, orgId, msg.channel, msg.subject || '', msg.body, sent, finalStatus]
+        );
+
+        // Mark scheduled message as sent
+        await pool.query(
+          "UPDATE scheduled_messages SET status = 'sent' WHERE id = $1",
+          [msg.id]
+        );
+        console.log(`[ScheduledMsg] "${(msg.subject || msg.body).slice(0, 50)}" → ${sent} recipients (${finalStatus})`);
+        if (errors.length) console.error('[ScheduledMsg] Errors:', errors);
+      } catch (innerErr) {
+        console.error(`[ScheduledMsg] Failed to send ${msg.id}:`, innerErr.message);
+        await pool.query("UPDATE scheduled_messages SET status = 'failed' WHERE id = $1", [msg.id]);
+      }
+    }
+  } catch (err) {
+    console.error('[ScheduledMsg] Error:', err.message);
+  }
+}
+
 // start_date falls within a ±8-minute window around (now + triggerHours) and
 // sends the configured message to registered volunteers.
 // The sent_auto_reminders table ensures each (reminder, event) pair is only
@@ -6968,6 +7111,8 @@ async function start() {
       if (NODE_ENV !== 'test') {
         setInterval(processAutoReminders, 15 * 60 * 1000);
         processAutoReminders(); // also run once immediately on startup
+        setInterval(processScheduledMessages, 5 * 60 * 1000);
+        processScheduledMessages(); // also run once immediately on startup
       }
     });
   } catch (err) {
