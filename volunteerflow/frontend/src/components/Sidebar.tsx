@@ -27,6 +27,7 @@ import {
   FileCheck2,
   Award,
   ClipboardList,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -74,6 +75,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Portal Designer', href: '/portal', icon: Globe },
   { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' },
   { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' },
+  { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight },
   { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },

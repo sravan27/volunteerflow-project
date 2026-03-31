@@ -6564,6 +6564,282 @@ app.get('/api/portal/announcements', async (req, res) => {
   }
 });
 
+// ── Shift Swap Requests (portal — volunteer-facing) ──────────────────────────
+
+function mapSwapRequest(r) {
+  return {
+    id: r.id,
+    orgId: r.org_id,
+    eventId: r.event_id,
+    eventTitle: r.event_title ?? null,
+    shiftId: r.shift_id,
+    shiftName: r.shift_name ?? null,
+    shiftDate: r.shift_date ?? null,
+    shiftStartTime: r.shift_start_time ?? null,
+    shiftEndTime: r.shift_end_time ?? null,
+    requesterId: r.requester_id,
+    requesterName: r.requester_name ?? null,
+    requesterAppId: r.requester_app_id,
+    acceptorId: r.acceptor_id ?? null,
+    acceptorName: r.acceptor_name ?? null,
+    reason: r.reason ?? '',
+    status: r.status,
+    adminNote: r.admin_note ?? '',
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+const SWAP_SELECT = `
+  SELECT s.*,
+    e.title AS event_title,
+    (SELECT elem->>'name'      FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = s.shift_id LIMIT 1) AS shift_name,
+    (SELECT elem->>'date'      FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = s.shift_id LIMIT 1) AS shift_date,
+    (SELECT elem->>'startTime' FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = s.shift_id LIMIT 1) AS shift_start_time,
+    (SELECT elem->>'endTime'   FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) elem WHERE elem->>'id' = s.shift_id LIMIT 1) AS shift_end_time,
+    CONCAT(rv.first_name,' ',rv.last_name) AS requester_name,
+    CONCAT(av.first_name,' ',av.last_name) AS acceptor_name
+  FROM shift_swap_requests s
+  JOIN events e ON e.id = s.event_id
+  LEFT JOIN volunteers rv ON rv.id = s.requester_id
+  LEFT JOIN volunteers av ON av.id = s.acceptor_id
+`;
+
+// GET /api/portal/swap-requests — volunteer: own requests + open requests they can pick up
+app.get('/api/portal/swap-requests', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.json({ success: true, data: { mine: [], open: [] } });
+    const volId = volRows[0].id;
+
+    const [mineRes, openRes] = await Promise.all([
+      pool.query(
+        `${SWAP_SELECT} WHERE s.org_id = $1 AND (s.requester_id = $2 OR s.acceptor_id = $2) ORDER BY s.created_at DESC`,
+        [req.orgId, volId]
+      ),
+      pool.query(
+        `${SWAP_SELECT} WHERE s.org_id = $1 AND s.status = 'open' AND s.requester_id != $2 ORDER BY s.created_at DESC`,
+        [req.orgId, volId]
+      ),
+    ]);
+
+    res.json({ success: true, data: { mine: mineRes.rows.map(mapSwapRequest), open: openRes.rows.map(mapSwapRequest) } });
+  } catch (err) {
+    console.error('GET /api/portal/swap-requests error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch swap requests' });
+  }
+});
+
+// POST /api/portal/swap-requests — volunteer creates a swap request for one of their shifts
+app.post('/api/portal/swap-requests', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { eventId, shiftId, reason } = req.body;
+    if (!eventId || !shiftId) return res.status(400).json({ success: false, error: 'eventId and shiftId required' });
+
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
+    const volId = volRows[0].id;
+
+    // Must have an approved application for this shift
+    const { rows: appRows } = await pool.query(
+      "SELECT id FROM applications WHERE volunteer_id=$1 AND event_id=$2 AND shift_id=$3 AND org_id=$4 AND status='APPROVED' LIMIT 1",
+      [volId, eventId, shiftId, req.orgId]
+    );
+    if (!appRows.length) return res.status(400).json({ success: false, error: 'You are not signed up for this shift' });
+
+    // No duplicate open/pending_admin request for the same shift
+    const { rows: dupRows } = await pool.query(
+      "SELECT id FROM shift_swap_requests WHERE requester_id=$1 AND event_id=$2 AND shift_id=$3 AND org_id=$4 AND status IN ('open','pending_admin') LIMIT 1",
+      [volId, eventId, shiftId, req.orgId]
+    );
+    if (dupRows.length) return res.status(409).json({ success: false, error: 'You already have an open swap request for this shift' });
+
+    const id = generateId();
+    await pool.query(
+      `INSERT INTO shift_swap_requests (id, org_id, event_id, requester_id, requester_app_id, shift_id, reason, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'open')`,
+      [id, req.orgId, eventId, volId, appRows[0].id, shiftId, reason?.trim() ?? '']
+    );
+    logAudit({ req, category: 'swap', verb: 'create', resource: 'ShiftSwapRequest', detail: id });
+    res.json({ success: true, data: { id } });
+  } catch (err) {
+    console.error('POST /api/portal/swap-requests error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create swap request' });
+  }
+});
+
+// POST /api/portal/swap-requests/:id/accept — volunteer accepts an open request
+app.post('/api/portal/swap-requests/:id/accept', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
+    const volId = volRows[0].id;
+
+    const { rows: swapRows } = await pool.query(
+      "SELECT * FROM shift_swap_requests WHERE id=$1 AND org_id=$2 LIMIT 1",
+      [req.params.id, req.orgId]
+    );
+    if (!swapRows.length) return res.status(404).json({ success: false, error: 'Swap request not found' });
+    const swap = swapRows[0];
+    if (swap.status !== 'open') return res.status(400).json({ success: false, error: 'This swap request is no longer open' });
+    if (swap.requester_id === volId) return res.status(400).json({ success: false, error: 'You cannot accept your own swap request' });
+
+    await pool.query(
+      "UPDATE shift_swap_requests SET acceptor_id=$1, status='pending_admin', updated_at=NOW() WHERE id=$2",
+      [volId, swap.id]
+    );
+    logAudit({ req, category: 'swap', verb: 'accept', resource: 'ShiftSwapRequest', detail: swap.id });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/portal/swap-requests/:id/accept error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to accept swap request' });
+  }
+});
+
+// DELETE /api/portal/swap-requests/:id — volunteer cancels their own open request
+app.delete('/api/portal/swap-requests/:id', requireAuth, async (req, res) => {
+  try {
+    const { rows: volRows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+    const volId = volRows[0].id;
+
+    const { rows } = await pool.query(
+      "SELECT id, status FROM shift_swap_requests WHERE id=$1 AND org_id=$2 AND requester_id=$3 LIMIT 1",
+      [req.params.id, req.orgId, volId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Swap request not found' });
+    if (!['open', 'pending_admin'].includes(rows[0].status)) {
+      return res.status(400).json({ success: false, error: 'Cannot cancel a resolved swap request' });
+    }
+
+    await pool.query(
+      "UPDATE shift_swap_requests SET status='cancelled', updated_at=NOW() WHERE id=$1",
+      [req.params.id]
+    );
+    logAudit({ req, category: 'swap', verb: 'cancel', resource: 'ShiftSwapRequest', detail: req.params.id });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/portal/swap-requests/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to cancel swap request' });
+  }
+});
+
+// ── Shift Swap Requests (admin) ───────────────────────────────────────────────
+
+// GET /api/swap-requests — all for org, filterable by status
+app.get('/api/swap-requests', requireAuth, async (req, res) => {
+  try {
+    const { status } = req.query;
+    const conditions = ['s.org_id = $1'];
+    const params = [req.orgId];
+    if (status) { conditions.push(`s.status = $${params.length + 1}`); params.push(status); }
+    const { rows } = await pool.query(
+      `${SWAP_SELECT} WHERE ${conditions.join(' AND ')} ORDER BY s.created_at DESC`,
+      params
+    );
+    res.json({ success: true, data: rows.map(mapSwapRequest) });
+  } catch (err) {
+    console.error('GET /api/swap-requests error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch swap requests' });
+  }
+});
+
+// POST /api/swap-requests/:id/approve — admin approves: cancels requester's app, creates new app for acceptor
+app.post('/api/swap-requests/:id/approve', requireAuth, writeLimiter, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      "SELECT * FROM shift_swap_requests WHERE id=$1 AND org_id=$2 LIMIT 1",
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ success: false, error: 'Not found' }); }
+    const swap = rows[0];
+    if (swap.status !== 'pending_admin') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, error: 'Swap must be accepted by a volunteer before admin can approve' });
+    }
+    if (!swap.acceptor_id) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'No acceptor on this request' }); }
+
+    // Cancel the requester's application for this shift
+    await client.query(
+      "UPDATE applications SET status='CANCELLED', updated_at=NOW() WHERE id=$1",
+      [swap.requester_app_id]
+    );
+
+    // Check if acceptor already has any application for this event (to avoid duplicate)
+    const { rows: existingApp } = await client.query(
+      "SELECT id FROM applications WHERE volunteer_id=$1 AND event_id=$2 AND shift_id=$3 AND org_id=$4 LIMIT 1",
+      [swap.acceptor_id, swap.event_id, swap.shift_id, swap.org_id]
+    );
+    if (!existingApp.length) {
+      // Create a new approved application for the acceptor
+      const newAppId = generateId();
+      await client.query(
+        `INSERT INTO applications (id, org_id, volunteer_id, event_id, shift_id, status, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,'APPROVED',NOW(),NOW())`,
+        [newAppId, swap.org_id, swap.acceptor_id, swap.event_id, swap.shift_id]
+      );
+    } else {
+      // Update existing application to the swap shift
+      await client.query(
+        "UPDATE applications SET shift_id=$1, status='APPROVED', updated_at=NOW() WHERE id=$2",
+        [swap.shift_id, existingApp[0].id]
+      );
+    }
+
+    await client.query(
+      "UPDATE shift_swap_requests SET status='approved', admin_note=$1, updated_at=NOW() WHERE id=$2",
+      [req.body.note?.trim() ?? '', swap.id]
+    );
+    await client.query('COMMIT');
+    logAudit({ req, category: 'swap', verb: 'approve', resource: 'ShiftSwapRequest', detail: swap.id });
+    res.json({ success: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('POST /api/swap-requests/:id/approve error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to approve swap' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/swap-requests/:id/reject — admin rejects
+app.post('/api/swap-requests/:id/reject', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT id, status FROM shift_swap_requests WHERE id=$1 AND org_id=$2 LIMIT 1",
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+    if (!['open', 'pending_admin'].includes(rows[0].status)) {
+      return res.status(400).json({ success: false, error: 'Cannot reject a resolved swap request' });
+    }
+    await pool.query(
+      "UPDATE shift_swap_requests SET status='rejected', admin_note=$1, updated_at=NOW() WHERE id=$2",
+      [req.body.note?.trim() ?? '', req.params.id]
+    );
+    logAudit({ req, category: 'swap', verb: 'reject', resource: 'ShiftSwapRequest', detail: req.params.id });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/swap-requests/:id/reject error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to reject swap request' });
+  }
+});
+
 // GET /api/portal/my/announcements — authenticated volunteer via vp_token
 app.get('/api/portal/my/announcements', requireAuth, async (req, res) => {
   try {

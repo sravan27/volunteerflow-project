@@ -1258,6 +1258,25 @@ async function initDb() {
       )
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_announcements_org ON announcements(org_id)`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS shift_swap_requests (
+        id                  TEXT        PRIMARY KEY,
+        org_id              TEXT        NOT NULL,
+        event_id            TEXT        NOT NULL,
+        requester_id        TEXT        NOT NULL,
+        requester_app_id    TEXT        NOT NULL,
+        shift_id            TEXT        NOT NULL,
+        acceptor_id         TEXT,
+        reason              TEXT,
+        status              TEXT        NOT NULL DEFAULT 'open',
+        admin_note          TEXT,
+        created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_swap_requests_org    ON shift_swap_requests(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_swap_requests_event  ON shift_swap_requests(event_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_swap_requests_req    ON shift_swap_requests(requester_id)`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)

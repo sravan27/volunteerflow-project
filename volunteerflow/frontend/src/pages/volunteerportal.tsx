@@ -533,7 +533,249 @@ function isLightColor(hex: string): boolean {
 
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 
-type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile';
+type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile' | 'swaps';
+
+interface SwapRequest {
+  id: string;
+  eventId: string;
+  eventTitle: string | null;
+  shiftId: string;
+  shiftName: string | null;
+  shiftDate: string | null;
+  shiftStartTime: string | null;
+  shiftEndTime: string | null;
+  requesterId: string;
+  requesterName: string | null;
+  acceptorId: string | null;
+  acceptorName: string | null;
+  reason: string;
+  status: string;
+  adminNote: string;
+  createdAt: string;
+}
+
+// ─── Swaps Tab ─────────────────────────────────────────────────────────────────
+
+function SwapsTab({ signups, showToast, portalColors }: { signups: PortalSignup[]; showToast: (m: string) => void; portalColors: PortalColors }) {
+  const [mine, setMine]         = useState<SwapRequest[]>([]);
+  const [open, setOpen]         = useState<SwapRequest[]>([]);
+  const [loading, setLoading]   = useState(true);
+  const [view, setView]         = useState<'open' | 'mine'>('open');
+  const [creating, setCreating] = useState<PortalSignup | null>(null);
+  const [reason, setReason]     = useState('');
+  const [saving, setSaving]     = useState(false);
+
+  const load = () => {
+    setLoading(true);
+    portalApi.get<{ mine: SwapRequest[]; open: SwapRequest[] }>('/portal/swap-requests')
+      .then(d => { setMine(d.mine ?? []); setOpen(d.open ?? []); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const shiftsWithSignup = signups.filter(s => s.shift_id && s.status === 'APPROVED');
+
+  const handleCreate = async () => {
+    if (!creating) return;
+    setSaving(true);
+    try {
+      await portalApi.post('/portal/swap-requests', { eventId: creating.event_id, shiftId: creating.shift_id, reason: reason.trim() });
+      showToast('Swap request posted');
+      setCreating(null);
+      setReason('');
+      load();
+    } catch (err: unknown) {
+      showToast((err instanceof Error ? err.message : null) ?? 'Failed to post swap request');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancel = async (id: string) => {
+    try {
+      await portalApi.delete(`/portal/swap-requests/${id}`);
+      showToast('Swap request cancelled');
+      load();
+    } catch (err: unknown) {
+      showToast((err instanceof Error ? err.message : null) ?? 'Failed to cancel');
+    }
+  };
+
+  const handleAccept = async (id: string) => {
+    try {
+      await portalApi.post(`/portal/swap-requests/${id}/accept`, {});
+      showToast('Swap request accepted — awaiting admin approval');
+      load();
+    } catch (err: unknown) {
+      showToast((err instanceof Error ? err.message : null) ?? 'Failed to accept');
+    }
+  };
+
+  const fmtShiftTime = (s: SwapRequest) => {
+    const parts = [s.shiftDate, s.shiftStartTime && s.shiftEndTime ? `${s.shiftStartTime}–${s.shiftEndTime}` : null].filter(Boolean);
+    return parts.join(' · ') || null;
+  };
+
+  const statusPill = (status: string) => {
+    const map: Record<string, { label: string; cls: string }> = {
+      open:          { label: 'Open',           cls: 'bg-blue-100 text-blue-700' },
+      pending_admin: { label: 'Pending Approval', cls: 'bg-amber-100 text-amber-700' },
+      approved:      { label: 'Approved',        cls: 'bg-green-100 text-green-700' },
+      rejected:      { label: 'Rejected',        cls: 'bg-red-100 text-red-700' },
+      cancelled:     { label: 'Cancelled',        cls: 'bg-neutral-100 text-neutral-500' },
+    };
+    const s = map[status] ?? { label: status, cls: 'bg-neutral-100 text-neutral-500' };
+    return <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${s.cls}`}>{s.label}</span>;
+  };
+
+  const accent = portalColors.accent;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">Shift Swaps</h2>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">Offer your shift or pick up one from another volunteer</p>
+      </div>
+
+      {/* Post a swap request */}
+      {shiftsWithSignup.length > 0 && (
+        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4 space-y-3">
+          <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-200">Offer one of your shifts</p>
+          <div className="space-y-2">
+            {shiftsWithSignup.map(s => {
+              const alreadyOpen = mine.some(r => r.shiftId === s.shift_id && r.eventId === s.event_id && ['open', 'pending_admin'].includes(r.status));
+              return (
+                <div key={`${s.event_id}-${s.shift_id}`} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-neutral-50 dark:bg-neutral-700/50">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-neutral-800 dark:text-neutral-100 truncate">{s.title}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                      {s.shift_name ?? s.shift_id}{s.shift_date ? ` · ${s.shift_date}` : ''}{s.shift_start_time ? ` · ${s.shift_start_time}–${s.shift_end_time}` : ''}
+                    </p>
+                  </div>
+                  {alreadyOpen ? (
+                    <span className="text-xs text-neutral-400 shrink-0">Requested</span>
+                  ) : (
+                    <button
+                      onClick={() => { setCreating(s); setReason(''); }}
+                      className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg text-white"
+                      style={{ backgroundColor: accent }}
+                    >
+                      Offer Swap
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Create swap modal */}
+      {creating && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-neutral-800 shadow-2xl p-5 space-y-4">
+            <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Offer Shift for Swap</h3>
+            <div className="rounded-xl bg-neutral-50 dark:bg-neutral-700/50 p-3">
+              <p className="text-sm font-medium text-neutral-800 dark:text-neutral-100">{creating.title}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                {creating.shift_name ?? creating.shift_id}{creating.shift_date ? ` · ${creating.shift_date}` : ''}{creating.shift_start_time ? ` · ${creating.shift_start_time}–${creating.shift_end_time}` : ''}
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">Reason (optional)</label>
+              <textarea
+                value={reason}
+                onChange={e => setReason(e.target.value)}
+                placeholder="e.g. conflict with another commitment…"
+                rows={3}
+                className="w-full text-sm border border-neutral-200 dark:border-neutral-600 rounded-xl p-3 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 resize-none focus:outline-none focus:ring-2"
+                style={{ '--tw-ring-color': accent } as React.CSSProperties}
+              />
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setCreating(null)} className="flex-1 py-2.5 rounded-xl text-sm font-semibold border border-neutral-200 dark:border-neutral-600 text-neutral-700 dark:text-neutral-200">Cancel</button>
+              <button onClick={handleCreate} disabled={saving} className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60" style={{ backgroundColor: accent }}>
+                {saving ? 'Posting…' : 'Post Request'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab switcher */}
+      <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/60 rounded-xl p-1">
+        {(['open', 'mine'] as const).map(v => (
+          <button
+            key={v}
+            onClick={() => setView(v)}
+            className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${view === v ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm' : 'text-neutral-500 dark:text-neutral-400'}`}
+          >
+            {v === 'open' ? `Open Requests (${open.length})` : `My Requests (${mine.length})`}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map(i => <div key={i} className="h-20 rounded-2xl bg-neutral-100 dark:bg-neutral-700 animate-pulse" />)}
+        </div>
+      ) : view === 'open' ? (
+        open.length === 0 ? (
+          <div className="text-center py-12 text-neutral-400 dark:text-neutral-500 text-sm">No open swap requests right now</div>
+        ) : (
+          <div className="space-y-3">
+            {open.map(r => (
+              <div key={r.id} className="rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-100 truncate">{r.eventTitle ?? r.eventId}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">{r.shiftName ?? r.shiftId}{fmtShiftTime(r) ? ` · ${fmtShiftTime(r)}` : ''}</p>
+                  </div>
+                  {statusPill(r.status)}
+                </div>
+                {r.requesterName && <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Offered by <span className="font-medium text-neutral-700 dark:text-neutral-200">{r.requesterName}</span></p>}
+                {r.reason && <p className="text-xs italic text-neutral-400 dark:text-neutral-500 mb-3">"{r.reason}"</p>}
+                <button
+                  onClick={() => handleAccept(r.id)}
+                  className="w-full py-2 rounded-xl text-sm font-semibold text-white"
+                  style={{ backgroundColor: accent }}
+                >
+                  Accept & Take This Shift
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        mine.length === 0 ? (
+          <div className="text-center py-12 text-neutral-400 dark:text-neutral-500 text-sm">You haven't posted any swap requests</div>
+        ) : (
+          <div className="space-y-3">
+            {mine.map(r => (
+              <div key={r.id} className="rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 p-4">
+                <div className="flex items-start justify-between gap-2 mb-1">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-100 truncate">{r.eventTitle ?? r.eventId}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">{r.shiftName ?? r.shiftId}{fmtShiftTime(r) ? ` · ${fmtShiftTime(r)}` : ''}</p>
+                  </div>
+                  {statusPill(r.status)}
+                </div>
+                {r.acceptorName && <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Accepted by <span className="font-medium text-neutral-700 dark:text-neutral-200">{r.acceptorName}</span></p>}
+                {r.reason && <p className="text-xs italic text-neutral-400 dark:text-neutral-500 mb-2">"{r.reason}"</p>}
+                {r.adminNote && <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">Admin note: {r.adminNote}</p>}
+                {r.status === 'open' && (
+                  <button onClick={() => handleCancel(r.id)} className="text-xs font-semibold text-red-500 hover:text-red-600">Cancel request</button>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
 
 function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: Tab; setTab: (t: Tab) => void; myCount: number; trainingCount: number; waiverCount: number }) {
   const items: { id: Tab; emoji: string; label: string }[] = [
@@ -543,6 +785,7 @@ function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: 
     { id: 'training', emoji: '🎓', label: 'Training'  },
     { id: 'waivers',  emoji: '📋', label: 'Waivers'   },
     { id: 'surveys',  emoji: '📝', label: 'Surveys'   },
+    { id: 'swaps',    emoji: '🔄', label: 'Swaps'     },
     { id: 'profile',  emoji: '👤', label: 'Profile'   },
   ];
   return (
@@ -3027,6 +3270,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
         {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
+        {tab === 'swaps'    && <SwapsTab signups={signups} showToast={showToast} portalColors={portalColors} />}
         {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
       </div>
       <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} />
