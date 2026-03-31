@@ -2559,7 +2559,7 @@ function SurveysTab({ showToast }: { showToast: (msg: string) => void }) {
     setSubmitting(true);
     try {
       await portalApi.post(`/portal/surveys/${active.id}/respond`, { answers });
-      setSubmitted(s => new Set([...s, active.id]));
+      setSubmitted(s => new Set(Array.from(s).concat(active.id)));
       setSurveys(sv => sv.filter(s => s.id !== active.id));
       setActive(null);
       showToast('✅ Response submitted — thank you!');
