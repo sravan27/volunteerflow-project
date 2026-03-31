@@ -52,6 +52,68 @@ interface BgCheck {
 const generateId = () => Math.random().toString(36).substring(2, 10);
 const inputClass = 'w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500';
 
+function CommsList({ entries }: { entries: { id: string; channel: string; subject: string; body: string; source: string; sentAt: string }[] }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const fmtDate = (iso: string) => {
+    try { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    catch { return iso; }
+  };
+  const sourceLabel: Record<string, string> = { blast: 'Blast', reminder: 'Auto-reminder', scheduled: 'Scheduled' };
+  const sourceBg: Record<string, string> = {
+    blast: 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-400',
+    reminder: 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400',
+    scheduled: 'bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-400',
+  };
+  return (
+    <div className="space-y-1">
+      {entries.map((entry) => {
+        const isEmail = entry.channel === 'email';
+        const isExpanded = expandedId === entry.id;
+        return (
+          <div key={entry.id} className="rounded-lg border border-transparent hover:border-neutral-200 dark:hover:border-neutral-600 hover:bg-neutral-50 dark:hover:bg-neutral-700/40 transition-colors">
+            <button
+              className="w-full flex items-start gap-3 px-3 py-3 text-left"
+              onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+            >
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 ${isEmail ? 'bg-primary-100 dark:bg-primary-900/40' : 'bg-violet-100 dark:bg-violet-900/40'}`}>
+                {isEmail
+                  ? <Mail className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+                  : <MessageSquare className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sourceBg[entry.source] ?? sourceBg.blast}`}>
+                    {sourceLabel[entry.source] ?? entry.source}
+                  </span>
+                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">
+                    {entry.channel}
+                  </span>
+                </div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                  {entry.subject || '(no subject)'}
+                </p>
+                {!isExpanded && (
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 line-clamp-1">{entry.body}</p>
+                )}
+              </div>
+              <span className="text-xs text-neutral-400 dark:text-neutral-500 whitespace-nowrap flex-shrink-0 mt-1">
+                {fmtDate(entry.sentAt)}
+              </span>
+            </button>
+            {isExpanded && (
+              <div className="px-3 pb-3 ml-11">
+                <p className="text-sm text-neutral-700 dark:text-neutral-300 whitespace-pre-wrap border-t border-neutral-100 dark:border-neutral-700 pt-2">
+                  {entry.body}
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function VolunteerDetail() {
   const router = useRouter();
   const { id } = router.query;
@@ -1314,49 +1376,7 @@ export default function VolunteerDetail() {
                     <p className="text-sm">No messages sent to this volunteer yet.</p>
                   </div>
                 ) : (
-                  <div className="space-y-1">
-                    {commsLog.map((entry, i) => {
-                      const isEmail = entry.channel === 'email';
-                      const fmtDate = (iso: string) => {
-                        try { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-                        catch { return iso; }
-                      };
-                      const sourceLabel: Record<string, string> = { blast: 'Blast', reminder: 'Auto-reminder', scheduled: 'Scheduled' };
-                      const sourceBg: Record<string, string> = {
-                        blast: 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-400',
-                        reminder: 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400',
-                        scheduled: 'bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-400',
-                      };
-                      return (
-                        <div key={entry.id} className="flex items-start gap-3 px-3 py-3 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700/40 transition-colors group">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 ${isEmail ? 'bg-primary-100 dark:bg-primary-900/40' : 'bg-violet-100 dark:bg-violet-900/40'}`}>
-                            {isEmail
-                              ? <Mail className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-                              : <MessageSquare className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${sourceBg[entry.source] ?? sourceBg.blast}`}>
-                                {sourceLabel[entry.source] ?? entry.source}
-                              </span>
-                              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">
-                                {entry.channel}
-                              </span>
-                            </div>
-                            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
-                              {entry.subject || entry.body.slice(0, 80)}
-                            </p>
-                            {entry.subject && (
-                              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 line-clamp-1">{entry.body.slice(0, 100)}</p>
-                            )}
-                          </div>
-                          <span className="text-xs text-neutral-400 dark:text-neutral-500 whitespace-nowrap flex-shrink-0 mt-1">
-                            {fmtDate(entry.sentAt)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <CommsList entries={commsLog} />
                 )}
               </Card>
             )}
