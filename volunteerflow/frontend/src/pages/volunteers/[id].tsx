@@ -39,6 +39,7 @@ interface ApiVolunteer {
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   emergencyContactRelationship?: string;
+  referredBy?: string;
 }
 
 interface BgCheck {
