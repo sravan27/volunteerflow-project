@@ -985,7 +985,7 @@ function ProgramBreakdownPrint({ data, from, to }: { data: ReportData; from: str
       const cur = perProg.get(cat) ?? { hours: 0, count: 0 };
       perProg.set(cat, { hours: cur.hours + Number(s.hours), count: cur.count + 1 });
     }
-    for (const [cat, stats] of perProg) {
+    for (const [cat, stats] of Array.from(perProg)) {
       const list = progContribs.get(cat) ?? [];
       list.push({ name: vol.name, hours: stats.hours, sessions: stats.count });
       progContribs.set(cat, list);

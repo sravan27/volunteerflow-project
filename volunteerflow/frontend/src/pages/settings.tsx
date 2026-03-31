@@ -197,6 +197,7 @@ function OrganizationTab() {
   });
   const [skillsMatchingEnabled, setSkillsMatchingEnabled] = useState(false);
   const [onboardingWorkflowEnabled, setOnboardingWorkflowEnabled] = useState(false);
+  const [referenceChecksEnabled, setReferenceChecksEnabled] = useState(false);
   const [savingFeatures, setSavingFeatures] = useState(false);
 
   // Onboarding task templates
@@ -245,6 +246,7 @@ function OrganizationTab() {
       if (featuresResult.status === 'fulfilled') {
         const fd = (featuresResult.value as any)?.data ?? {};
         setSkillsMatchingEnabled(fd.skillsMatchingEnabled === true);
+        setReferenceChecksEnabled(fd.referenceChecksEnabled === true);
         const onboardingOn = fd.onboardingWorkflowEnabled === true;
         setOnboardingWorkflowEnabled(onboardingOn);
         if (onboardingOn) {
@@ -301,6 +303,19 @@ function OrganizationTab() {
       await api.put('/settings/features', { skillsMatchingEnabled: next });
     } catch {
       setSkillsMatchingEnabled(!next);
+    } finally {
+      setSavingFeatures(false);
+    }
+  };
+
+  const handleToggleReferenceChecks = async () => {
+    const next = !referenceChecksEnabled;
+    setReferenceChecksEnabled(next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { referenceChecksEnabled: next });
+    } catch {
+      setReferenceChecksEnabled(!next);
     } finally {
       setSavingFeatures(false);
     }
@@ -517,6 +532,20 @@ function OrganizationTab() {
               </div>
             </div>
             <Toggle checked={onboardingWorkflowEnabled} onChange={handleToggleOnboardingWorkflow} />
+          </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-violet-100 dark:bg-violet-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Users className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Reference Checks</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Collect and track reference contacts for volunteers. Log outreach status and notes on each reference.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={referenceChecksEnabled} onChange={handleToggleReferenceChecks} />
           </div>
         </div>
         {savingFeatures && (

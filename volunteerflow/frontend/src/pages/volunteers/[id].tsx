@@ -145,6 +145,18 @@ export default function VolunteerDetail() {
   const [loadingOnboarding, setLoadingOnboarding] = useState(false);
   const [autoActivated, setAutoActivated] = useState(false);
 
+  // Reference checks
+  const [referenceChecksEnabled, setReferenceChecksEnabled] = useState(false);
+  const [references, setReferences] = useState<{ id: string; name: string; relationship: string; email: string; phone: string; status: string; notes: string }[]>([]);
+  const [newRefName, setNewRefName] = useState('');
+  const [newRefRelationship, setNewRefRelationship] = useState('');
+  const [newRefEmail, setNewRefEmail] = useState('');
+  const [newRefPhone, setNewRefPhone] = useState('');
+  const [addingRef, setAddingRef] = useState(false);
+  const [showAddRef, setShowAddRef] = useState(false);
+  const [editingRefNotes, setEditingRefNotes] = useState<string | null>(null);
+  const [editingRefNotesValue, setEditingRefNotesValue] = useState('');
+
   // Org templates
   const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(defaultChecklistTemplates);
   const [certTemplates, setCertTemplates] = useState<CertificationTemplate[]>(defaultCertificationTemplates);
@@ -337,19 +349,26 @@ export default function VolunteerDetail() {
       });
   }, [id]);
 
-  // Load onboarding feature flag + tasks
+  // Load feature flags + onboarding tasks + references
   useEffect(() => {
     if (!id) return;
-    api.get<{ onboardingWorkflowEnabled: boolean }>('/settings/features')
+    api.get<{ onboardingWorkflowEnabled: boolean; referenceChecksEnabled: boolean }>('/settings/features')
       .then(res => {
-        const enabled = res.onboardingWorkflowEnabled === true;
-        setOnboardingEnabled(enabled);
-        if (enabled) {
+        const onboarding = res.onboardingWorkflowEnabled === true;
+        const refChecks  = res.referenceChecksEnabled    === true;
+        setOnboardingEnabled(onboarding);
+        setReferenceChecksEnabled(refChecks);
+        if (onboarding) {
           setLoadingOnboarding(true);
           api.get<{ data: OnboardingTask[] }>(`/volunteers/${id}/onboarding`)
             .then(r => setOnboardingTasks((r as any).data ?? []))
             .catch(() => {})
             .finally(() => setLoadingOnboarding(false));
+        }
+        if (refChecks) {
+          api.get<{ data: { id: string; name: string; relationship: string; email: string; phone: string; status: string; notes: string }[] }>(`/volunteers/${id}/references`)
+            .then(r => setReferences((r as any).data ?? []))
+            .catch(() => {});
         }
       })
       .catch(() => {});
@@ -434,6 +453,48 @@ export default function VolunteerDetail() {
     } catch {
       // Revert on failure
       setOnboardingTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: task.completed } : t));
+    }
+  };
+
+  const handleAddReference = async () => {
+    if (!id || !newRefName.trim()) return;
+    setAddingRef(true);
+    try {
+      const res = await api.post<{ data: { id: string; name: string; relationship: string; email: string; phone: string; status: string; notes: string } }>(`/volunteers/${id}/references`, {
+        name: newRefName.trim(), relationship: newRefRelationship.trim(),
+        email: newRefEmail.trim(), phone: newRefPhone.trim(),
+      });
+      setReferences(prev => [...prev, (res as any).data]);
+      setNewRefName(''); setNewRefRelationship(''); setNewRefEmail(''); setNewRefPhone('');
+      setShowAddRef(false);
+    } catch { /* ignore */ } finally { setAddingRef(false); }
+  };
+
+  const handleRefStatusChange = async (refId: string, status: string) => {
+    setReferences(prev => prev.map(r => r.id === refId ? { ...r, status } : r));
+    try {
+      const res = await api.put<{ data: { id: string; name: string; relationship: string; email: string; phone: string; status: string; notes: string } }>(`/volunteers/${id}/references/${refId}`, { status });
+      setReferences(prev => prev.map(r => r.id === refId ? (res as any).data : r));
+    } catch {
+      setReferences(prev => prev.map(r => r.id === refId ? { ...r, status: r.status } : r));
+    }
+  };
+
+  const handleSaveRefNotes = async (refId: string) => {
+    const notes = editingRefNotesValue;
+    setReferences(prev => prev.map(r => r.id === refId ? { ...r, notes } : r));
+    setEditingRefNotes(null);
+    try {
+      await api.put(`/volunteers/${id}/references/${refId}`, { notes });
+    } catch { /* ignore */ }
+  };
+
+  const handleDeleteReference = async (refId: string) => {
+    setReferences(prev => prev.filter(r => r.id !== refId));
+    try {
+      await api.delete(`/volunteers/${id}/references/${refId}`);
+    } catch {
+      // no revert needed — worst case user can refresh
     }
   };
 
@@ -1181,6 +1242,110 @@ export default function VolunteerDetail() {
                   </div>
                 ) : (
                   <Button variant="outline" className="w-full" onClick={() => setShowChecklistInput(true)}><Plus className="w-4 h-4 mr-2" />Add Custom Checklist Item</Button>
+                )}
+              </Card>
+            )}
+
+            {/* References */}
+            {referenceChecksEnabled && (
+              <Card className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <Users className="w-5 h-5 text-violet-600 dark:text-violet-400" />
+                    <div>
+                      <h3 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">References</h3>
+                      <p className="text-sm text-neutral-600 dark:text-neutral-400">Track reference contacts and outreach status</p>
+                    </div>
+                  </div>
+                  {references.length > 0 && (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-50 dark:bg-violet-900/20 rounded-lg border border-violet-200 dark:border-violet-800">
+                      <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                        {references.filter(r => r.status === 'completed').length} / {references.length} completed
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3 mb-4">
+                  {references.length === 0 ? (
+                    <div className="text-center py-8 text-neutral-500 dark:text-neutral-400">
+                      <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                      <p className="text-sm">No references added yet</p>
+                    </div>
+                  ) : references.map(ref => {
+                    const statusConfig = {
+                      pending:   { bg: 'bg-neutral-100 dark:bg-neutral-700', text: 'text-neutral-600 dark:text-neutral-400', label: 'Pending' },
+                      contacted: { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', label: 'Contacted' },
+                      completed: { bg: 'bg-success-100 dark:bg-success-900/30', text: 'text-success-700 dark:text-success-400', label: 'Completed' },
+                    }[ref.status as 'pending' | 'contacted' | 'completed'] ?? { bg: 'bg-neutral-100', text: 'text-neutral-600', label: ref.status };
+                    return (
+                      <div key={ref.id} className="p-4 border border-neutral-200 dark:border-neutral-700 rounded-lg space-y-2">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{ref.name}</p>
+                            {ref.relationship && <p className="text-xs text-neutral-500 dark:text-neutral-400">{ref.relationship}</p>}
+                            <div className="flex flex-wrap items-center gap-3 mt-1.5">
+                              {ref.email && <a href={`mailto:${ref.email}`} className="text-xs text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1"><Mail className="w-3 h-3" />{ref.email}</a>}
+                              {ref.phone && <span className="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-1"><Phone className="w-3 h-3" />{ref.phone}</span>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <select
+                              value={ref.status}
+                              onChange={e => handleRefStatusChange(ref.id, e.target.value)}
+                              className={`text-xs font-semibold px-2 py-1 rounded-lg border-0 cursor-pointer outline-none focus:ring-2 focus:ring-primary-500 ${statusConfig.bg} ${statusConfig.text}`}
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="contacted">Contacted</option>
+                              <option value="completed">Completed</option>
+                            </select>
+                            <button onClick={() => handleDeleteReference(ref.id)} className="p-1.5 hover:bg-danger-50 dark:hover:bg-danger-900/20 rounded transition-colors" title="Remove">
+                              <Trash2 className="w-3.5 h-3.5 text-neutral-400 hover:text-danger-600" />
+                            </button>
+                          </div>
+                        </div>
+                        {editingRefNotes === ref.id ? (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={editingRefNotesValue}
+                              onChange={e => setEditingRefNotesValue(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') handleSaveRefNotes(ref.id); if (e.key === 'Escape') setEditingRefNotes(null); }}
+                              className={inputClass + ' flex-1 !py-1.5 !text-xs'}
+                              placeholder="Add notes…"
+                              autoFocus
+                            />
+                            <Button size="sm" onClick={() => handleSaveRefNotes(ref.id)}><Save className="w-3 h-3" /></Button>
+                            <Button size="sm" variant="outline" onClick={() => setEditingRefNotes(null)}>Cancel</Button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => { setEditingRefNotes(ref.id); setEditingRefNotesValue(ref.notes || ''); }}
+                            className="w-full text-left text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 transition-colors"
+                          >
+                            {ref.notes ? <span className="italic">{ref.notes}</span> : <span className="opacity-60">+ Add notes</span>}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {showAddRef ? (
+                  <div className="space-y-2 p-4 bg-neutral-50 dark:bg-neutral-800/30 rounded-lg border border-neutral-200 dark:border-neutral-700">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input type="text" value={newRefName} onChange={e => setNewRefName(e.target.value)} placeholder="Full name *" className={inputClass} />
+                      <input type="text" value={newRefRelationship} onChange={e => setNewRefRelationship(e.target.value)} placeholder="Relationship (e.g. Manager)" className={inputClass} />
+                      <input type="email" value={newRefEmail} onChange={e => setNewRefEmail(e.target.value)} placeholder="Email" className={inputClass} />
+                      <input type="tel" value={newRefPhone} onChange={e => setNewRefPhone(e.target.value)} placeholder="Phone" className={inputClass} onKeyDown={e => e.key === 'Enter' && handleAddReference()} />
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <Button variant="outline" size="sm" onClick={() => { setShowAddRef(false); setNewRefName(''); setNewRefRelationship(''); setNewRefEmail(''); setNewRefPhone(''); }}>Cancel</Button>
+                      <Button size="sm" onClick={handleAddReference} disabled={!newRefName.trim() || addingRef}><Plus className="w-3.5 h-3.5 mr-1" />Add Reference</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button variant="outline" className="w-full" onClick={() => setShowAddRef(true)}><Plus className="w-4 h-4 mr-2" />Add Reference</Button>
                 )}
               </Card>
             )}

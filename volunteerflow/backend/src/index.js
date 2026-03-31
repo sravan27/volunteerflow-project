@@ -3332,6 +3332,81 @@ app.get('/api/events/:id/suggested-volunteers', requireAuth, async (req, res) =>
   }
 });
 
+// ── Volunteer references ───────────────────────────────────────────────────────
+
+function mapRef(r) {
+  return {
+    id: r.id, name: r.name, relationship: r.relationship,
+    email: r.email, phone: r.phone, status: r.status,
+    notes: r.notes, createdAt: r.created_at,
+    contactedAt: r.contacted_at || null, completedAt: r.completed_at || null,
+  };
+}
+
+app.get('/api/volunteers/:id/references', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM volunteer_references WHERE volunteer_id=$1 AND org_id=$2 ORDER BY created_at',
+      [req.params.id, req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapRef) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/volunteers/:id/references', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { name, relationship, email, phone } = req.body;
+    if (!name || !name.trim()) return res.status(400).json({ success: false, error: 'Name is required' });
+    const id = crypto.randomUUID();
+    const { rows } = await pool.query(
+      `INSERT INTO volunteer_references (id, org_id, volunteer_id, name, relationship, email, phone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [id, req.orgId, req.params.id, name.trim(), (relationship || '').trim(), (email || '').trim(), (phone || '').trim()]
+    );
+    res.json({ success: true, data: mapRef(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/volunteers/:id/references/:refId', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { status, notes } = req.body;
+    const allowed = ['pending', 'contacted', 'completed'];
+    if (status && !allowed.includes(status)) return res.status(400).json({ success: false, error: 'Invalid status' });
+    const { rows: existing } = await pool.query(
+      'SELECT * FROM volunteer_references WHERE id=$1 AND org_id=$2', [req.params.refId, req.orgId]
+    );
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
+    const cur = existing[0];
+    const nextStatus = status !== undefined ? status : cur.status;
+    const nextNotes  = notes  !== undefined ? notes  : cur.notes;
+    const contactedAt = nextStatus === 'contacted' && !cur.contacted_at ? 'NOW()' : null;
+    const completedAt = nextStatus === 'completed' && !cur.completed_at ? 'NOW()' : null;
+    const { rows } = await pool.query(
+      `UPDATE volunteer_references SET status=$1, notes=$2
+         ${contactedAt ? ', contacted_at=NOW()' : ''}
+         ${completedAt ? ', completed_at=NOW()' : ''}
+       WHERE id=$3 AND org_id=$4 RETURNING *`,
+      [nextStatus, nextNotes, req.params.refId, req.orgId]
+    );
+    res.json({ success: true, data: mapRef(rows[0]) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/volunteers/:id/references/:refId', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM volunteer_references WHERE id=$1 AND org_id=$2', [req.params.refId, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ===== APPLICATIONS CRUD =====
 const APPS_JOIN_SQL = `
   SELECT a.*,
@@ -5828,6 +5903,7 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
     res.json({ success: true, data: {
       skillsMatchingEnabled:     s.skills_matching_enabled     === true,
       onboardingWorkflowEnabled: s.onboarding_workflow_enabled === true,
+      referenceChecksEnabled:    s.reference_checks_enabled    === true,
     }});
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -5836,22 +5912,24 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
 
 app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { skillsMatchingEnabled, onboardingWorkflowEnabled } = req.body;
+    const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled } = req.body;
     const s = await getOrgSettings(req.orgId);
     const nextSkills     = skillsMatchingEnabled     !== undefined ? skillsMatchingEnabled     === true : s.skills_matching_enabled     === true;
     const nextOnboarding = onboardingWorkflowEnabled !== undefined ? onboardingWorkflowEnabled === true : s.onboarding_workflow_enabled === true;
+    const nextRefChecks  = referenceChecksEnabled    !== undefined ? referenceChecksEnabled    === true : s.reference_checks_enabled    === true;
     await pool.query(
-      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, updated_at)
-       VALUES ($1, $2, $3, NOW())
+      `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
        ON CONFLICT (id) DO UPDATE SET
          skills_matching_enabled     = EXCLUDED.skills_matching_enabled,
          onboarding_workflow_enabled = EXCLUDED.onboarding_workflow_enabled,
+         reference_checks_enabled    = EXCLUDED.reference_checks_enabled,
          updated_at                  = NOW()`,
-      [req.orgId, nextSkills, nextOnboarding]
+      [req.orgId, nextSkills, nextOnboarding, nextRefChecks]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Features',
-      detail: `features updated: skillsMatching=${nextSkills} onboardingWorkflow=${nextOnboarding}` });
-    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding } });
+      detail: `features updated: skillsMatching=${nextSkills} onboardingWorkflow=${nextOnboarding} referenceChecks=${nextRefChecks}` });
+    res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
