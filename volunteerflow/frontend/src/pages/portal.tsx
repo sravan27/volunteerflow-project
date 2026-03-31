@@ -542,18 +542,6 @@ function ThemeMiniPreview({ theme }: { theme: Theme }) {
 function LivePreview({ html, src, themeColors, fullscreen, onFullscreen }: { html?: string; src?: string; themeColors?: object; fullscreen: boolean; onFullscreen: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  // html mode: write HTML directly into the iframe document
-  useEffect(() => {
-    if (!html) return;
-    const iframe = iframeRef.current;
-    if (!iframe) return;
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) return;
-    doc.open();
-    doc.write(html);
-    doc.close();
-  }, [html]);
-
   // src mode: send theme colors to the iframe via postMessage (instant, no reload)
   const sendTheme = useCallback(() => {
     if (!src || !themeColors) return;
@@ -592,8 +580,9 @@ function LivePreview({ html, src, themeColors, fullscreen, onFullscreen }: { htm
           title="Portal Preview"
         />
       ) : (
+        // html mode: use srcDoc — no need for allow-same-origin, avoids SecurityError
         <iframe
-          ref={iframeRef}
+          srcDoc={html ?? ''}
           className="flex-1 w-full border-0"
           title="Portal Preview"
           sandbox="allow-scripts allow-forms"
