@@ -1,6 +1,7 @@
 ﻿import '@/styles/globals.css';
 import type { AppProps } from 'next/app';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+import { Analytics } from '@vercel/analytics/react';
 import { Inter } from 'next/font/google';
 import { useEffect } from 'react';
 import { Toaster } from 'react-hot-toast';
@@ -95,6 +96,7 @@ export default function App({ Component, pageProps }: AppProps) {
                 <AppearanceInit />
                 <Component {...pageProps} />
                 <SpeedInsights />
+                <Analytics />
                 <Toaster
                   position="top-right"
                   toastOptions={{
