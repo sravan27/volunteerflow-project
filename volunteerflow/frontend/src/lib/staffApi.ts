@@ -51,6 +51,11 @@ async function staffFetch(path: string, init: RequestInit = {}): Promise<unknown
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new StaffApiError(data?.error ?? 'Request failed', res.status, data);
+
+  // Unwrap { success: true, data: ... } envelope if present (mirrors api.ts behaviour)
+  const envelope = data as { success?: boolean; data?: unknown };
+  if (envelope?.success !== undefined && 'data' in envelope) return envelope.data;
+
   return data;
 }
 

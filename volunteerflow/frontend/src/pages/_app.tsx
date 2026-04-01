@@ -12,8 +12,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { StaffAuthProvider } from '@/context/StaffAuthContext';
 import { SupportViewProvider } from '@/context/SupportViewContext';
 import { SupportBanner } from '@/components/staff/SupportBanner';
-import { api } from '@/lib/api';
-import { PlanId } from '@/lib/pricing.config';
+import { PlanId, PlanFeatures } from '@/lib/pricing.config';
 import { usePlan } from '@/context/usePlan';
 
 // Self-hosted via Next.js — no external CDN call, no privacy leak
@@ -42,7 +41,7 @@ const ACCENT_PALETTES: Record<string, Record<string, string>> = {
 };
 
 function PlanLoader() {
-  const { setPlan } = usePlan();
+  const { _loadFromServer } = usePlan();
   useEffect(() => {
     const token = sessionStorage.getItem('vf_token');
     if (!token) return;
@@ -52,13 +51,14 @@ function PlanLoader() {
     fetch(`${base}/billing/plan`, { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : null)
       .then(json => {
-        const plan = json?.data?.plan;
+        const plan = json?.data?.plan as PlanId | undefined;
+        const features = json?.data?.features as Partial<PlanFeatures> | undefined;
         if (plan === 'discover' || plan === 'grow' || plan === 'enterprise') {
-          setPlan(plan as PlanId);
+          _loadFromServer(plan, features ?? {});
         }
       })
       .catch(() => {});
-  }, [setPlan]);
+  }, [_loadFromServer]);
   return null;
 }
 

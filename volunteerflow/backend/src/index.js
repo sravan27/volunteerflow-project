@@ -6,49 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const crypto = require('crypto');
-// TOTP via Node built-in crypto (RFC 6238 / HOTP RFC 4226)
-function _b32decode(str) {
-  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  str = str.toUpperCase().replace(/=+$/, '');
-  const bytes = [];
-  let bits = 0, val = 0;
-  for (const ch of str) {
-    const idx = alpha.indexOf(ch);
-    if (idx === -1) throw new Error('Invalid base32');
-    val = (val << 5) | idx; bits += 5;
-    if (bits >= 8) { bytes.push((val >>> (bits - 8)) & 0xff); bits -= 8; }
-  }
-  return Buffer.from(bytes);
-}
-function _b32encode(buf) {
-  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let out = '', bits = 0, val = 0;
-  for (const byte of buf) {
-    val = (val << 8) | byte; bits += 8;
-    while (bits >= 5) { out += alpha[(val >>> (bits - 5)) & 31]; bits -= 5; }
-  }
-  if (bits > 0) out += alpha[(val << (5 - bits)) & 31];
-  return out;
-}
-function _hotp(secret, counter) {
-  const msg = Buffer.alloc(8);
-  msg.writeBigUInt64BE(BigInt(counter));
-  const digest = crypto.createHmac('sha1', _b32decode(secret)).update(msg).digest();
-  const off = digest[19] & 0x0f;
-  const code = ((digest[off] & 0x7f) << 24) | (digest[off+1] << 16) | (digest[off+2] << 8) | digest[off+3];
-  return String(code % 1_000_000).padStart(6, '0');
-}
-function generateSecret() { return _b32encode(crypto.randomBytes(20)); }
-function generateURI({ secret, label, issuer }) {
-  const p = new URLSearchParams({ secret, issuer, algorithm: 'SHA1', digits: '6', period: '30' });
-  return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(label)}?${p}`;
-}
-function verifySync({ token, secret }) {
-  const t = Math.floor(Date.now() / 1000 / 30);
-  const tok = String(token).replace(/\s/g, '');
-  for (let d = -1; d <= 1; d++) { if (_hotp(secret, t + d) === tok) return { valid: true }; }
-  return { valid: false };
-}
+const { generateSecret, generateURI, verifySync } = require('./services/totp');
 const Stripe = require('stripe');
 const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config();
@@ -56,6 +14,7 @@ require('dotenv').config();
 const { pool, initializeDatabase, seedOrgMessageTemplates, seedJobNotifRulesForOrg } = require('./db');
 const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail } = require('./mailer');
 const createStaffRouter = require('./staff/index');
+const createAuthRouter  = require('./routes/auth');
 
 // ── Supabase Storage client ───────────────────────────────────────────────────
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
@@ -111,13 +70,18 @@ const PAYPAL_PLAN_IDS = {
 const app = express();
 const PORT = process.env.PORT || 3001;
 const NODE_ENV = process.env.NODE_ENV || 'development';
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 // Public-facing backend URL used to generate QR tracking redirect links.
 // Must be set in production to your actual backend domain.
 const BACKEND_PUBLIC_URL = (process.env.BACKEND_PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 
-// Validate STAFF_JWT_SECRET before startup
+// Validate secrets before startup — both must be explicitly set
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  console.error('ERROR: JWT_SECRET must be set (minimum 32 characters)');
+  process.exit(1);
+}
+const JWT_SECRET = process.env.JWT_SECRET;
+
 if (!process.env.STAFF_JWT_SECRET || process.env.STAFF_JWT_SECRET.length < 32) {
   console.error('ERROR: STAFF_JWT_SECRET must be set (minimum 32 characters)');
   process.exit(1);
@@ -160,103 +124,10 @@ app.use((req, _res, next) => {
   next();
 });
 
-// ===== AUTH MIDDLEWARE =====
-function parseUserAgent(ua) {
-  if (!ua) return 'Unknown device';
-  let browser = 'Browser';
-  if (/EdgA?\//.test(ua))           browser = 'Edge';
-  else if (/OPR\/|Opera/.test(ua))  browser = 'Opera';
-  else if (/Chrome\//.test(ua))     browser = 'Chrome';
-  else if (/Firefox\//.test(ua))    browser = 'Firefox';
-  else if (/Safari\//.test(ua))     browser = 'Safari';
-  let os = 'Unknown OS';
-  if (/iPhone/.test(ua))            os = 'iPhone';
-  else if (/iPad/.test(ua))         os = 'iPad';
-  else if (/Android/.test(ua))      os = 'Android';
-  else if (/Macintosh|Mac OS X/.test(ua)) os = 'macOS';
-  else if (/Windows NT 10/.test(ua)) os = 'Windows 10/11';
-  else if (/Windows/.test(ua))      os = 'Windows';
-  else if (/Linux/.test(ua))        os = 'Linux';
-  return `${os} — ${browser}`;
-}
+const { createMiddleware, parseUserAgent, PLAN_FEATURES } = require('./middleware');
+const { requireAuth, requirePlan } = createMiddleware(pool);
 
-async function requireAuth(req, res, next) {
-  const h = req.headers.authorization;
-  if (!h || !h.startsWith('Bearer ')) {
-    return res.status(401).json({ success: false, error: 'Authentication required' });
-  }
-  const token = h.slice(7);
 
-  // API key authentication (enterprise REST API access)
-  if (token.startsWith('vf_live_')) {
-    try {
-      const keyHash = crypto.createHash('sha256').update(token).digest('hex');
-      const { rows } = await pool.query(
-        'SELECT * FROM api_keys WHERE key_hash = $1 AND is_active = true',
-        [keyHash]
-      );
-      if (!rows.length) return res.status(401).json({ success: false, error: 'Invalid or revoked API key' });
-      const key = rows[0];
-      // Update last_used_at non-blocking
-      setImmediate(() =>
-        pool.query('UPDATE api_keys SET last_used_at = NOW() WHERE id = $1', [key.id]).catch(() => {})
-      );
-      req.user = { sub: key.org_id, orgId: key.org_id, role: 'api', name: `API: ${key.name}` };
-      req.orgId = key.org_id;
-      req.locationFilter = null;
-      return next();
-    } catch (err) {
-      return res.status(500).json({ success: false, error: 'Server error' });
-    }
-  }
-
-  try {
-    req.user = jwt.verify(token, JWT_SECRET);
-    req.orgId = req.user.orgId ?? req.user.sub;
-    // Location filter: restricted users can only see their assigned location
-    req.locationFilter = (req.user.locationRestricted && req.user.locationId) ? req.user.locationId : null;
-    if (req.user.sid) {
-      setImmediate(() =>
-        pool.query('UPDATE user_sessions SET last_seen = NOW() WHERE id = $1', [req.user.sid]).catch(() => {})
-      );
-    }
-    next();
-  } catch (err) {
-    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
-      return res.status(401).json({ success: false, error: 'Invalid or expired token' });
-    }
-    return res.status(500).json({ success: false, error: 'Server error' });
-  }
-}
-
-// ─── Plan gate middleware ──────────────────────────────────────────────────────
-const PLAN_ORDER = ['discover', 'grow', 'enterprise'];
-
-function requirePlan(...requiredPlans) {
-  const minLevel = Math.min(...requiredPlans.map(p => {
-    const idx = PLAN_ORDER.indexOf(p);
-    if (idx === -1) throw new Error(`requirePlan: unknown plan "${p}"`);
-    return idx;
-  }));
-  return async (req, res, next) => {
-    try {
-      const { rows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.user.sub]);
-      const userPlan = rows[0]?.plan ?? 'discover';
-      const userLevel = PLAN_ORDER.indexOf(userPlan);
-      if (userLevel >= minLevel) return next();
-      return res.status(403).json({
-        success: false,
-        error: 'This feature requires a higher plan',
-        requiredPlan: PLAN_ORDER[minLevel],
-      });
-    } catch (err) {
-      console.error('requirePlan error:', err.message);
-      return res.status(500).json({ success: false, error: 'Plan check failed' });
-    }
-  };
-}
-
-// ===== HELPERS =====
 function parseIntParam(value, fallback, min = 1, max = Infinity) {
   const n = parseInt(value, 10);
   if (Number.isNaN(n) || n < min || n > max) return fallback;
@@ -730,238 +601,8 @@ app.get('/api', (_req, res) => {
   });
 });
 
-// ===== AUTH ROUTES =====
-app.post('/api/auth/register', writeLimiter, async (req, res) => {
-  try {
-    try {
-      const sigRow = await pool.query("SELECT value FROM system_settings WHERE key = 'signup_enabled'");
-      if (sigRow.rows.length && sigRow.rows[0].value === false) {
-        const msgRow = await pool.query("SELECT value FROM system_settings WHERE key = 'signup_closed_message'");
-        const msg = typeof msgRow.rows[0]?.value === 'string' ? msgRow.rows[0].value : 'Signups are currently closed.';
-        return res.status(403).json({ success: false, error: msg });
-      }
-    } catch (_) { /* fail open if table not yet ready */ }
-    const { fullName, email, password, orgName } = req.body;
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ success: false, error: 'A valid email is required' });
-    }
-    if (!password || password.length < 8) {
-      return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
-    }
-    if (!fullName || !fullName.trim()) {
-      return res.status(400).json({ success: false, error: 'Full name is required' });
-    }
-
-    const hash = await bcrypt.hash(password, 12);
-    const id = generateId();
-    const { rows } = await pool.query(
-      'INSERT INTO users (id, email, password_hash, full_name, org_name, org_id) VALUES ($1, $2, $3, $4, $5, $1) RETURNING id, email, full_name, org_name, role, org_id',
-      [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim()]
-    );
-    const user = rows[0];
-    // Also create a default org_settings row for this new org
-    pool.query("INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", [user.id]).catch(() => {});
-    seedOrgMessageTemplates(user.id).catch(() => {});
-    const token = jwt.sign(
-      { sub: user.id, email: user.email, fullName: user.full_name, role: user.role, orgId: user.id },
-      JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
-    );
-    res.status(201).json({
-      success: true,
-      data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: false } },
-    });
-  } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ success: false, error: 'An account with this email already exists' });
-    }
-    console.error('Register error:', err.message);
-    res.status(500).json({ success: false, error: 'Registration failed' });
-  }
-});
-
-app.post('/api/auth/login', writeLimiter, async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ success: false, error: 'Email and password are required' });
-    }
-    const { rows } = await pool.query(
-      'SELECT id, email, password_hash, full_name, org_name, role, org_id, location_id, location_restricted, onboarding_completed FROM users WHERE email = $1',
-      [email.trim().toLowerCase()]
-    );
-    const user = rows[0];
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      return res.status(401).json({ success: false, error: 'Invalid email or password' });
-    }
-    const sid = crypto.randomUUID();
-    await pool.query(
-      'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
-      [sid, user.id, req.headers['user-agent'] || '', req.ip || '']
-    );
-    const token = jwt.sign(
-      {
-        sub: user.id, email: user.email, fullName: user.full_name, role: user.role, sid,
-        orgId: user.org_id || user.id,
-        locationId: user.location_id || null,
-        locationRestricted: user.location_restricted || false,
-      },
-      JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
-    );
-    pool.query('UPDATE users SET last_login = NOW() WHERE id = $1', [user.id]).catch(() => {});
-    logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
-      detail: `Login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
-    res.json({
-      success: true,
-      data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: !!user.onboarding_completed } },
-    });
-  } catch (err) {
-    console.error('Login error:', err.message);
-    res.status(500).json({ success: false, error: 'Login failed' });
-  }
-});
-
-app.get('/api/auth/me', requireAuth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      'SELECT id, email, full_name, org_name, role, managed_program_id FROM users WHERE id = $1',
-      [req.user.sub]
-    );
-    if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
-    const u = rows[0];
-    res.json({ success: true, data: { id: u.id, email: u.email, fullName: u.full_name, orgName: u.org_name, role: u.role, managedProgramId: u.managed_program_id || null } });
-  } catch (err) {
-    console.error('Me error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch user' });
-  }
-});
-
-app.get('/api/auth/security-settings', requireAuth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      'SELECT two_factor_enabled, session_timeout FROM users WHERE id = $1',
-      [req.user.sub]
-    );
-    if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
-    res.json({ success: true, data: { twoFactorEnabled: rows[0].two_factor_enabled, sessionTimeout: rows[0].session_timeout } });
-  } catch (err) {
-    console.error('GET /api/auth/security-settings error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch security settings' });
-  }
-});
-
-app.put('/api/auth/security-settings', requireAuth, async (req, res) => {
-  try {
-    const { twoFactorEnabled, sessionTimeout } = req.body;
-    const updates = [];
-    const params = [];
-    let idx = 1;
-    if (typeof twoFactorEnabled === 'boolean') { updates.push(`two_factor_enabled = $${idx++}`); params.push(twoFactorEnabled); }
-    if (typeof sessionTimeout === 'string' && sessionTimeout.trim()) { updates.push(`session_timeout = $${idx++}`); params.push(sessionTimeout.trim()); }
-    if (!updates.length) return res.status(400).json({ success: false, error: 'No valid fields to update' });
-    params.push(req.user.sub);
-    await pool.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${idx}`, params);
-    logAudit({ req, category: 'settings', verb: 'update', resource: 'Security settings' });
-    res.json({ success: true });
-  } catch (err) {
-    console.error('PUT /api/auth/security-settings error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to save security settings' });
-  }
-});
-
-app.get('/api/auth/sessions', requireAuth, async (req, res) => {
-  try {
-    const { rows } = await pool.query(
-      'SELECT id, user_agent, ip_address, created_at, last_seen FROM user_sessions WHERE user_id = $1 ORDER BY last_seen DESC',
-      [req.user.sub]
-    );
-    const currentSid = req.user.sid || null;
-    const sessions = rows.map(s => ({
-      id: s.id,
-      device: parseUserAgent(s.user_agent),
-      ipAddress: s.ip_address,
-      createdAt: s.created_at,
-      lastSeen: s.last_seen,
-      current: s.id === currentSid,
-    }));
-    res.json({ success: true, data: sessions });
-  } catch (err) {
-    console.error('GET /api/auth/sessions error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch sessions' });
-  }
-});
-
-app.delete('/api/auth/sessions/:id', requireAuth, async (req, res) => {
-  try {
-    const sessionId = req.params.id;
-    if (sessionId === req.user.sid) {
-      return res.status(400).json({ success: false, error: 'Cannot revoke your current session. Sign out instead.' });
-    }
-    const { rowCount } = await pool.query(
-      'DELETE FROM user_sessions WHERE id = $1 AND user_id = $2',
-      [sessionId, req.user.sub]
-    );
-    if (!rowCount) return res.status(404).json({ success: false, error: 'Session not found' });
-    logAudit({ req, category: 'auth', verb: 'revoke', resource: 'Session', detail: sessionId });
-    res.json({ success: true });
-  } catch (err) {
-    console.error('DELETE /api/auth/sessions/:id error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to revoke session' });
-  }
-});
-
-// ===== TWO-FACTOR AUTHENTICATION =====
-app.post('/api/auth/2fa/setup', requireAuth, async (req, res) => {
-  try {
-    const { rows } = await pool.query('SELECT email, two_factor_enabled FROM users WHERE id = $1', [req.user.sub]);
-    if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
-    if (rows[0].two_factor_enabled) return res.status(400).json({ success: false, error: '2FA is already enabled' });
-    const secret = generateSecret();
-    const otpauth = generateURI({ secret, label: rows[0].email, issuer: 'VolunteerFlow' });
-    res.json({ success: true, data: { secret, otpauth } });
-  } catch (err) {
-    console.error('POST /api/auth/2fa/setup error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to initiate 2FA setup' });
-  }
-});
-
-app.post('/api/auth/2fa/verify', requireAuth, async (req, res) => {
-  try {
-    const { secret, token } = req.body;
-    if (!secret || !token) return res.status(400).json({ success: false, error: 'secret and token are required' });
-    const result = verifySync({ token: String(token).replace(/\s/g, ''), secret });
-    if (!result?.valid) return res.status(400).json({ success: false, error: 'Invalid code. Check your authenticator app and try again.' });
-    await pool.query(
-      'UPDATE users SET two_factor_enabled = TRUE, two_factor_secret = $1 WHERE id = $2',
-      [secret, req.user.sub]
-    );
-    logAudit({ req, category: 'security', verb: 'enable', resource: '2FA' });
-    res.json({ success: true });
-  } catch (err) {
-    console.error('POST /api/auth/2fa/verify error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to enable 2FA' });
-  }
-});
-
-app.delete('/api/auth/2fa', requireAuth, async (req, res) => {
-  try {
-    const { password } = req.body;
-    if (!password) return res.status(400).json({ success: false, error: 'Password is required to disable 2FA' });
-    const { rows } = await pool.query('SELECT password_hash, two_factor_enabled FROM users WHERE id = $1', [req.user.sub]);
-    if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
-    if (!rows[0].two_factor_enabled) return res.status(400).json({ success: false, error: '2FA is not enabled' });
-    if (!(await bcrypt.compare(password, rows[0].password_hash))) {
-      return res.status(401).json({ success: false, error: 'Incorrect password' });
-    }
-    await pool.query('UPDATE users SET two_factor_enabled = FALSE, two_factor_secret = NULL WHERE id = $1', [req.user.sub]);
-    logAudit({ req, category: 'security', verb: 'disable', resource: '2FA' });
-    res.json({ success: true });
-  } catch (err) {
-    console.error('DELETE /api/auth/2fa error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to disable 2FA' });
-  }
-});
-
-// ===== FEEDBACK =====
+// ===== AUTH ROUTES (mounted via routes/auth.js) =====
+app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }));
 app.post('/api/feedback', requireAuth, async (req, res) => {
   try {
     const { type, message } = req.body;
@@ -988,6 +629,9 @@ app.post('/api/feedback', requireAuth, async (req, res) => {
 const VALID_PLANS = ['discover', 'grow', 'enterprise'];
 const VALID_CYCLES = ['monthly', 'yearly'];
 
+// Authoritative feature set per plan — single source of truth for enforcement.
+// Keep in sync with src/lib/pricing.config.ts (UI labels/prices live there; gates live here).
+
 app.get('/api/billing/plan', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -1004,6 +648,7 @@ app.get('/api/billing/plan', requireAuth, async (req, res) => {
       plan, billingCycle: billing_cycle, renewsAt: renewsAt.toISOString(),
       subscriptionStatus: subscription_status || null,
       billingProvider: billing_provider || null,
+      features: PLAN_FEATURES[plan] ?? PLAN_FEATURES.discover,
     }});
   } catch (err) {
     console.error('GET /api/billing/plan error:', err.message);
@@ -7041,32 +6686,6 @@ app.get('/api/referrals/report', requireAuth, async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
-
-// ── Password change ────────────────────────────────────────────────────────────
-
-app.put('/api/auth/password', requireAuth, writeLimiter, async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
-  if (!currentPassword || !newPassword) {
-    return res.status(400).json({ success: false, error: 'currentPassword and newPassword are required' });
-  }
-  if (newPassword.length < 8) {
-    return res.status(400).json({ success: false, error: 'New password must be at least 8 characters' });
-  }
-  try {
-    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.user.sub]);
-    if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
-    const valid = await bcrypt.compare(currentPassword, rows[0].password_hash);
-    if (!valid) return res.status(401).json({ success: false, error: 'Current password is incorrect' });
-    const hash = await bcrypt.hash(newPassword, 12);
-    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, req.user.sub]);
-    logAudit({ req, category: 'auth', verb: 'updated', resource: 'Password', detail: 'Password changed successfully' });
-    res.json({ success: true, message: 'Password updated successfully' });
-  } catch (err) {
-    console.error('PUT /api/auth/password error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to update password' });
-  }
-});
-
 // ── Org roles ─────────────────────────────────────────────────────────────────
 
 app.get('/api/roles', requireAuth, requirePlan('grow'), async (req, res) => {

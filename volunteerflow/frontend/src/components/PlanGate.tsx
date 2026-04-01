@@ -13,7 +13,11 @@ interface PlanGateProps {
 const PLAN_LABELS: Record<PlanId, string> = { discover: 'Discover', grow: 'Grow', enterprise: 'Enterprise' };
 
 export function PlanGate({ feature, children, fallback, mode = 'banner' }: PlanGateProps) {
-  const { can, upgradeRequired } = usePlan();
+  const { can, upgradeRequired, planReady } = usePlan();
+
+  // Don't show upgrade gates before the server-authoritative plan has loaded.
+  // This prevents enterprise users from seeing false lock screens during the fetch window.
+  if (!planReady) return null;
 
   if (can(feature)) return <>{children}</>;
 
@@ -85,7 +89,8 @@ interface UpgradeNudgeProps {
 }
 
 export function UpgradeNudge({ feature, label, compact = false }: UpgradeNudgeProps) {
-  const { can, upgradeRequired } = usePlan();
+  const { can, upgradeRequired, planReady } = usePlan();
+  if (!planReady) return null;
   if (can(feature)) return null;
   const requiredPlan = upgradeRequired(feature);
 

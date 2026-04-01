@@ -1,0 +1,179 @@
+'use strict';
+/**
+ * Express middleware: requireAuth, requirePlan, parseUserAgent.
+ * Extracted from index.js.
+ *
+ * Usage:
+ *   const { createMiddleware } = require('./middleware');
+ *   const { requireAuth, requirePlan } = createMiddleware({ pool, PLAN_FEATURES });
+ */
+const jwt    = require('jsonwebtoken');
+const crypto = require('crypto');
+
+// Authoritative feature set per plan — single source of truth for plan gate enforcement.
+// Keep display labels/prices in src/lib/pricing.config.ts (frontend); gates live here.
+const PLAN_FEATURES = {
+  discover: {
+    admin_users: 5, volunteers: 'unlimited', events: 'unlimited',
+    email_notifications: true, sms_messaging: true, sms_credits: 10000,
+    automated_reminders: true, message_templates: true, csv_export: true,
+    mobile_app: true, event_notifications: true, qr_codes: true,
+    custom_branding: false, group_registration: false, applicant_vetting: false,
+    hours_tracking: false, file_attachments: false, file_library: false,
+    data_import: false, role_permissions: false, leader_user_type: false,
+    job_notifications: false, shift_permissions: false, credentials_badges: false,
+    api_access: false, white_labeling: false, sso_saml: false, audit_logs: false,
+    priority_support: false, custom_integrations: false, sla_guarantee: false,
+    qr_analytics: false, locations: false, waivers: false, surveys: false,
+    shift_swapping: false, programs: false, incidents: false, announcements: false,
+    integrations_grow: false, background_checks_direct: false, conflict_detection: false,
+    ai_matching: false, ai_messaging: false, ai_reports: false,
+    workflow_automation: false, advanced_analytics: false, ai_insights: false,
+  },
+  grow: {
+    admin_users: 15, volunteers: 'unlimited', events: 'unlimited',
+    email_notifications: true, sms_messaging: true, sms_credits: 50000,
+    automated_reminders: true, message_templates: true, csv_export: true,
+    mobile_app: true, event_notifications: true, qr_codes: true,
+    custom_branding: true, group_registration: true, applicant_vetting: true,
+    hours_tracking: true, file_attachments: true, file_library: true,
+    data_import: true, role_permissions: true, leader_user_type: false,
+    job_notifications: true, shift_permissions: false, credentials_badges: true,
+    api_access: false, white_labeling: false, sso_saml: false, audit_logs: false,
+    priority_support: false, custom_integrations: false, sla_guarantee: false,
+    qr_analytics: true, locations: false, waivers: true, surveys: true,
+    shift_swapping: true, programs: true, incidents: true, announcements: true,
+    integrations_grow: true, background_checks_direct: false, conflict_detection: true,
+    ai_matching: false, ai_messaging: false, ai_reports: false,
+    workflow_automation: false, advanced_analytics: true, ai_insights: false,
+  },
+  enterprise: {
+    admin_users: 50, volunteers: 'unlimited', events: 'unlimited',
+    email_notifications: true, sms_messaging: true, sms_credits: 100000,
+    automated_reminders: true, message_templates: true, csv_export: true,
+    mobile_app: true, event_notifications: true, qr_codes: true,
+    custom_branding: true, group_registration: true, applicant_vetting: true,
+    hours_tracking: true, file_attachments: true, file_library: true,
+    data_import: true, role_permissions: true, leader_user_type: true,
+    job_notifications: true, shift_permissions: true, credentials_badges: true,
+    api_access: true, white_labeling: true, sso_saml: true, audit_logs: true,
+    priority_support: true, custom_integrations: true, sla_guarantee: true,
+    qr_analytics: true, locations: true, waivers: true, surveys: true,
+    shift_swapping: true, programs: true, incidents: true, announcements: true,
+    integrations_grow: true, background_checks_direct: true, conflict_detection: true,
+    ai_matching: true, ai_messaging: true, ai_reports: true,
+    workflow_automation: true, advanced_analytics: true, ai_insights: true,
+  },
+};
+
+function parseUserAgent(ua) {
+  if (!ua) return 'Unknown device';
+  let browser = 'Browser';
+  if (/EdgA?\//.test(ua))           browser = 'Edge';
+  else if (/OPR\/|Opera/.test(ua))  browser = 'Opera';
+  else if (/Chrome\//.test(ua))     browser = 'Chrome';
+  else if (/Firefox\//.test(ua))    browser = 'Firefox';
+  else if (/Safari\//.test(ua))     browser = 'Safari';
+  let os = 'Unknown OS';
+  if (/iPhone/.test(ua))                   os = 'iPhone';
+  else if (/iPad/.test(ua))                os = 'iPad';
+  else if (/Android/.test(ua))             os = 'Android';
+  else if (/Macintosh|Mac OS X/.test(ua))  os = 'macOS';
+  else if (/Windows NT 10/.test(ua))       os = 'Windows 10/11';
+  else if (/Windows/.test(ua))             os = 'Windows';
+  else if (/Linux/.test(ua))               os = 'Linux';
+  return `${os} — ${browser}`;
+}
+
+/**
+ * Creates requireAuth and requirePlan middleware bound to the given pool.
+ * Call once at startup and reuse the returned functions.
+ */
+function createMiddleware(pool) {
+  const JWT_SECRET   = process.env.JWT_SECRET;
+  const PLAN_ORDER   = ['discover', 'grow', 'enterprise'];
+
+  async function requireAuth(req, res, next) {
+    const h = req.headers.authorization;
+    if (!h || !h.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, error: 'Authentication required' });
+    }
+    const token = h.slice(7);
+
+    // API key authentication (enterprise REST API access)
+    if (token.startsWith('vf_live_')) {
+      try {
+        const keyHash = crypto.createHash('sha256').update(token).digest('hex');
+        const { rows } = await pool.query(
+          'SELECT * FROM api_keys WHERE key_hash = $1 AND is_active = true',
+          [keyHash]
+        );
+        if (!rows.length) return res.status(401).json({ success: false, error: 'Invalid or revoked API key' });
+        const key = rows[0];
+        setImmediate(() =>
+          pool.query('UPDATE api_keys SET last_used_at = NOW() WHERE id = $1', [key.id]).catch(() => {})
+        );
+        req.user = { sub: key.org_id, orgId: key.org_id, role: 'api', name: `API: ${key.name}` };
+        req.orgId = key.org_id;
+        req.locationFilter = null;
+        return next();
+      } catch {
+        return res.status(500).json({ success: false, error: 'Server error' });
+      }
+    }
+
+    try {
+      req.user = jwt.verify(token, JWT_SECRET);
+      req.orgId = req.user.orgId ?? req.user.sub;
+      req.locationFilter = (req.user.locationRestricted && req.user.locationId) ? req.user.locationId : null;
+
+      if (req.user.sid) {
+        const { rows: sessionRows } = await pool.query(
+          'SELECT 1 FROM user_sessions WHERE id = $1 AND user_id = $2',
+          [req.user.sid, req.user.sub]
+        );
+        if (!sessionRows.length) {
+          return res.status(401).json({ success: false, error: 'Session revoked or expired' });
+        }
+        setImmediate(() =>
+          pool.query('UPDATE user_sessions SET last_seen = NOW() WHERE id = $1', [req.user.sid]).catch(() => {})
+        );
+      }
+
+      next();
+    } catch (err) {
+      if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+        return res.status(401).json({ success: false, error: 'Invalid or expired token' });
+      }
+      return res.status(500).json({ success: false, error: 'Server error' });
+    }
+  }
+
+  function requirePlan(...requiredPlans) {
+    const minLevel = Math.min(...requiredPlans.map(p => {
+      const idx = PLAN_ORDER.indexOf(p);
+      if (idx === -1) throw new Error(`requirePlan: unknown plan "${p}"`);
+      return idx;
+    }));
+    return async (req, res, next) => {
+      try {
+        const { rows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.user.sub]);
+        const userPlan  = rows[0]?.plan ?? 'discover';
+        const userLevel = PLAN_ORDER.indexOf(userPlan);
+        if (userLevel >= minLevel) return next();
+        return res.status(403).json({
+          success: false,
+          error: 'This feature requires a higher plan',
+          requiredPlan: PLAN_ORDER[minLevel],
+        });
+      } catch (err) {
+        console.error('requirePlan error:', err.message);
+        return res.status(500).json({ success: false, error: 'Plan check failed' });
+      }
+    };
+  }
+
+  return { requireAuth, requirePlan };
+}
+
+module.exports = { createMiddleware, parseUserAgent, PLAN_FEATURES };
