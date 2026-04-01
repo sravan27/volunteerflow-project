@@ -66,6 +66,39 @@ const PAYPAL_PLAN_IDS = {
   discover: { monthly: process.env.PAYPAL_PLAN_DISCOVER_MONTHLY, yearly: process.env.PAYPAL_PLAN_DISCOVER_YEARLY },
   grow:     { monthly: process.env.PAYPAL_PLAN_GROW_MONTHLY,     yearly: process.env.PAYPAL_PLAN_GROW_YEARLY     },
 };
+const PAYPAL_CLIENT_ID     = process.env.PAYPAL_CLIENT_ID     || '';
+const PAYPAL_CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET || '';
+const PAYPAL_API_BASE      = process.env.NODE_ENV === 'production'
+  ? 'https://api-m.paypal.com'
+  : 'https://api-m.sandbox.paypal.com';
+
+/** Exchange client credentials for a short-lived PayPal access token. */
+async function getPayPalAccessToken() {
+  const res = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: 'grant_type=client_credentials',
+  });
+  if (!res.ok) throw new Error(`PayPal OAuth failed: ${res.status}`);
+  const data = await res.json();
+  return data.access_token;
+}
+
+/** Fetch and validate a PayPal subscription. Returns the subscription object. */
+async function verifyPayPalSubscription(subscriptionId, expectedPlanId) {
+  const token = await getPayPalAccessToken();
+  const res = await fetch(`${PAYPAL_API_BASE}/v1/billing/subscriptions/${subscriptionId}`, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) throw new Error(`Subscription not found (${res.status})`);
+  const sub = await res.json();
+  if (sub.status !== 'ACTIVE') throw new Error(`Subscription is not active (status: ${sub.status})`);
+  if (expectedPlanId && sub.plan_id !== expectedPlanId) throw new Error('Subscription plan_id mismatch');
+  return sub;
+}
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -88,6 +121,10 @@ if (!process.env.STAFF_JWT_SECRET || process.env.STAFF_JWT_SECRET.length < 32) {
 }
 
 // ===== MIDDLEWARE =====
+// Trust one hop of reverse proxy (Railway, Render, Heroku, Nginx).
+// Required so req.ip reflects the real client IP, not the proxy IP,
+// which is critical for rate limiting to work correctly in production.
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' }));
 app.use(express.json({ limit: '10mb', verify: (req, _res, buf) => { req.rawBody = buf; } })); // org logos stored as base64 need extra headroom; rawBody needed for Stripe webhook sig verification
@@ -107,6 +144,15 @@ const writeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, error: 'Too many requests, please try again later.' },
+  skip: () => NODE_ENV === 'test',
+});
+// Dedicated brute-force limiter for all login endpoints
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many login attempts. Try again in 15 minutes.' },
   skip: () => NODE_ENV === 'test',
 });
 
@@ -752,7 +798,7 @@ app.post('/api/billing/stripe/webhook', async (req, res) => {
   try {
     event = stripe.webhooks.constructEvent(req.rawBody, sig, STRIPE_WEBHOOK_SECRET);
   } catch (err) {
-    return res.status(400).send(`Webhook Error: ${err.message}`);
+    return res.status(400).send('Webhook signature verification failed');
   }
 
   try {
@@ -826,15 +872,28 @@ app.post('/api/billing/paypal/activate', requireAuth, async (req, res) => {
   try {
     const { subscriptionId, plan, billingCycle } = req.body;
     if (!subscriptionId) return res.status(400).json({ success: false, error: 'subscriptionId required' });
-    if (plan && !VALID_PLANS.includes(plan)) return res.status(400).json({ success: false, error: 'Invalid plan' });
-    if (billingCycle && !VALID_CYCLES.includes(billingCycle)) return res.status(400).json({ success: false, error: 'Invalid billing cycle' });
+    if (!plan || !VALID_PLANS.includes(plan)) return res.status(400).json({ success: false, error: 'Invalid plan' });
+    if (!billingCycle || !VALID_CYCLES.includes(billingCycle)) return res.status(400).json({ success: false, error: 'Invalid billing cycle' });
+
+    // Verify the subscription is real, active, and for the claimed plan before trusting it
+    if (!PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
+      return res.status(503).json({ success: false, error: 'PayPal not configured' });
+    }
+    const expectedPlanId = PAYPAL_PLAN_IDS[plan]?.[billingCycle];
+    try {
+      await verifyPayPalSubscription(subscriptionId, expectedPlanId);
+    } catch (verifyErr) {
+      console.error('PayPal subscription verification failed:', verifyErr.message);
+      return res.status(400).json({ success: false, error: 'PayPal subscription could not be verified' });
+    }
+
     await pool.query(
       `UPDATE users SET paypal_subscription_id = $1, subscription_status = 'active', billing_provider = 'paypal',
        plan_updated_at = NOW() WHERE id = $2`,
       [subscriptionId, req.user.sub]
     );
-    if (plan) await pool.query('UPDATE users SET plan = $1 WHERE id = $2', [plan, req.user.sub]);
-    if (billingCycle) await pool.query('UPDATE users SET billing_cycle = $1 WHERE id = $2', [billingCycle, req.user.sub]);
+    await pool.query('UPDATE users SET plan = $1 WHERE id = $2', [plan, req.user.sub]);
+    await pool.query('UPDATE users SET billing_cycle = $1 WHERE id = $2', [billingCycle, req.user.sub]);
     logAudit({ req, category: 'billing', verb: 'subscribe', resource: 'PayPal', detail: `${plan} (${billingCycle})` });
     res.json({ success: true });
   } catch (err) {
@@ -845,6 +904,32 @@ app.post('/api/billing/paypal/activate', requireAuth, async (req, res) => {
 
 // ── Billing: PayPal webhook ───────────────────────────────────────────────────
 app.post('/api/billing/paypal/webhook', async (req, res) => {
+  // Verify signature with PayPal's verify-webhook-signature API
+  const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID;
+  if (!PAYPAL_WEBHOOK_ID || !PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
+    return res.sendStatus(503);
+  }
+  try {
+    const ppToken = await getPayPalAccessToken();
+    const verifyRes = await fetch(`${PAYPAL_API_BASE}/v1/notifications/verify-webhook-signature`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ppToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transmission_id:   req.headers['paypal-transmission-id'],
+        transmission_time: req.headers['paypal-transmission-time'],
+        cert_url:          req.headers['paypal-cert-url'],
+        auth_algo:         req.headers['paypal-auth-algo'],
+        transmission_sig:  req.headers['paypal-transmission-sig'],
+        webhook_id:        PAYPAL_WEBHOOK_ID,
+        webhook_event:     req.body,
+      }),
+    });
+    const { verification_status } = await verifyRes.json();
+    if (verification_status !== 'SUCCESS') return res.sendStatus(401);
+  } catch (verifyErr) {
+    console.error('PayPal webhook verification error:', verifyErr.message);
+    return res.sendStatus(401);
+  }
   try {
     const { event_type, resource } = req.body;
     if (!event_type || !resource) return res.status(400).json({ error: 'Invalid payload' });
@@ -1841,7 +1926,7 @@ app.get('/api/background-checks', requireAuth, async (req, res) => {
     );
     res.json({ success: true, data: rows.map(r => ({ id: r.id, name: r.name, email: r.email, volunteerStatus: r.volunteer_status, ...normalizeBgc(r) })) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -1930,7 +2015,7 @@ app.post('/api/background-checks/invite', requireAuth, async (req, res) => {
     }
   } catch (err) {
     console.error('POST /api/background-checks/invite error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2004,19 +2089,19 @@ app.post('/api/background-checks/:volunteerId/refresh', requireAuth, async (req,
     }
   } catch (err) {
     console.error('POST /api/background-checks/:volunteerId/refresh error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
 // ── Checkr webhook — receives status updates from Checkr ─────────────────────
 const CHECKR_WEBHOOK_SECRET = process.env.CHECKR_WEBHOOK_SECRET;
 app.post('/api/background-checks/webhook', async (req, res) => {
-  if (CHECKR_WEBHOOK_SECRET) {
-    const sig = req.headers['x-checkr-signature'];
-    if (!sig) return res.sendStatus(401);
-    const expected = crypto.createHmac('sha256', CHECKR_WEBHOOK_SECRET).update(req.rawBody).digest('hex');
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.sendStatus(401);
-  }
+  // Fail closed — if the secret is not configured, refuse all requests
+  if (!CHECKR_WEBHOOK_SECRET) return res.sendStatus(503);
+  const sig = req.headers['x-checkr-signature'];
+  if (!sig) return res.sendStatus(401);
+  const expected = crypto.createHmac('sha256', CHECKR_WEBHOOK_SECRET).update(req.rawBody).digest('hex');
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.sendStatus(401);
   try {
     const { type, data } = req.body;
     if (!data?.object) return res.sendStatus(200);
@@ -2067,12 +2152,12 @@ app.post('/api/background-checks/webhook', async (req, res) => {
 // ── Sterling webhook ──────────────────────────────────────────────────────────
 const STERLING_WEBHOOK_SECRET = process.env.STERLING_WEBHOOK_SECRET;
 app.post('/api/background-checks/webhook/sterling', async (req, res) => {
-  if (STERLING_WEBHOOK_SECRET) {
-    const sig = req.headers['x-sterling-signature'];
-    if (!sig) return res.sendStatus(401);
-    const expected = crypto.createHmac('sha256', STERLING_WEBHOOK_SECRET).update(req.rawBody).digest('hex');
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.sendStatus(401);
-  }
+  // Fail closed — if the secret is not configured, refuse all requests
+  if (!STERLING_WEBHOOK_SECRET) return res.sendStatus(503);
+  const sig = req.headers['x-sterling-signature'];
+  if (!sig) return res.sendStatus(401);
+  const expected = crypto.createHmac('sha256', STERLING_WEBHOOK_SECRET).update(req.rawBody).digest('hex');
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.sendStatus(401);
   try {
     const { event_type, data } = req.body;
     if (!data) return res.sendStatus(200);
@@ -2134,7 +2219,7 @@ app.get('/api/integrations/bgc', requireAuth, async (req, res) => {
       settings: s.bgc_settings || {},
     }});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2165,7 +2250,7 @@ app.put('/api/integrations/bgc', requireAuth, writeLimiter, async (req, res) => 
       settings,
     }});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2188,7 +2273,7 @@ app.post('/api/integrations/bgc/test', requireAuth, writeLimiter, async (req, re
       res.json({ success: true, data: { provider: 'checkr', packageCount: (packages.data || []).length } });
     }
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2228,7 +2313,7 @@ app.get('/api/background-checks/packages', requireAuth, async (req, res) => {
     res.json({ success: true, data: { provider: 'checkr', packages } });
   } catch (err) {
     console.error('GET /api/background-checks/packages error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2263,7 +2348,7 @@ app.get('/api/background-checks/expiring', requireAuth, async (req, res) => {
     }))});
   } catch (err) {
     console.error('GET /api/background-checks/expiring error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2310,7 +2395,7 @@ app.get('/api/background-checks/:volunteerId/report', requireAuth, async (req, r
     res.status(404).json({ success: false, error: 'No completed background check found' });
   } catch (err) {
     console.error('GET /api/background-checks/:volunteerId/report error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2334,7 +2419,7 @@ app.get('/api/background-checks/:volunteerId/history', requireAuth, async (req, 
     res.json({ success: true, data: rows });
   } catch (err) {
     console.error('GET /api/background-checks/:volunteerId/history error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2420,7 +2505,7 @@ app.post('/api/background-checks/bulk-invite', requireAuth, writeLimiter, async 
     res.json({ success: true, data: { results, sent: succeeded, failed: results.length - succeeded } });
   } catch (err) {
     console.error('POST /api/background-checks/bulk-invite error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2495,7 +2580,7 @@ app.post('/api/background-checks/:volunteerId/rerun', requireAuth, writeLimiter,
     res.json({ success: true, invitation_url: invitationUrl, status: 'pending', provider });
   } catch (err) {
     console.error('POST /api/background-checks/:volunteerId/rerun error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2542,7 +2627,7 @@ app.post('/api/background-checks/:volunteerId/adverse-action/pre', requireAuth, 
     res.json({ success: true, preSentAt: new Date().toISOString() });
   } catch (err) {
     console.error('POST .../adverse-action/pre error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2587,7 +2672,7 @@ app.post('/api/background-checks/:volunteerId/adverse-action/final', requireAuth
     res.json({ success: true, finalSentAt: new Date().toISOString() });
   } catch (err) {
     console.error('POST .../adverse-action/final error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -2598,17 +2683,31 @@ app.get('/api/programs', requireAuth, async (req, res) => {
     const { rows } = await pool.query(`
       SELECT p.*,
         u.full_name AS manager_name,
-        u.email AS manager_email,
-        (SELECT COUNT(*) FROM events e WHERE e.org_id = $1 AND e.program_id = p.id) AS event_count,
-        COALESCE((
-          SELECT SUM(h.hours_logged)
-          FROM volunteer_hours_log h
-          LEFT JOIN events e ON e.id = h.event_id
-          WHERE h.org_id = $1 AND (h.program_id = p.id OR e.program_id = p.id)
-            AND h.status = 'confirmed'
-        ), 0) AS total_hours
+        u.email     AS manager_email,
+        COALESCE(ec.event_count, 0) AS event_count,
+        COALESCE(hc.total_hours,  0) AS total_hours
       FROM programs p
       LEFT JOIN users u ON u.id = p.manager_user_id
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS event_count
+        FROM events e
+        WHERE e.org_id = $1 AND e.program_id = p.id
+      ) ec ON true
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(SUM(hours), 0) AS total_hours FROM (
+          -- Hours logged directly against this program
+          SELECT h.hours_logged AS hours
+          FROM volunteer_hours_log h
+          WHERE h.org_id = $1 AND h.program_id = p.id AND h.status = 'confirmed'
+          UNION ALL
+          -- Hours logged against an event whose program_id matches (no direct program_id set)
+          SELECT h.hours_logged AS hours
+          FROM volunteer_hours_log h
+          JOIN events e ON e.id = h.event_id
+          WHERE h.org_id = $1 AND h.program_id IS NULL
+            AND e.program_id = p.id AND h.status = 'confirmed'
+        ) combined
+      ) hc ON true
       WHERE p.org_id = $1
       ORDER BY p.created_at DESC
     `, [req.orgId]);
@@ -3134,7 +3233,7 @@ app.get('/api/settings/orientation-sessions', requireAuth, async (req, res) => {
       'SELECT * FROM orientation_sessions WHERE org_id=$1 ORDER BY sort_order, created_at', [req.orgId]
     );
     res.json({ success: true, data: rows.map(mapOrientationSession) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.post('/api/settings/orientation-sessions', requireAuth, writeLimiter, async (req, res) => {
@@ -3150,7 +3249,7 @@ app.post('/api/settings/orientation-sessions', requireAuth, writeLimiter, async 
       [id, req.orgId, title.trim(), (description || '').trim(), isRequired !== false, sortOrder]
     );
     res.status(201).json({ success: true, data: mapOrientationSession(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.put('/api/settings/orientation-sessions/:id', requireAuth, writeLimiter, async (req, res) => {
@@ -3164,14 +3263,14 @@ app.put('/api/settings/orientation-sessions/:id', requireAuth, writeLimiter, asy
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
     res.json({ success: true, data: mapOrientationSession(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.delete('/api/settings/orientation-sessions/:id', requireAuth, writeLimiter, async (req, res) => {
   try {
     await pool.query('DELETE FROM orientation_sessions WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 // ── Volunteer orientation records ─────────────────────────────────────────────
@@ -3183,7 +3282,7 @@ app.get('/api/volunteers/:id/orientation', requireAuth, async (req, res) => {
       pool.query('SELECT * FROM volunteer_orientation_records WHERE volunteer_id=$1 AND org_id=$2 ORDER BY attended_date DESC, created_at DESC', [req.params.id, req.orgId]),
     ]);
     res.json({ success: true, sessions: sessions.rows.map(mapOrientationSession), records: records.rows.map(mapOrientationRecord) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.post('/api/volunteers/:id/orientation', requireAuth, writeLimiter, async (req, res) => {
@@ -3198,7 +3297,7 @@ app.post('/api/volunteers/:id/orientation', requireAuth, writeLimiter, async (re
       [id, req.orgId, req.params.id, sessionId || null, title.trim(), attendedDate, (notes || '').trim()]
     );
     res.status(201).json({ success: true, data: mapOrientationRecord(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.put('/api/volunteers/:id/orientation/:recordId', requireAuth, writeLimiter, async (req, res) => {
@@ -3211,14 +3310,14 @@ app.put('/api/volunteers/:id/orientation/:recordId', requireAuth, writeLimiter, 
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
     res.json({ success: true, data: mapOrientationRecord(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.delete('/api/volunteers/:id/orientation/:recordId', requireAuth, writeLimiter, async (req, res) => {
   try {
     await pool.query('DELETE FROM volunteer_orientation_records WHERE id=$1 AND org_id=$2', [req.params.recordId, req.orgId]);
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 // ── Volunteer references ───────────────────────────────────────────────────────
@@ -3240,7 +3339,7 @@ app.get('/api/volunteers/:id/references', requireAuth, async (req, res) => {
     );
     res.json({ success: true, data: rows.map(mapRef) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -3256,7 +3355,7 @@ app.post('/api/volunteers/:id/references', requireAuth, writeLimiter, async (req
     );
     res.json({ success: true, data: mapRef(rows[0]) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -3283,7 +3382,7 @@ app.put('/api/volunteers/:id/references/:refId', requireAuth, writeLimiter, asyn
     );
     res.json({ success: true, data: mapRef(rows[0]) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -3292,7 +3391,7 @@ app.delete('/api/volunteers/:id/references/:refId', requireAuth, writeLimiter, a
     await pool.query('DELETE FROM volunteer_references WHERE id=$1 AND org_id=$2', [req.params.refId, req.orgId]);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -3509,7 +3608,19 @@ app.get('/api/files', requireAuth, requirePlan('grow'), async (req, res) => {
     }
     query += ' ORDER BY created_at DESC';
     const { rows } = await pool.query(query, params);
-    res.json({ success: true, data: rows.map(mapFile) });
+    const files = rows.map(mapFile);
+    // Generate short-lived signed URLs for Supabase-hosted files so that
+    // the bucket can be kept private (no permanent public access).
+    if (storageEnabled && files.some(f => f.storagePath)) {
+      await Promise.all(files.map(async (f) => {
+        if (!f.storagePath) return;
+        const { data, error } = await supabase.storage
+          .from(SUPABASE_BUCKET)
+          .createSignedUrl(f.storagePath, 3600); // 1-hour expiry
+        if (!error && data?.signedUrl) f.url = data.signedUrl;
+      }));
+    }
+    res.json({ success: true, data: files });
   } catch (err) {
     console.error('GET /api/files error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch files' });
@@ -3545,8 +3656,8 @@ app.post('/api/files', requireAuth, requirePlan('grow'), upload.single('file'), 
         return res.status(500).json({ success: false, error: 'File upload to storage failed.' });
       }
 
-      const { data: { publicUrl } } = supabase.storage.from(SUPABASE_BUCKET).getPublicUrl(storagePath);
-      fileUrl = publicUrl;
+      // Don't store a permanent public URL — signed URLs are generated on read.
+      fileUrl = '';
       fileName = (typeof req.body.name === 'string' && req.body.name.trim()) || originalName;
       fileSize = formatBytes(req.file.size);
       folderId = req.body.folderId || null;
@@ -3683,7 +3794,7 @@ app.get('/api/dashboard/trends', requireAuth, async (req, res) => {
     res.json({ success: true, data: { months, retentionRate, active, total, engagementScore, engagementTrend } });
   } catch (err) {
     console.error('/api/dashboard/trends error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5057,7 +5168,7 @@ function mapPortalSettings(row) {
 // portal_settings PK is org_id + ':' + portal_type. Public reads return first matching row (single-tenant installs).
 // ── Volunteer Portal Auth ─────────────────────────────────────────────────────
 
-app.post('/api/portal/login', writeLimiter, async (req, res) => {
+app.post('/api/portal/login', loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required' });
@@ -5088,18 +5199,21 @@ app.post('/api/portal/setup-password', writeLimiter, async (req, res) => {
     if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required' });
     if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
     const { rows } = await pool.query(
-      'SELECT * FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
+      'SELECT id, password_hash FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
       [email.trim().toLowerCase()]
     );
     const vol = rows[0];
-    if (!vol) return res.status(404).json({ success: false, error: 'No volunteer account found for this email' });
-    if (vol.password_hash) return res.status(400).json({ success: false, error: 'Password already set. Use the sign in form.' });
+    // Always hash to prevent timing-based email enumeration
     const hash = await bcrypt.hash(password, 12);
+    if (!vol || vol.password_hash) {
+      // Return same response whether email not found or password already set
+      return res.json({ success: true });
+    }
     await pool.query('UPDATE volunteers SET password_hash = $1 WHERE id = $2', [hash, vol.id]);
     res.json({ success: true });
   } catch (err) {
     console.error('Portal setup-password error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to set password' });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5109,7 +5223,8 @@ app.get('/api/portal/themes', async (req, res) => {
     const { rows } = await pool.query("SELECT value FROM system_settings WHERE key = 'themes'");
     res.json(rows.length ? rows[0].value : []);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('GET /api/portal/themes error:', err.message);
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5769,7 +5884,7 @@ app.get('/api/settings/volunteer-form', requireAuth, async (req, res) => {
     const { rows } = await pool.query("SELECT volunteer_form_id FROM org_settings WHERE id = $1", [req.orgId]);
     res.json({ success: true, data: { volunteerFormId: rows[0]?.volunteer_form_id ?? null } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5784,7 +5899,7 @@ app.put('/api/settings/volunteer-form', requireAuth, writeLimiter, async (req, r
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Volunteer Signup Form', detail: formId ? 'Form linked' : 'Form unlinked' });
     res.json({ success: true, data: { volunteerFormId: formId } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5808,7 +5923,7 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
       orgId:                       req.orgId,
     }});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5855,13 +5970,21 @@ app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) =>
       publicBoardEnabled: nextPublicBoard, mapViewEnabled: nextMapView, embeddableWidgetEnabled: nextWidget,
       incidentReportingEnabled: nextIncidents, healthCertsEnabled: nextHealthCerts, insuranceCertsEnabled: nextInsurance, hipaaModeEnabled: nextHipaa } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
 // ── Public opportunity board (no auth) ────────────────────────────────────────
+const publicBoardLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests, please try again later.' },
+  skip: () => NODE_ENV === 'test',
+});
 
-app.get('/api/public/:orgId/board/config', async (req, res) => {
+app.get('/api/public/:orgId/board/config', publicBoardLimiter, async (req, res) => {
   try {
     const { orgId } = req.params;
     const { rows } = await pool.query(
@@ -5881,11 +6004,11 @@ app.get('/api/public/:orgId/board/config', async (req, res) => {
       mapViewEnabled: r.map_view_enabled === true,
     }});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
-app.get('/api/public/:orgId/board/opportunities', async (req, res) => {
+app.get('/api/public/:orgId/board/opportunities', publicBoardLimiter, async (req, res) => {
   try {
     const { orgId } = req.params;
     // Verify board is enabled
@@ -5929,7 +6052,7 @@ app.get('/api/public/:orgId/board/opportunities', async (req, res) => {
       lng:          r.lng ? Number(r.lng) : null,
     }))});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -5963,7 +6086,7 @@ app.get('/api/incidents', requireAuth, async (req, res) => {
       [req.orgId]
     );
     res.json({ success: true, data: rows.map(r => mapIncident(r)) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.get('/api/volunteers/:id/incidents', requireAuth, async (req, res) => {
@@ -5975,7 +6098,7 @@ app.get('/api/volunteers/:id/incidents', requireAuth, async (req, res) => {
       [req.orgId, req.params.id]
     );
     res.json({ success: true, data: rows.map(r => mapIncident(r)) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.post('/api/volunteers/:id/incidents', requireAuth, writeLimiter, async (req, res) => {
@@ -5995,7 +6118,7 @@ app.post('/api/volunteers/:id/incidents', requireAuth, writeLimiter, async (req,
     logAudit({ req, category: 'compliance', verb: 'created', resource: 'Incident', detail: `Incident reported for volunteer ${req.params.id}: ${(description || '').slice(0, 80)}` });
     const { rows } = await pool.query('SELECT * FROM incidents WHERE id=$1', [id]);
     res.json({ success: true, data: mapIncident(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.patch('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
@@ -6027,7 +6150,7 @@ app.patch('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
     logAudit({ req, category: 'compliance', verb: 'updated', resource: 'Incident', detail: `Incident ${req.params.id} updated: status=${next.status}` });
     const { rows } = await pool.query('SELECT * FROM incidents WHERE id=$1', [req.params.id]);
     res.json({ success: true, data: mapIncident(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.delete('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
@@ -6037,7 +6160,7 @@ app.delete('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => 
     await pool.query('DELETE FROM incidents WHERE id=$1', [req.params.id]);
     logAudit({ req, category: 'compliance', verb: 'deleted', resource: 'Incident', detail: `Incident ${req.params.id} deleted` });
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 function mapIncident(r) {
@@ -6063,7 +6186,7 @@ app.get('/api/volunteers/:id/health-certs', requireAuth, async (req, res) => {
       [req.orgId, req.params.id]
     );
     res.json({ success: true, data: rows.map(r => mapHealthCert(r)) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.post('/api/volunteers/:id/health-certs', requireAuth, writeLimiter, async (req, res) => {
@@ -6082,7 +6205,7 @@ app.post('/api/volunteers/:id/health-certs', requireAuth, writeLimiter, async (r
     logAudit({ req, category: 'compliance', verb: 'created', resource: 'HealthCert', detail: `Health cert added for volunteer ${req.params.id}: ${certName}` });
     const { rows } = await pool.query('SELECT * FROM health_certs WHERE id=$1', [id]);
     res.json({ success: true, data: mapHealthCert(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.patch('/api/health-certs/:id', requireAuth, writeLimiter, async (req, res) => {
@@ -6103,7 +6226,7 @@ app.patch('/api/health-certs/:id', requireAuth, writeLimiter, async (req, res) =
     await logHipaaAccess(req, 'update', 'health_cert', req.params.id);
     const { rows } = await pool.query('SELECT * FROM health_certs WHERE id=$1', [req.params.id]);
     res.json({ success: true, data: mapHealthCert(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.delete('/api/health-certs/:id', requireAuth, writeLimiter, async (req, res) => {
@@ -6113,7 +6236,7 @@ app.delete('/api/health-certs/:id', requireAuth, writeLimiter, async (req, res) 
     await pool.query('DELETE FROM health_certs WHERE id=$1', [req.params.id]);
     logAudit({ req, category: 'compliance', verb: 'deleted', resource: 'HealthCert', detail: `Health cert ${req.params.id} deleted` });
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 function mapHealthCert(r) {
@@ -6137,7 +6260,7 @@ app.get('/api/volunteers/:id/insurance-certs', requireAuth, async (req, res) => 
       [req.orgId, req.params.id]
     );
     res.json({ success: true, data: rows.map(r => mapInsuranceCert(r)) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.post('/api/volunteers/:id/insurance-certs', requireAuth, writeLimiter, upload.single('file'), async (req, res) => {
@@ -6165,7 +6288,7 @@ app.post('/api/volunteers/:id/insurance-certs', requireAuth, writeLimiter, uploa
     logAudit({ req, category: 'compliance', verb: 'created', resource: 'InsuranceCert', detail: `Insurance cert added for volunteer ${req.params.id}` });
     const { rows } = await pool.query('SELECT * FROM volunteer_insurance_certs WHERE id=$1', [id]);
     res.json({ success: true, data: mapInsuranceCert(rows[0]) });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 app.delete('/api/insurance-certs/:id', requireAuth, writeLimiter, async (req, res) => {
@@ -6175,7 +6298,7 @@ app.delete('/api/insurance-certs/:id', requireAuth, writeLimiter, async (req, re
     await pool.query('DELETE FROM volunteer_insurance_certs WHERE id=$1', [req.params.id]);
     logAudit({ req, category: 'compliance', verb: 'deleted', resource: 'InsuranceCert', detail: `Insurance cert ${req.params.id} deleted` });
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
 function mapInsuranceCert(r) {
@@ -6201,7 +6324,7 @@ app.get('/api/settings/onboarding-tasks', requireAuth, async (req, res) => {
       required: r.required, sortOrder: r.sort_order, enabled: r.enabled,
     }))});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -6224,7 +6347,7 @@ app.post('/api/settings/onboarding-tasks', requireAuth, writeLimiter, async (req
     res.json({ success: true, data: { id: r.id, title: r.title, description: r.description,
       required: r.required, sortOrder: r.sort_order, enabled: r.enabled } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -6251,7 +6374,7 @@ app.put('/api/settings/onboarding-tasks/:id', requireAuth, writeLimiter, async (
     res.json({ success: true, data: { id: r.id, title: r.title, description: r.description,
       required: r.required, sortOrder: r.sort_order, enabled: r.enabled } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -6261,7 +6384,7 @@ app.delete('/api/settings/onboarding-tasks/:id', requireAuth, async (req, res) =
       'DELETE FROM onboarding_task_templates WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -6684,7 +6807,7 @@ app.get('/api/referrals/report', requireAuth, async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 // ── Org roles ─────────────────────────────────────────────────────────────────
@@ -6868,7 +6991,8 @@ app.post('/api/messages/test-sms', requireAuth, async (req, res) => {
     const msg = await twilio.messages.create({ from: TWILIO_PHONE_NUMBER, to: normalized, body: 'VolunteerFlow SMS test' });
     res.json({ ok: true, sid: msg.sid, status: msg.status, to: normalized, from: TWILIO_PHONE_NUMBER });
   } catch (err) {
-    res.json({ ok: false, error: err.message, code: err.code, to, from: TWILIO_PHONE_NUMBER });
+    console.error('Twilio test SMS error:', err.message);
+    res.json({ ok: false, error: 'SMS delivery failed', to, from: TWILIO_PHONE_NUMBER });
   }
 });
 
@@ -7243,7 +7367,7 @@ app.get('/api/developer/keys', requireAuth, requirePlan('enterprise'), async (re
     );
     res.json({ success: true, data: rows.map(mapApiKey) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7262,7 +7386,7 @@ app.post('/api/developer/keys', requireAuth, requirePlan('enterprise'), async (r
     logAudit({ req, category: 'settings', verb: 'created', resource: 'API Key', detail: `Created key "${name}"` });
     res.status(201).json({ success: true, data: { ...mapApiKey(rows[0]), rawKey } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7276,7 +7400,7 @@ app.delete('/api/developer/keys/:id', requireAuth, requirePlan('enterprise'), as
     logAudit({ req, category: 'settings', verb: 'deleted', resource: 'API Key', detail: `Revoked key "${rows[0].name}"` });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7443,7 +7567,7 @@ app.get('/api/integrations/chat', requireAuth, async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7493,7 +7617,7 @@ app.put('/api/integrations/chat', requireAuth, writeLimiter, async (req, res) =>
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7865,7 +7989,7 @@ app.get('/api/integrations/crm/:platform', requireAuth, async (req, res) => {
     secrets.forEach(k => { if (masked[k]) masked[k] = '••••'; });
     res.json({ success: true, data: { ...masked, _isSet: secrets.some(k => !!cfg[k]) } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7893,7 +8017,7 @@ app.put('/api/integrations/crm/:platform', requireAuth, writeLimiter, async (req
     secrets.forEach(k => { if (maskedResult[k]) maskedResult[k] = '••••'; });
     res.json({ success: true, data: { ...maskedResult, _isSet: secrets.some(k => !!merged[k]) } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7937,7 +8061,7 @@ app.post('/api/integrations/crm/:platform/test', requireAuth, writeLimiter, asyn
     }
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7953,7 +8077,7 @@ app.get('/api/integrations/quickbooks/oauth/connect', requireAuth, async (req, r
     const url = `https://appcenter.intuit.com/connect/oauth2?client_id=${encodeURIComponent(cfg.clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=com.intuit.quickbooks.accounting&state=${encodeURIComponent(state)}`;
     res.json({ success: true, data: { url } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -7999,7 +8123,7 @@ app.get('/api/integrations/quickbooks', requireAuth, async (req, res) => {
     QB_SECRETS.forEach(k => { if (masked[k]) masked[k] = '••••'; });
     res.json({ success: true, data: { ...masked, _isConnected: !!(cfg.refreshToken && cfg.realmId) } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8023,7 +8147,7 @@ app.put('/api/integrations/quickbooks', requireAuth, writeLimiter, async (req, r
     QB_SECRETS.forEach(k => { if (maskedResult[k]) maskedResult[k] = '••••'; });
     res.json({ success: true, data: { ...maskedResult, _isConnected: !!(merged.refreshToken && merged.realmId) } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8040,7 +8164,7 @@ app.delete('/api/integrations/quickbooks/disconnect', requireAuth, writeLimiter,
     logAudit({ req, category: 'settings', verb: 'deleted', resource: 'QuickBooks connection', detail: '' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8058,7 +8182,7 @@ app.post('/api/integrations/quickbooks/test', requireAuth, writeLimiter, async (
     const d = await r.json();
     res.json({ success: true, data: { companyName: d?.CompanyInfo?.CompanyName || 'Connected' } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8076,7 +8200,7 @@ app.get('/api/integrations/automation', requireAuth, async (req, res) => {
       makeWebhookUrl:     cfg.makeWebhookUrl || '',
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8103,7 +8227,7 @@ app.put('/api/integrations/automation', requireAuth, writeLimiter, async (req, r
       makeWebhookUrl:    merged.makeWebhookUrl || '',
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8141,7 +8265,7 @@ app.post('/api/integrations/automation/:platform/test', requireAuth, writeLimite
 
     res.status(400).json({ success: false, error: 'Unknown platform.' });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8230,7 +8354,7 @@ app.post('/api/ai/match-volunteers', requireAuth, requirePlan('enterprise'), asy
     res.json({ success: true, event_id, matches, computed_at: new Date().toISOString() });
   } catch (err) {
     console.error('AI match error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8300,7 +8424,7 @@ app.post('/api/ai/generate-message', requireAuth, requirePlan('enterprise'), asy
     res.json({ success: true, subject, body, tokens_used: inputTokens + outputTokens, moderation_passed });
   } catch (err) {
     console.error('AI message error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8313,7 +8437,7 @@ app.get('/api/ai/message-drafts', requireAuth, requirePlan('enterprise'), async 
     );
     res.json({ success: true, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8379,7 +8503,7 @@ app.post('/api/ai/generate-report', requireAuth, requirePlan('enterprise'), asyn
     });
   } catch (err) {
     console.error('AI report error:', err.message);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8396,7 +8520,7 @@ app.get('/api/workflows', requireAuth, requirePlan('enterprise'), async (req, re
     );
     res.json({ success: true, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8423,7 +8547,7 @@ app.post('/api/workflows', requireAuth, requirePlan('enterprise'), writeLimiter,
     logAudit({ req, category: 'settings', verb: 'created', resource: 'Workflow', detail: name });
     res.status(201).json({ success: true, data: wf });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8439,7 +8563,7 @@ app.get('/api/workflows/:id', requireAuth, requirePlan('enterprise'), async (req
     );
     res.json({ success: true, data: { ...wf, actions } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8467,7 +8591,7 @@ app.put('/api/workflows/:id', requireAuth, requirePlan('enterprise'), writeLimit
     }
     res.json({ success: true, data: wf });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8481,7 +8605,7 @@ app.patch('/api/workflows/:id/toggle', requireAuth, requirePlan('enterprise'), w
     if (!wf) return res.status(404).json({ success: false, error: 'Not found' });
     res.json({ success: true, data: wf });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8493,7 +8617,7 @@ app.delete('/api/workflows/:id', requireAuth, requirePlan('enterprise'), writeLi
     if (!rowCount) return res.status(404).json({ success: false, error: 'Not found' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8507,7 +8631,7 @@ app.get('/api/workflows/:id/runs', requireAuth, requirePlan('enterprise'), async
     );
     res.json({ success: true, data: rows });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8528,7 +8652,7 @@ app.get('/api/webhooks', requireAuth, requirePlan('enterprise'), async (req, res
       createdAt: r.created_at, lastTriggeredAt: r.last_triggered_at, lastStatus: r.last_status,
     }))});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8550,7 +8674,7 @@ app.post('/api/webhooks', requireAuth, requirePlan('enterprise'), writeLimiter, 
     logAudit({ req, category: 'settings', verb: 'created', resource: 'Webhook', detail: `Webhook to ${url}` });
     res.json({ success: true, data: { id, url, events: filteredEvents, isActive: true, createdAt: new Date(), lastTriggeredAt: null, lastStatus: null } });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8564,7 +8688,7 @@ app.patch('/api/webhooks/:id', requireAuth, requirePlan('enterprise'), async (re
     if (!rowCount) return res.status(404).json({ success: false, error: 'Webhook not found' });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8578,7 +8702,7 @@ app.delete('/api/webhooks/:id', requireAuth, requirePlan('enterprise'), async (r
     logAudit({ req, category: 'settings', verb: 'deleted', resource: 'Webhook', detail: `Webhook deleted` });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8604,7 +8728,7 @@ app.get('/api/sso', requireAuth, requirePlan('enterprise'), async (req, res) => 
       attrName:     r.attr_name,
     }});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -8646,7 +8770,7 @@ app.put('/api/sso', requireAuth, requirePlan('enterprise'), writeLimiter, async 
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'SSO', detail: `SSO ${cleaned.isEnabled ? 'enabled' : 'updated'} (${cleaned.provider})` });
     res.json({ success: true, data: cleaned });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9448,7 +9572,7 @@ app.get('/api/settings/goals', requireAuth, async (req, res) => {
       period: g.period, isActive: g.is_active, sortOrder: g.sort_order,
     }))});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9469,7 +9593,7 @@ app.post('/api/settings/goals', requireAuth, writeLimiter, async (req, res) => {
     const g = rows[0];
     res.status(201).json({ success: true, data: { id: g.id, title: g.title, targetHours: g.target_hours, period: g.period, isActive: g.is_active, sortOrder: g.sort_order }});
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9478,7 +9602,7 @@ app.delete('/api/settings/goals/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM org_goals WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9490,7 +9614,7 @@ app.get('/api/volunteers/:id/messages', requireAuth, async (req, res) => {
     );
     res.json({ success: true, data: rows.map(mapCommLog) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9539,7 +9663,7 @@ app.get('/api/messages/log', requireAuth, async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9567,7 +9691,7 @@ app.get('/api/announcements', requireAuth, async (req, res) => {
     );
     res.json({ success: true, data: rows.map(mapAnnouncement) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9585,7 +9709,7 @@ app.post('/api/announcements', requireAuth, async (req, res) => {
       'message', 'created', 'Announcement', title.trim(), req.ip);
     res.json({ success: true, data: mapAnnouncement(rows[0]) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9601,7 +9725,7 @@ app.put('/api/announcements/:id', requireAuth, async (req, res) => {
     if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
     res.json({ success: true, data: mapAnnouncement(rows[0]) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9611,7 +9735,7 @@ app.delete('/api/announcements/:id', requireAuth, async (req, res) => {
     await pool.query('DELETE FROM announcements WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9629,7 +9753,7 @@ app.get('/api/portal/announcements', async (req, res) => {
     );
     res.json({ success: true, data: rows.map(mapAnnouncement) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -9921,7 +10045,7 @@ app.get('/api/portal/my/announcements', requireAuth, async (req, res) => {
     );
     res.json({ success: true, data: rows.map(mapAnnouncement) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: 'Internal server error' });
   }
 });
 
@@ -10545,12 +10669,9 @@ app.post('/api/portal/surveys/:id/respond', requireAuth, writeLimiter, async (re
 // Authorization header so it can be opened directly in a new browser tab.
 app.get('/api/volunteers/:id/service-letter', async (req, res) => {
   try {
-    // Auth: prefer Authorization header, fall back to ?token= query param
-    const rawToken = (() => {
-      const h = req.headers.authorization;
-      if (h && h.startsWith('Bearer ')) return h.slice(7);
-      return req.query.token ?? null;
-    })();
+    // Auth: Authorization header only — never accept tokens in query params
+    const h = req.headers.authorization;
+    const rawToken = (h && h.startsWith('Bearer ')) ? h.slice(7) : null;
     if (!rawToken) return res.status(401).send('<p>Authentication required.</p>');
 
     let orgId, callerId, callerRole;
@@ -10607,17 +10728,20 @@ app.get('/api/volunteers/:id/service-letter', async (req, res) => {
       try { return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }); }
       catch { return iso; }
     };
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const todayFormatted = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const volName = `${vol.first_name} ${vol.last_name}`.trim();
-    const orgName = org.org_name || 'Our Organization';
+    const volName = esc(`${vol.first_name} ${vol.last_name}`.trim());
+    const orgName = esc(org.org_name || 'Our Organization');
     const joinDate = vol.join_date ? fmtDate(vol.join_date) : null;
     const firstDate = hourRows.length ? fmtShort(hourRows[0].date) : null;
     const lastDate  = hourRows.length ? fmtShort(hourRows[hourRows.length - 1].date) : null;
 
+    // logo_url must be data: or https: only — strip any javascript: or other dangerous schemes
+    const safeLogoUrl = org.logo_url && /^https?:/.test(org.logo_url) ? org.logo_url : null;
     const logoHtml = org.logo_base64
       ? `<img src="${org.logo_base64}" alt="${orgName}" style="max-height:60px;max-width:220px;object-fit:contain;">`
-      : org.logo_url
-        ? `<img src="${org.logo_url}" alt="${orgName}" style="max-height:60px;max-width:220px;object-fit:contain;">`
+      : safeLogoUrl
+        ? `<img src="${esc(safeLogoUrl)}" alt="${orgName}" style="max-height:60px;max-width:220px;object-fit:contain;">`
         : `<div style="font-size:22px;font-weight:700;color:#1e293b;">${orgName}</div>`;
 
     const sessionRows = hourRows.map((r) => `
@@ -10768,13 +10892,13 @@ app.get('/api/volunteers/:id/service-letter', async (req, res) => {
       <div class="seal-line">Official Volunteer Service Record — ${orgName}</div>
       <h1>${volName}</h1>
       <p class="subtitle">
-        Volunteer${vol.email ? ` · ${vol.email}` : ''}${joinDate ? ` · Member since ${joinDate}` : ''}
+        Volunteer${vol.email ? ` · ${esc(vol.email)}` : ''}${joinDate ? ` · Member since ${joinDate}` : ''}
       </p>
       <p class="statement">
         This certifies that <strong>${volName}</strong> has contributed volunteer service
         to <strong>${orgName}</strong>${firstDate && lastDate ? `, with recorded sessions spanning
         <strong>${firstDate}</strong> through <strong>${lastDate}</strong>` : ''}.
-        ${org.tax_id ? `${orgName} is a registered nonprofit organization (EIN&nbsp;${org.tax_id}).` : ''}
+        ${org.tax_id ? `${orgName} is a registered nonprofit organization (EIN&nbsp;${esc(org.tax_id)}).` : ''}
       </p>
       <div class="stat-row">
         <div class="stat-box">
@@ -10824,8 +10948,8 @@ app.get('/api/volunteers/:id/service-letter', async (req, res) => {
       </div>
     </div>
     <div class="footer">
-      <span>${org.org_email || ''}${org.phone ? (org.org_email ? ' · ' : '') + org.phone : ''}${org.website ? ' · ' + org.website : ''}</span>
-      <span>${org.tax_id ? `EIN ${org.tax_id} · ` : ''}Generated ${todayFormatted}</span>
+      <span>${esc(org.org_email || '')}${org.phone ? (org.org_email ? ' · ' : '') + esc(org.phone) : ''}${org.website ? ' · ' + esc(org.website) : ''}</span>
+      <span>${org.tax_id ? `EIN ${esc(org.tax_id)} · ` : ''}Generated ${todayFormatted}</span>
     </div>
   </div>
   <script>
@@ -11359,6 +11483,15 @@ app.delete('/api/push/unsubscribe', requireAuth, async (req, res) => {
 
 app.get('/api/push/vapid-public-key', (req, res) => {
   res.json({ key: process.env.VAPID_PUBLIC_KEY || '' });
+});
+
+// ===== GLOBAL ERROR HANDLER =====
+// Catches any error passed via next(err) and prevents stack traces leaking to clients.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, _next) => {
+  console.error(`[Unhandled] ${req.method} ${req.path}:`, err);
+  if (res.headersSent) return;
+  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
 });
 
 // ===== STARTUP =====

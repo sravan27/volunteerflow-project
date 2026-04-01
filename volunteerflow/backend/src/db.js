@@ -930,15 +930,21 @@ function jsn(v) {
 // ── Seed data ─────────────────────────────────────────────────────────────────
 
 async function seedData(client) {
-  // Seed the default admin account only
-  const hash = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || 'admin123', 12);
+  const seedPwd = process.env.SEED_ADMIN_PASSWORD;
+  if (!seedPwd || seedPwd.startsWith('replace-with')) {
+    throw new Error(
+      'SEED_ADMIN_PASSWORD must be set to a strong password before seeding.\n' +
+      'Generate one: node -e "console.log(require(\'crypto\').randomBytes(16).toString(\'hex\'))"'
+    );
+  }
+  const hash = await bcrypt.hash(seedPwd, 12);
   await client.query(`
     INSERT INTO users (id, email, password_hash, full_name, org_name, role)
     VALUES ('admin-1', 'admin@volunteerflow.com', $1, 'Admin User', 'VolunteerFlow', 'admin')
     ON CONFLICT (email) DO NOTHING
   `, [hash]);
 
-  console.log('[DB] Schema ready. Default admin: admin@volunteerflow.com / admin123');
+  console.log('[DB] Schema ready. Default admin: admin@volunteerflow.com');
 }
 
 // ── Job notification rules seed ───────────────────────────────────────────────
@@ -1645,69 +1651,277 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       ['themes', THEMES_CATALOG]
     );
     // ── Analytics materialized views ──────────────────────────────────────────
+    // Drop and recreate so we always have the correct table references.
+    await client.query(`DROP MATERIALIZED VIEW IF EXISTS volunteer_metrics CASCADE`);
     await client.query(`
-      CREATE MATERIALIZED VIEW IF NOT EXISTS volunteer_metrics AS
+      CREATE MATERIALIZED VIEW volunteer_metrics AS
       SELECT
-        v.id AS volunteer_id, v.org_id,
-        COUNT(DISTINCT es.event_id) AS events_attended,
-        COALESCE(SUM(h.hours), 0) AS total_hours,
-        MAX(es.created_at) AS last_active,
-        DATE_PART('day', NOW() - MAX(es.created_at)) AS days_since_active,
-        COUNT(DISTINCT DATE_TRUNC('month', es.created_at)) AS active_months
+        v.id       AS volunteer_id,
+        v.org_id,
+        COUNT(DISTINCT a.event_id)                                          AS events_attended,
+        COALESCE(SUM(h.hours_logged), 0)                                    AS total_hours,
+        MAX(a.created_at)                                                   AS last_active,
+        EXTRACT(day FROM NOW() - MAX(a.created_at))                        AS days_since_active,
+        COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                  AS active_months
       FROM volunteers v
-      LEFT JOIN event_signups es ON es.volunteer_id = v.id AND es.status = 'attended'
-      LEFT JOIN hours_log h ON h.volunteer_id = v.id
+      LEFT JOIN applications a
+             ON a.volunteer_id = v.id AND a.status = 'APPROVED'
+      LEFT JOIN volunteer_hours_log h
+             ON h.volunteer_id = v.id AND h.status = 'confirmed'
       WHERE v.org_id IS NOT NULL
       GROUP BY v.id, v.org_id
     `);
-    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS volunteer_metrics_idx ON volunteer_metrics(volunteer_id)`);
+    await client.query(`CREATE UNIQUE INDEX volunteer_metrics_idx    ON volunteer_metrics(volunteer_id)`);
+    await client.query(`CREATE INDEX        volunteer_metrics_org_idx ON volunteer_metrics(org_id)`);
 
+    await client.query(`DROP MATERIALIZED VIEW IF EXISTS retention_cohorts CASCADE`);
     await client.query(`
-      CREATE MATERIALIZED VIEW IF NOT EXISTS retention_cohorts AS
+      CREATE MATERIALIZED VIEW retention_cohorts AS
       SELECT
         org_id,
-        DATE_TRUNC('month', first_active) AS cohort_month,
-        COUNT(DISTINCT volunteer_id) AS cohort_size,
-        COUNT(DISTINCT CASE WHEN months_active >= 1 THEN volunteer_id END) AS retained_m1,
-        COUNT(DISTINCT CASE WHEN months_active >= 3 THEN volunteer_id END) AS retained_m3,
-        COUNT(DISTINCT CASE WHEN months_active >= 6 THEN volunteer_id END) AS retained_m6,
-        COUNT(DISTINCT CASE WHEN months_active >= 12 THEN volunteer_id END) AS retained_m12
+        DATE_TRUNC('month', first_active)                                              AS cohort_month,
+        COUNT(DISTINCT volunteer_id)                                                   AS cohort_size,
+        COUNT(DISTINCT CASE WHEN months_active >= 1  THEN volunteer_id END)            AS retained_m1,
+        COUNT(DISTINCT CASE WHEN months_active >= 3  THEN volunteer_id END)            AS retained_m3,
+        COUNT(DISTINCT CASE WHEN months_active >= 6  THEN volunteer_id END)            AS retained_m6,
+        COUNT(DISTINCT CASE WHEN months_active >= 12 THEN volunteer_id END)            AS retained_m12
       FROM (
         SELECT
-          v.id AS volunteer_id, v.org_id,
-          MIN(DATE_TRUNC('month', es.created_at)) AS first_active,
-          COUNT(DISTINCT DATE_TRUNC('month', es.created_at)) AS months_active
+          v.id                                                      AS volunteer_id,
+          v.org_id,
+          MIN(DATE_TRUNC('month', a.created_at))                    AS first_active,
+          COUNT(DISTINCT DATE_TRUNC('month', a.created_at))         AS months_active
         FROM volunteers v
-        JOIN event_signups es ON es.volunteer_id = v.id
+        JOIN applications a ON a.volunteer_id = v.id
         GROUP BY v.id, v.org_id
       ) sub
       GROUP BY org_id, cohort_month
     `);
-    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS retention_cohorts_idx ON retention_cohorts(org_id, cohort_month)`);
+    await client.query(`CREATE UNIQUE INDEX retention_cohorts_idx ON retention_cohorts(org_id, cohort_month)`);
 
+    // org_daily_metrics — was incorrectly typed (UUID/BIGSERIAL vs TEXT schema)
     await client.query(`
       CREATE TABLE IF NOT EXISTS org_daily_metrics (
-        id BIGSERIAL PRIMARY KEY,
-        org_id UUID NOT NULL,
-        metric_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        active_volunteers INT DEFAULT 0,
-        new_volunteers INT DEFAULT 0,
-        hours_logged NUMERIC(10,2) DEFAULT 0,
-        events_held INT DEFAULT 0,
+        id          TEXT        PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        org_id      TEXT        NOT NULL,
+        metric_date DATE        NOT NULL DEFAULT CURRENT_DATE,
+        active_volunteers INT   NOT NULL DEFAULT 0,
+        new_volunteers    INT   NOT NULL DEFAULT 0,
+        hours_logged      NUMERIC(10,2) NOT NULL DEFAULT 0,
+        events_held       INT   NOT NULL DEFAULT 0,
         UNIQUE(org_id, metric_date)
       )
     `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_org_daily_metrics_org ON org_daily_metrics(org_id)`);
 
+    // push_subscriptions — was incorrectly typed (BIGINT/UUID vs TEXT schema)
     await client.query(`
       CREATE TABLE IF NOT EXISTS push_subscriptions (
-        id BIGSERIAL PRIMARY KEY,
-        volunteer_id BIGINT NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
-        org_id UUID NOT NULL,
-        endpoint TEXT NOT NULL UNIQUE,
-        p256dh TEXT NOT NULL,
-        auth TEXT NOT NULL,
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        id           TEXT        PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        volunteer_id TEXT        NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+        org_id       TEXT        NOT NULL,
+        endpoint     TEXT        NOT NULL UNIQUE,
+        p256dh       TEXT        NOT NULL,
+        auth         TEXT        NOT NULL,
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_push_subs_volunteer ON push_subscriptions(volunteer_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_push_subs_org       ON push_subscriptions(org_id)`);
+
+    // ── Missing indexes (audit fix) ───────────────────────────────────────────
+    // applications — the most-queried join table had only one index
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_applications_volunteer    ON applications(volunteer_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_applications_event_status ON applications(event_id, status)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_applications_shift        ON applications(shift_id) WHERE shift_id IS NOT NULL`);
+    // composite org+status indexes for the most common filter pair
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_volunteers_org_status    ON volunteers(org_id, status)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_events_org_status        ON events(org_id, status)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_hours_log_org_status     ON volunteer_hours_log(org_id, status)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_hours_log_vol_date       ON volunteer_hours_log(volunteer_id, date DESC)`);
+    // audit_logs — composite replaces the separate org_id + timestamp indexes for this pattern
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_audit_logs_org_ts        ON audit_logs(org_id, timestamp DESC)`);
+    // user_sessions — needed for GET /api/auth/sessions which queries by user_id
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_user_sessions_user       ON user_sessions(user_id, last_seen DESC)`);
+    // training sub-tables — all missing org indexes
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_training_completions_org  ON training_completions(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_training_completions_vol  ON training_completions(volunteer_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_training_assignments_org  ON training_assignments(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_training_section_org      ON training_section_progress(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_training_section_vol      ON training_section_progress(volunteer_id)`);
+    // messaging tables — all missing org indexes
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_message_templates_org    ON message_templates(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_auto_reminders_org       ON auto_reminders(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_sent_messages_org        ON sent_messages(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_login_notifications_org  ON login_notifications(org_id)`);
+    // group_members — no indexes at all
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_group_members_org        ON group_members(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_group_members_group      ON group_members(group_id)`);
+    // recurring events series lookup
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_events_series            ON events(recurrence_series_id) WHERE recurrence_series_id IS NOT NULL`);
+    // background checks — provider filter added to the volunteer index
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_bgc_runs_vol_provider    ON background_check_runs(volunteer_id, provider)`);
+
+    // ── volunteers.hours_contributed: INTEGER → NUMERIC for fractional hours ──
+    await client.query(`
+      ALTER TABLE volunteers
+        ALTER COLUMN hours_contributed TYPE NUMERIC(8,2) USING hours_contributed::NUMERIC
+    `);
+
+    // ── user_sessions: add expires_at + prune stale sessions ─────────────────
+    await client.query(`ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`);
+    // Backfill: treat sessions not seen in 30 days as expired
+    await client.query(`
+      UPDATE user_sessions SET expires_at = last_seen + INTERVAL '30 days'
+      WHERE expires_at IS NULL
+    `);
+    // Delete sessions that have already expired (run on every startup as cheap cleanup)
+    await client.query(`DELETE FROM user_sessions WHERE expires_at < NOW()`);
+
+    // ── CHECK constraints (NOT VALID — checked for new rows only, existing data ─
+    //    validated separately to avoid blocking a potentially large table scan)  ─
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'chk_app_status' AND conrelid = 'applications'::regclass
+        ) THEN
+          ALTER TABLE applications ADD CONSTRAINT chk_app_status
+            CHECK (status IN ('PENDING','APPROVED','REJECTED','WAITLISTED','CANCELLED')) NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'chk_vol_status' AND conrelid = 'volunteers'::regclass
+        ) THEN
+          ALTER TABLE volunteers ADD CONSTRAINT chk_vol_status
+            CHECK (status IN ('PENDING','ACTIVE','INACTIVE','SUSPENDED')) NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'chk_event_status' AND conrelid = 'events'::regclass
+        ) THEN
+          ALTER TABLE events ADD CONSTRAINT chk_event_status
+            CHECK (status IN ('DRAFT','PUBLISHED','CANCELLED','COMPLETED')) NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_plan' AND conrelid = 'users'::regclass
+        ) THEN
+          ALTER TABLE users ADD CONSTRAINT chk_user_plan
+            CHECK (plan IN ('discover','grow','enterprise')) NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_billing_cycle' AND conrelid = 'users'::regclass
+        ) THEN
+          ALTER TABLE users ADD CONSTRAINT chk_user_billing_cycle
+            CHECK (billing_cycle IN ('monthly','yearly')) NOT VALID;
+        END IF;
+      END $$
+    `);
+
+    // ── Missing FK constraints (NOT VALID — avoids full table scan on startup) ─
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_events_program' AND conrelid = 'events'::regclass
+        ) THEN
+          ALTER TABLE events ADD CONSTRAINT fk_events_program
+            FOREIGN KEY (program_id) REFERENCES programs(id) ON DELETE SET NULL NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_hours_program' AND conrelid = 'volunteer_hours_log'::regclass
+        ) THEN
+          ALTER TABLE volunteer_hours_log ADD CONSTRAINT fk_hours_program
+            FOREIGN KEY (program_id) REFERENCES programs(id) ON DELETE SET NULL NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_badges_volunteer' AND conrelid = 'issued_badges'::regclass
+        ) THEN
+          ALTER TABLE issued_badges ADD CONSTRAINT fk_badges_volunteer
+            FOREIGN KEY (volunteer_id) REFERENCES volunteers(id) ON DELETE CASCADE NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_waiver_sigs_volunteer' AND conrelid = 'waiver_signatures'::regclass
+        ) THEN
+          ALTER TABLE waiver_signatures ADD CONSTRAINT fk_waiver_sigs_volunteer
+            FOREIGN KEY (volunteer_id) REFERENCES volunteers(id) ON DELETE CASCADE NOT VALID;
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_completions_volunteer' AND conrelid = 'training_completions'::regclass
+        ) THEN
+          ALTER TABLE training_completions ADD CONSTRAINT fk_completions_volunteer
+            FOREIGN KEY (volunteer_id) REFERENCES volunteers(id) ON DELETE CASCADE NOT VALID;
+        END IF;
+      END $$
+    `);
+
+    // ── training_module_courses junction table (replaces JSONB course_ids array) ─
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS training_module_courses (
+        module_id  TEXT    NOT NULL REFERENCES training_modules(id) ON DELETE CASCADE,
+        course_id  TEXT    NOT NULL REFERENCES training_courses(id) ON DELETE CASCADE,
+        position   INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (module_id, course_id)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_tmc_course ON training_module_courses(course_id)`);
+    // Migrate existing JSONB course_ids into the junction table (idempotent via ON CONFLICT)
+    await client.query(`
+      INSERT INTO training_module_courses (module_id, course_id, position)
+      SELECT
+        m.id AS module_id,
+        c.value AS course_id,
+        c.ordinality - 1 AS position
+      FROM training_modules m,
+           JSONB_ARRAY_ELEMENTS_TEXT(m.course_ids) WITH ORDINALITY c(value, ordinality)
+      WHERE m.course_ids IS NOT NULL AND JSONB_ARRAY_LENGTH(m.course_ids) > 0
+      ON CONFLICT (module_id, course_id) DO NOTHING
+    `);
+
+    // ── Materialized view refresh (nightly via pg_cron if extension is present) ─
+    await client.query(`
+      DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+          PERFORM cron.schedule(
+            'refresh-volunteer-metrics',
+            '0 3 * * *',
+            'REFRESH MATERIALIZED VIEW CONCURRENTLY volunteer_metrics'
+          );
+          PERFORM cron.schedule(
+            'refresh-retention-cohorts',
+            '0 4 * * *',
+            'REFRESH MATERIALIZED VIEW CONCURRENTLY retention_cohorts'
+          );
+        END IF;
+      END $$
     `);
 
     console.log('[DB] Schema ready.');

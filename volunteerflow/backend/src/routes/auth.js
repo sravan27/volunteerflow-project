@@ -3,10 +3,11 @@
  * Auth routes: register, login, me, sessions, 2FA, feedback, password change.
  * Mounted at /api/auth in index.js.
  */
-const express = require('express');
-const bcrypt  = require('bcryptjs');
-const jwt     = require('jsonwebtoken');
-const crypto  = require('crypto');
+const express   = require('express');
+const bcrypt    = require('bcryptjs');
+const jwt       = require('jsonwebtoken');
+const crypto    = require('crypto');
+const rateLimit = require('express-rate-limit');
 
 const { generateSecret, generateURI, verifySync } = require('../services/totp');
 const { generateId, logAudit: _logAudit }          = require('../helpers');
@@ -20,6 +21,16 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
 
   // Bind logAudit to pool so callers don't need to pass it
   const logAudit = (opts) => _logAudit(pool, opts);
+
+  // Dedicated brute-force limiter: 10 attempts per 15 minutes per IP
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many login attempts. Try again in 15 minutes.' },
+    skip: () => process.env.NODE_ENV === 'test',
+  });
 
   // POST /api/auth/register
   router.post('/register', writeLimiter, async (req, res) => {
@@ -69,7 +80,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/login
-  router.post('/login', writeLimiter, async (req, res) => {
+  router.post('/login', loginLimiter, async (req, res) => {
     try {
       const { email, password } = req.body;
       if (!email || !password) {

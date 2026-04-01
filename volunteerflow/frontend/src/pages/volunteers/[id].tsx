@@ -1585,16 +1585,25 @@ export default function VolunteerDetail() {
                   </div>
                   <div className="flex items-center gap-3">
                   {/* Service Letter button */}
-                  <a
-                    href={`${(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api')}/volunteers/${volunteer.id}/service-letter?token=${typeof window !== 'undefined' ? sessionStorage.getItem('vf_token') ?? '' : ''}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const token = sessionStorage.getItem('vf_token') ?? '';
+                      const res = await fetch(`/api/volunteers/${volunteer.id}/service-letter`, {
+                        headers: { Authorization: `Bearer ${token}` },
+                      });
+                      if (!res.ok) return;
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const win = window.open(url, '_blank');
+                      win?.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+                    }}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-primary-200 dark:border-primary-700 text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     Service Letter
                     <ExternalLink className="w-3 h-3 opacity-60" />
-                  </a>
+                  </button>
                   {/* Confirmed / pending / flagged summary */}
                   <div className="flex items-center gap-3 text-xs">
                     {(['confirmed', 'pending', 'flagged'] as HourEntry['status'][]).map(s => {

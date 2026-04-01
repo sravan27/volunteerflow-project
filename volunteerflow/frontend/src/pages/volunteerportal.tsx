@@ -2916,14 +2916,23 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
         <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3">
           Download a printable letter showing your volunteer hours for grant applications, school credit, or personal records.
         </p>
-        <a
-          href={`${BASE_URL}/volunteers/${profile.id}/service-letter?token=${typeof window !== 'undefined' ? (sessionStorage.getItem(VP_TOKEN_KEY) ?? '') : ''}`}
-          target="_blank"
-          rel="noopener noreferrer"
+        <button
+          type="button"
+          onClick={async () => {
+            const token = sessionStorage.getItem(VP_TOKEN_KEY) ?? '';
+            const res = await fetch(`${BASE_URL}/volunteers/${profile.id}/service-letter`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const win = window.open(url, '_blank');
+            win?.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+          }}
           className="flex items-center justify-center gap-2 w-full py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold rounded-lg transition-colors"
         >
           📄 Download Service Letter
-        </a>
+        </button>
       </div>
 
       {/* Badges */}

@@ -94,6 +94,9 @@ function createMiddleware(pool) {
   const PLAN_ORDER   = ['discover', 'grow', 'enterprise'];
 
   async function requireAuth(req, res, next) {
+    // Idempotent — skip if a prior middleware already authenticated this request.
+    if (req.user) return next();
+
     const h = req.headers.authorization;
     if (!h || !h.startsWith('Bearer ')) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
@@ -140,6 +143,18 @@ function createMiddleware(pool) {
         );
       }
 
+      // Volunteer-role JWTs are only valid on portal and auth routes.
+      // Block them from all admin routes to prevent privilege escalation.
+      if (req.user.role === 'volunteer') {
+        const fullPath = (req.baseUrl || '') + (req.path || '');
+        const isAllowed = fullPath.startsWith('/api/portal') ||
+                          fullPath.startsWith('/api/auth') ||
+                          fullPath.startsWith('/api/public');
+        if (!isAllowed) {
+          return res.status(403).json({ success: false, error: 'Forbidden' });
+        }
+      }
+
       next();
     } catch (err) {
       if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
@@ -147,6 +162,15 @@ function createMiddleware(pool) {
       }
       return res.status(500).json({ success: false, error: 'Server error' });
     }
+  }
+
+  // Standalone guard — use after requireAuth when you need an explicit admin check
+  // without relying on requireAuth's built-in volunteer filter (e.g., future public-facing
+  // authenticated endpoints that still need to block volunteers).
+  function requireAdmin(req, res, next) {
+    if (!req.user) return res.status(401).json({ success: false, error: 'Authentication required' });
+    if (req.user.role === 'volunteer') return res.status(403).json({ success: false, error: 'Forbidden' });
+    next();
   }
 
   function requirePlan(...requiredPlans) {
@@ -173,7 +197,7 @@ function createMiddleware(pool) {
     };
   }
 
-  return { requireAuth, requirePlan };
+  return { requireAuth, requireAdmin, requirePlan };
 }
 
 module.exports = { createMiddleware, parseUserAgent, PLAN_FEATURES };
