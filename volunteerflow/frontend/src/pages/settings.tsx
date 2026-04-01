@@ -4392,7 +4392,7 @@ function IntegrationsTab() {
 
   useEffect(() => {
     api.get<{ data: QbConfig }>('/integrations/quickbooks')
-      .then(({ data }) => setQbConfig(data))
+      .then(({ data }) => setQbConfig(data ?? {}))
       .catch(() => {});
   }, []);
 
@@ -4407,7 +4407,7 @@ function IntegrationsTab() {
     setQbSaving(true); setQbError('');
     try {
       const { data } = await api.put<{ data: QbConfig }>('/integrations/quickbooks', qbConfig);
-      setQbConfig(data);
+      setQbConfig(data ?? {});
       setQbSaved(true);
       setTimeout(() => setQbSaved(false), 3000);
     } catch (err: unknown) {
