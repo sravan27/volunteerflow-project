@@ -30,6 +30,11 @@ import {
   ArrowLeftRight,
   AlertTriangle,
   Layers,
+  Sparkles,
+  UserCheck,
+  Mail,
+  LineChart,
+  Workflow,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -72,6 +77,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Training', href: '/training', icon: GraduationCap },
   { name: 'QR Codes', href: '/qr', icon: QrCode },
   { name: 'Hours', href: '/hours', icon: Clock },
+  { name: 'Analytics', href: '/analytics', icon: BarChart2, featureKey: 'advanced_analytics' as FeatureKey },
   { name: 'Reports', href: '/grant-report', icon: BarChart2 },
   { name: 'Messages', href: '/messages', icon: MessageSquare },
   { name: 'Portal Designer', href: '/portal', icon: Globe },
@@ -83,6 +89,11 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Incidents', href: '/incidents', icon: AlertTriangle, featureKey: 'incidents' },
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },
+  // ── AI & Automation (Enterprise) ──
+  { name: 'AI Matching', href: '/ai-matching', icon: UserCheck, featureKey: 'ai_matching' },
+  { name: 'AI Messaging', href: '/ai-messaging', icon: Mail, featureKey: 'ai_messaging' },
+  { name: 'AI Reports', href: '/ai-reports', icon: LineChart, featureKey: 'ai_reports' },
+  { name: 'Workflows', href: '/workflows', icon: Workflow, featureKey: 'workflow_automation' },
 ];
 
 const devNavigation = [

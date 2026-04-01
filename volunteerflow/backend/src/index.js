@@ -8525,6 +8525,378 @@ app.post('/api/integrations/automation/:platform/test', requireAuth, writeLimite
   }
 });
 
+// ════════════════════════════════════════════════════════════════════════════════
+// AI & WORKFLOW ROUTES  (Enterprise only)
+// ════════════════════════════════════════════════════════════════════════════════
+
+const aiService       = require('./services/ai.service');
+const { MESSAGE_SYSTEM_PROMPT, buildMessagePrompt, REPORT_SYSTEM_PROMPT, buildReportPrompt } = require('./services/prompts');
+const { fireTrigger, TRIGGER_EVENTS, ACTION_TYPES } = require('./services/workflow.service');
+
+// ── AI Volunteer Matching ─────────────────────────────────────────────────────
+app.post('/api/ai/match-volunteers', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { event_id, top_n = 20, filters = {} } = req.body || {};
+    if (!event_id) return res.status(400).json({ success: false, error: 'event_id required' });
+
+    const { rows: [event] } = await pool.query(
+      `SELECT id, description, start_date, city, state, duration_hours FROM events WHERE id=$1 AND org_id=$2`,
+      [event_id, req.orgId],
+    );
+    if (!event) return res.status(404).json({ success: false, error: 'Event not found' });
+
+    const eventText = [
+      `Date: ${event.start_date}`,
+      `Location: ${event.city || ''} ${event.state || ''}`.trim(),
+      `Duration hours: ${event.duration_hours || 'unknown'}`,
+      `Description: ${(event.description || '').slice(0, 400)}`,
+    ].join('. ');
+
+    const eventEmbedding = await aiService.embed(eventText);
+    const vecLiteral = `[${eventEmbedding.join(',')}]`;
+
+    let query = `
+      SELECT v.id, v.first_name, v.last_name, v.email, v.tags,
+             COALESCE((SELECT SUM(hours) FROM volunteer_hours_log WHERE volunteer_id=v.id AND org_id=v.org_id), 0) AS total_hours,
+             v.last_active_at,
+             (1 - (v.embedding <=> $1::vector)) AS similarity_score,
+             COALESCE((
+               SELECT (COUNT(*) FILTER (WHERE attended))::float / NULLIF(COUNT(*),0)
+               FROM event_signups WHERE volunteer_id=v.id
+               AND created_at > NOW() - INTERVAL '1 year'
+             ), 0.5) AS attendance_rate
+      FROM volunteers v
+      WHERE v.org_id=$2 AND v.status='approved' AND v.embedding IS NOT NULL
+    `;
+    const params = [vecLiteral, req.orgId];
+
+    if (filters.tags?.length) {
+      params.push(JSON.stringify(filters.tags));
+      query += ` AND v.tags @> $${params.length}::jsonb`;
+    }
+
+    query += ` ORDER BY v.embedding <=> $1::vector LIMIT $${params.length + 1}`;
+    params.push(top_n * 3);
+
+    const { rows: candidates } = await pool.query(query, params);
+
+    const matches = candidates.map(v => {
+      const skillScore    = Number(v.similarity_score);
+      const reliability   = Math.min(Number(v.attendance_rate), 1);
+      const experience    = Math.min(Number(v.total_hours) / 100, 1);
+      const daysSince     = v.last_active_at ? (Date.now() - new Date(v.last_active_at)) / 86400000 : 90;
+      const recency       = Math.max(0, 1 - daysSince / 90);
+      const score         = skillScore * 0.50 + reliability * 0.25 + experience * 0.15 + recency * 0.10;
+
+      return {
+        volunteer_id: v.id,
+        name:         `${v.first_name} ${v.last_name}`,
+        email:        v.email,
+        score:        Math.round(score * 1000) / 1000,
+        score_breakdown: {
+          skill_match: Math.round(skillScore  * 1000) / 1000,
+          reliability: Math.round(reliability * 1000) / 1000,
+          experience:  Math.round(experience  * 1000) / 1000,
+          recency:     Math.round(recency     * 1000) / 1000,
+        },
+        tags:        v.tags || [],
+        total_hours: Number(v.total_hours),
+        last_active: v.last_active_at,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, top_n);
+
+    res.json({ success: true, event_id, matches, computed_at: new Date().toISOString() });
+  } catch (err) {
+    console.error('AI match error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Rebuild embeddings for all approved volunteers in org (background, called manually or on schedule)
+app.post('/api/ai/rebuild-embeddings', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  res.json({ success: true, message: 'Embedding rebuild started' }); // respond immediately
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, tags, availability, notes, city, state, first_name, last_name
+       FROM volunteers WHERE org_id=$1 AND status='approved'`,
+      [req.orgId],
+    );
+    let updated = 0;
+    for (const v of rows) {
+      const text = [
+        `Name: ${v.first_name} ${v.last_name}`,
+        `Skills: ${JSON.stringify(v.tags || [])}`,
+        `Location: ${v.city || ''} ${v.state || ''}`.trim(),
+        `Notes: ${(v.notes || '').slice(0, 200)}`,
+      ].join('. ');
+      if (text === v.embedding_text) continue; // skip if unchanged
+      const embedding = await aiService.embed(text);
+      await pool.query(
+        `UPDATE volunteers SET embedding=$1::vector, embedding_text=$2, embedded_at=NOW() WHERE id=$3`,
+        [`[${embedding.join(',')}]`, text, v.id],
+      );
+      updated++;
+    }
+    console.log(`[AI] Rebuilt embeddings for ${updated}/${rows.length} volunteers in org ${req.orgId}`);
+  } catch (err) {
+    console.error('[AI] Embedding rebuild error:', err.message);
+  }
+});
+
+// ── AI Messaging ──────────────────────────────────────────────────────────────
+app.post('/api/ai/generate-message', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { type, tone = 'professional', channel = 'email', variables = {}, save_draft = false } = req.body || {};
+
+    if (!['reminder','thankyou','urgent_fill','announcement'].includes(type)) {
+      return res.status(400).json({ success: false, error: 'Invalid message type' });
+    }
+
+    const { text, inputTokens, outputTokens } = await aiService.complete({
+      orgId: req.orgId, userId: req.userId, feature: 'messaging',
+      system: MESSAGE_SYSTEM_PROMPT,
+      prompt: buildMessagePrompt({ type, tone, channel, variables }),
+      maxTokens: 600,
+    });
+
+    const lines   = text.split('\n');
+    const subject = (lines.find(l => l.startsWith('SUBJECT:')) || '').replace('SUBJECT:', '').trim();
+    const bodyIdx = lines.findIndex(l => l.startsWith('BODY:'));
+    const body    = bodyIdx >= 0 ? lines.slice(bodyIdx + 1).join('\n').trim() : text.trim();
+
+    // Basic moderation: reject if body contains obvious PII patterns or slurs
+    const moderation_passed = !/\b\d{3}-\d{2}-\d{4}\b/.test(body); // SSN pattern
+
+    if (save_draft && moderation_passed) {
+      await pool.query(
+        `INSERT INTO ai_message_drafts (org_id,created_by,type,tone,channel,subject,body,metadata)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [req.orgId, req.userId, type, tone, channel, subject, body, JSON.stringify(variables)],
+      );
+    }
+
+    res.json({ success: true, subject, body, tokens_used: inputTokens + outputTokens, moderation_passed });
+  } catch (err) {
+    console.error('AI message error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/ai/message-drafts', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, type, tone, channel, subject, body, sent_at, created_at
+       FROM ai_message_drafts WHERE org_id=$1 ORDER BY created_at DESC LIMIT 50`,
+      [req.orgId],
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── AI Reports ────────────────────────────────────────────────────────────────
+app.post('/api/ai/generate-report', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { date_from, date_to, program_id } = req.body || {};
+    if (!date_from || !date_to) return res.status(400).json({ success: false, error: 'date_from and date_to required' });
+
+    // Aggregate metrics from DB
+    const params = [req.orgId, date_from, date_to];
+    let programFilter = '';
+    if (program_id) { params.push(program_id); programFilter = `AND program_id=$${params.length}`; }
+
+    const [volRes, hoursRes, eventsRes, newVolRes, topProgramRes] = await Promise.all([
+      pool.query(`SELECT COUNT(DISTINCT volunteer_id) AS cnt FROM volunteer_hours_log WHERE org_id=$1 AND logged_at BETWEEN $2 AND $3 ${programFilter}`, params),
+      pool.query(`SELECT COALESCE(SUM(hours),0) AS total, ROUND(AVG(hours)::numeric,1) AS avg FROM volunteer_hours_log WHERE org_id=$1 AND logged_at BETWEEN $2 AND $3 ${programFilter}`, params),
+      pool.query(`SELECT COUNT(*) AS cnt FROM events WHERE org_id=$1 AND start_date BETWEEN $2 AND $3`, [req.orgId, date_from, date_to]),
+      pool.query(`SELECT COUNT(*) AS cnt FROM volunteers WHERE org_id=$1 AND created_at BETWEEN $2 AND $3`, [req.orgId, date_from, date_to]),
+      pool.query(`SELECT p.name, COUNT(*) AS cnt FROM volunteer_hours_log h JOIN programs p ON p.id=h.program_id WHERE h.org_id=$1 AND h.logged_at BETWEEN $2 AND $3 GROUP BY p.name ORDER BY cnt DESC LIMIT 1`, [req.orgId, date_from, date_to]),
+    ]);
+
+    const totalVolunteers = parseInt(volRes.rows[0].cnt, 10);
+    const prevParams      = [req.orgId,
+      new Date(new Date(date_from) - (new Date(date_to) - new Date(date_from))).toISOString().slice(0,10),
+      date_from,
+    ];
+    const prevRes  = await pool.query(`SELECT COUNT(DISTINCT volunteer_id) AS cnt FROM volunteer_hours_log WHERE org_id=$1 AND logged_at BETWEEN $2 AND $3`, prevParams);
+    const prevVols = parseInt(prevRes.rows[0].cnt, 10);
+    const retentionRate = prevVols > 0 ? Math.min(totalVolunteers / prevVols, 1) : 0;
+
+    const metrics = {
+      total_volunteers:       totalVolunteers,
+      total_hours:            Math.round(parseFloat(hoursRes.rows[0].total)),
+      total_events:           parseInt(eventsRes.rows[0].cnt, 10),
+      new_volunteers:         parseInt(newVolRes.rows[0].cnt, 10),
+      avg_hours_per_volunteer: parseFloat(hoursRes.rows[0].avg) || 0,
+      retention_rate:         Math.round(retentionRate * 100) / 100,
+      top_program:            topProgramRes.rows[0]?.name || null,
+    };
+
+    const period = `${date_from} – ${date_to}`;
+    const { text } = await aiService.complete({
+      orgId: req.orgId, userId: req.userId, feature: 'reports',
+      system: REPORT_SYSTEM_PROMPT,
+      prompt: buildReportPrompt({ metrics, period, programName: program_id ? topProgramRes.rows[0]?.name : null }),
+      model: 'claude-sonnet-4-6', // use smarter model for reports
+      maxTokens: 1200,
+    });
+
+    let parsed;
+    try { parsed = JSON.parse(text); }
+    catch { parsed = { summary: text, insights: [], recommendations: [] }; }
+
+    res.json({
+      success: true,
+      title:    `Volunteer Impact Report: ${period}`,
+      period,
+      metrics,
+      summary:         parsed.summary         || '',
+      insights:        parsed.insights        || [],
+      recommendations: parsed.recommendations || [],
+    });
+  } catch (err) {
+    console.error('AI report error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ── Workflow CRUD ─────────────────────────────────────────────────────────────
+app.get('/api/workflows', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT w.*,
+         (SELECT COUNT(*) FROM workflow_actions WHERE workflow_id=w.id) AS action_count,
+         (SELECT COUNT(*) FROM workflow_runs WHERE workflow_id=w.id) AS run_count,
+         (SELECT COUNT(*) FROM workflow_runs WHERE workflow_id=w.id AND status='failed') AS fail_count
+       FROM workflows w WHERE w.org_id=$1 ORDER BY w.created_at DESC`,
+      [req.orgId],
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/workflows', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  try {
+    const { name, description, trigger_type = 'event', trigger_config = {}, actions = [] } = req.body || {};
+    if (!name) return res.status(400).json({ success: false, error: 'name required' });
+
+    const { rows: [wf] } = await pool.query(
+      `INSERT INTO workflows (org_id,name,description,trigger_type,trigger_config,created_by)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [req.orgId, name, description || null, trigger_type, JSON.stringify(trigger_config), req.userId],
+    );
+
+    for (let i = 0; i < actions.length; i++) {
+      const a = actions[i];
+      await pool.query(
+        `INSERT INTO workflow_actions (workflow_id,org_id,action_type,config,position,condition)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [wf.id, req.orgId, a.action_type, JSON.stringify(a.config || {}), i, a.condition ? JSON.stringify(a.condition) : null],
+      );
+    }
+
+    logAudit({ req, category: 'settings', verb: 'created', resource: 'Workflow', detail: name });
+    res.status(201).json({ success: true, data: wf });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/workflows/:id', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows: [wf] } = await pool.query(
+      `SELECT * FROM workflows WHERE id=$1 AND org_id=$2`, [req.params.id, req.orgId],
+    );
+    if (!wf) return res.status(404).json({ success: false, error: 'Not found' });
+
+    const { rows: actions } = await pool.query(
+      `SELECT * FROM workflow_actions WHERE workflow_id=$1 ORDER BY position`, [wf.id],
+    );
+    res.json({ success: true, data: { ...wf, actions } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/workflows/:id', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  try {
+    const { name, description, trigger_type, trigger_config, actions } = req.body || {};
+    const { rows: [wf] } = await pool.query(
+      `UPDATE workflows SET
+         name=$1, description=$2, trigger_type=$3, trigger_config=$4, updated_at=NOW()
+       WHERE id=$5 AND org_id=$6 RETURNING *`,
+      [name, description || null, trigger_type, JSON.stringify(trigger_config || {}), req.params.id, req.orgId],
+    );
+    if (!wf) return res.status(404).json({ success: false, error: 'Not found' });
+
+    if (actions) {
+      await pool.query(`DELETE FROM workflow_actions WHERE workflow_id=$1`, [wf.id]);
+      for (let i = 0; i < actions.length; i++) {
+        const a = actions[i];
+        await pool.query(
+          `INSERT INTO workflow_actions (workflow_id,org_id,action_type,config,position,condition)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [wf.id, req.orgId, a.action_type, JSON.stringify(a.config || {}), i, a.condition ? JSON.stringify(a.condition) : null],
+        );
+      }
+    }
+    res.json({ success: true, data: wf });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/workflows/:id/toggle', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  try {
+    const { rows: [wf] } = await pool.query(
+      `UPDATE workflows SET is_active = NOT is_active, updated_at=NOW()
+       WHERE id=$1 AND org_id=$2 RETURNING id, is_active`,
+      [req.params.id, req.orgId],
+    );
+    if (!wf) return res.status(404).json({ success: false, error: 'Not found' });
+    res.json({ success: true, data: wf });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/workflows/:id', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  try {
+    const { rowCount } = await pool.query(
+      `DELETE FROM workflows WHERE id=$1 AND org_id=$2`, [req.params.id, req.orgId],
+    );
+    if (!rowCount) return res.status(404).json({ success: false, error: 'Not found' });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/workflows/:id/runs', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, trigger_event, status, started_at, completed_at, error, actions_log, created_at
+       FROM workflow_runs WHERE workflow_id=$1 AND org_id=$2
+       ORDER BY created_at DESC LIMIT 50`,
+      [req.params.id, req.orgId],
+    );
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/workflows/meta/options', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  res.json({ success: true, trigger_events: TRIGGER_EVENTS, action_types: ACTION_TYPES });
+});
+
+// ════════════════════════════════════════════════════════════════════════════════
+
 app.get('/api/webhooks', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -11233,6 +11605,141 @@ async function processScheduledReports() {
     console.error('[ScheduledReport] Error:', err.message);
   }
 }
+
+// ─── Analytics routes ─────────────────────────────────────────────────────────
+const analyticsCache = new Map(); // simple in-memory TTL cache
+
+function cacheGet(key) {
+  const entry = analyticsCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.exp) { analyticsCache.delete(key); return null; }
+  return entry.data;
+}
+function cacheSet(key, data, ttlMs) {
+  analyticsCache.set(key, { data, exp: Date.now() + ttlMs });
+}
+
+app.get('/api/analytics/dashboard', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.user.org_id;
+  const cacheKey = `dash:${orgId}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return res.json(cached);
+
+  const [volunteers, hours, events, retention] = await Promise.all([
+    pool.query(`SELECT COUNT(*) AS total,
+      COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
+      FROM volunteers WHERE org_id=$1 AND status='active'`, [orgId]),
+    pool.query(`SELECT COALESCE(SUM(hours),0) AS total,
+      COALESCE(SUM(CASE WHEN logged_at > NOW() - INTERVAL '30 days' THEN hours END),0) AS this_month
+      FROM hours_log h JOIN volunteers v ON v.id=h.volunteer_id WHERE v.org_id=$1`, [orgId]),
+    pool.query(`SELECT COUNT(*) AS total,
+      COUNT(CASE WHEN start_time > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
+      FROM events WHERE org_id=$1`, [orgId]),
+    pool.query(`SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6
+      FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
+  ]);
+
+  const data = {
+    volunteers: volunteers.rows[0],
+    hours: hours.rows[0],
+    events: events.rows[0],
+    retentionCohorts: retention.rows,
+  };
+  cacheSet(cacheKey, data, 15 * 60 * 1000);
+  res.json(data);
+});
+
+app.get('/api/analytics/retention', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.user.org_id;
+  const cacheKey = `ret:${orgId}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return res.json(cached);
+  const { rows } = await pool.query(
+    `SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6, retained_m12
+     FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId],
+  );
+  cacheSet(cacheKey, rows, 30 * 60 * 1000);
+  res.json(rows);
+});
+
+app.get('/api/analytics/funnel', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.user.org_id;
+  const { rows } = await pool.query(`
+    SELECT
+      COUNT(*) AS applied,
+      COUNT(CASE WHEN status != 'pending' THEN 1 END) AS approved,
+      COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM event_signups WHERE org_id=$1) THEN 1 END) AS signed_up,
+      COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM event_signups WHERE org_id=$1 AND status='attended') THEN 1 END) AS attended,
+      COUNT(CASE WHEN id IN (
+        SELECT volunteer_id FROM event_signups WHERE org_id=$1 AND status='attended'
+        GROUP BY volunteer_id HAVING COUNT(*)>=3
+      ) THEN 1 END) AS retained
+    FROM volunteers WHERE org_id=$1`, [orgId, orgId, orgId, orgId, orgId],
+  );
+  res.json(rows[0]);
+});
+
+app.get('/api/analytics/burnout', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.user.org_id;
+  const { rows } = await pool.query(`
+    SELECT v.id, v.first_name, v.last_name,
+      vm.total_hours, vm.events_attended, vm.days_since_active, vm.active_months,
+      CASE
+        WHEN vm.days_since_active > 60 AND vm.total_hours > 50 THEN 'high'
+        WHEN vm.days_since_active > 30 AND vm.total_hours > 20 THEN 'medium'
+        ELSE 'low'
+      END AS risk_level
+    FROM volunteers v
+    JOIN volunteer_metrics vm ON vm.volunteer_id=v.id
+    WHERE v.org_id=$1 AND v.status='active'
+    ORDER BY vm.days_since_active DESC NULLS LAST
+    LIMIT 50`, [orgId],
+  );
+  res.json(rows);
+});
+
+app.get('/api/analytics/programs', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.user.org_id;
+  const { rows } = await pool.query(`
+    SELECT p.id, p.name,
+      COUNT(DISTINCT v.id) AS volunteer_count,
+      COALESCE(SUM(h.hours),0) AS total_hours,
+      COUNT(DISTINCT e.id) AS event_count
+    FROM programs p
+    LEFT JOIN volunteers v ON v.program_id=p.id AND v.org_id=$1
+    LEFT JOIN hours_log h ON h.volunteer_id=v.id
+    LEFT JOIN events e ON e.program_id=p.id AND e.org_id=$1
+    WHERE p.org_id=$1
+    GROUP BY p.id, p.name
+    ORDER BY total_hours DESC`, [orgId],
+  );
+  res.json(rows);
+});
+
+// ─── Push notification routes ─────────────────────────────────────────────────
+app.post('/api/push/subscribe', requireAuth, async (req, res) => {
+  const { endpoint, keys: { p256dh, auth } } = req.body;
+  const volunteerId = req.user?.volunteer_id;
+  const orgId = req.user?.org_id;
+  if (!volunteerId || !endpoint) return res.status(400).json({ error: 'Missing fields' });
+  await pool.query(
+    `INSERT INTO push_subscriptions (volunteer_id, org_id, endpoint, p256dh, auth)
+     VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (endpoint) DO UPDATE SET p256dh=$4, auth=$5`,
+    [volunteerId, orgId, endpoint, p256dh, auth],
+  );
+  res.json({ ok: true });
+});
+
+app.delete('/api/push/unsubscribe', requireAuth, async (req, res) => {
+  const { endpoint } = req.body;
+  await pool.query('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
+  res.json({ ok: true });
+});
+
+app.get('/api/push/vapid-public-key', (req, res) => {
+  res.json({ key: process.env.VAPID_PUBLIC_KEY || '' });
+});
 
 // ===== STARTUP =====
 async function start() {

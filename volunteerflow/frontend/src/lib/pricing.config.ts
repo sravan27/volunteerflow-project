@@ -50,7 +50,13 @@ export type FeatureKey =
   | 'announcements'
   | 'integrations_grow'
   | 'background_checks_direct'
-  | 'conflict_detection';
+  | 'conflict_detection'
+  | 'ai_matching'
+  | 'ai_messaging'
+  | 'ai_reports'
+  | 'workflow_automation'
+  | 'advanced_analytics'
+  | 'ai_insights';
 
 export type FeatureValue = boolean | number | string;
 
@@ -97,6 +103,12 @@ export interface PlanFeatures {
   integrations_grow: boolean;
   background_checks_direct: boolean;
   conflict_detection: boolean;
+  ai_matching: boolean;
+  ai_messaging: boolean;
+  ai_reports: boolean;
+  workflow_automation: boolean;
+  advanced_analytics: boolean;
+  ai_insights: boolean;
 }
 
 export interface Plan {
@@ -228,6 +240,22 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'priority_support', label: 'Priority support + CSM', tooltip: 'Dedicated Customer Success Manager plus < 2hr response SLA' },
     ],
   },
+  {
+    title: 'Analytics & Insights',
+    features: [
+      { key: 'advanced_analytics', label: 'Advanced analytics dashboard', tooltip: 'Retention cohorts, volunteer funnel, program performance, and burnout risk scoring' },
+      { key: 'ai_insights', label: 'AI-powered insights', tooltip: 'Claude-powered analysis of your metrics with actionable recommendations' },
+    ],
+  },
+  {
+    title: 'AI & Automation',
+    features: [
+      { key: 'ai_matching',        label: 'AI volunteer matching',       tooltip: 'Automatically rank and suggest the best volunteers for any event using AI' },
+      { key: 'ai_messaging',       label: 'AI messaging assistant',      tooltip: 'Generate personalized emails and SMS drafts for reminders, thank-yous, and announcements' },
+      { key: 'ai_reports',         label: 'AI report generator',         tooltip: 'Generate grant-ready impact reports and insights from your volunteer data' },
+      { key: 'workflow_automation', label: 'Workflow automation engine', tooltip: 'Build trigger-based automations: assign badges, send messages, and update records automatically' },
+    ],
+  },
 ];
 
 // ─── Plan Definitions ──────────────────────────────────────────────────────────
@@ -292,6 +320,12 @@ export const PLANS: Record<PlanId, Plan> = {
       integrations_grow: false,
       background_checks_direct: false,
       conflict_detection: false,
+      ai_matching: false,
+      ai_messaging: false,
+      ai_reports: false,
+      workflow_automation: false,
+      advanced_analytics: false,
+      ai_insights: false,
     },
   },
 
@@ -355,6 +389,12 @@ export const PLANS: Record<PlanId, Plan> = {
       integrations_grow: true,
       background_checks_direct: false,
       conflict_detection: true,
+      ai_matching: false,
+      ai_messaging: false,
+      ai_reports: false,
+      workflow_automation: false,
+      advanced_analytics: true,
+      ai_insights: false,
     },
   },
 
@@ -417,6 +457,12 @@ export const PLANS: Record<PlanId, Plan> = {
       integrations_grow: true,
       background_checks_direct: true,
       conflict_detection: true,
+      ai_matching: true,
+      ai_messaging: true,
+      ai_reports: true,
+      workflow_automation: true,
+      advanced_analytics: true,
+      ai_insights: true,
     },
   },
 };

@@ -1527,6 +1527,101 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`ALTER TABLE volunteer_hours_log ADD COLUMN IF NOT EXISTS program_id TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS managed_program_id TEXT`);
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS automation_config JSONB NOT NULL DEFAULT '{}'`);
+
+    // ── AI & Workflow tables ────────────────────────────────────────────────────
+    await client.query(`CREATE EXTENSION IF NOT EXISTS vector`);
+
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS embedding vector(1536)`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS embedding_text TEXT`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS embedded_at TIMESTAMPTZ`);
+    // ivfflat index created separately after data exists; skip if already present
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_volunteer_embedding') THEN
+          CREATE INDEX idx_volunteer_embedding ON volunteers USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+        END IF;
+      END $$
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ai_usage_log (
+        id               TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        org_id           TEXT NOT NULL,
+        user_id          TEXT,
+        feature          TEXT NOT NULL,
+        model            TEXT NOT NULL,
+        prompt_tokens    INTEGER NOT NULL DEFAULT 0,
+        completion_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd         NUMERIC(10,6) NOT NULL DEFAULT 0,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ai_usage_org ON ai_usage_log(org_id, created_at DESC)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ai_message_drafts (
+        id          TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        org_id      TEXT NOT NULL,
+        created_by  TEXT NOT NULL,
+        type        TEXT NOT NULL,
+        tone        TEXT NOT NULL DEFAULT 'professional',
+        channel     TEXT NOT NULL DEFAULT 'email',
+        subject     TEXT,
+        body        TEXT NOT NULL,
+        metadata    JSONB NOT NULL DEFAULT '{}',
+        sent_at     TIMESTAMPTZ,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ai_drafts_org ON ai_message_drafts(org_id, created_at DESC)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS workflows (
+        id             TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        org_id         TEXT NOT NULL,
+        name           TEXT NOT NULL,
+        description    TEXT,
+        is_active      BOOLEAN NOT NULL DEFAULT true,
+        trigger_type   TEXT NOT NULL DEFAULT 'event',
+        trigger_config JSONB NOT NULL DEFAULT '{}',
+        created_by     TEXT NOT NULL,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_workflows_org ON workflows(org_id, is_active)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS workflow_actions (
+        id          TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+        org_id      TEXT NOT NULL,
+        action_type TEXT NOT NULL,
+        config      JSONB NOT NULL DEFAULT '{}',
+        position    INTEGER NOT NULL DEFAULT 0,
+        condition   JSONB,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS workflow_runs (
+        id            TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        workflow_id   TEXT NOT NULL REFERENCES workflows(id),
+        org_id        TEXT NOT NULL,
+        trigger_event TEXT NOT NULL,
+        trigger_data  JSONB NOT NULL DEFAULT '{}',
+        status        TEXT NOT NULL DEFAULT 'pending',
+        started_at    TIMESTAMPTZ,
+        completed_at  TIMESTAMPTZ,
+        error         TEXT,
+        actions_log   JSONB NOT NULL DEFAULT '[]',
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_wf_runs_workflow ON workflow_runs(workflow_id, created_at DESC)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_wf_runs_org ON workflow_runs(org_id, status, created_at DESC)`);
+
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)
@@ -1549,6 +1644,72 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       'INSERT INTO system_settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
       ['themes', THEMES_CATALOG]
     );
+    // ── Analytics materialized views ──────────────────────────────────────────
+    await client.query(`
+      CREATE MATERIALIZED VIEW IF NOT EXISTS volunteer_metrics AS
+      SELECT
+        v.id AS volunteer_id, v.org_id,
+        COUNT(DISTINCT es.event_id) AS events_attended,
+        COALESCE(SUM(h.hours), 0) AS total_hours,
+        MAX(es.created_at) AS last_active,
+        DATE_PART('day', NOW() - MAX(es.created_at)) AS days_since_active,
+        COUNT(DISTINCT DATE_TRUNC('month', es.created_at)) AS active_months
+      FROM volunteers v
+      LEFT JOIN event_signups es ON es.volunteer_id = v.id AND es.status = 'attended'
+      LEFT JOIN hours_log h ON h.volunteer_id = v.id
+      WHERE v.org_id IS NOT NULL
+      GROUP BY v.id, v.org_id
+    `);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS volunteer_metrics_idx ON volunteer_metrics(volunteer_id)`);
+
+    await client.query(`
+      CREATE MATERIALIZED VIEW IF NOT EXISTS retention_cohorts AS
+      SELECT
+        org_id,
+        DATE_TRUNC('month', first_active) AS cohort_month,
+        COUNT(DISTINCT volunteer_id) AS cohort_size,
+        COUNT(DISTINCT CASE WHEN months_active >= 1 THEN volunteer_id END) AS retained_m1,
+        COUNT(DISTINCT CASE WHEN months_active >= 3 THEN volunteer_id END) AS retained_m3,
+        COUNT(DISTINCT CASE WHEN months_active >= 6 THEN volunteer_id END) AS retained_m6,
+        COUNT(DISTINCT CASE WHEN months_active >= 12 THEN volunteer_id END) AS retained_m12
+      FROM (
+        SELECT
+          v.id AS volunteer_id, v.org_id,
+          MIN(DATE_TRUNC('month', es.created_at)) AS first_active,
+          COUNT(DISTINCT DATE_TRUNC('month', es.created_at)) AS months_active
+        FROM volunteers v
+        JOIN event_signups es ON es.volunteer_id = v.id
+        GROUP BY v.id, v.org_id
+      ) sub
+      GROUP BY org_id, cohort_month
+    `);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS retention_cohorts_idx ON retention_cohorts(org_id, cohort_month)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS org_daily_metrics (
+        id BIGSERIAL PRIMARY KEY,
+        org_id UUID NOT NULL,
+        metric_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        active_volunteers INT DEFAULT 0,
+        new_volunteers INT DEFAULT 0,
+        hours_logged NUMERIC(10,2) DEFAULT 0,
+        events_held INT DEFAULT 0,
+        UNIQUE(org_id, metric_date)
+      )
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id BIGSERIAL PRIMARY KEY,
+        volunteer_id BIGINT NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+        org_id UUID NOT NULL,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
     console.log('[DB] Schema ready.');
   } finally {
     client.release();

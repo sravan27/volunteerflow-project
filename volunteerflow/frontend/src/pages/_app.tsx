@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
 import { Inter } from 'next/font/google';
 import { useEffect } from 'react';
+import { registerSW } from '@/lib/pwa';
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { PlanProvider } from '@/context/usePlan';
@@ -84,6 +85,7 @@ function AppearanceInit() {
 
 
 export default function App({ Component, pageProps }: AppProps) {
+  useEffect(() => { registerSW(); }, []);
   return (
     <div className={`${inter.variable} font-sans`} style={{ display: 'contents' }}>
       <StaffAuthProvider>
