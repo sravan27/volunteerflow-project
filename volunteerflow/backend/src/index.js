@@ -8442,6 +8442,89 @@ app.post('/api/integrations/quickbooks/test', requireAuth, writeLimiter, async (
   }
 });
 
+// ── Automation (Zapier / Make.com) ──────────────────────────────────────────
+app.get('/api/integrations/automation', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT automation_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const cfg = (rows[0] || {}).automation_config || {};
+    res.json({
+      success: true,
+      zapierApiKeySet:    !!cfg.zapierApiKey,
+      makeWebhookUrlSet:  !!cfg.makeWebhookUrl,
+      makeWebhookUrl:     cfg.makeWebhookUrl || '',
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/integrations/automation', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT automation_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const existing = (rows[0] || {}).automation_config || {};
+    const merged = { ...existing };
+    const { zapierApiKey, makeWebhookUrl } = req.body || {};
+    if (zapierApiKey  && !/^•+$/.test(zapierApiKey))  merged.zapierApiKey  = zapierApiKey;
+    if (makeWebhookUrl !== undefined)                  merged.makeWebhookUrl = makeWebhookUrl;
+    await pool.query(
+      `INSERT INTO org_settings (id, automation_config, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (id) DO UPDATE SET automation_config = EXCLUDED.automation_config, updated_at = NOW()`,
+      [req.orgId, JSON.stringify(merged)]
+    );
+    logAudit({ req, category: 'settings', verb: 'updated', resource: 'Automation integration', detail: '' });
+    res.json({
+      success: true,
+      zapierApiKeySet:   !!merged.zapierApiKey,
+      makeWebhookUrlSet: !!merged.makeWebhookUrl,
+      makeWebhookUrl:    merged.makeWebhookUrl || '',
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/integrations/automation/:platform/test', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { platform } = req.params;
+    const { rows } = await pool.query(
+      'SELECT automation_config FROM org_settings WHERE id = $1', [req.orgId]
+    );
+    const cfg = (rows[0] || {}).automation_config || {};
+
+    if (platform === 'zapier') {
+      if (!cfg.zapierApiKey) return res.status(400).json({ success: false, error: 'No Zapier API key saved.' });
+      const r = await fetch('https://hooks.zapier.com/hooks/catch/test', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cfg.zapierApiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'test', source: 'volunteerflow' }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok && r.status !== 404) return res.status(400).json({ success: false, error: 'Zapier test failed.' });
+      return res.json({ success: true });
+    }
+
+    if (platform === 'make') {
+      if (!cfg.makeWebhookUrl) return res.status(400).json({ success: false, error: 'No Make.com webhook URL saved.' });
+      const r = await fetch(cfg.makeWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'test', source: 'volunteerflow' }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return res.status(400).json({ success: false, error: 'Make.com webhook test failed.' });
+      return res.json({ success: true });
+    }
+
+    res.status(400).json({ success: false, error: 'Unknown platform.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/webhooks', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { rows } = await pool.query(

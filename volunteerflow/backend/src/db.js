@@ -1526,6 +1526,7 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS program_id TEXT`);
     await client.query(`ALTER TABLE volunteer_hours_log ADD COLUMN IF NOT EXISTS program_id TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS managed_program_id TEXT`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS automation_config JSONB NOT NULL DEFAULT '{}'`);
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)
