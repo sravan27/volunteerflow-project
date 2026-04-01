@@ -77,10 +77,10 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Portal Designer', href: '/portal', icon: Globe },
   { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' },
   { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' },
-  { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight },
+  { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight, featureKey: 'shift_swapping' },
   { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
-  { name: 'Programs', href: '/programs', icon: Layers },
-  { name: 'Incidents', href: '/incidents', icon: AlertTriangle },
+  { name: 'Programs', href: '/programs', icon: Layers, featureKey: 'programs' },
+  { name: 'Incidents', href: '/incidents', icon: AlertTriangle, featureKey: 'incidents' },
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },
 ];

@@ -4,6 +4,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
+import { PlanGate } from '@/components/PlanGate';
 import {
   ArrowLeftRight,
   Clock,
@@ -301,6 +302,7 @@ export default function ShiftSwaps() {
       <Head>
         <title>Shift Swaps — VolunteerFlow</title>
       </Head>
+      <PlanGate feature="shift_swapping">
       <div className="max-w-4xl mx-auto space-y-5">
 
         {/* Header */}
@@ -394,6 +396,7 @@ export default function ShiftSwaps() {
           {toast}
         </div>
       )}
+      </PlanGate>
     </Layout>
   );
 }

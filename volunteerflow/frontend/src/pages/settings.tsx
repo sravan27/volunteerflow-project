@@ -75,7 +75,8 @@ type SettingsTab =
   | 'data'
   | 'integrations'
   | 'api'
-  | 'waivers';
+  | 'waivers'
+  | 'sso';
 
 interface TeamMember {
   id: string;
@@ -1937,25 +1938,6 @@ function SecurityTab() {
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
-  // SSO / SAML state
-  const { can: canSso } = usePlan();
-  type SsoProvider = 'okta' | 'azure' | 'google' | 'custom';
-  interface SsoConfig { isEnabled: boolean; provider: SsoProvider; metadataUrl: string; entityId: string; ssoUrl: string; sloUrl: string; x509Cert: string; nameIdFormat: string; attrEmail: string; attrName: string; }
-  const SSO_DEFAULTS: SsoConfig = { isEnabled: false, provider: 'custom', metadataUrl: '', entityId: '', ssoUrl: '', sloUrl: '', x509Cert: '', nameIdFormat: 'email', attrEmail: 'email', attrName: 'name' };
-  const [ssoConfig, setSsoConfig] = useState<SsoConfig>(SSO_DEFAULTS);
-  const [ssoLoading, setSsoLoading] = useState(false);
-  const [ssoSaving, setSsoSaving] = useState(false);
-  const [ssoSaved, setSsoSaved] = useState(false);
-  const [ssoError, setSsoError] = useState('');
-  const [ssoManual, setSsoManual] = useState(false);
-
-  const SSO_PROVIDERS: { value: SsoProvider; label: string; hint: string }[] = [
-    { value: 'okta',   label: 'Okta',             hint: 'Enter your Okta Metadata URL from Admin → Applications → App → Sign On → Identity Provider metadata' },
-    { value: 'azure',  label: 'Azure AD / Entra',  hint: 'Enter the App Federation Metadata URL from Azure AD → Enterprise Applications → App → Single sign-on' },
-    { value: 'google', label: 'Google Workspace',  hint: 'Download metadata from Admin Console → Apps → SAML Apps → App → Service Provider Details' },
-    { value: 'custom', label: 'Custom SAML 2.0',   hint: 'Enter your IdP metadata URL or configure fields manually' },
-  ];
-
   useEffect(() => {
     api.get<{ twoFactorEnabled: boolean; sessionTimeout: string }>('/auth/security-settings').then((d) => {
       setTwoFactor(d.twoFactorEnabled);
@@ -1965,11 +1947,6 @@ function SecurityTab() {
     api.get<ActiveSession[]>('/auth/sessions').then((d) => {
       setSessions(d);
     }).catch(() => {}).finally(() => setSessionsLoading(false));
-
-    if (canSso('sso_saml')) {
-      setSsoLoading(true);
-      api.get<{ data: SsoConfig }>('/sso').then((d) => setSsoConfig(d.data ?? SSO_DEFAULTS)).catch(() => {}).finally(() => setSsoLoading(false));
-    }
   }, []);
 
   const pwStrength = (p: string) => {
@@ -2061,20 +2038,6 @@ function SecurityTab() {
       // silent — leave session in list
     } finally {
       setRevokingId(null);
-    }
-  };
-
-  const saveSso = async () => {
-    setSsoSaving(true);
-    setSsoError('');
-    try {
-      await api.put('/sso', ssoConfig);
-      setSsoSaved(true);
-      setTimeout(() => setSsoSaved(false), 3000);
-    } catch (err: unknown) {
-      setSsoError((err as { message?: string })?.message || 'Failed to save SSO configuration.');
-    } finally {
-      setSsoSaving(false);
     }
   };
 
@@ -2318,67 +2281,113 @@ function SecurityTab() {
           </Button>
         </div>
       </Card>
+    </div>
+  );
+}
 
-      {/* SSO / SAML */}
-      <PlanGate feature="sso_saml" mode="blur">
-        <Card className="p-6">
-          <div className="flex items-start gap-4 mb-6">
-            <div className="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center flex-shrink-0">
-              <LogIn className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">SSO / SAML Integration</h2>
-                {ssoConfig.isEnabled && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400">
-                    <CheckCircle2 className="w-3 h-3" /> Enabled
-                  </span>
-                )}
-              </div>
-              <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-                Let your team sign in with Okta, Azure AD, Google Workspace, or any SAML 2.0 identity provider.
-              </p>
-            </div>
+// ─── Tab: SSO / SAML ──────────────────────────────────────────────────────────
+
+function SsoTab() {
+  const { can: canSso } = usePlan();
+  type SsoProvider = 'okta' | 'azure' | 'google' | 'custom';
+  interface SsoConfig { isEnabled: boolean; provider: SsoProvider; metadataUrl: string; entityId: string; ssoUrl: string; sloUrl: string; x509Cert: string; nameIdFormat: string; attrEmail: string; attrName: string; }
+  const SSO_DEFAULTS: SsoConfig = { isEnabled: false, provider: 'custom', metadataUrl: '', entityId: '', ssoUrl: '', sloUrl: '', x509Cert: '', nameIdFormat: 'email', attrEmail: 'email', attrName: 'name' };
+  const [ssoConfig, setSsoConfig] = useState<SsoConfig>(SSO_DEFAULTS);
+  const [ssoLoading, setSsoLoading] = useState(false);
+  const [ssoSaving, setSsoSaving] = useState(false);
+  const [ssoSaved, setSsoSaved] = useState(false);
+  const [ssoError, setSsoError] = useState('');
+  const [ssoManual, setSsoManual] = useState(false);
+
+  const SSO_PROVIDERS: { value: SsoProvider; label: string; hint: string }[] = [
+    { value: 'okta',   label: 'Okta',             hint: 'Enter your Okta Metadata URL from Admin → Applications → App → Sign On → Identity Provider metadata' },
+    { value: 'azure',  label: 'Azure AD / Entra',  hint: 'Enter the App Federation Metadata URL from Azure AD → Enterprise Applications → App → Single sign-on' },
+    { value: 'google', label: 'Google Workspace',  hint: 'Download metadata from Admin Console → Apps → SAML Apps → App → Service Provider Details' },
+    { value: 'custom', label: 'Custom SAML 2.0',   hint: 'Enter your IdP metadata URL or configure fields manually' },
+  ];
+
+  useEffect(() => {
+    if (canSso('sso_saml')) {
+      setSsoLoading(true);
+      api.get<{ data: SsoConfig }>('/sso').then((d) => setSsoConfig(d.data ?? SSO_DEFAULTS)).catch(() => {}).finally(() => setSsoLoading(false));
+    }
+  }, []);
+
+  const saveSso = async () => {
+    setSsoSaving(true);
+    setSsoError('');
+    try {
+      await api.put('/sso', ssoConfig);
+      setSsoSaved(true);
+      setTimeout(() => setSsoSaved(false), 3000);
+    } catch (err: unknown) {
+      setSsoError((err as { message?: string })?.message || 'Failed to save SSO configuration.');
+    } finally {
+      setSsoSaving(false);
+    }
+  };
+
+  return (
+    <PlanGate feature="sso_saml" mode="blur">
+      <div className="space-y-6">
+      <Card className="p-6">
+        <div className="flex items-start gap-4 mb-6">
+          <div className="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center flex-shrink-0">
+            <LogIn className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
           </div>
-
-          {ssoLoading ? (
-            <div className="flex justify-center py-8">
-              <span className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+          <div className="flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">SSO / SAML Integration</h2>
+              {ssoConfig.isEnabled && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400">
+                  <CheckCircle2 className="w-3 h-3" /> Enabled
+                </span>
+              )}
             </div>
-          ) : (
-            <div className="space-y-5">
-              {/* Enable toggle */}
-              <div className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg">
-                <div>
-                  <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Enable SSO</p>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Require team members to sign in via your identity provider</p>
-                </div>
-                <button
-                  onClick={() => setSsoConfig(c => ({ ...c, isEnabled: !c.isEnabled }))}
-                  className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${ssoConfig.isEnabled ? 'bg-primary-600 dark:bg-primary-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
-                >
-                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${ssoConfig.isEnabled ? 'translate-x-5' : ''}`} />
-                </button>
-              </div>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
+              Let your team sign in with Okta, Azure AD, Google Workspace, or any SAML 2.0 identity provider.
+            </p>
+          </div>
+        </div>
 
-              {/* Provider selector */}
-              <Field label="Identity Provider">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {SSO_PROVIDERS.map((p) => (
-                    <button
-                      key={p.value}
-                      type="button"
-                      onClick={() => setSsoConfig(c => ({ ...c, provider: p.value }))}
-                      className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${ssoConfig.provider === p.value ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300' : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'}`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
-                  {SSO_PROVIDERS.find(p => p.value === ssoConfig.provider)?.hint}
-                </p>
-              </Field>
+        {ssoLoading ? (
+          <div className="flex justify-center py-8">
+            <span className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Enable toggle */}
+            <div className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg">
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Enable SSO</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Require team members to sign in via your identity provider</p>
+              </div>
+              <button
+                onClick={() => setSsoConfig(c => ({ ...c, isEnabled: !c.isEnabled }))}
+                className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 ${ssoConfig.isEnabled ? 'bg-primary-600 dark:bg-primary-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
+              >
+                <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${ssoConfig.isEnabled ? 'translate-x-5' : ''}`} />
+              </button>
+            </div>
+
+            {/* Provider selector */}
+            <Field label="Identity Provider">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {SSO_PROVIDERS.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setSsoConfig(c => ({ ...c, provider: p.value }))}
+                    className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${ssoConfig.provider === p.value ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300' : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'}`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                {SSO_PROVIDERS.find(p => p.value === ssoConfig.provider)?.hint}
+              </p>
+            </Field>
 
               {/* Metadata URL or manual fields */}
               <div className="space-y-1">
@@ -2478,8 +2487,8 @@ function SecurityTab() {
             </div>
           )}
         </Card>
-      </PlanGate>
-    </div>
+      </div>
+    </PlanGate>
   );
 }
 
@@ -4549,6 +4558,7 @@ function IntegrationsTab() {
   return (
     <div className="space-y-6">
       {/* Background Checks — Checkr + Sterling */}
+      <PlanGate feature="background_checks_direct" mode="blur">
       <Card className="p-6">
         <div className="flex items-start gap-4 mb-6">
           <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
@@ -4691,6 +4701,7 @@ function IntegrationsTab() {
           </div>
         </div>
       </Card>
+      </PlanGate>
 
       {/* Webhooks */}
       <PlanGate feature="custom_integrations" mode="blur">
@@ -4885,6 +4896,7 @@ function IntegrationsTab() {
       </PlanGate>
 
       {/* Slack + Teams */}
+      <PlanGate feature="integrations_grow" mode="blur">
       <Card className="p-6">
         <div className="flex items-start gap-4 mb-6">
           <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center flex-shrink-0">
@@ -5046,8 +5058,10 @@ function IntegrationsTab() {
           </Button>
         </div>
       </Card>
+      </PlanGate>
 
       {/* ── Mailchimp ── */}
+      <PlanGate feature="integrations_grow" mode="blur">
       <Card className="p-6">
         <div className="flex items-start gap-4 mb-5">
           <div className="w-10 h-10 rounded-lg bg-[#FFE01B]/20 flex items-center justify-center flex-shrink-0">
@@ -5099,6 +5113,9 @@ function IntegrationsTab() {
         </div>
       </Card>
 
+      </PlanGate>
+
+      <PlanGate feature="custom_integrations" mode="blur">
       {/* ── Bloomerang ── */}
       <Card className="p-6">
         <div className="flex items-start gap-4 mb-5">
@@ -5376,8 +5393,14 @@ function IntegrationsTab() {
           )}
         </div>
       </Card>
+      </PlanGate>
 
       {/* Coming soon */}
+      {/* Zapier / Make.com */}
+      <PlanGate feature="integrations_grow" mode="blur">
+      <ZapierMakeSection />
+      </PlanGate>
+
       <Card className="p-6 opacity-60">
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center flex-shrink-0">
@@ -5390,6 +5413,191 @@ function IntegrationsTab() {
         </div>
       </Card>
     </div>
+  );
+}
+
+// ─── Zapier / Make.com sub-section ────────────────────────────────────────────
+
+function ZapierMakeSection() {
+  const [zapierKey, setZapierKey]       = useState('');
+  const [zapierSet, setZapierSet]       = useState(false);
+  const [makeUrl, setMakeUrl]           = useState('');
+  const [makeSet, setMakeSet]           = useState(false);
+  const [saving, setSaving]             = useState(false);
+  const [saved, setSaved]               = useState(false);
+  const [error, setError]               = useState('');
+  const [showKey, setShowKey]           = useState(false);
+  const [testing, setTesting]           = useState<'zapier' | 'make' | null>(null);
+  const [testMsg, setTestMsg]           = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    api.get<{ zapierApiKeySet: boolean; makeWebhookUrlSet: boolean; makeWebhookUrl?: string }>('/integrations/automation')
+      .then((d) => {
+        setZapierSet(!!(d as any).zapierApiKeySet);
+        setMakeSet(!!(d as any).makeWebhookUrlSet);
+        if ((d as any).makeWebhookUrl) setMakeUrl((d as any).makeWebhookUrl);
+      })
+      .catch(() => {});
+  }, []);
+
+  const save = async () => {
+    setSaving(true); setError(''); setSaved(false);
+    try {
+      await api.put('/integrations/automation', {
+        ...(zapierKey ? { zapierApiKey: zapierKey } : {}),
+        ...(makeUrl    ? { makeWebhookUrl: makeUrl }  : {}),
+      });
+      setSaved(true);
+      if (zapierKey) { setZapierSet(true); setZapierKey(''); }
+      if (makeUrl)   setMakeSet(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message || 'Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const testConnection = async (platform: 'zapier' | 'make') => {
+    setTesting(platform); setTestMsg(prev => ({ ...prev, [platform]: '' }));
+    try {
+      await api.post(`/integrations/automation/${platform}/test`, {});
+      setTestMsg(prev => ({ ...prev, [platform]: 'Test event sent successfully!' }));
+    } catch (err: unknown) {
+      setTestMsg(prev => ({ ...prev, [platform]: (err as { message?: string })?.message || 'Test failed.' }));
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  return (
+    <Card className="p-6">
+      <div className="flex items-start gap-4 mb-6">
+        <div className="w-10 h-10 rounded-lg bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center flex-shrink-0">
+          <Zap className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+        </div>
+        <div className="flex-1">
+          <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Zapier &amp; Make.com</h2>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
+            Connect VolunteerFlow to 5,000+ apps via Zapier or Make (formerly Integromat). Trigger automations when volunteers sign up, hours are logged, applications are approved, and more.
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-6">
+        {/* Zapier */}
+        <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 p-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-[#FF4A00]/10 flex items-center justify-center flex-shrink-0">
+              <Zap className="w-4 h-4 text-[#FF4A00]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
+                Zapier
+                {zapierSet && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400"><CheckCircle2 className="w-3 h-3" />Connected</span>}
+              </p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Use your VolunteerFlow API key as the authentication token when setting up a Zapier trigger.</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+              {zapierSet ? 'Update API key (leave blank to keep current)' : 'API key for Zapier authentication'}
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  type={showKey ? 'text' : 'password'}
+                  value={zapierKey}
+                  onChange={(e) => setZapierKey(e.target.value)}
+                  placeholder={zapierSet ? '••••••••••••••••' : 'Paste your VolunteerFlow API key'}
+                  className={inputClass}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+                >
+                  {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {zapierSet && (
+                <Button size="sm" variant="outline" disabled={testing === 'zapier'} onClick={() => testConnection('zapier')} className="shrink-0">
+                  {testing === 'zapier' ? <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" /> : 'Test'}
+                </Button>
+              )}
+            </div>
+            {testMsg.zapier && (
+              <p className={`text-xs ${testMsg.zapier.includes('success') ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400'}`}>{testMsg.zapier}</p>
+            )}
+            <p className="text-xs text-neutral-400">
+              Get your API key from <strong>Settings → API Access</strong>. In Zapier, choose &ldquo;VolunteerFlow&rdquo; or use the REST Hooks trigger with your API key as the Bearer token.
+            </p>
+          </div>
+        </div>
+
+        {/* Make.com */}
+        <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 p-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center flex-shrink-0">
+              <RefreshCw className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
+                Make.com <span className="text-xs font-normal text-neutral-400">(formerly Integromat)</span>
+                {makeSet && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400"><CheckCircle2 className="w-3 h-3" />Connected</span>}
+              </p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Paste the webhook URL from a Make.com &ldquo;Custom Webhook&rdquo; module to receive events.</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">Make.com webhook URL</label>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={makeUrl}
+                onChange={(e) => setMakeUrl(e.target.value)}
+                placeholder="https://hook.eu2.make.com/abc123…"
+                className={`${inputClass} flex-1`}
+              />
+              {makeSet && (
+                <Button size="sm" variant="outline" disabled={testing === 'make'} onClick={() => testConnection('make')} className="shrink-0">
+                  {testing === 'make' ? <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" /> : 'Test'}
+                </Button>
+              )}
+            </div>
+            {testMsg.make && (
+              <p className={`text-xs ${testMsg.make.includes('success') ? 'text-success-600 dark:text-success-400' : 'text-danger-600 dark:text-danger-400'}`}>{testMsg.make}</p>
+            )}
+            <p className="text-xs text-neutral-400">
+              In Make.com, create a scenario → add a &ldquo;Webhooks → Custom Webhook&rdquo; module → copy its URL here. VolunteerFlow will POST a JSON payload for each selected event.
+            </p>
+          </div>
+        </div>
+
+        {/* Shared events info */}
+        <div className="rounded-lg bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700 p-4">
+          <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider mb-2">Events sent to Zapier &amp; Make.com</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {['volunteer.created', 'volunteer.updated', 'application.submitted', 'application.approved', 'hours.logged', 'hours.confirmed', 'event.published', 'badge.issued', 'waiver.signed'].map((ev) => (
+              <span key={ev} className="text-xs font-mono bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded px-2 py-1 text-neutral-600 dark:text-neutral-400">{ev}</span>
+            ))}
+          </div>
+          <p className="text-xs text-neutral-400 mt-2">The same event payloads sent to your webhooks (Settings → Integrations → Webhooks) are also forwarded to Zapier and Make.com.</p>
+        </div>
+
+        {error && (
+          <p className="flex items-center gap-2 text-sm text-danger-600 dark:text-danger-400 bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 rounded-lg px-3 py-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />{error}
+          </p>
+        )}
+
+        <div className="flex items-center gap-3 pt-1">
+          <Button onClick={save} disabled={saving || (!zapierKey && !makeUrl)} className="flex items-center gap-2">
+            {saving ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Saving…</> : saved ? <><Check className="w-4 h-4" />Saved</> : 'Save Automation Settings'}
+          </Button>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -5705,6 +5913,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof Building2; featureKey
   { id: 'integrations', label: 'Integrations',   icon: Puzzle        },
   { id: 'api',          label: 'API Access',     icon: Code,          featureKey: 'api_access' },
   { id: 'waivers',      label: 'Waivers',        icon: FileCheck2,    featureKey: 'waivers' },
+  { id: 'sso',          label: 'SSO',            icon: LogIn,         featureKey: 'sso_saml' },
 ];
 
 export default function Settings() {
@@ -5726,6 +5935,7 @@ export default function Settings() {
       case 'integrations':  return <IntegrationsTab />;
       case 'api':           return <ApiAccessTab />;
       case 'waivers':       return <WaiversTab />;
+      case 'sso':           return <SsoTab />;
     }
   };
 

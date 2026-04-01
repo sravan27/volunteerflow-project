@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
@@ -18,6 +18,7 @@ import {
   Edit2,
   Trash2,
   FileText,
+  Printer,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -233,6 +234,114 @@ function LogModal({ entry, volunteers, events, onSave, onClose }: LogModalProps)
   );
 }
 
+// ─── Certificate of Service Modal ─────────────────────────────────────────────
+
+interface CertProps {
+  entries: HoursEntry[];
+  volunteers: VolunteerOption[];
+  onClose: () => void;
+}
+
+function CertificateModal({ entries, volunteers, onClose }: CertProps) {
+  const [volId, setVolId] = useState('');
+  const certRef = useRef<HTMLDivElement>(null);
+  const [orgName, setOrgName] = useState('');
+
+  useEffect(() => {
+    api.get<{ name: string }>('/settings/organization')
+      .then((d) => setOrgName(d.name ?? ''))
+      .catch(() => {});
+  }, []);
+
+  const vol = volunteers.find((v) => v.id === volId);
+  const volEntries = entries.filter((e) => e.volunteer_id === volId && e.status === 'confirmed');
+  const totalHours = volEntries.reduce((s, e) => s + Number(e.hours_logged), 0);
+  const dates = volEntries.map((e) => e.date?.slice(0, 10)).filter(Boolean).sort();
+  const firstDate = dates[0] ? new Date(dates[0]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '—';
+  const lastDate  = dates[dates.length - 1] ? new Date(dates[dates.length - 1]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '—';
+  const today     = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+  const handlePrint = () => {
+    const content = certRef.current?.innerHTML;
+    if (!content) return;
+    const win = window.open('', '_blank', 'width=800,height=600');
+    if (!win) return;
+    win.document.write(`<!DOCTYPE html><html><head><title>Certificate of Service</title><style>
+      @page { size: letter landscape; margin: 0.75in; }
+      body { font-family: Georgia, serif; color: #1a1a1a; text-align: center; }
+      h1 { font-size: 2.4em; font-weight: bold; letter-spacing: 0.04em; margin: 0 0 8px; color: #1e3a5f; }
+      h2 { font-size: 1.1em; font-weight: normal; text-transform: uppercase; letter-spacing: 0.15em; color: #64748b; margin: 0 0 40px; }
+      .presented { font-size: 1em; color: #64748b; margin-bottom: 6px; }
+      .name { font-size: 2em; font-style: italic; color: #1e3a5f; border-bottom: 2px solid #1e3a5f; display: inline-block; padding-bottom: 4px; margin-bottom: 24px; min-width: 320px; }
+      .body { font-size: 1em; line-height: 1.8; color: #374151; max-width: 560px; margin: 0 auto 32px; }
+      .hours { font-size: 2em; font-weight: bold; color: #1e3a5f; }
+      .footer { margin-top: 48px; font-size: 0.85em; color: #9ca3af; border-top: 1px solid #e5e7eb; padding-top: 16px; }
+      .seal { width: 64px; height: 64px; border-radius: 50%; border: 3px solid #1e3a5f; display: inline-flex; align-items: center; justify-content: center; font-size: 1.6em; margin-bottom: 16px; }
+    </style></head><body>${content}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+    win.close();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl w-full max-w-2xl flex flex-col max-h-[90vh]">
+        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-neutral-100 dark:border-neutral-700">
+          <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
+            <Award className="w-4 h-4 text-primary-500" /> Certificate of Service
+          </h2>
+          <button onClick={onClose} className="p-1 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4 overflow-y-auto">
+          <div>
+            <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Select volunteer</label>
+            <select
+              value={volId}
+              onChange={(e) => setVolId(e.target.value)}
+              className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="">Choose a volunteer…</option>
+              {volunteers.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </div>
+
+          {vol && (
+            <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl p-6 bg-neutral-50 dark:bg-neutral-900/50">
+              <div ref={certRef} className="text-center space-y-3">
+                <div className="text-4xl mb-2">🏅</div>
+                <p className="text-xs font-bold tracking-[0.2em] text-neutral-400 uppercase">Certificate of Service</p>
+                {orgName && <p className="text-xs text-neutral-400 tracking-wider">{orgName}</p>}
+                <p className="text-xs text-neutral-500 mt-4">This certifies that</p>
+                <p className="text-2xl font-serif font-semibold text-neutral-900 dark:text-neutral-100 border-b border-neutral-300 dark:border-neutral-600 pb-1 inline-block min-w-48">{vol.name}</p>
+                <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                  has contributed <span className="font-bold text-primary-600 dark:text-primary-400 text-lg">{totalHours.toFixed(1)} confirmed hours</span> of volunteer service
+                  {dates.length > 0 && <><br />from <strong>{firstDate}</strong> to <strong>{lastDate}</strong></>}.
+                </p>
+                <p className="text-xs text-neutral-400 mt-4">Issued: {today}</p>
+              </div>
+            </div>
+          )}
+
+          {vol && volEntries.length === 0 && (
+            <p className="text-sm text-neutral-500 text-center py-2">No confirmed hours found for this volunteer.</p>
+          )}
+        </div>
+
+        <div className="px-6 py-4 border-t border-neutral-100 dark:border-neutral-700 flex justify-end gap-3">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={handlePrint} disabled={!vol || totalHours === 0} className="flex items-center gap-2">
+            <Printer className="w-4 h-4" /> Print / Save PDF
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function HoursPage() {
@@ -244,6 +353,7 @@ export default function HoursPage() {
   const [loading, setLoading]               = useState(true);
   const [showModal, setShowModal]           = useState(false);
   const [editEntry, setEditEntry]           = useState<HoursEntry | undefined>();
+  const [showCertModal, setShowCertModal]   = useState(false);
   const [search, setSearch]                 = useState('');
   const [filterEvent, setFilterEvent]       = useState('');
   const [filterProgram, setFilterProgram]   = useState('');
@@ -358,6 +468,9 @@ export default function HoursPage() {
             </Button>
             <Button variant="secondary" onClick={exportCsv} className="flex items-center gap-2 text-sm">
               <Download className="w-4 h-4" /> Export CSV
+            </Button>
+            <Button variant="secondary" onClick={() => setShowCertModal(true)} className="flex items-center gap-2 text-sm">
+              <Award className="w-4 h-4" /> Certificate
             </Button>
             <Button onClick={() => { setEditEntry(undefined); setShowModal(true); }} className="flex items-center gap-2">
               <Plus className="w-4 h-4" /> Log Hours
@@ -553,6 +666,13 @@ export default function HoursPage() {
           events={events}
           onSave={handleSave}
           onClose={() => { setShowModal(false); setEditEntry(undefined); }}
+        />
+      )}
+      {showCertModal && (
+        <CertificateModal
+          entries={entries}
+          volunteers={volunteers}
+          onClose={() => setShowCertModal(false)}
         />
       )}
       </PlanGate>

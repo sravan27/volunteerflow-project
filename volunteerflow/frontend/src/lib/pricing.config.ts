@@ -43,7 +43,14 @@ export type FeatureKey =
   | 'surveys'
   | 'qr_analytics'
   | 'locations'
-  | 'waivers';
+  | 'waivers'
+  | 'shift_swapping'
+  | 'programs'
+  | 'incidents'
+  | 'announcements'
+  | 'integrations_grow'
+  | 'background_checks_direct'
+  | 'conflict_detection';
 
 export type FeatureValue = boolean | number | string;
 
@@ -83,6 +90,13 @@ export interface PlanFeatures {
   locations: boolean;
   waivers: boolean;
   surveys: boolean;
+  shift_swapping: boolean;
+  programs: boolean;
+  incidents: boolean;
+  announcements: boolean;
+  integrations_grow: boolean;
+  background_checks_direct: boolean;
+  conflict_detection: boolean;
 }
 
 export interface Plan {
@@ -186,6 +200,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'role_permissions', label: 'Job permissions', tooltip: 'Assign granular role-based access to coordinators and staff' },
       { key: 'qr_analytics', label: 'QR code tracking & analytics', tooltip: 'See scan counts, check-in rates, and attendance trends per event' },
       { key: 'waivers', label: 'Digital waivers & e-sign', tooltip: 'Create liability waivers and collect digital signatures from volunteers with a full audit trail' },
+      { key: 'surveys', label: 'Volunteer surveys & feedback forms', tooltip: 'Send surveys to volunteers and collect post-event feedback' },
+      { key: 'credentials_badges', label: 'Badges & achievements', tooltip: 'Issue digital badges and achievement milestones to volunteers' },
+      { key: 'job_notifications', label: 'Job notifications', tooltip: 'Notify staff when specific roles are filled or vacated' },
+      { key: 'shift_swapping', label: 'Shift swapping', tooltip: 'Let volunteers request and approve shift swaps between each other' },
+      { key: 'programs', label: 'Programs & departments', tooltip: 'Organize events and hours under named programs or departments' },
+      { key: 'incidents', label: 'Incident & injury reporting', tooltip: 'Log and track volunteer incidents, injuries, and safety events' },
+      { key: 'announcements', label: 'Announcement board', tooltip: 'Post news and updates visible to volunteers inside the portal' },
+      { key: 'integrations_grow', label: 'Slack, Teams & marketing integrations', tooltip: 'Connect Slack, Microsoft Teams, Mailchimp, Zapier, and Make.com' },
+      { key: 'conflict_detection', label: 'Shift conflict detection', tooltip: 'Automatically flag volunteers double-booked across overlapping shifts' },
     ],
   },
   {
@@ -195,7 +218,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'leader_user_type', label: 'Leader / captain user type', tooltip: 'Designate volunteer leaders and captains with elevated permissions' },
       { key: 'job_notifications', label: 'Job notifications', tooltip: 'Notify staff and leaders when specific roles are filled or vacated' },
       { key: 'shift_permissions', label: 'Shift permissions', tooltip: 'Fine-grained controls over who can create, edit, or close shifts' },
-      { key: 'credentials_badges', label: 'Credentials & badges', tooltip: 'Issue digital credentials and achievement badges to volunteers' },
+      { key: 'background_checks_direct', label: 'Background check integrations', tooltip: 'Direct API integration with Checkr and Sterling for automated background checks' },
       { key: 'api_access', label: 'Full REST API access', tooltip: 'Programmatic access to all data with OAuth2 and webhook support' },
       { key: 'white_labeling', label: 'White-label experience', tooltip: 'Remove all VolunteerFlow branding — fully co-branded as your product' },
       { key: 'sso_saml', label: 'SSO / SAML integration', tooltip: 'Single sign-on via Okta, Azure AD, Google Workspace, or custom SAML IdP' },
@@ -262,6 +285,13 @@ export const PLANS: Record<PlanId, Plan> = {
       locations: false,
       waivers: false,
       surveys: false,
+      shift_swapping: false,
+      programs: false,
+      incidents: false,
+      announcements: false,
+      integrations_grow: false,
+      background_checks_direct: false,
+      conflict_detection: false,
     },
   },
 
@@ -303,9 +333,9 @@ export const PLANS: Record<PlanId, Plan> = {
       data_import: true,
       role_permissions: true,
       leader_user_type: false,
-      job_notifications: false,
+      job_notifications: true,
       shift_permissions: false,
-      credentials_badges: false,
+      credentials_badges: true,
       api_access: false,
       white_labeling: false,
       sso_saml: false,
@@ -317,7 +347,14 @@ export const PLANS: Record<PlanId, Plan> = {
       qr_analytics: true,
       locations: false,
       waivers: true,
-      surveys: false,
+      surveys: true,
+      shift_swapping: true,
+      programs: true,
+      incidents: true,
+      announcements: true,
+      integrations_grow: true,
+      background_checks_direct: false,
+      conflict_detection: true,
     },
   },
 
@@ -373,6 +410,13 @@ export const PLANS: Record<PlanId, Plan> = {
       locations: true,
       waivers: true,
       surveys: true,
+      shift_swapping: true,
+      programs: true,
+      incidents: true,
+      announcements: true,
+      integrations_grow: true,
+      background_checks_direct: true,
+      conflict_detection: true,
     },
   },
 };

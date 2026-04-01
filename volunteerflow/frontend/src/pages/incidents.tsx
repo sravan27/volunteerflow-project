@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { api } from '@/lib/api';
+import { PlanGate } from '@/components/PlanGate';
 import {
   AlertTriangle, Search, Filter, Plus, X, ChevronDown,
   User, Calendar, RefreshCw, ExternalLink, Lock,
@@ -143,7 +144,7 @@ export default function IncidentsPage() {
   return (
     <Layout>
       <Head><title>Incidents — VolunteerFlow</title></Head>
-
+      <PlanGate feature="incidents">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
 
         {/* Header */}
@@ -422,6 +423,7 @@ export default function IncidentsPage() {
           )}
         </Card>
       </div>
+      </PlanGate>
     </Layout>
   );
 }

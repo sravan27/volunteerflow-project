@@ -5,6 +5,7 @@ import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
+import { PlanGate } from '@/components/PlanGate';
 import {
   Globe,
   Palette,
@@ -1176,6 +1177,7 @@ export default function PortalDesignerPage() {
 
         {/* ── ANNOUNCEMENTS TAB ────────────────────────────────────────────── */}
         {activeTab === 'announcements' && (
+          <PlanGate feature="announcements">
           <div className="max-w-3xl space-y-4">
             {/* Header row */}
             <div className="flex items-center justify-between">
@@ -1318,6 +1320,7 @@ export default function PortalDesignerPage() {
               </div>
             )}
           </div>
+          </PlanGate>
         )}
       </div>
 

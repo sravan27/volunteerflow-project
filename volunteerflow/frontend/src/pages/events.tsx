@@ -146,6 +146,40 @@ interface VolunteerEvent {
 
 type PageView = 'list' | 'builder' | 'detail';
 
+// ─── Conflict detection ───────────────────────────────────────────────────────
+
+function shiftToMinutes(date: string, time: string): number {
+  const [y, m, d] = date.split('-').map(Number);
+  const [h, min] = time.split(':').map(Number);
+  return Date.UTC(y, m - 1, d) / 60000 + h * 60 + min;
+}
+
+function shiftsOverlap(a: Shift, b: Shift): boolean {
+  const aStart = shiftToMinutes(a.date, a.startTime);
+  const aEnd   = shiftToMinutes(a.date, a.endTime);
+  const bStart = shiftToMinutes(b.date, b.startTime);
+  const bEnd   = shiftToMinutes(b.date, b.endTime);
+  return aStart < bEnd && bStart < aEnd;
+}
+
+// Returns a Set of volunteer IDs that are double-booked across overlapping shifts
+function detectConflicts(
+  shifts: Shift[],
+  signups: Record<string, { loading: boolean; data: ShiftSignupEntry[] }>,
+): Set<string> {
+  const conflicted = new Set<string>();
+  for (let i = 0; i < shifts.length; i++) {
+    for (let j = i + 1; j < shifts.length; j++) {
+      if (!shiftsOverlap(shifts[i], shifts[j])) continue;
+      const aIds = new Set((signups[shifts[i].id]?.data ?? []).map((e) => e.volunteer.id));
+      for (const entry of signups[shifts[j].id]?.data ?? []) {
+        if (aIds.has(entry.volunteer.id)) conflicted.add(entry.volunteer.id);
+      }
+    }
+  }
+  return conflicted;
+}
+
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const generateId = () => Math.random().toString(36).substring(2, 10);
@@ -2650,10 +2684,25 @@ export default function Events() {
           <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
             Shifts ({activeEvent.shifts.length})
           </h2>
+          <PlanGate feature="conflict_detection" mode="hide">
+          {(() => {
+            const conflicts = detectConflicts(activeEvent.shifts, shiftSignups);
+            if (conflicts.size > 0) {
+              return (
+                <div className="flex items-start gap-2 mb-3 px-3 py-2.5 rounded-lg bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 text-warning-700 dark:text-warning-400 text-sm">
+                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  <span><strong>{conflicts.size} volunteer{conflicts.size !== 1 ? 's' : ''}</strong> {conflicts.size !== 1 ? 'are' : 'is'} double-booked across overlapping shifts.</span>
+                </div>
+              );
+            }
+            return null;
+          })()}
+          </PlanGate>
           <div className="space-y-3">
             {activeEvent.shifts.map((s) => {
               const isOpen = openShiftId === s.id;
               const rosterEntry = shiftSignups[s.id];
+              const conflicts = detectConflicts(activeEvent.shifts, shiftSignups);
               return (
                 <Card key={s.id} className="overflow-hidden">
                   <button
@@ -2716,6 +2765,13 @@ export default function Events() {
                                 </p>
                                 <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">{entry.volunteer.email}</p>
                               </div>
+                              <PlanGate feature="conflict_detection" mode="hide">
+                                {conflicts.has(entry.volunteer.id) && (
+                                  <span title="Double-booked: this volunteer is signed up for an overlapping shift" className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400">
+                                    <AlertCircle className="w-3 h-3" /> Conflict
+                                  </span>
+                                )}
+                              </PlanGate>
                               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${
                                 entry.status === 'APPROVED'
                                   ? 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400'
