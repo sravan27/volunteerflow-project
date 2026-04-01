@@ -8,7 +8,7 @@ import Button from '@/components/Button';
 import { useTheme } from '@/context/ThemeContext';
 import { usePlan } from '@/context/usePlan';
 import { api } from '@/lib/api';
-import { PLANS, PlanId, BillingCycle, getYearlySavings, FeatureKey } from '@/lib/pricing.config';
+import { PLANS, PlanId, BillingCycle, PlanFeatures, getYearlySavings, FeatureKey } from '@/lib/pricing.config';
 import {
   Building2,
   Bell,
@@ -2827,6 +2827,7 @@ interface BillingData {
   renewsAt: string;
   subscriptionStatus: string | null;
   billingProvider: string | null;
+  features?: Partial<PlanFeatures>;
 }
 
 interface Invoice {
@@ -2981,7 +2982,7 @@ function ChangePlanModal({
 }
 
 function BillingTab() {
-  const { setPlan } = usePlan();
+  const { _loadFromServer } = usePlan();
   const [loading, setLoading] = useState(true);
   const [billingData, setBillingData] = useState<BillingData | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -3001,10 +3002,10 @@ function BillingTab() {
       api.get<Invoice[]>('/billing/invoices'),
     ]).then(([billing, invs]) => {
       setBillingData(billing);
-      setPlan(billing.plan);
+      _loadFromServer(billing.plan, billing.features ?? {});
       setInvoices(invs);
     }).catch(() => {}).finally(() => setLoading(false));
-  }, [setPlan]);
+  }, [_loadFromServer]);
 
   useEffect(() => {
     refresh();
