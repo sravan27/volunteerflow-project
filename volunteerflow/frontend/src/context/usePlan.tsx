@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import {
   PlanId,
   FeatureKey,
@@ -75,11 +75,11 @@ export function PlanProvider({ children, initialPlan = 'discover' }: { children:
 
   const canBuyAddOn = (id: AddOnId) => canPurchaseAddOn(currentPlan, id);
 
-  const _loadFromServer = (plan: PlanId, features: Partial<PlanFeatures>) => {
+  const _loadFromServer = useCallback((plan: PlanId, features: Partial<PlanFeatures>) => {
     setCurrentPlan(plan);
     setServerFeatures(features);
     setPlanReady(true);
-  };
+  }, []);
 
   return (
     <PlanContext.Provider

@@ -1087,7 +1087,7 @@ app.get('/api/volunteers', requireAuth, async (req, res) => {
   try {
     const page = parseIntParam(req.query.page, 1, 1);
     const limit = parseIntParam(req.query.limit, 10, 1, 100);
-    const { search, status } = req.query;
+    const { search, status, sort } = req.query;
 
     const conditions = [`org_id = $1`];
     const params = [req.orgId];
@@ -1111,12 +1111,13 @@ app.get('/api/volunteers', requireAuth, async (req, res) => {
       params.push(status);
     }
 
+    const orderBy = sort === 'hours_desc' ? 'hours_contributed DESC' : 'created_at DESC';
     const where = `WHERE ${conditions.join(' AND ')}`;
     const countRes = await pool.query(`SELECT COUNT(*) FROM volunteers ${where}`, params);
     const total = parseInt(countRes.rows[0].count, 10);
 
     const dataRes = await pool.query(
-      `SELECT * FROM volunteers ${where} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      `SELECT * FROM volunteers ${where} ORDER BY ${orderBy} LIMIT $${idx} OFFSET $${idx + 1}`,
       [...params, limit, (page - 1) * limit]
     );
 

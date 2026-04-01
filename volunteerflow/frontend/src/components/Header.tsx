@@ -4,7 +4,9 @@ import { Bell, Search, User, Moon, Sun, LogOut, MessageSquare } from 'lucide-rea
 import { useTheme } from '@/context/ThemeContext';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import FeedbackModal from './FeedbackModal';
+import dynamic from 'next/dynamic';
+
+const FeedbackModal = dynamic(() => import('./FeedbackModal'), { ssr: false });
 
 interface UserInfo {
   name: string;

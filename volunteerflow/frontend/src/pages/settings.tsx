@@ -1,6 +1,8 @@
 ﻿import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/router';
-import { QRCodeSVG } from 'qrcode.react';
+import dynamic from 'next/dynamic';
+
+const QRCodeSVG = dynamic(() => import('qrcode.react').then(m => ({ default: m.QRCodeSVG })), { ssr: false });
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
@@ -58,7 +60,7 @@ import {
 } from 'lucide-react';
 
 import { PlanGate } from '@/components/PlanGate';
-import PaymentGatewayModal from '@/components/PaymentGatewayModal';
+const PaymentGatewayModal = dynamic(() => import('@/components/PaymentGatewayModal'), { ssr: false });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

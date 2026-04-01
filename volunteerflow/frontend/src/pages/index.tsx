@@ -1,4 +1,6 @@
-﻿import { useState, useEffect } from 'react';
+﻿import { useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
+import useSWR from 'swr';
 import { api } from '@/lib/api';
 import Head from 'next/head';
 import Link from 'next/link';
@@ -21,22 +23,10 @@ import {
   MessageSquare,
   QrCode,
 } from 'lucide-react';
-import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+
+const TrendsAreaChart    = dynamic(() => import('@/components/charts/TrendsAreaChart'),    { ssr: false, loading: () => <div className="h-[220px] bg-neutral-100 dark:bg-neutral-700 rounded-xl animate-pulse" /> });
+const SparklineChart     = dynamic(() => import('@/components/charts/SparklineChart'),     { ssr: false, loading: () => <div className="h-[48px] bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" /> });
+const ApplicationPieChart = dynamic(() => import('@/components/charts/ApplicationPieChart'), { ssr: false, loading: () => <div className="h-[300px] flex items-center justify-center"><div className="w-40 h-40 rounded-full bg-neutral-100 dark:bg-neutral-700 animate-pulse" /></div> });
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -116,15 +106,23 @@ const QUICK_ACTIONS = [
   { label: 'Generate QR Code',     href: '/qr',           icon: QrCode,        color: 'bg-neutral-100 dark:bg-neutral-700/50 text-neutral-600 dark:text-neutral-300' },
 ];
 
+const SWR_OPTS = { revalidateOnFocus: false, dedupingInterval: 30_000 } as const;
+const swrFetcher = <T,>(url: string) => api.get<T>(url);
+
 export default function Dashboard() {
-  const [stats, setStats]               = useState<ApiStats | null>(null);
-  const [events, setEvents]             = useState<DashEvent[]>([]);
-  const [applications, setApplications] = useState<DashApplication[]>([]);
-  const [volunteers, setVolunteers]     = useState<DashVolunteer[]>([]);
-  const [loading, setLoading]           = useState(true);
-  const [userName, setUserName]         = useState('');
-  const [trends, setTrends]             = useState<TrendsData | null>(null);
-  const [trendTab, setTrendTab]         = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
+  const [userName, setUserName] = useState('');
+  const [trendTab, setTrendTab] = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
+
+  const { data: stats,        isLoading: statsLoading }   = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_OPTS);
+  const { data: eventsData,   isLoading: eventsLoading }  = useSWR<DashEvent[]>('/events?status=PUBLISHED&limit=3', swrFetcher, SWR_OPTS);
+  const { data: appsData,     isLoading: appsLoading }    = useSWR<DashApplication[]>('/applications?limit=4', swrFetcher, SWR_OPTS);
+  const { data: volsData,     isLoading: volsLoading }    = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_OPTS);
+  const { data: trends,       isLoading: trendsLoading }  = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_OPTS);
+
+  const loading = statsLoading || eventsLoading || appsLoading || volsLoading || trendsLoading;
+  const events       = eventsData ?? [];
+  const applications = appsData ?? [];
+  const volunteers   = volsData ?? [];
 
   useEffect(() => {
     try {
@@ -136,28 +134,7 @@ export default function Dashboard() {
     } catch { /* ignore */ }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      api.get<ApiStats>('/dashboard/stats').catch(() => null),
-      api.get<DashEvent[]>('/events?status=PUBLISHED&limit=3').catch(() => []),
-      api.get<DashApplication[]>('/applications?limit=4').catch(() => []),
-      api.get<DashVolunteer[]>('/volunteers?limit=10').catch(() => []),
-      api.get<TrendsData>('/dashboard/trends').catch(() => null),
-    ]).then(([statsData, eventsData, appsData, volsData, trendsData]) => {
-      if (cancelled) return;
-      if (statsData) setStats(statsData);
-      setEvents(eventsData ?? []);
-      setApplications(appsData ?? []);
-      const sorted = [...(volsData ?? [])].sort((a, b) => b.hoursContributed - a.hoursContributed).slice(0, 5);
-      setVolunteers(sorted);
-      if (trendsData) setTrends(trendsData);
-      setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, []);
-
-  const statCards = [
+  const statCards = useMemo(() => [
     {
       title: 'Total Volunteers',
       value: loading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
@@ -198,17 +175,25 @@ export default function Dashboard() {
       iconColor: 'text-primary-600 dark:text-primary-400',
       subColor: 'text-success-600 dark:text-success-400',
     },
-  ];
+  ], [stats, loading]);
 
-  const applicationPieData = stats
+  const applicationPieData = useMemo(() => stats
     ? [
         { name: 'Approved', value: stats.approvedApplications, color: '#22c55e' },
         { name: 'Pending',  value: stats.pendingApplications,  color: '#f59e0b' },
         { name: 'Rejected', value: Math.max(0, stats.totalApplications - stats.approvedApplications - stats.pendingApplications), color: '#ef4444' },
       ].filter((d) => d.value > 0)
-    : [];
+    : [], [stats]);
 
-  const categoryData = stats?.eventsByCategory ?? [];
+  const categoryData = useMemo(() => stats?.eventsByCategory ?? [], [stats]);
+
+  const BAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626'];
+  const sortedCategories = useMemo(() => {
+    const sorted = [...categoryData].sort((a, b) => b.count - a.count);
+    const total = sorted.reduce((s, d) => s + d.count, 0);
+    const max = sorted[0]?.count ?? 1;
+    return { sorted, total, max };
+  }, [categoryData]);
 
   return (
     <Layout>
@@ -313,34 +298,7 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height={220}>
-                <AreaChart data={trends.months} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.18} />
-                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-neutral-100 dark:text-neutral-700" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'currentColor' }} className="text-neutral-400" tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} className="text-neutral-400" tickLine={false} axisLine={false} allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: 'var(--tooltip-bg, #fff)', border: '1px solid #e5e7eb', borderRadius: '10px', fontSize: '13px', boxShadow: '0 4px 16px rgba(0,0,0,0.08)' }}
-                    labelStyle={{ fontWeight: 600, marginBottom: 2 }}
-                    cursor={{ stroke: '#2563eb', strokeWidth: 1, strokeDasharray: '4 2' }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey={trendTab}
-                    stroke="#2563eb"
-                    strokeWidth={2.5}
-                    fill="url(#trendGrad)"
-                    dot={false}
-                    activeDot={{ r: 4, strokeWidth: 0, fill: '#2563eb' }}
-                    name={trendTab === 'newVolunteers' ? 'New Volunteers' : trendTab === 'hours' ? 'Hours Logged' : 'Event Signups'}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              <TrendsAreaChart data={trends.months} dataKey={trendTab} />
             )}
           </Card>
 
@@ -408,11 +366,7 @@ export default function Dashboard() {
                     </span>
                   </div>
                   {/* Sparkline */}
-                  <ResponsiveContainer width="100%" height={48}>
-                    <LineChart data={trends.months.slice(-6)} margin={{ top: 2, right: 0, left: 0, bottom: 2 }}>
-                      <Line type="monotone" dataKey="hours" stroke="#2563eb" strokeWidth={2} dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <SparklineChart data={trends.months.slice(-6)} />
                 </>
               )}
             </Card>
@@ -437,23 +391,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={applicationPieData}
-                      cx="50%" cy="50%"
-                      labelLine={false}
-                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                      outerRadius={100}
-                      dataKey="value"
-                    >
-                      {applicationPieData.map((entry, i) => (
-                        <Cell key={`cell-${i}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
+                <ApplicationPieChart data={applicationPieData} />
                 <div className="flex justify-center gap-6 mt-4">
                   {applicationPieData.map((item, i) => (
                     <div key={i} className="flex items-center gap-2">
@@ -486,16 +424,11 @@ export default function Dashboard() {
                 <Calendar className="w-8 h-8 opacity-30" />
                 <span className="text-sm">No events yet</span>
               </div>
-            ) : (() => {
-              const sorted = [...categoryData].sort((a, b) => b.count - a.count);
-              const max = sorted[0]?.count ?? 1;
-              const total = sorted.reduce((s, d) => s + d.count, 0);
-              const BAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626'];
-              return (
+            ) : (
                 <div className="space-y-2.5">
-                  {sorted.map((item, i) => {
-                    const pct = Math.max(4, (item.count / max) * 100);
-                    const sharePct = total > 0 ? Math.round((item.count / total) * 100) : 0;
+                  {sortedCategories.sorted.map((item, i) => {
+                    const pct = Math.max(4, (item.count / sortedCategories.max) * 100);
+                    const sharePct = sortedCategories.total > 0 ? Math.round((item.count / sortedCategories.total) * 100) : 0;
                     const color = BAR_COLORS[i % BAR_COLORS.length];
                     return (
                       <div key={item.category} className="group">
@@ -518,7 +451,7 @@ export default function Dashboard() {
                     );
                   })}
                   <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-3 mt-1 border-t border-neutral-100 dark:border-neutral-700/60">
-                    {sorted.map((item, i) => (
+                    {sortedCategories.sorted.map((item, i) => (
                       <div key={item.category} className="flex items-center gap-1.5">
                         <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: BAR_COLORS[i % BAR_COLORS.length] }} />
                         <span className="text-xs text-neutral-500 dark:text-neutral-400">{item.category || 'Uncategorized'}</span>
@@ -526,8 +459,7 @@ export default function Dashboard() {
                     ))}
                   </div>
                 </div>
-              );
-            })()}
+            )}
           </Card>
         </div>
 

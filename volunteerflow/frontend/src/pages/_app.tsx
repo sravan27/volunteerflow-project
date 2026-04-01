@@ -41,8 +41,9 @@ const ACCENT_PALETTES: Record<string, Record<string, string>> = {
 };
 
 function PlanLoader() {
-  const { _loadFromServer } = usePlan();
+  const { _loadFromServer, planReady } = usePlan();
   useEffect(() => {
+    if (planReady) return;
     const token = sessionStorage.getItem('vf_token');
     if (!token) return;
     // Use raw fetch — api.get() redirects to /landing?mode=signin on 401,
@@ -58,7 +59,7 @@ function PlanLoader() {
         }
       })
       .catch(() => {});
-  }, [_loadFromServer]);
+  }, [_loadFromServer, planReady]);
   return null;
 }
 
