@@ -1,11 +1,11 @@
 'use strict';
-const { requireStaffAuth } = require('./middleware');
+const { requireStaffAuth, requirePermission } = require('./middleware');
 
 function staffFeedbackRouter(pool) {
   const router = require('express').Router();
 
   // GET / — list all feedback, newest first
-  router.get('/', requireStaffAuth(pool), async (req, res) => {
+  router.get('/', requireStaffAuth(pool), requirePermission('feedback.view', pool), async (req, res) => {
     try {
       const result = await pool.query(
         'SELECT * FROM feedback ORDER BY created_at DESC'

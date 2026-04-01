@@ -1,5 +1,6 @@
 'use strict';
-const jwt = require('jsonwebtoken');
+const jwt    = require('jsonwebtoken');
+const crypto = require('crypto');
 
 const STALE_MINUTES = 10;
 const MAX_SESSION_HOURS = 4;
@@ -23,24 +24,32 @@ function requireStaffAuth(pool) {
       return res.status(401).json({ error: 'Invalid or expired staff token' });
     }
 
-    // Step 1: Synchronous stale-check — commits before is_active gate
-    await pool.query(
+    // Step 1: Check current session validity inline (no global cleanup before this)
+    const sessionRes = await pool.query(
+      `SELECT is_active, last_seen, created_at FROM staff_sessions WHERE id = $1 AND staff_user_id = $2`,
+      [payload.sessionId, payload.staffId]
+    );
+    const session = sessionRes.rows[0];
+    if (
+      !session ||
+      !session.is_active ||
+      new Date(session.last_seen) < new Date(Date.now() - STALE_MINUTES * 60 * 1000) ||
+      new Date(session.created_at) < new Date(Date.now() - MAX_SESSION_HOURS * 60 * 60 * 1000)
+    ) {
+      // Mark this session inactive (non-blocking) then reject
+      pool.query('UPDATE staff_sessions SET is_active = false WHERE id = $1', [payload.sessionId]).catch(() => {});
+      return res.status(401).json({ error: 'Staff session expired or invalid' });
+    }
+
+    // Step 2: Async global cleanup — runs after the current request is unblocked
+    pool.query(
       `UPDATE staff_sessions SET is_active = false
        WHERE is_active = true AND (
-         last_seen < NOW() - ($1 * INTERVAL '1 minute')
+         last_seen  < NOW() - ($1 * INTERVAL '1 minute')
          OR created_at < NOW() - ($2 * INTERVAL '1 hour')
        )`,
       [STALE_MINUTES, MAX_SESSION_HOURS]
-    );
-
-    // Step 2: Validate session is still active
-    const sessionRes = await pool.query(
-      'SELECT is_active FROM staff_sessions WHERE id = $1 AND staff_user_id = $2 AND is_active = true',
-      [payload.sessionId, payload.staffId]
-    );
-    if (!sessionRes.rows[0]) {
-      return res.status(401).json({ error: 'Staff session expired or invalid' });
-    }
+    ).catch(() => {});
 
     // Step 3: Attach staff context
     req.staff = payload;
@@ -99,7 +108,7 @@ async function logStaffAudit(pool, {
   ipAddress, staffSessionId, supportSessionId,
   outcome = 'success', metadata,
 }) {
-  const id = `sal_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = crypto.randomUUID();
   await pool.query(`
     INSERT INTO staff_audit_logs
       (id, staff_user_id, staff_user_name, staff_role,

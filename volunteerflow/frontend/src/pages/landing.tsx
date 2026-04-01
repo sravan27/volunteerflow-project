@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Head from 'next/head';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
 import {
@@ -132,7 +133,7 @@ const styles = `
 
   .hero-sub {
     font-size: 18px; font-weight: 400;
-    color: rgba(255,255,255,0.55);
+    color: rgba(255,255,255,0.78);
     line-height: 1.65;
     max-width: 540px;
     margin-bottom: 40px;
@@ -507,6 +508,10 @@ export default function LandingPage() {
 
   return (
     <div className="lp">
+      <Head>
+        <title>VolunteerFlow — Volunteer Management Made Simple</title>
+        <meta name="description" content="VolunteerFlow helps nonprofits, schools, and event teams organize volunteers, manage events, and automate communication — all in one place. Start your free 30-day trial." />
+      </Head>
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       <PublicNav />
 
@@ -745,26 +750,33 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Testimonials */}
-      <section className="section" style={{ background: 'white' }}>
-        <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 56 }}>
-            <div className="section-eyebrow">
-              <Star className="w-3 h-3" /> Real stories
+      {/* Testimonials — only rendered when reviews exist */}
+      {TESTIMONIALS.length > 0 && (
+        <section className="section" style={{ background: 'white' }}>
+          <div className="container">
+            <div style={{ textAlign: 'center', marginBottom: 56 }}>
+              <div className="section-eyebrow">
+                <Star className="w-3 h-3" /> Real stories
+              </div>
+              <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
             </div>
-            <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
-          </div>
-          <div style={{ border: '2px dashed #e2e8f0', borderRadius: 20, padding: '56px 32px', textAlign: 'center' }}>
-            <div style={{ display: 'flex', gap: 4, justifyContent: 'center', marginBottom: 16 }}>
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="w-5 h-5" style={{ color: '#cbd5e1', fill: '#cbd5e1' }} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
+              {TESTIMONIALS.map((t) => (
+                <div key={t.author} className="testimonial-card">
+                  <p className="testimonial-quote">"{t.quote}"</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ width: 40, height: 40, borderRadius: '50%', background: t.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0 }}>{t.avatar}</div>
+                    <div>
+                      <div className="testimonial-author">{t.author}</div>
+                      <div className="testimonial-role">{t.role}</div>
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
-            <p style={{ fontSize: 15, fontWeight: 700, color: '#94a3b8', marginBottom: 6 }}>Customer reviews coming soon</p>
-            <p style={{ fontSize: 14, color: '#cbd5e1' }}>We're collecting stories from our early customers.</p>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Final CTA */}
       <section className="final-cta-bg" style={{ padding: '96px 0' }}>

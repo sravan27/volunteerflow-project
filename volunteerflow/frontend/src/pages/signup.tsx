@@ -220,8 +220,12 @@ const styles = `
 
   @media (max-width: 768px) {
     .signup-shell { grid-template-columns: 1fr; }
-    .signup-left { display: none; }
-    .signup-right { padding: 32px 24px; }
+    .signup-left { padding: 24px 24px 20px; min-height: auto; }
+    .signup-left .sp-value-list { display: none; }
+    .signup-left .sp-testimonial { display: none; }
+    .signup-left .sp-left-sub { margin-bottom: 0; font-size: 13px; }
+    .sp-left-headline { font-size: 22px; margin-bottom: 8px; }
+    .signup-right { padding: 24px; }
   }
 
   @keyframes check-pop { 0% { transform: scale(0); } 70% { transform: scale(1.1); } 100% { transform: scale(1); } }
@@ -251,6 +255,7 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [wizardSaving, setWizardSaving] = useState(false);
+  const [wizardError, setWizardError] = useState('');
   const [wizard, setWizard] = useState({
     orgName: '',
     description: '',
@@ -320,6 +325,14 @@ export default function SignupPage() {
         return;
       }
       sessionStorage.setItem('vf_token', json.data.token);
+      sessionStorage.setItem('vf_user', JSON.stringify({
+        id: json.data.user?.id ?? json.data.userId ?? null,
+        name: json.data.user?.fullName ?? `${form.firstName.trim()} ${form.lastName.trim()}`,
+        email: json.data.user?.email ?? form.email.trim(),
+        orgName: json.data.user?.orgName ?? form.orgName.trim(),
+        role: json.data.user?.role ?? 'org_admin',
+        onboardingCompleted: false,
+      }));
       setWizard((w) => ({ ...w, orgName: form.orgName.trim() }));
       setLoading(false);
       setSuccess(true);
@@ -331,6 +344,7 @@ export default function SignupPage() {
 
   const handleWizardFinish = async () => {
     setWizardSaving(true);
+    setWizardError('');
     try {
       const token = sessionStorage.getItem('vf_token');
       const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
@@ -342,9 +356,23 @@ export default function SignupPage() {
         },
         body: JSON.stringify(wizard),
       });
+      await fetch(`${base}/onboarding/complete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({}),
+      });
+      try {
+        const stored = sessionStorage.getItem('vf_user');
+        const user = stored ? JSON.parse(stored) : {};
+        sessionStorage.setItem('vf_user', JSON.stringify({ ...user, onboardingCompleted: true }));
+      } catch { /* ignore */ }
     } catch {
-      // silent fail — user can complete profile in Settings → Organization
+      setWizardError('Setup could not be saved. You can complete it in Settings.');
     } finally {
+      setWizardSaving(false);
       router.push('/');
     }
   };
@@ -540,6 +568,12 @@ export default function SignupPage() {
                   </>
                 )}
 
+                {wizardError && (
+                  <p style={{ fontSize: 13, color: '#f87171', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, padding: '10px 14px', marginTop: 16 }}>
+                    {wizardError}
+                  </p>
+                )}
+
                 {/* ── Footer: back + next/finish ── */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 24 }}>
                   <div>
@@ -595,23 +629,6 @@ export default function SignupPage() {
                       <div className="trial-badge-sub">No credit card needed · Cancel anytime</div>
                     </div>
                   </div>
-                </div>
-
-                {/* Google signup */}
-                <button className="sp-google">
-                  <svg width="18" height="18" viewBox="0 0 18 18">
-                    <path fill="#4285F4" d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
-                    <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
-                    <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/>
-                    <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
-                  </svg>
-                  Continue with Google
-                </button>
-
-                <div className="sp-divider">
-                  <div className="sp-divider-line" />
-                  <span className="sp-divider-text">or sign up with email</span>
-                  <div className="sp-divider-line" />
                 </div>
 
                 {/* Form fields */}

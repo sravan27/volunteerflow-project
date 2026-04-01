@@ -38,7 +38,7 @@ function staffSettingsRouter(pool) {
          ON CONFLICT (key) DO UPDATE
          SET value = $1::jsonb, updated_by = $2, updated_at = NOW()
          RETURNING key`,
-        [JSON.stringify(req.body.value), req.staff.id, key]
+        [JSON.stringify(req.body.value), req.staff.staffId, key]
       );
       res.json({ success: true });
     } catch (err) {

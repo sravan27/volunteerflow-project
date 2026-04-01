@@ -1,5 +1,5 @@
 'use strict';
-const { requireStaffAuth } = require('./middleware');
+const { requireStaffAuth, requirePermission } = require('./middleware');
 
 function staffHelpRouter(pool) {
   const router = require('express').Router();
@@ -18,7 +18,7 @@ function staffHelpRouter(pool) {
   });
 
   // POST / — create a new item
-  router.post('/', requireStaffAuth(pool), async (req, res) => {
+  router.post('/', requireStaffAuth(pool), requirePermission('help.manage', pool), async (req, res) => {
     try {
       const { type, title, body, category, sort_order, published, video_url } = req.body;
       if (!['faq', 'article'].includes(type)) {
@@ -49,7 +49,7 @@ function staffHelpRouter(pool) {
   });
 
   // PUT /:id — update an item (client always sends all fields)
-  router.put('/:id', requireStaffAuth(pool), async (req, res) => {
+  router.put('/:id', requireStaffAuth(pool), requirePermission('help.manage', pool), async (req, res) => {
     try {
       const { id } = req.params;
       const { type, title, body, category, sort_order, published, video_url } = req.body;
@@ -91,7 +91,7 @@ function staffHelpRouter(pool) {
   });
 
   // DELETE /:id — delete an item
-  router.delete('/:id', requireStaffAuth(pool), async (req, res) => {
+  router.delete('/:id', requireStaffAuth(pool), requirePermission('help.manage', pool), async (req, res) => {
     try {
       const result = await pool.query(
         'DELETE FROM help_content WHERE id = $1',

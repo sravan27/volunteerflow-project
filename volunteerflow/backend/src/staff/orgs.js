@@ -30,6 +30,10 @@ module.exports = function staffOrgsRouter(pool) {
         params.push(status);
         conditions.push(`u.status = $${params.length}`);
       }
+      if (rep) {
+        params.push(rep);
+        conditions.push(`u.assigned_rep = $${params.length}`);
+      }
 
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 

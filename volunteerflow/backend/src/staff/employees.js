@@ -51,6 +51,9 @@ module.exports = function staffEmployeesRouter(pool) {
       if (!email || !name || !password) {
         return res.status(400).json({ error: 'email, name, and password are required' });
       }
+      if (password.length < 12) {
+        return res.status(400).json({ error: 'Password must be at least 12 characters' });
+      }
 
       // Check email uniqueness
       const existing = await pool.query('SELECT id FROM staff_users WHERE email = $1', [email.toLowerCase()]);

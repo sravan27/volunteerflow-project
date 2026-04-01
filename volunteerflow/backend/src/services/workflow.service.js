@@ -40,13 +40,9 @@ const ACTION_HANDLERS = {
     const bodyIdx = lines.findIndex(l => l.startsWith('BODY:'));
     const body    = bodyIdx >= 0 ? lines.slice(bodyIdx + 1).join('\n').trim() : text;
 
-    const { resend } = require('../mailer');
-    await resend.emails.send({
-      from:    `${triggerData.org_name || 'VolunteerFlow'} <no-reply@volunteerflow.us>`,
-      to:      vol.email,
-      subject,
-      text:    body,
-    });
+    const { sendEmail, buildFrom } = require('../mailer');
+    const emailFrom = buildFrom({ org_name: triggerData.org_name || 'VolunteerFlow' });
+    await sendEmail(vol.email, subject, body, emailFrom);
     return { sent_to: vol.email };
   },
 
@@ -61,8 +57,8 @@ const ACTION_HANDLERS = {
     const message = (config.message || 'Hi {{name}}, you have a message from your organization.')
       .replace('{{name}}', vol.first_name);
 
-    const twilio = require('twilio')(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
-    await twilio.messages.create({ to: vol.phone, from: process.env.TWILIO_FROM, body: message });
+    const { sendSms } = require('../mailer');
+    await sendSms(vol.phone, message);
     return { sent_to: vol.phone };
   },
 

@@ -142,7 +142,11 @@ function staffSupportRouter(pool) {
         if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
         const org = orgResult.rows[0];
 
-        const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+        const JWT_SECRET = process.env.JWT_SECRET;
+        if (!JWT_SECRET) {
+          console.error('[staff/support] JWT_SECRET is not configured');
+          return res.status(500).json({ error: 'Server configuration error' });
+        }
         const orgToken = jwt.sign(
           { sub: org.id, email: org.email, fullName: org.full_name, role: org.role, _supportImpersonation: true, _supportSessionId: supportSessionId },
           JWT_SECRET,

@@ -5,7 +5,17 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node src/index.js"
+    "dev": "node src/index.js",
+    "test": "jest --forceExit --runInBand",
+    "test:watch": "jest --watch --runInBand",
+    "test:coverage": "jest --coverage --forceExit --runInBand"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/src/__tests__/**/*.test.js"
+    ],
+    "testTimeout": 15000
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.99.3",
@@ -21,6 +31,10 @@
     "stripe": "^20.4.1",
     "twilio": "^5.4.0",
     "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.2.2"
   },
   "engines": {
     "node": ">=18.0.0"

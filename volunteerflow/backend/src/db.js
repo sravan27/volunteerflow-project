@@ -8,7 +8,12 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 20,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 3_000,
+});
 
 pool.on('error', (err) => {
   console.error('[DB] Unexpected client error:', err.message);
@@ -1905,6 +1910,26 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       WHERE m.course_ids IS NOT NULL AND JSONB_ARRAY_LENGTH(m.course_ids) > 0
       ON CONFLICT (module_id, course_id) DO NOTHING
     `);
+
+    // ── Security columns (invite tokens, email verification, password reset, lockout) ─
+    // volunteers: portal invite token (one-time, required to call setup-password)
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_token    TEXT`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_expires  TIMESTAMPTZ`);
+    // volunteers: account lockout for portal login
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS login_attempts         INTEGER NOT NULL DEFAULT 0`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS locked_until           TIMESTAMPTZ`);
+    // users: email verification
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified              BOOLEAN NOT NULL DEFAULT false`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verification_token    TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verification_expires  TIMESTAMPTZ`);
+    // users: password reset
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token        TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_expires      TIMESTAMPTZ`);
+    // users: account lockout
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS login_attempts              INTEGER NOT NULL DEFAULT 0`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until               TIMESTAMPTZ`);
+    // Treat all existing users as verified (backfill) so current users aren't locked out
+    await client.query(`UPDATE users SET email_verified = true WHERE email_verified = false`);
 
     // ── Materialized view refresh (nightly via pg_cron if extension is present) ─
     await client.query(`

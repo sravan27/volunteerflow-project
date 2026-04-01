@@ -566,6 +566,8 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [unverified, setUnverified] = useState(false);
 
   const validate = (): FormErrors => {
     const e: FormErrors = {};
@@ -580,6 +582,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
     setErrors(e);
     if (Object.keys(e).length) return;
     setLoading(true);
+    setUnverified(false);
     try {
       const data = await api.post<{ token: string; user: { email: string; fullName: string; orgName: string; role: string } }>(
         '/auth/login', { email, password }
@@ -588,10 +591,31 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
       sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName, onboardingCompleted: (data.user as any).onboardingCompleted ?? true }));
       onSuccess();
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Login failed. Please try again.';
-      setErrors({ general: msg });
+      if (err instanceof ApiError && err.message === 'email_not_verified') {
+        setUnverified(true);
+      } else {
+        const msg = err instanceof ApiError ? err.message : 'Login failed. Please try again.';
+        setErrors({ general: msg });
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email) {
+      setErrors({ email: 'Enter your email above first.' });
+      return;
+    }
+    setForgotLoading(true);
+    setForgotMsg('');
+    try {
+      await api.post('/auth/forgot-password', { email });
+      setForgotMsg('If that email exists, a reset link is on its way.');
+    } catch {
+      setForgotMsg('Could not send reset email. Try again.');
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -633,7 +657,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
           <div className="auth-form-group">
             <div className="forgot-row">
               <label className="auth-form-label" style={{ margin: 0 }}>Password</label>
-              <button className="forgot-link" type="button" onClick={() => setForgotMsg('Check your email for a password reset link.')}>Forgot password?</button>
+              <button className="forgot-link" type="button" onClick={handleForgotPassword} disabled={forgotLoading}>{forgotLoading ? 'Sending…' : 'Forgot password?'}</button>
             </div>
             {forgotMsg && <p role="status" className="auth-field-hint" style={{ color: 'var(--success-600, #16a34a)', fontSize: 12, marginBottom: 4 }}>{forgotMsg}</p>}
             <div className="auth-input-wrap">
@@ -660,6 +684,15 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
             </label>
           </div>
           {errors.general && <div className="auth-field-error" style={{ marginBottom: 12 }}>{errors.general}</div>}
+          {unverified && (
+            <div style={{ fontSize: 13, background: '#fefce8', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 14px', marginBottom: 12, color: '#92400e', lineHeight: 1.5 }}>
+              Please verify your email before signing in.{' '}
+              <button type="button" style={{ background: 'none', border: 'none', color: '#d97706', fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 13, textDecoration: 'underline' }}
+                onClick={() => api.post('/auth/resend-verification', { email }).then(() => setForgotMsg('Verification email resent!')).catch(() => {})}>
+                Resend verification email
+              </button>
+            </div>
+          )}
           <button className="auth-btn-primary" type="button" onClick={handleSubmit} disabled={loading}>
             {loading ? "Signing in…" : "Sign In →"}
           </button>

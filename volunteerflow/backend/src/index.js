@@ -16,6 +16,26 @@ const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail } = require('./mail
 const createStaffRouter = require('./staff/index');
 const createAuthRouter  = require('./routes/auth');
 
+// ── Startup secret validation ─────────────────────────────────────────────────
+// Fail fast if required secrets are missing rather than discovering them at runtime.
+(function validateSecrets() {
+  const REQUIRED = ['DATABASE_URL', 'JWT_SECRET', 'STAFF_JWT_SECRET'];
+  const missing = REQUIRED.filter(k => !process.env[k]);
+  if (missing.length) {
+    console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
+    console.error('Set these in your .env file and restart the server.');
+    process.exit(1);
+  }
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) {
+    console.error('FATAL: JWT_SECRET must be at least 32 characters long.');
+    process.exit(1);
+  }
+  if (process.env.STAFF_JWT_SECRET && process.env.STAFF_JWT_SECRET.length < 32) {
+    console.error('FATAL: STAFF_JWT_SECRET must be at least 32 characters long.');
+    process.exit(1);
+  }
+}());
+
 // ── Supabase Storage client ───────────────────────────────────────────────────
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
@@ -72,8 +92,13 @@ const PAYPAL_API_BASE      = process.env.NODE_ENV === 'production'
   ? 'https://api-m.paypal.com'
   : 'https://api-m.sandbox.paypal.com';
 
-/** Exchange client credentials for a short-lived PayPal access token. */
+// Module-level PayPal token cache — tokens are valid for ~9 hours; refresh 5 min early.
+let _ppToken = null;
+let _ppTokenExp = 0;
+
+/** Exchange client credentials for a short-lived PayPal access token (cached). */
 async function getPayPalAccessToken() {
+  if (_ppToken && Date.now() < _ppTokenExp) return _ppToken;
   const res = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
     method: 'POST',
     headers: {
@@ -84,7 +109,9 @@ async function getPayPalAccessToken() {
   });
   if (!res.ok) throw new Error(`PayPal OAuth failed: ${res.status}`);
   const data = await res.json();
-  return data.access_token;
+  _ppToken    = data.access_token;
+  _ppTokenExp = Date.now() + ((data.expires_in || 32400) - 300) * 1000; // expire 5 min early
+  return _ppToken;
 }
 
 /** Fetch and validate a PayPal subscription. Returns the subscription object. */
@@ -125,9 +152,16 @@ if (!process.env.STAFF_JWT_SECRET || process.env.STAFF_JWT_SECRET.length < 32) {
 // Required so req.ip reflects the real client IP, not the proxy IP,
 // which is critical for rate limiting to work correctly in production.
 app.set('trust proxy', 1);
-app.use(helmet());
+app.use(helmet({ hsts: { maxAge: 31536000, includeSubDomains: true } }));
+
+// In production CORS_ORIGIN must be explicitly set — fail hard rather than silently allow all origins.
+if (NODE_ENV === 'production' && !process.env.CORS_ORIGIN) {
+  console.error('FATAL: CORS_ORIGIN must be set in production.');
+  process.exit(1);
+}
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' }));
-app.use(express.json({ limit: '10mb', verify: (req, _res, buf) => { req.rawBody = buf; } })); // org logos stored as base64 need extra headroom; rawBody needed for Stripe webhook sig verification
+
+app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 // ===== RATE LIMITING =====
 const generalLimiter = rateLimit({
@@ -164,9 +198,28 @@ app.use('/api/folders',         (req, res, next) => req.method !== 'GET' ? write
 app.use('/api/files',           (req, res, next) => req.method !== 'GET' ? writeLimiter(req, res, next) : next());
 app.use('/api/training',        (req, res, next) => req.method !== 'GET' ? writeLimiter(req, res, next) : next());
 
-// Request logger
-app.use((req, _res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+// ── Structured request logger ─────────────────────────────────────────────────
+// Attaches a short request ID to every request, then logs method, path, status,
+// and latency once the response finishes. Log lines are JSON so aggregators
+// (Datadog, Papertrail, Railway logs) can parse and filter structured fields.
+app.use((req, res, next) => {
+  req.id = req.headers['x-request-id'] || crypto.randomBytes(6).toString('hex');
+  res.setHeader('x-request-id', req.id);
+  const started = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - started;
+    const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+    // eslint-disable-next-line no-console
+    console[level](JSON.stringify({
+      ts:     new Date().toISOString(),
+      reqId:  req.id,
+      method: req.method,
+      path:   req.path,
+      status: res.statusCode,
+      ms,
+      ip:     (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim(),
+    }));
+  });
   next();
 });
 
@@ -180,7 +233,7 @@ function parseIntParam(value, fallback, min = 1, max = Infinity) {
   return n;
 }
 function generateId() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  return crypto.randomUUID();
 }
 
 // ─── Milestone definitions ────────────────────────────────────────────────────
@@ -284,7 +337,7 @@ async function checkAndAwardMilestones(pool, orgId, volunteerId) {
         await pool.query(
           `INSERT INTO issued_badges (id, org_id, badge_type_id, volunteer_id, volunteer_name, issued_by_id, issued_by_name, note)
            VALUES ($1,$2,$3,$4,$5,'system','VolunteerFlow',$6)`,
-          [`ib_sys_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, orgId, badgeTypeId, volunteerId, volName, `Milestone: ${def.name}`]
+          [crypto.randomUUID(), orgId, badgeTypeId, volunteerId, volName, `Milestone: ${def.name}`]
         );
       }
     }
@@ -314,7 +367,7 @@ function logAudit({ req, category, verb, resource, detail = '' }) {
   const ip       = req
     ? (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim()
     : '';
-  const id = `aud_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  const id = crypto.randomUUID();
   pool.query(
     `INSERT INTO audit_logs (id, org_id, user_id, user_name, user_role, category, verb, resource, detail, ip)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -707,6 +760,16 @@ app.put('/api/billing/plan', requireAuth, async (req, res) => {
     const { plan, billingCycle } = req.body;
     if (!VALID_PLANS.includes(plan)) return res.status(400).json({ success: false, error: 'Invalid plan' });
     if (!VALID_CYCLES.includes(billingCycle)) return res.status(400).json({ success: false, error: 'Invalid billing cycle' });
+
+    // Paid plan upgrades must go through a payment provider (Stripe/PayPal checkout).
+    // This endpoint only permits the discover (free) plan or downgrade to it.
+    if (plan !== 'discover') {
+      return res.status(403).json({
+        success: false,
+        error: 'Paid plan changes must be made through the billing checkout flow',
+      });
+    }
+
     await pool.query(
       'UPDATE users SET plan = $1, billing_cycle = $2, plan_updated_at = NOW() WHERE id = $3',
       [plan, billingCycle, req.user.sub]
@@ -762,6 +825,8 @@ app.post('/api/billing/stripe/checkout', requireAuth, async (req, res) => {
       success_url: `${FRONTEND_URL}/settings?tab=billing&stripe=success`,
       cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
       metadata:    { userId: req.user.sub, plan, billingCycle },
+    }, {
+      idempotencyKey: `checkout-${req.user.sub}-${plan}-${billingCycle}`,
     });
     res.json({ success: true, data: { url: session.url } });
   } catch (err) {
@@ -807,24 +872,58 @@ app.post('/api/billing/stripe/webhook', async (req, res) => {
         const s = event.data.object;
         if (s.mode === 'subscription' && s.subscription) {
           const { plan, billingCycle } = s.metadata || {};
+          const newPlan        = plan        && VALID_PLANS.includes(plan)        ? plan        : null;
+          const newCycle       = billingCycle && VALID_CYCLES.includes(billingCycle) ? billingCycle : null;
           await pool.query(
-            `UPDATE users SET stripe_subscription_id = $1, subscription_status = 'active',
-             billing_provider = 'stripe', plan_updated_at = NOW() WHERE stripe_customer_id = $2`,
-            [s.subscription, s.customer]
+            `UPDATE users SET
+               stripe_subscription_id = $1,
+               subscription_status    = 'active',
+               billing_provider       = 'stripe',
+               plan_updated_at        = NOW(),
+               plan                   = COALESCE($3, plan),
+               billing_cycle          = COALESCE($4, billing_cycle)
+             WHERE stripe_customer_id = $2`,
+            [s.subscription, s.customer, newPlan, newCycle]
           );
-          if (plan && VALID_PLANS.includes(plan))
-            await pool.query('UPDATE users SET plan = $1 WHERE stripe_customer_id = $2', [plan, s.customer]);
-          if (billingCycle && VALID_CYCLES.includes(billingCycle))
-            await pool.query('UPDATE users SET billing_cycle = $1 WHERE stripe_customer_id = $2', [billingCycle, s.customer]);
         }
         break;
       }
       case 'customer.subscription.updated': {
         const sub = event.data.object;
-        const status = sub.status === 'active' ? 'active' : sub.status === 'past_due' ? 'past_due' : 'canceled';
+        // Map all Stripe subscription statuses explicitly; unknown statuses stay as-is.
+        const STRIPE_STATUS_MAP = {
+          active:              'active',
+          trialing:            'trialing',
+          past_due:            'past_due',
+          unpaid:              'past_due',
+          incomplete:          'incomplete',
+          incomplete_expired:  'canceled',
+          paused:              'paused',
+          canceled:            'canceled',
+        };
+        const mappedStatus = STRIPE_STATUS_MAP[sub.status] ?? sub.status;
+        // Sync plan and billing_cycle from the subscription's first item price metadata if available.
+        const item      = sub.items?.data?.[0];
+        const priceId   = item?.price?.id;
+        const interval  = item?.price?.recurring?.interval; // 'month' | 'year'
+        const newCycle  = interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null;
+        // Reverse-lookup plan from configured price IDs
+        let newPlan = null;
+        if (priceId) {
+          outer: for (const [plan, cycles] of Object.entries(STRIPE_PRICE_IDS)) {
+            for (const [cycle, pid] of Object.entries(cycles)) {
+              if (pid === priceId) { newPlan = plan; break outer; }
+            }
+          }
+        }
         await pool.query(
-          `UPDATE users SET stripe_subscription_id = $1, subscription_status = $2 WHERE stripe_customer_id = $3`,
-          [sub.id, status, sub.customer]
+          `UPDATE users SET
+             stripe_subscription_id = $1,
+             subscription_status    = $2,
+             plan                   = COALESCE($4, plan),
+             billing_cycle          = COALESCE($5, billing_cycle)
+           WHERE stripe_customer_id = $3`,
+          [sub.id, mappedStatus, sub.customer, newPlan, newCycle]
         );
         break;
       }
@@ -833,6 +932,15 @@ app.post('/api/billing/stripe/webhook', async (req, res) => {
         await pool.query(
           `UPDATE users SET subscription_status = 'canceled', stripe_subscription_id = NULL WHERE stripe_customer_id = $1`,
           [sub.customer]
+        );
+        break;
+      }
+      case 'invoice.payment_failed': {
+        const inv = event.data.object;
+        if (!inv.subscription) break;
+        await pool.query(
+          `UPDATE users SET subscription_status = 'past_due' WHERE stripe_customer_id = $1`,
+          [inv.customer]
         );
         break;
       }
@@ -854,7 +962,9 @@ app.post('/api/billing/stripe/webhook', async (req, res) => {
       }
     }
   } catch (err) {
+    // Return 500 so Stripe retries the event instead of silently losing it.
     console.error('Stripe webhook processing error:', err.message);
+    return res.status(500).json({ error: 'Webhook handler failed' });
   }
   res.json({ received: true });
 });
@@ -888,12 +998,16 @@ app.post('/api/billing/paypal/activate', requireAuth, async (req, res) => {
     }
 
     await pool.query(
-      `UPDATE users SET paypal_subscription_id = $1, subscription_status = 'active', billing_provider = 'paypal',
-       plan_updated_at = NOW() WHERE id = $2`,
-      [subscriptionId, req.user.sub]
+      `UPDATE users SET
+         paypal_subscription_id = $1,
+         subscription_status    = 'active',
+         billing_provider       = 'paypal',
+         plan_updated_at        = NOW(),
+         plan                   = $3,
+         billing_cycle          = $4
+       WHERE id = $2`,
+      [subscriptionId, req.user.sub, plan, billingCycle]
     );
-    await pool.query('UPDATE users SET plan = $1 WHERE id = $2', [plan, req.user.sub]);
-    await pool.query('UPDATE users SET billing_cycle = $1 WHERE id = $2', [billingCycle, req.user.sub]);
     logAudit({ req, category: 'billing', verb: 'subscribe', resource: 'PayPal', detail: `${plan} (${billingCycle})` });
     res.json({ success: true });
   } catch (err) {
@@ -925,10 +1039,11 @@ app.post('/api/billing/paypal/webhook', async (req, res) => {
       }),
     });
     const { verification_status } = await verifyRes.json();
-    if (verification_status !== 'SUCCESS') return res.sendStatus(401);
+    // Return 500 (not 401) so PayPal retries — PayPal only retries on 5xx responses.
+    if (verification_status !== 'SUCCESS') return res.sendStatus(500);
   } catch (verifyErr) {
     console.error('PayPal webhook verification error:', verifyErr.message);
-    return res.sendStatus(401);
+    return res.sendStatus(500);
   }
   try {
     const { event_type, resource } = req.body;
@@ -936,12 +1051,26 @@ app.post('/api/billing/paypal/webhook', async (req, res) => {
 
     switch (event_type) {
       case 'BILLING.SUBSCRIPTION.ACTIVATED':
-      case 'BILLING.SUBSCRIPTION.UPDATED':
         await pool.query(
           `UPDATE users SET subscription_status = 'active' WHERE paypal_subscription_id = $1`,
           [resource.id]
         );
         break;
+      case 'BILLING.SUBSCRIPTION.UPDATED': {
+        // Reflect the actual PayPal subscription status rather than always setting active.
+        const PAYPAL_STATUS_MAP = {
+          ACTIVE:    'active',
+          SUSPENDED: 'past_due',
+          CANCELLED: 'canceled',
+          EXPIRED:   'canceled',
+        };
+        const ppStatus = PAYPAL_STATUS_MAP[resource.status] ?? 'active';
+        await pool.query(
+          `UPDATE users SET subscription_status = $1 WHERE paypal_subscription_id = $2`,
+          [ppStatus, resource.id]
+        );
+        break;
+      }
       case 'BILLING.SUBSCRIPTION.CANCELLED':
       case 'BILLING.SUBSCRIPTION.EXPIRED':
         await pool.query(
@@ -967,7 +1096,9 @@ app.post('/api/billing/paypal/webhook', async (req, res) => {
         break;
     }
   } catch (err) {
+    // Return 500 so PayPal retries the event instead of silently losing it.
     console.error('PayPal webhook processing error:', err.message);
+    return res.status(500).json({ error: 'Webhook handler failed' });
   }
   res.json({ received: true });
 });
@@ -1123,28 +1254,34 @@ app.delete('/api/data/applications', requireAuth, async (req, res) => {
 
 // Danger zone: wipe entire org data
 app.delete('/api/data/account', requireAuth, async (req, res) => {
+  const client = await pool.connect();
   try {
-    await pool.query('DELETE FROM applications WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM events WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM volunteers WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM members WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM employees WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM files WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM folders WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM training_completions WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM training_assignments WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM training_courses WHERE org_id = $1', [req.orgId]);
-    await pool.query('DELETE FROM invoices WHERE user_id = $1', [req.user.sub]);
-    await pool.query(`UPDATE users SET plan = 'discover', billing_cycle = 'monthly', plan_updated_at = NOW(),
+    await client.query('BEGIN');
+    await client.query('DELETE FROM applications WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM events WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM volunteers WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM members WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM employees WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM files WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM folders WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM training_completions WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM training_assignments WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM training_courses WHERE org_id = $1', [req.orgId]);
+    await client.query('DELETE FROM invoices WHERE user_id = $1', [req.user.sub]);
+    await client.query(`UPDATE users SET plan = 'discover', billing_cycle = 'monthly', plan_updated_at = NOW(),
       stripe_subscription_id = NULL, paypal_subscription_id = NULL, subscription_status = NULL, billing_provider = NULL
       WHERE id = $1`, [req.user.sub]);
-    await pool.query(`UPDATE org_settings SET org_name='', org_email='', phone='', address='', description='',
+    await client.query(`UPDATE org_settings SET org_name='', org_email='', phone='', address='', description='',
       logo_url='', logo_base64='', tax_id='', portal_name='', portal_subdomain='', welcome_heading='', welcome_subtext='', footer_text='' WHERE id=$1`, [req.orgId]);
+    await client.query('COMMIT');
     logAudit({ req, category: 'data', verb: 'delete', resource: 'Organization', detail: 'Full org wipe' });
     res.json({ success: true });
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error('DELETE /api/data/account error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to delete organization data' });
+  } finally {
+    client.release();
   }
 });
 
@@ -1361,7 +1498,7 @@ app.delete('/api/volunteers/:id', requireAuth, async (req, res) => {
 
 // ===== HOURS LOG =====
 
-app.get('/api/hours', requireAuth, async (req, res) => {
+app.get('/api/hours', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { from, to, volunteer_id, event_id, status } = req.query;
     const conditions = ['h.org_id = $1'];
@@ -1398,76 +1535,109 @@ app.get('/api/hours', requireAuth, async (req, res) => {
       WHERE ${conditions.join(' AND ')}
       ORDER BY h.date DESC, h.created_at DESC
     `, params);
-    res.json({ hours: rows });
+    res.json({ success: true, data: rows });
   } catch (err) {
     console.error('GET /api/hours error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch hours' });
   }
 });
 
-app.post('/api/hours', requireAuth, async (req, res) => {
+const HOURS_STATUSES = ['pending', 'confirmed', 'rejected'];
+
+app.post('/api/hours', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { volunteer_id, event_id, date, hours_logged, check_in, check_out, status, notes } = req.body;
-    if (!volunteer_id || !date || !hours_logged) {
+    if (!volunteer_id || !date || hours_logged === undefined || hours_logged === null) {
       return res.status(400).json({ success: false, error: 'volunteer_id, date, and hours_logged are required' });
     }
-    const id = `h_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const hoursVal = parseFloat(hours_logged);
+    if (isNaN(hoursVal) || hoursVal <= 0) {
+      return res.status(400).json({ success: false, error: 'hours_logged must be a positive number' });
+    }
+    if (status && !HOURS_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, error: `status must be one of: ${HOURS_STATUSES.join(', ')}` });
+    }
+    const entryDate = new Date(date);
+    const now = new Date();
+    if (isNaN(entryDate.getTime())) {
+      return res.status(400).json({ success: false, error: 'date must be a valid date' });
+    }
+    if (entryDate > now) {
+      return res.status(400).json({ success: false, error: 'date cannot be in the future' });
+    }
+    const oneYearAgo = new Date(now);
+    oneYearAgo.setFullYear(now.getFullYear() - 1);
+    if (entryDate < oneYearAgo) {
+      return res.status(400).json({ success: false, error: 'date cannot be more than 12 months in the past' });
+    }
+    const id = crypto.randomUUID();
     const { rows } = await pool.query(`
       INSERT INTO volunteer_hours_log (id, org_id, volunteer_id, event_id, date, hours_logged, check_in, check_out, status, notes)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       RETURNING *
-    `, [id, req.orgId, volunteer_id, event_id || null, date, hours_logged, check_in || '', check_out || '', status || 'confirmed', notes || '']);
+    `, [id, req.orgId, volunteer_id, event_id || null, date, hoursVal, check_in || '', check_out || '', status || 'confirmed', notes || '']);
 
     // Update volunteer aggregate
     await pool.query(
       'UPDATE volunteers SET hours_contributed = hours_contributed + $1 WHERE id = $2 AND org_id = $3',
-      [parseFloat(hours_logged), volunteer_id, req.orgId]
+      [hoursVal, volunteer_id, req.orgId]
     );
-    checkAndAwardMilestones(pool, req.orgId, volunteer_id).catch(() => {});
+    // Non-blocking: milestone check and webhooks must not block the response
+    setImmediate(() => checkAndAwardMilestones(pool, req.orgId, volunteer_id).catch(() => {}));
     if ((status || 'confirmed') === 'confirmed') {
       fireWebhooks(pool, req.orgId, 'hours.approved', rows[0]).catch(() => {});
       fireChatNotifications(pool, req.orgId, 'hours.approved', rows[0]).catch(() => {});
       fireQboBillSync(pool, req.orgId, rows[0]).catch(() => {});
     }
-    res.json({ success: true, entry: rows[0] });
+    res.json({ success: true, data: rows[0] });
   } catch (err) {
     console.error('POST /api/hours error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to log hours' });
   }
 });
 
-app.put('/api/hours/:id', requireAuth, async (req, res) => {
+app.put('/api/hours/:id', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { event_id, date, hours_logged, check_in, check_out, status, notes } = req.body;
+    if (hours_logged !== undefined) {
+      const hoursVal = parseFloat(hours_logged);
+      if (isNaN(hoursVal) || hoursVal <= 0) {
+        return res.status(400).json({ success: false, error: 'hours_logged must be a positive number' });
+      }
+    }
+    if (status && !HOURS_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, error: `status must be one of: ${HOURS_STATUSES.join(', ')}` });
+    }
     const { rows: old } = await pool.query(
       'SELECT hours_logged, volunteer_id FROM volunteer_hours_log WHERE id = $1 AND org_id = $2',
       [req.params.id, req.orgId]
     );
     if (!old.length) return res.status(404).json({ success: false, error: 'Entry not found' });
 
+    const hoursVal = hours_logged !== undefined ? parseFloat(hours_logged) : parseFloat(old[0].hours_logged);
     const { rows } = await pool.query(`
       UPDATE volunteer_hours_log SET
         event_id=$1, date=$2, hours_logged=$3, check_in=$4, check_out=$5, status=$6, notes=$7
       WHERE id=$8 AND org_id=$9 RETURNING *
-    `, [event_id || null, date, hours_logged, check_in || '', check_out || '', status || 'confirmed', notes || '', req.params.id, req.orgId]);
+    `, [event_id || null, date, hoursVal, check_in || '', check_out || '', status || 'confirmed', notes || '', req.params.id, req.orgId]);
 
     // Adjust volunteer aggregate
-    const diff = parseFloat(hours_logged) - parseFloat(old[0].hours_logged);
+    const diff = hoursVal - parseFloat(old[0].hours_logged);
     if (diff !== 0) {
       await pool.query(
         'UPDATE volunteers SET hours_contributed = GREATEST(0, hours_contributed + $1) WHERE id = $2 AND org_id = $3',
         [diff, old[0].volunteer_id, req.orgId]
       );
-      checkAndAwardMilestones(pool, req.orgId, old[0].volunteer_id).catch(() => {});
+      setImmediate(() => checkAndAwardMilestones(pool, req.orgId, old[0].volunteer_id).catch(() => {}));
     }
-    res.json({ success: true, entry: rows[0] });
+    res.json({ success: true, data: rows[0] });
   } catch (err) {
     console.error('PUT /api/hours/:id error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to update hours entry' });
   }
 });
 
-app.delete('/api/hours/:id', requireAuth, async (req, res) => {
+app.delete('/api/hours/:id', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       'DELETE FROM volunteer_hours_log WHERE id = $1 AND org_id = $2 RETURNING volunteer_id, hours_logged',
@@ -1486,7 +1656,7 @@ app.delete('/api/hours/:id', requireAuth, async (req, res) => {
 });
 
 // Grant report — aggregated hours summary for a date range
-app.get('/api/hours/report', requireAuth, async (req, res) => {
+app.get('/api/hours/report', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { from, to } = req.query;
     const conditions = ['h.org_id = $1', "h.status = 'confirmed'"];
@@ -1750,14 +1920,15 @@ app.patch('/api/report-schedules/:id', requireAuth, async (req, res) => {
 
 app.delete('/api/report-schedules/:id', requireAuth, async (req, res) => {
   try {
-    await pool.query(
+    const { rowCount } = await pool.query(
       'DELETE FROM report_schedules WHERE id = $1 AND org_id = $2',
       [req.params.id, req.orgId]
     );
-    res.json({ ok: true });
+    if (!rowCount) return res.status(404).json({ success: false, error: 'Schedule not found' });
+    res.json({ success: true });
   } catch (err) {
     console.error('DELETE /api/report-schedules/:id error:', err.message);
-    res.status(500).json({ error: 'Failed to delete schedule' });
+    res.status(500).json({ success: false, error: 'Failed to delete schedule' });
   }
 });
 
@@ -1897,7 +2068,7 @@ async function handleBgcAutoActions(pool, orgId, volunteerId, status, provider) 
 }
 
 // ── List BGC status across all volunteers ─────────────────────────────────────
-app.get('/api/background-checks', requireAuth, async (req, res) => {
+app.get('/api/background-checks', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { status, provider } = req.query;
     const conditions = ['v.org_id = $1',
@@ -1931,7 +2102,7 @@ app.get('/api/background-checks', requireAuth, async (req, res) => {
 });
 
 // ── Initiate a background check invite (Checkr or Sterling) ──────────────────
-app.post('/api/background-checks/invite', requireAuth, async (req, res) => {
+app.post('/api/background-checks/invite', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { volunteerId, packageOverride } = req.body;
     if (!volunteerId) return res.status(400).json({ success: false, error: 'volunteerId required' });
@@ -2020,7 +2191,7 @@ app.post('/api/background-checks/invite', requireAuth, async (req, res) => {
 });
 
 // ── Get background check status for a volunteer ───────────────────────────────
-app.get('/api/background-checks/:volunteerId', requireAuth, async (req, res) => {
+app.get('/api/background-checks/:volunteerId', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT checkr_candidate_id, checkr_report_id, checkr_status, checkr_report_url,
@@ -2039,7 +2210,7 @@ app.get('/api/background-checks/:volunteerId', requireAuth, async (req, res) => 
 });
 
 // ── On-demand refresh — pull latest from provider API ────────────────────────
-app.post('/api/background-checks/:volunteerId/refresh', requireAuth, async (req, res) => {
+app.post('/api/background-checks/:volunteerId/refresh', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { rows: volRows } = await pool.query(
       `SELECT checkr_candidate_id, checkr_report_id, checkr_status,
@@ -2278,7 +2449,7 @@ app.post('/api/integrations/bgc/test', requireAuth, writeLimiter, async (req, re
 });
 
 // ── Live package catalog from the active provider ─────────────────────────────
-app.get('/api/background-checks/packages', requireAuth, async (req, res) => {
+app.get('/api/background-checks/packages', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
@@ -2318,7 +2489,7 @@ app.get('/api/background-checks/packages', requireAuth, async (req, res) => {
 });
 
 // ── Expiring background checks ────────────────────────────────────────────────
-app.get('/api/background-checks/expiring', requireAuth, async (req, res) => {
+app.get('/api/background-checks/expiring', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const days = Math.min(parseInt(req.query.days) || 30, 365);
     const { rows: settingsRows } = await pool.query(
@@ -2353,7 +2524,7 @@ app.get('/api/background-checks/expiring', requireAuth, async (req, res) => {
 });
 
 // ── Full report details from provider ─────────────────────────────────────────
-app.get('/api/background-checks/:volunteerId/report', requireAuth, async (req, res) => {
+app.get('/api/background-checks/:volunteerId/report', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const { rows: volRows } = await pool.query(
       `SELECT checkr_candidate_id, checkr_report_id, checkr_status,
@@ -2400,7 +2571,7 @@ app.get('/api/background-checks/:volunteerId/report', requireAuth, async (req, r
 });
 
 // ── BGC run history for a volunteer ───────────────────────────────────────────
-app.get('/api/background-checks/:volunteerId/history', requireAuth, async (req, res) => {
+app.get('/api/background-checks/:volunteerId/history', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     // Verify org access
     const { rows: volRows } = await pool.query(
@@ -2424,7 +2595,7 @@ app.get('/api/background-checks/:volunteerId/history', requireAuth, async (req, 
 });
 
 // ── Bulk invite — send background checks to multiple volunteers ───────────────
-app.post('/api/background-checks/bulk-invite', requireAuth, writeLimiter, async (req, res) => {
+app.post('/api/background-checks/bulk-invite', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
   try {
     const { volunteerIds, packageOverride } = req.body;
     if (!Array.isArray(volunteerIds) || volunteerIds.length === 0) {
@@ -2510,7 +2681,7 @@ app.post('/api/background-checks/bulk-invite', requireAuth, writeLimiter, async 
 });
 
 // ── Re-run — clear existing data and send a fresh invitation ─────────────────
-app.post('/api/background-checks/:volunteerId/rerun', requireAuth, writeLimiter, async (req, res) => {
+app.post('/api/background-checks/:volunteerId/rerun', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
   try {
     const { packageOverride } = req.body;
     // Clear previous BGC data from the volunteer row, then delegate to invite logic
@@ -2586,7 +2757,7 @@ app.post('/api/background-checks/:volunteerId/rerun', requireAuth, writeLimiter,
 
 // ── Adverse action workflow (FCRA compliance) ─────────────────────────────────
 // Pre-adverse: must be sent before taking adverse action; starts the 5-business-day window
-app.post('/api/background-checks/:volunteerId/adverse-action/pre', requireAuth, writeLimiter, async (req, res) => {
+app.post('/api/background-checks/:volunteerId/adverse-action/pre', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
   try {
     const { rows: volRows } = await pool.query(
       `SELECT first_name, last_name, email, checkr_candidate_id, checkr_report_id,
@@ -2632,7 +2803,7 @@ app.post('/api/background-checks/:volunteerId/adverse-action/pre', requireAuth, 
 });
 
 // Final adverse action: sent after 5-business-day waiting period
-app.post('/api/background-checks/:volunteerId/adverse-action/final', requireAuth, writeLimiter, async (req, res) => {
+app.post('/api/background-checks/:volunteerId/adverse-action/final', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
   try {
     const { rows: volRows } = await pool.query(
       `SELECT first_name, last_name, email, checkr_candidate_id, checkr_report_id,
@@ -2678,7 +2849,7 @@ app.post('/api/background-checks/:volunteerId/adverse-action/final', requireAuth
 
 // ===== PROGRAMS CRUD =====
 
-app.get('/api/programs', requireAuth, async (req, res) => {
+app.get('/api/programs', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT p.*,
@@ -2718,7 +2889,7 @@ app.get('/api/programs', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/programs', requireAuth, writeLimiter, async (req, res) => {
+app.post('/api/programs', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   try {
     const { name, description = '', color = '#6366f1', icon = '📁', managerUserId = null } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ success: false, error: 'name is required' });
@@ -2740,7 +2911,7 @@ app.post('/api/programs', requireAuth, writeLimiter, async (req, res) => {
   }
 });
 
-app.put('/api/programs/:id', requireAuth, writeLimiter, async (req, res) => {
+app.put('/api/programs/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   try {
     const { name, description, color, icon, managerUserId, isActive } = req.body;
     const existing = await pool.query('SELECT * FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
@@ -2772,7 +2943,7 @@ app.put('/api/programs/:id', requireAuth, writeLimiter, async (req, res) => {
   }
 });
 
-app.delete('/api/programs/:id', requireAuth, writeLimiter, async (req, res) => {
+app.delete('/api/programs/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   try {
     const existing = await pool.query('SELECT name, manager_user_id FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     if (!existing.rows.length) return res.status(404).json({ success: false, error: 'Not found' });
@@ -4118,7 +4289,7 @@ app.post('/api/training/assignments', requireAuth, writeLimiter, async (req, res
     const created = [];
     for (const person of people) {
       const personType = (typeof person.type === 'string' && person.type.trim()) ? person.type.trim() : 'volunteer';
-      const id = Math.random().toString(36).slice(2, 10);
+      const id = crypto.randomUUID();
       const { rows } = await pool.query(
         `INSERT INTO training_assignments (id, org_id, course_id, person_id, person_name, person_type, due_date)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -4541,10 +4712,14 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
         const ecPhone        = (sub.answers && sub.answers.emergency_contact_phone)        ? String(sub.answers.emergency_contact_phone).trim()        : '';
         const ecRelationship = (sub.answers && sub.answers.emergency_contact_relationship) ? String(sub.answers.emergency_contact_relationship).trim() : '';
         const referredBy     = (sub.answers && sub.answers.referred_by)                   ? String(sub.answers.referred_by).trim()                    : null;
+        // Generate a one-time portal invite token (required by setup-password to prevent account takeover)
+        const portalInviteToken   = crypto.randomBytes(32).toString('hex');
+        const portalInviteExpires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
         await pool.query(
           `INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date, password_hash,
-             emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, referred_by)
-           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11, $12)
+             emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, referred_by,
+             portal_invite_token, portal_invite_expires)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11, $12, $13, $14)
            ON CONFLICT (email, org_id) DO UPDATE SET
              first_name                    = EXCLUDED.first_name,
              last_name                     = EXCLUDED.last_name,
@@ -4554,10 +4729,13 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
              emergency_contact_name        = COALESCE(NULLIF(EXCLUDED.emergency_contact_name, ''), volunteers.emergency_contact_name),
              emergency_contact_phone       = COALESCE(NULLIF(EXCLUDED.emergency_contact_phone, ''), volunteers.emergency_contact_phone),
              emergency_contact_relationship = COALESCE(NULLIF(EXCLUDED.emergency_contact_relationship, ''), volunteers.emergency_contact_relationship),
-             referred_by                   = COALESCE(EXCLUDED.referred_by, volunteers.referred_by)`,
+             referred_by                   = COALESCE(EXCLUDED.referred_by, volunteers.referred_by),
+             portal_invite_token           = EXCLUDED.portal_invite_token,
+             portal_invite_expires         = EXCLUDED.portal_invite_expires`,
           [volId, req.orgId, firstName, lastName, email,
            sub.phone || '', new Date().toISOString().slice(0, 10), passwordHash,
-           ecName, ecPhone, ecRelationship, referredBy]
+           ecName, ecPhone, ecRelationship, referredBy,
+           portalInviteToken, portalInviteExpires]
         );
 
         // Send approval email — use org's customized template if available (fire-and-forget)
@@ -4570,7 +4748,8 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
         ]).then(([orgCfg, tplRes]) => {
           const orgName   = (orgCfg?.org_name || orgCfg?.email_from_name || 'Your Organization').trim();
           const emailFrom = buildFrom(orgCfg);
-          const portalUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '') + '/volunteerportal';
+          const baseUrl   = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+          const portalUrl = `${baseUrl}/volunteerportal?setup_token=${portalInviteToken}`;
           const volName   = `${firstName} ${lastName}`.trim() || 'there';
 
           let subject, body;
@@ -4762,7 +4941,7 @@ app.post('/api/qr/campaigns', requireAuth, writeLimiter, async (req, res) => {
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ success: false, error: 'name is required' });
     }
-    const id = 'cmp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const id = crypto.randomUUID();
     const { rows } = await pool.query(
       'INSERT INTO qr_campaigns (id, org_id, name, description, color, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
       [id,
@@ -4832,7 +5011,7 @@ app.post('/api/qr/codes', requireAuth, writeLimiter, async (req, res) => {
       return res.status(400).json({ success: false, error: 'content is required' });
     }
     const qrType = typeof type === 'string' ? type : 'URL';
-    const id = 'qr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const id = crypto.randomUUID();
     // URL-type QR codes use a tracking redirect so scans are recorded.
     // All other types (WIFI, VCARD, EMAIL, PHONE, TEXT) embed content directly.
     const effectiveContent = qrType === 'URL'
@@ -4922,7 +5101,7 @@ app.get('/api/qr/redirect/:id', async (req, res) => {
       || (req.socket && req.socket.remoteAddress) || '';
     const ua   = (req.headers['user-agent'] || '').slice(0, 500);
     const ref  = (req.headers['referer'] || '').slice(0, 500);
-    const scanId = 'sc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const scanId = crypto.randomUUID();
 
     pool.query(
       'INSERT INTO qr_scans (id, qr_id, ip_hash, user_agent, device_type, referrer) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -5173,15 +5352,34 @@ app.post('/api/portal/login', loginLimiter, async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required' });
     const { rows } = await pool.query(
-      'SELECT * FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
+      'SELECT id, email, first_name, last_name, org_id, password_hash, login_attempts, locked_until FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
       [email.trim().toLowerCase()]
     );
     const vol = rows[0];
     if (!vol) return res.status(401).json({ success: false, error: 'Invalid email or password' });
     if (!vol.password_hash) return res.status(401).json({ success: false, error: 'no_password' });
-    if (!(await bcrypt.compare(password, vol.password_hash))) {
+
+    // Account lockout check
+    if (vol.locked_until && new Date(vol.locked_until) > new Date()) {
+      const mins = Math.ceil((new Date(vol.locked_until) - Date.now()) / 60000);
+      return res.status(429).json({ success: false, error: `Account temporarily locked. Try again in ${mins} minute${mins !== 1 ? 's' : ''}.` });
+    }
+
+    const passwordOk = await bcrypt.compare(password, vol.password_hash);
+    if (!passwordOk) {
+      const attempts = (vol.login_attempts || 0) + 1;
+      if (attempts >= 10) {
+        const lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
+        await pool.query('UPDATE volunteers SET login_attempts = $1, locked_until = $2 WHERE id = $3', [attempts, lockedUntil, vol.id]);
+      } else {
+        await pool.query('UPDATE volunteers SET login_attempts = $1 WHERE id = $2', [attempts, vol.id]);
+      }
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
+
+    // Successful login — reset lockout
+    await pool.query('UPDATE volunteers SET login_attempts = 0, locked_until = NULL WHERE id = $1', [vol.id]);
+
     const token = jwt.sign(
       { sub: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer', orgId: vol.org_id },
       JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
@@ -5195,21 +5393,28 @@ app.post('/api/portal/login', loginLimiter, async (req, res) => {
 
 app.post('/api/portal/setup-password', writeLimiter, async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required' });
+    const { token, password } = req.body;
+    if (!token || !password) return res.status(400).json({ success: false, error: 'Token and password are required' });
     if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
     const { rows } = await pool.query(
-      'SELECT id, password_hash FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
-      [email.trim().toLowerCase()]
+      'SELECT id, password_hash, portal_invite_token, portal_invite_expires FROM volunteers WHERE portal_invite_token = $1 LIMIT 1',
+      [token]
     );
-    const vol = rows[0];
-    // Always hash to prevent timing-based email enumeration
+    // Always hash to prevent timing-based enumeration, even if we'll ultimately reject
     const hash = await bcrypt.hash(password, 12);
+    const vol = rows[0];
     if (!vol || vol.password_hash) {
-      // Return same response whether email not found or password already set
-      return res.json({ success: true });
+      // Token not found, already used, or password already set — same response to avoid enumeration
+      return res.status(400).json({ success: false, error: 'Invalid or expired setup link. Please contact your organization for a new invite.' });
     }
-    await pool.query('UPDATE volunteers SET password_hash = $1 WHERE id = $2', [hash, vol.id]);
+    if (!vol.portal_invite_expires || new Date(vol.portal_invite_expires) < new Date()) {
+      return res.status(400).json({ success: false, error: 'This setup link has expired. Please contact your organization for a new invite.' });
+    }
+    // Set password and clear the one-time token
+    await pool.query(
+      'UPDATE volunteers SET password_hash = $1, portal_invite_token = NULL, portal_invite_expires = NULL WHERE id = $2',
+      [hash, vol.id]
+    );
     res.json({ success: true });
   } catch (err) {
     console.error('Portal setup-password error:', err.message);
@@ -6073,7 +6278,7 @@ async function checkFeatureEnabled(orgId, flag) {
 
 // ── Incidents ──────────────────────────────────────────────────────────────────
 
-app.get('/api/incidents', requireAuth, async (req, res) => {
+app.get('/api/incidents', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     if (!await checkFeatureEnabled(req.orgId, 'incident_reporting_enabled')) return res.status(403).json({ success: false, error: 'Incident reporting not enabled' });
     await logHipaaAccess(req, 'list', 'incidents', null);
@@ -6121,7 +6326,7 @@ app.post('/api/volunteers/:id/incidents', requireAuth, writeLimiter, async (req,
   } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
-app.patch('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
+app.patch('/api/incidents/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   try {
     const { rows: existing } = await pool.query('SELECT * FROM incidents WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
     if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
@@ -6153,7 +6358,7 @@ app.patch('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
   } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
 });
 
-app.delete('/api/incidents/:id', requireAuth, writeLimiter, async (req, res) => {
+app.delete('/api/incidents/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT id FROM incidents WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
@@ -6336,7 +6541,7 @@ app.post('/api/settings/onboarding-tasks', requireAuth, writeLimiter, async (req
     const { rows: countRows } = await pool.query(
       'SELECT COALESCE(MAX(sort_order),0)+1 AS next FROM onboarding_task_templates WHERE org_id=$1', [req.orgId]);
     const sortOrder = countRows[0]?.next ?? 0;
-    const id = 'otmpl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const id = crypto.randomUUID();
     const { rows } = await pool.query(
       `INSERT INTO onboarding_task_templates (id, org_id, title, description, required, sort_order)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
@@ -6412,7 +6617,7 @@ app.get('/api/volunteers/:id/onboarding', requireAuth, async (req, res) => {
       );
       if (templates.length) {
         const inserts = templates.map((t) => {
-          const tid = 'otask_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+          const tid = crypto.randomUUID();
           return pool.query(
             `INSERT INTO volunteer_onboarding_tasks (id, org_id, volunteer_id, template_id, title, required)
              VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -7015,7 +7220,7 @@ app.get('/api/messages/templates', requireAuth, async (req, res) => {
 app.post('/api/messages/templates', requireAuth, async (req, res) => {
   const { name, channel, subject, body } = req.body;
   if (!name || !body) return res.status(400).json({ error: 'name and body required' });
-  const id = 'tpl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const id = crypto.randomUUID();
   try {
     const { rows } = await pool.query(
       'INSERT INTO message_templates (id, org_id, name, channel, subject, body) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
@@ -7063,7 +7268,7 @@ app.get('/api/messages/reminders', requireAuth, async (req, res) => {
 app.post('/api/messages/reminders', requireAuth, async (req, res) => {
   const { name, channel, triggerHours, templateId, customBody, enabled, eventScope } = req.body;
   if (!name) return res.status(400).json({ error: 'name required' });
-  const id = 'rem_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const id = crypto.randomUUID();
   try {
     const { rows } = await pool.query(
       `INSERT INTO auto_reminders (id, org_id, name, channel, trigger_hours, template_id, custom_body, enabled, event_scope)
@@ -7157,7 +7362,7 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
     if (errors.length) console.error('[Messages] Dispatch errors:', errors);
 
     // Record in DB
-    const id = 'msg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const id = crypto.randomUUID();
     const { rows } = await pool.query(
       'INSERT INTO sent_messages (id, org_id, channel, subject, body, recipients, status) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
       [id, req.orgId, channel || 'email', subject || '', body, sent, finalStatus]
@@ -7243,7 +7448,7 @@ app.get('/api/messages/login-notifications', requireAuth, async (req, res) => {
 app.post('/api/messages/login-notifications', requireAuth, async (req, res) => {
   const { title, message, type } = req.body;
   if (!title || !message) return res.status(400).json({ error: 'title and message required' });
-  const id = 'ln_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const id = crypto.randomUUID();
   try {
     const { rows } = await pool.query(
       `INSERT INTO login_notifications (id, org_id, title, message, type, active, seen_by)
@@ -8665,7 +8870,7 @@ app.post('/api/webhooks', requireAuth, requirePlan('enterprise'), writeLimiter, 
   if (!filteredEvents.length) {
     return res.status(400).json({ success: false, error: 'Select at least one event' });
   }
-  const id = `wh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = crypto.randomUUID();
   try {
     await pool.query(
       'INSERT INTO webhooks (id, org_id, url, events, secret) VALUES ($1,$2,$3,$4,$5)',
@@ -8775,7 +8980,7 @@ app.put('/api/sso', requireAuth, requirePlan('enterprise'), writeLimiter, async 
 });
 
 // ===== AUDIT LOG =====
-app.get('/api/audit', requireAuth, async (req, res) => {
+app.get('/api/audit', requireAuth, requirePlan('enterprise'), async (req, res) => {
   try {
     const page  = parseIntParam(req.query.page, 1, 1);
     const limit = parseIntParam(req.query.limit, 50, 1, 200);
@@ -8880,7 +9085,7 @@ app.post('/api/badges/types', requireAuth, requirePlan('enterprise'), async (req
   const { name, description = '', icon = '🏅', color = '#f59e0b', criteria = '' } = req.body;
   if (!name?.trim()) return res.status(400).json({ success: false, error: 'name is required' });
   try {
-    const id = `bt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const id = crypto.randomUUID();
     const { rows } = await pool.query(
       `INSERT INTO badge_types (id, org_id, name, description, icon, color, criteria)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
@@ -8974,7 +9179,7 @@ app.post('/api/badges/issue', requireAuth, requirePlan('enterprise'), async (req
     );
     if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
     const vol = volRows[0];
-    const id = `ib_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const id = crypto.randomUUID();
     const { rows } = await pool.query(
       `INSERT INTO issued_badges
          (id, org_id, badge_type_id, volunteer_id, volunteer_name, volunteer_avatar,
@@ -10469,7 +10674,7 @@ app.patch('/api/checkin/log/:id/checkout', requireAuth, async (req, res) => {
 
 // ===== SURVEYS ==========================================================
 
-app.get('/api/surveys', requireAuth, async (req, res) => {
+app.get('/api/surveys', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT s.*,
@@ -10489,7 +10694,7 @@ app.get('/api/surveys', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/surveys', requireAuth, writeLimiter, async (req, res) => {
+app.post('/api/surveys', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   const { title, description = '', eventId = null } = req.body;
   if (!title?.trim()) return res.status(400).json({ success: false, error: 'title is required' });
   try {
@@ -10506,7 +10711,7 @@ app.post('/api/surveys', requireAuth, writeLimiter, async (req, res) => {
   }
 });
 
-app.get('/api/surveys/:id', requireAuth, async (req, res) => {
+app.get('/api/surveys/:id', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT s.*, (SELECT COUNT(*) FROM survey_responses r WHERE r.survey_id = s.id) AS response_count
@@ -10527,7 +10732,7 @@ app.get('/api/surveys/:id', requireAuth, async (req, res) => {
   }
 });
 
-app.put('/api/surveys/:id', requireAuth, writeLimiter, async (req, res) => {
+app.put('/api/surveys/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
   const { title, description, status, questions, eventId } = req.body;
   const VALID_STATUSES = ['draft', 'active', 'closed'];
   if (status && !VALID_STATUSES.includes(status)) {
@@ -10555,7 +10760,7 @@ app.put('/api/surveys/:id', requireAuth, writeLimiter, async (req, res) => {
   }
 });
 
-app.delete('/api/surveys/:id', requireAuth, async (req, res) => {
+app.delete('/api/surveys/:id', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       'DELETE FROM surveys WHERE id = $1 AND org_id = $2 RETURNING title',
@@ -10570,7 +10775,7 @@ app.delete('/api/surveys/:id', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/surveys/:id/responses', requireAuth, async (req, res) => {
+app.get('/api/surveys/:id/responses', requireAuth, requirePlan('grow'), async (req, res) => {
   try {
     const { rows: survey } = await pool.query(
       'SELECT id, title, questions FROM surveys WHERE id = $1 AND org_id = $2',
@@ -11094,7 +11299,7 @@ async function processScheduledMessages() {
         const finalStatus = failed === 0 ? 'delivered' : sent === 0 ? 'failed' : 'partial';
 
         // Record in sent_messages
-        const sentId = 'msg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        const sentId = crypto.randomUUID();
         await pool.query(
           'INSERT INTO sent_messages (id, org_id, channel, subject, body, recipients, status) VALUES ($1,$2,$3,$4,$5,$6,$7)',
           [sentId, orgId, msg.channel, msg.subject || '', msg.body, sent, finalStatus]
@@ -11364,121 +11569,162 @@ function cacheSet(key, data, ttlMs) {
 }
 
 app.get('/api/analytics/dashboard', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.user.org_id;
+  const orgId = req.orgId;
   const cacheKey = `dash:${orgId}`;
   const cached = cacheGet(cacheKey);
   if (cached) return res.json(cached);
 
-  const [volunteers, hours, events, retention] = await Promise.all([
-    pool.query(`SELECT COUNT(*) AS total,
-      COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
-      FROM volunteers WHERE org_id=$1 AND status='active'`, [orgId]),
-    pool.query(`SELECT COALESCE(SUM(hours),0) AS total,
-      COALESCE(SUM(CASE WHEN logged_at > NOW() - INTERVAL '30 days' THEN hours END),0) AS this_month
-      FROM hours_log h JOIN volunteers v ON v.id=h.volunteer_id WHERE v.org_id=$1`, [orgId]),
-    pool.query(`SELECT COUNT(*) AS total,
-      COUNT(CASE WHEN start_time > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
-      FROM events WHERE org_id=$1`, [orgId]),
-    pool.query(`SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6
-      FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
-  ]);
+  try {
+    const [volunteers, hours, events, retention] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
+        FROM volunteers WHERE org_id=$1 AND status='ACTIVE'`, [orgId]),
+      pool.query(`SELECT COALESCE(SUM(hours_logged),0) AS total,
+        COALESCE(SUM(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN hours_logged END),0) AS this_month
+        FROM volunteer_hours_log WHERE org_id=$1 AND status='confirmed'`, [orgId]),
+      pool.query(`SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
+        FROM events WHERE org_id=$1`, [orgId]),
+      pool.query(`SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6
+        FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
+    ]);
 
-  const data = {
-    volunteers: volunteers.rows[0],
-    hours: hours.rows[0],
-    events: events.rows[0],
-    retentionCohorts: retention.rows,
-  };
-  cacheSet(cacheKey, data, 15 * 60 * 1000);
-  res.json(data);
+    const data = {
+      volunteers: volunteers.rows[0],
+      hours: hours.rows[0],
+      events: events.rows[0],
+      retentionCohorts: retention.rows,
+    };
+    cacheSet(cacheKey, data, 15 * 60 * 1000);
+    res.json(data);
+  } catch (err) {
+    console.error('GET /api/analytics/dashboard error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch dashboard analytics' });
+  }
 });
 
 app.get('/api/analytics/retention', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.user.org_id;
+  const orgId = req.orgId;
   const cacheKey = `ret:${orgId}`;
   const cached = cacheGet(cacheKey);
   if (cached) return res.json(cached);
-  const { rows } = await pool.query(
-    `SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6, retained_m12
-     FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId],
-  );
-  cacheSet(cacheKey, rows, 30 * 60 * 1000);
-  res.json(rows);
+  try {
+    const { rows } = await pool.query(
+      `SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6, retained_m12
+       FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId],
+    );
+    cacheSet(cacheKey, rows, 30 * 60 * 1000);
+    res.json(rows);
+  } catch (err) {
+    console.error('GET /api/analytics/retention error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch retention data' });
+  }
 });
 
 app.get('/api/analytics/funnel', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.user.org_id;
-  const { rows } = await pool.query(`
-    SELECT
-      COUNT(*) AS applied,
-      COUNT(CASE WHEN status != 'pending' THEN 1 END) AS approved,
-      COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM event_signups WHERE org_id=$1) THEN 1 END) AS signed_up,
-      COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM event_signups WHERE org_id=$1 AND status='attended') THEN 1 END) AS attended,
-      COUNT(CASE WHEN id IN (
-        SELECT volunteer_id FROM event_signups WHERE org_id=$1 AND status='attended'
-        GROUP BY volunteer_id HAVING COUNT(*)>=3
-      ) THEN 1 END) AS retained
-    FROM volunteers WHERE org_id=$1`, [orgId, orgId, orgId, orgId, orgId],
-  );
-  res.json(rows[0]);
+  const orgId = req.orgId;
+  try {
+    const { rows } = await pool.query(`
+      SELECT
+        COUNT(*) AS applied,
+        COUNT(CASE WHEN status != 'PENDING' THEN 1 END) AS approved,
+        COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM applications WHERE org_id=$1) THEN 1 END) AS signed_up,
+        COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM applications WHERE org_id=$1 AND status='APPROVED') THEN 1 END) AS attended,
+        COUNT(CASE WHEN id IN (
+          SELECT volunteer_id FROM applications WHERE org_id=$1 AND status='APPROVED'
+          GROUP BY volunteer_id HAVING COUNT(*)>=3
+        ) THEN 1 END) AS retained
+      FROM volunteers WHERE org_id=$1`, [orgId, orgId, orgId, orgId, orgId],
+    );
+    res.json(rows[0]);
+  } catch (err) {
+    console.error('GET /api/analytics/funnel error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch funnel data' });
+  }
 });
 
 app.get('/api/analytics/burnout', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.user.org_id;
-  const { rows } = await pool.query(`
-    SELECT v.id, v.first_name, v.last_name,
-      vm.total_hours, vm.events_attended, vm.days_since_active, vm.active_months,
-      CASE
-        WHEN vm.days_since_active > 60 AND vm.total_hours > 50 THEN 'high'
-        WHEN vm.days_since_active > 30 AND vm.total_hours > 20 THEN 'medium'
-        ELSE 'low'
-      END AS risk_level
-    FROM volunteers v
-    JOIN volunteer_metrics vm ON vm.volunteer_id=v.id
-    WHERE v.org_id=$1 AND v.status='active'
-    ORDER BY vm.days_since_active DESC NULLS LAST
-    LIMIT 50`, [orgId],
-  );
-  res.json(rows);
+  const orgId = req.orgId;
+  try {
+    const { rows } = await pool.query(`
+      SELECT v.id, v.first_name, v.last_name,
+        vm.total_hours, vm.events_attended, vm.days_since_active, vm.active_months,
+        CASE
+          WHEN vm.days_since_active > 60 AND vm.total_hours > 50 THEN 'high'
+          WHEN vm.days_since_active > 30 AND vm.total_hours > 20 THEN 'medium'
+          ELSE 'low'
+        END AS risk_level
+      FROM volunteers v
+      JOIN volunteer_metrics vm ON vm.volunteer_id=v.id
+      WHERE v.org_id=$1 AND v.status='ACTIVE'
+      ORDER BY vm.days_since_active DESC NULLS LAST
+      LIMIT 50`, [orgId],
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('GET /api/analytics/burnout error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch burnout data' });
+  }
 });
 
 app.get('/api/analytics/programs', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.user.org_id;
-  const { rows } = await pool.query(`
-    SELECT p.id, p.name,
-      COUNT(DISTINCT v.id) AS volunteer_count,
-      COALESCE(SUM(h.hours),0) AS total_hours,
-      COUNT(DISTINCT e.id) AS event_count
-    FROM programs p
-    LEFT JOIN volunteers v ON v.program_id=p.id AND v.org_id=$1
-    LEFT JOIN hours_log h ON h.volunteer_id=v.id
-    LEFT JOIN events e ON e.program_id=p.id AND e.org_id=$1
-    WHERE p.org_id=$1
-    GROUP BY p.id, p.name
-    ORDER BY total_hours DESC`, [orgId],
-  );
-  res.json(rows);
+  const orgId = req.orgId;
+  try {
+    const { rows } = await pool.query(`
+      SELECT p.id, p.name,
+        COUNT(DISTINCT a.volunteer_id) AS volunteer_count,
+        COALESCE(SUM(h.hours_logged),0) AS total_hours,
+        COUNT(DISTINCT e.id) AS event_count
+      FROM programs p
+      LEFT JOIN events e ON e.program_id=p.id AND e.org_id=$1
+      LEFT JOIN volunteer_hours_log h ON h.org_id=$1 AND (h.program_id=p.id OR h.event_id=e.id)
+      LEFT JOIN applications a ON a.event_id=e.id AND a.org_id=$1 AND a.status='APPROVED'
+      WHERE p.org_id=$1
+      GROUP BY p.id, p.name
+      ORDER BY total_hours DESC`, [orgId],
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('GET /api/analytics/programs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch program analytics' });
+  }
 });
 
 // ─── Push notification routes ─────────────────────────────────────────────────
 app.post('/api/push/subscribe', requireAuth, async (req, res) => {
-  const { endpoint, keys: { p256dh, auth } } = req.body;
-  const volunteerId = req.user?.volunteer_id;
-  const orgId = req.user?.org_id;
-  if (!volunteerId || !endpoint) return res.status(400).json({ error: 'Missing fields' });
-  await pool.query(
-    `INSERT INTO push_subscriptions (volunteer_id, org_id, endpoint, p256dh, auth)
-     VALUES ($1,$2,$3,$4,$5)
-     ON CONFLICT (endpoint) DO UPDATE SET p256dh=$4, auth=$5`,
-    [volunteerId, orgId, endpoint, p256dh, auth],
-  );
-  res.json({ ok: true });
+  try {
+    const { endpoint, keys } = req.body;
+    const p256dh = keys?.p256dh;
+    const auth   = keys?.auth;
+    if (!endpoint || !p256dh || !auth) {
+      return res.status(400).json({ success: false, error: 'endpoint, keys.p256dh, and keys.auth are required' });
+    }
+    // Works for both volunteer portal (volunteer_id in JWT) and admin users (sub = user id)
+    const subscriberId = req.user.volunteer_id || req.user.sub;
+    const orgId        = req.orgId;
+    await pool.query(
+      `INSERT INTO push_subscriptions (volunteer_id, org_id, endpoint, p256dh, auth)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (endpoint) DO UPDATE SET p256dh=$4, auth=$5`,
+      [subscriberId, orgId, endpoint, p256dh, auth],
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/push/subscribe error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to save push subscription' });
+  }
 });
 
 app.delete('/api/push/unsubscribe', requireAuth, async (req, res) => {
-  const { endpoint } = req.body;
-  await pool.query('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
-  res.json({ ok: true });
+  try {
+    const { endpoint } = req.body;
+    if (!endpoint) return res.status(400).json({ success: false, error: 'endpoint is required' });
+    await pool.query('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/push/unsubscribe error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to remove push subscription' });
+  }
 });
 
 app.get('/api/push/vapid-public-key', (req, res) => {
@@ -11495,21 +11741,51 @@ app.use((err, req, res, _next) => {
 });
 
 // ===== STARTUP =====
+
+/**
+ * Wait for Postgres to accept connections before running schema init.
+ * Retries with exponential backoff up to ~2 minutes total.
+ * This handles the race condition in Docker where the backend container starts
+ * before Postgres is ready even when depends_on: condition: service_healthy is set.
+ */
+async function waitForDatabase(maxAttempts = 12, baseDelayMs = 2000) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await pool.query('SELECT 1');
+      return; // connected
+    } catch (err) {
+      if (attempt === maxAttempts) throw err;
+      const delay = baseDelayMs * Math.min(Math.pow(2, attempt - 1), 16); // cap at 32 s
+      console.error(JSON.stringify({
+        ts: new Date().toISOString(), level: 'warn',
+        msg: `Database not ready (attempt ${attempt}/${maxAttempts}), retrying in ${delay}ms`,
+        err: err.message,
+      }));
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+}
+
 async function start() {
   try {
+    await waitForDatabase();
     await initializeDatabase();
     app.listen(PORT, () => {
-      console.log(`[Server] VolunteerFlow API running on port ${PORT} (${NODE_ENV})`);
+      console.log(JSON.stringify({
+        ts: new Date().toISOString(), level: 'info',
+        msg: `VolunteerFlow API running on port ${PORT}`, env: NODE_ENV,
+      }));
       if (NODE_ENV !== 'test') {
-        
-        processAutoReminders(); // also run once immediately on startup
-        processScheduledMessages(); // also run once immediately on startup
-        processScheduledReports(); // check on startup in case cron was missed
+        processAutoReminders();
+        processScheduledMessages();
+        processScheduledReports();
       }
     });
   } catch (err) {
-    console.error('[Startup] Failed to initialise database:', err.message);
-    console.error('Ensure PostgreSQL is running and DATABASE_URL is set correctly.');
+    console.error(JSON.stringify({
+      ts: new Date().toISOString(), level: 'error',
+      msg: 'Startup failed', err: err.message,
+    }));
     process.exit(1);
   }
 }

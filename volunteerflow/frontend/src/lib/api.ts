@@ -60,6 +60,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (!response.ok) {
     // 401: token invalid/expired — clear stored auth and redirect to login
     if (response.status === 401 && typeof window !== 'undefined') {
+      sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
       sessionStorage.removeItem('vf_token');
       sessionStorage.removeItem('vf_user');
       window.location.href = '/landing';
@@ -112,6 +113,7 @@ export const api = {
 
     if (!response.ok) {
       if (response.status === 401 && typeof window !== 'undefined') {
+        sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
         sessionStorage.removeItem('vf_token');
         sessionStorage.removeItem('vf_user');
         window.location.href = '/landing';

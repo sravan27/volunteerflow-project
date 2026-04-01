@@ -113,13 +113,12 @@ export default function Dashboard() {
   const [userName, setUserName] = useState('');
   const [trendTab, setTrendTab] = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
 
-  const { data: stats,        isLoading: statsLoading }   = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_OPTS);
-  const { data: eventsData,   isLoading: eventsLoading }  = useSWR<DashEvent[]>('/events?status=PUBLISHED&limit=3', swrFetcher, SWR_OPTS);
-  const { data: appsData,     isLoading: appsLoading }    = useSWR<DashApplication[]>('/applications?limit=4', swrFetcher, SWR_OPTS);
-  const { data: volsData,     isLoading: volsLoading }    = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_OPTS);
-  const { data: trends,       isLoading: trendsLoading }  = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_OPTS);
+  const { data: stats,        isLoading: statsLoading,  error: statsError }  = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_OPTS);
+  const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=PUBLISHED&limit=3', swrFetcher, SWR_OPTS);
+  const { data: appsData,     isLoading: appsLoading,   error: appsError }   = useSWR<DashApplication[]>('/applications?limit=4', swrFetcher, SWR_OPTS);
+  const { data: volsData,     isLoading: volsLoading,   error: volsError }   = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_OPTS);
+  const { data: trends,       isLoading: trendsLoading, error: trendsError } = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_OPTS);
 
-  const loading = statsLoading || eventsLoading || appsLoading || volsLoading || trendsLoading;
   const events       = eventsData ?? [];
   const applications = appsData ?? [];
   const volunteers   = volsData ?? [];
@@ -137,45 +136,45 @@ export default function Dashboard() {
   const statCards = useMemo(() => [
     {
       title: 'Total Volunteers',
-      value: loading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
-      sub: stats ? `${fmtNum(stats.activeVolunteers)} active` : '…',
+      value: statsLoading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.activeVolunteers)} active` : '…',
       trend: 'up',
       icon: Users,
       bgColor: 'bg-primary-100 dark:bg-primary-900/30',
       iconColor: 'text-primary-600 dark:text-primary-400',
-      subColor: 'text-success-600 dark:text-success-400',
+      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
     },
     {
       title: 'Active Events',
-      value: loading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
-      sub: stats ? `${fmtNum(stats.totalEvents)} total` : '…',
+      value: statsLoading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalEvents)} total` : '…',
       trend: 'up',
       icon: Calendar,
       bgColor: 'bg-success-100 dark:bg-success-900/30',
       iconColor: 'text-success-600 dark:text-success-400',
-      subColor: 'text-success-600 dark:text-success-400',
+      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
     },
     {
       title: 'Pending Applications',
-      value: loading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
-      sub: stats ? `${fmtNum(stats.totalApplications)} total` : '…',
+      value: statsLoading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalApplications)} total` : '…',
       trend: 'down',
       icon: FileText,
       bgColor: 'bg-warning-100 dark:bg-warning-900/30',
       iconColor: 'text-warning-600 dark:text-warning-400',
-      subColor: 'text-danger-600 dark:text-danger-400',
+      subColor: statsError ? 'text-danger-500' : 'text-danger-600 dark:text-danger-400',
     },
     {
       title: 'Total Hours',
-      value: loading ? '…' : fmtNum(stats?.totalHours ?? 0),
-      sub: stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
+      value: statsLoading ? '…' : fmtNum(stats?.totalHours ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
       trend: 'up',
       icon: Clock,
       bgColor: 'bg-primary-100 dark:bg-primary-900/30',
       iconColor: 'text-primary-600 dark:text-primary-400',
-      subColor: 'text-success-600 dark:text-success-400',
+      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
     },
-  ], [stats, loading]);
+  ], [stats, statsLoading, statsError]);
 
   const applicationPieData = useMemo(() => stats
     ? [
@@ -250,7 +249,7 @@ export default function Dashboard() {
                   <div className={`w-11 h-11 ${stat.bgColor} rounded-xl flex items-center justify-center shrink-0`}>
                     <Icon className={`w-5 h-5 ${stat.iconColor}`} />
                   </div>
-                  {!loading && (
+                  {!statsLoading && !statsError && (
                     <TrendIcon className={`w-4 h-4 ${stat.subColor} mt-1`} />
                   )}
                 </div>
@@ -291,11 +290,15 @@ export default function Dashboard() {
                 ))}
               </div>
             </div>
-            {loading || !trends ? (
+            {trendsLoading || !trends ? (
               <div className="h-[220px] flex items-end gap-2 pb-2">
                 {[40, 65, 50, 80, 55, 70, 45, 85, 60, 75, 50, 90].map((h, i) => (
                   <div key={i} className="flex-1 bg-neutral-100 dark:bg-neutral-700 rounded-t animate-pulse" style={{ height: `${h}%` }} />
                 ))}
+              </div>
+            ) : trendsError ? (
+              <div className="h-[220px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+                Could not load trend data
               </div>
             ) : (
               <TrendsAreaChart data={trends.months} dataKey={trendTab} />
@@ -307,7 +310,7 @@ export default function Dashboard() {
             {/* Retention Rate */}
             <Card className="p-5 flex-1">
               <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Retention Rate</p>
-              {loading || !trends ? (
+              {trendsLoading || !trends ? (
                 <div className="space-y-2">
                   <div className="h-10 w-24 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
                   <div className="h-3 w-full bg-neutral-100 dark:bg-neutral-700 rounded-full animate-pulse" />
@@ -342,7 +345,7 @@ export default function Dashboard() {
             {/* Engagement Score */}
             <Card className="p-5 flex-1">
               <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Avg Engagement</p>
-              {loading || !trends ? (
+              {trendsLoading || !trends ? (
                 <div className="space-y-2">
                   <div className="h-10 w-20 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
                   <div className="h-12 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
@@ -381,13 +384,19 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Application Status</h2>
               <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">Current application distribution</p>
             </div>
-            {loading ? (
+            {statsLoading ? (
               <div className="h-[300px] flex items-center justify-center">
                 <div className="w-40 h-40 rounded-full bg-neutral-100 dark:bg-neutral-700 animate-pulse" />
               </div>
+            ) : statsError ? (
+              <div className="h-[300px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+                Could not load data
+              </div>
             ) : applicationPieData.length === 0 ? (
-              <div className="h-[300px] flex items-center justify-center text-neutral-400 dark:text-neutral-500 text-sm">
-                No applications yet
+              <div className="h-[300px] flex flex-col items-center justify-center gap-3 text-neutral-400 dark:text-neutral-500">
+                <FileText className="w-8 h-8 opacity-30" />
+                <span className="text-sm">No applications yet</span>
+                <Link href="/applications" className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Set up your application form →</Link>
               </div>
             ) : (
               <>
@@ -410,7 +419,7 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Events by Category</h2>
               <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">Distribution across event types</p>
             </div>
-            {loading ? (
+            {statsLoading ? (
               <div className="space-y-3">
                 {[78, 55, 90, 42, 68].map((w, i) => (
                   <div key={i} className="flex items-center gap-3">
@@ -419,10 +428,15 @@ export default function Dashboard() {
                   </div>
                 ))}
               </div>
+            ) : statsError ? (
+              <div className="h-[260px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+                Could not load data
+              </div>
             ) : categoryData.length === 0 ? (
-              <div className="h-[260px] flex flex-col items-center justify-center gap-2 text-neutral-400 dark:text-neutral-500">
+              <div className="h-[260px] flex flex-col items-center justify-center gap-3 text-neutral-400 dark:text-neutral-500">
                 <Calendar className="w-8 h-8 opacity-30" />
                 <span className="text-sm">No events yet</span>
+                <Link href="/events" className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Create your first event →</Link>
               </div>
             ) : (
                 <div className="space-y-2.5">
@@ -472,12 +486,17 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Upcoming Events</h2>
               <Link href="/events" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">View All</Link>
             </div>
-            {loading ? (
+            {eventsLoading ? (
               <div className="space-y-3">
                 <SkeletonBlock /> <SkeletonBlock /> <SkeletonBlock />
               </div>
+            ) : eventsError ? (
+              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load events</p>
             ) : events.length === 0 ? (
-              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">No upcoming events</p>
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">No upcoming events</p>
+                <Link href="/events" className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Create your first event →</Link>
+              </div>
             ) : (
               <div className="space-y-3">
                 {events.map((event) => (
@@ -518,12 +537,17 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Recent Applications</h2>
               <Link href="/applications" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">View All</Link>
             </div>
-            {loading ? (
+            {appsLoading ? (
               <div className="space-y-3">
                 <SkeletonBlock h="h-16" /> <SkeletonBlock h="h-16" /> <SkeletonBlock h="h-16" /> <SkeletonBlock h="h-16" />
               </div>
+            ) : appsError ? (
+              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load applications</p>
             ) : applications.length === 0 ? (
-              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">No applications yet</p>
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">No applications yet</p>
+                <Link href="/portal" className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Share your volunteer portal →</Link>
+              </div>
             ) : (
               <div className="space-y-3">
                 {applications.map((app) => {
@@ -559,13 +583,18 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Top Volunteers</h2>
               <Link href="/people" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">View All</Link>
             </div>
-            {loading ? (
+            {volsLoading ? (
               <div className="space-y-3">
                 <SkeletonBlock h="h-14" /> <SkeletonBlock h="h-14" /> <SkeletonBlock h="h-14" />
                 <SkeletonBlock h="h-14" /> <SkeletonBlock h="h-14" />
               </div>
+            ) : volsError ? (
+              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load volunteers</p>
             ) : volunteers.length === 0 ? (
-              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">No volunteers yet</p>
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">No volunteers yet</p>
+                <Link href="/people" className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Add your first volunteer →</Link>
+              </div>
             ) : (
               <div className="space-y-2">
                 {volunteers.map((v, index) => (

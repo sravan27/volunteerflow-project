@@ -1,39 +1,73 @@
 version: '3.8'
 
+# ── Development compose ────────────────────────────────────────────────────────
+# Secrets come from environment variables or a local .env file at the repo root.
+# Never hardcode credentials here — use:
+#   export POSTGRES_PASSWORD=... && docker compose up
+# or create a .env file alongside this compose file (it is gitignored).
+#
+# Required env vars:
+#   POSTGRES_USER       (default: volunteerflow)
+#   POSTGRES_PASSWORD   (required — no default)
+#   POSTGRES_DB         (default: volunteerflow)
+#   JWT_SECRET          (required — min 32 chars)
+#   STAFF_JWT_SECRET    (required — min 32 chars)
+# All other backend vars should be set in backend/.env.
+
 services:
   db:
     image: postgres:15-alpine
     container_name: volunteerflow-db
     environment:
-      POSTGRES_USER: volunteerflow
-      POSTGRES_PASSWORD: volunteerflow123
-      POSTGRES_DB: volunteerflow
+      POSTGRES_USER:     ${POSTGRES_USER:-volunteerflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB:       ${POSTGRES_DB:-volunteerflow}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-volunteerflow} -d ${POSTGRES_DB:-volunteerflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     container_name: volunteerflow-backend
     env_file: ./backend/.env
     environment:
-      NODE_ENV: development
-      PORT: 3001
-      DATABASE_URL: postgresql://volunteerflow:volunteerflow123@db:5432/volunteerflow
-      JWT_EXPIRES_IN: 7d
+      NODE_ENV:     ${NODE_ENV:-development}
+      PORT:         3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-volunteerflow}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-volunteerflow}
     ports:
       - "3001:3001"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
     container_name: volunteerflow-frontend
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   postgres_data:

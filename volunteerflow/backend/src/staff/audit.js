@@ -45,7 +45,7 @@ const BASE_SELECT = `
     sal.id, sal.created_at, sal.staff_user_id, sal.category, sal.action,
     sal.target_org_id, sal.target_org_name, sal.resource_type, sal.resource_id,
     sal.outcome, sal.reason, sal.field_changes, sal.metadata,
-    su.email as staff_email, su.name as staff_name,
+    su.email as staff_email, su.full_name as staff_name,
     sr.name as staff_role
   FROM staff_audit_logs sal
   JOIN staff_users su ON sal.staff_user_id = su.id
@@ -110,6 +110,7 @@ function staffAuditRouter(pool) {
         ${BASE_SELECT}
         WHERE ${where}
         ORDER BY sal.created_at DESC
+        LIMIT 50000
       `;
 
       const result = await pool.query(dataQuery, params);

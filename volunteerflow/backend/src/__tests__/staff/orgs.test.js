@@ -180,7 +180,7 @@ describe('PATCH /api/staff/orgs/:id — field-level permissions', () => {
       .send({ org_name: 'Habitat Updated' })
       .set('Authorization', `Bearer ${makeToken(['orgs.view', 'orgs.edit_basic'])}`);
     expect(res.status).toBe(200);
-    expect(res.body.org_name).toBe('Habitat Updated');
+    expect(res.body.org.org_name).toBe('Habitat Updated');
   });
 });
 

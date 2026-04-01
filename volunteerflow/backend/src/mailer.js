@@ -172,7 +172,7 @@ async function dispatchJobNotif(pool, eventName, data = {}) {
     if (data.volunteerId && rule.volunteer_channel && rule.volunteer_channel !== 'none') {
       const [volRes, settingsRes] = await Promise.all([
         pool.query('SELECT email, phone FROM volunteers WHERE id = $1', [data.volunteerId]),
-        pool.query("SELECT * FROM org_settings WHERE id = 'default'"),
+        pool.query('SELECT * FROM org_settings WHERE id = $1', [data.orgId || 'admin-1']),
       ]);
       const vols      = volRes.rows;
       const emailFrom = buildFrom(settingsRes.rows[0] || null);

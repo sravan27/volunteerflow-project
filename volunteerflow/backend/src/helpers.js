@@ -3,6 +3,7 @@
  * Shared helpers, row mappers, and domain constants.
  * Extracted from index.js — pass `pool` to functions that need DB access.
  */
+const crypto = require('crypto');
 
 // ── Milestone definitions ──────────────────────────────────────────────────────
 const MILESTONE_DEFS = [
@@ -102,7 +103,7 @@ async function checkAndAwardMilestones(pool, orgId, volunteerId) {
         await pool.query(
           `INSERT INTO issued_badges (id, org_id, badge_type_id, volunteer_id, volunteer_name, issued_by_id, issued_by_name, note)
            VALUES ($1,$2,$3,$4,$5,'system','VolunteerFlow',$6)`,
-          [`ib_sys_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, orgId, badgeTypeId, volunteerId, volName, `Milestone: ${def.name}`]
+          [crypto.randomUUID(), orgId, badgeTypeId, volunteerId, volName, `Milestone: ${def.name}`]
         );
       }
     }
@@ -123,7 +124,7 @@ function parseIntParam(value, fallback, min = 1, max = Infinity) {
 }
 
 function generateId() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  return crypto.randomUUID();
 }
 
 function pick(obj, keys) {
@@ -145,7 +146,7 @@ function logAudit(pool, { req, category, verb, resource, detail = '' }) {
   const ip       = req
     ? (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim()
     : '';
-  const id = `aud_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  const id = crypto.randomUUID();
   pool.query(
     `INSERT INTO audit_logs (id, org_id, user_id, user_name, user_role, category, verb, resource, detail, ip)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,

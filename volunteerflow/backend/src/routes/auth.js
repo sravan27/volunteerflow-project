@@ -16,6 +16,10 @@ const { parseUserAgent }                            = require('../middleware');
 const JWT_SECRET    = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
+const { sendEmail } = require('../mailer');
+
+const FRONTEND_URL = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+
 module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }) {
   const router = express.Router();
 
@@ -55,13 +59,27 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       }
       const hash = await bcrypt.hash(password, 12);
       const id = generateId();
+      const verifyToken   = crypto.randomBytes(32).toString('hex');
+      const verifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
       const { rows } = await pool.query(
-        'INSERT INTO users (id, email, password_hash, full_name, org_name, org_id) VALUES ($1, $2, $3, $4, $5, $1) RETURNING id, email, full_name, org_name, role, org_id',
-        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim()]
+        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires)
+         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7)
+         RETURNING id, email, full_name, org_name, role, org_id`,
+        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyToken, verifyExpires]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
       seedOrgMessageTemplates(user.id).catch(() => {});
+
+      // Send verification email (fire-and-forget)
+      const verifyUrl = `${FRONTEND_URL()}/verify-email?token=${verifyToken}`;
+      sendEmail(
+        user.email,
+        'Verify your VolunteerFlow email address',
+        `Hi ${user.full_name},\n\nPlease verify your email address by clicking the link below:\n\n${verifyUrl}\n\nThis link expires in 24 hours.\n\nIf you didn't create this account you can ignore this email.\n\n— The VolunteerFlow Team`,
+        undefined
+      ).catch((err) => console.error('Verification email error:', err.message));
+
       const token = jwt.sign(
         { sub: user.id, email: user.email, fullName: user.full_name, role: user.role, orgId: user.id },
         JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
@@ -79,6 +97,9 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
     }
   });
 
+  const MAX_LOGIN_ATTEMPTS = 10;
+  const LOCKOUT_MINUTES = 15;
+
   // POST /api/auth/login
   router.post('/login', loginLimiter, async (req, res) => {
     try {
@@ -87,13 +108,46 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         return res.status(400).json({ success: false, error: 'Email and password are required' });
       }
       const { rows } = await pool.query(
-        'SELECT id, email, password_hash, full_name, org_name, role, org_id, location_id, location_restricted, onboarding_completed FROM users WHERE email = $1',
+        `SELECT id, email, password_hash, full_name, org_name, role, org_id, location_id, location_restricted,
+                onboarding_completed, email_verified, login_attempts, locked_until
+         FROM users WHERE email = $1`,
         [email.trim().toLowerCase()]
       );
       const user = rows[0];
-      if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+
+      // Account lockout check
+      if (user && user.locked_until && new Date(user.locked_until) > new Date()) {
+        const mins = Math.ceil((new Date(user.locked_until) - Date.now()) / 60000);
+        return res.status(429).json({ success: false, error: `Account temporarily locked. Try again in ${mins} minute${mins !== 1 ? 's' : ''}.` });
+      }
+
+      const passwordOk = user && await bcrypt.compare(password, user.password_hash);
+
+      if (!user || !passwordOk) {
+        // Increment failure counter and potentially lock the account
+        if (user) {
+          const attempts = (user.login_attempts || 0) + 1;
+          if (attempts >= MAX_LOGIN_ATTEMPTS) {
+            const lockedUntil = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
+            await pool.query(
+              'UPDATE users SET login_attempts = $1, locked_until = $2 WHERE id = $3',
+              [attempts, lockedUntil, user.id]
+            );
+          } else {
+            await pool.query('UPDATE users SET login_attempts = $1 WHERE id = $2', [attempts, user.id]);
+          }
+        }
         return res.status(401).json({ success: false, error: 'Invalid email or password' });
       }
+
+      // Email verification gate
+      if (user.email_verified === false) {
+        return res.status(403).json({ success: false, error: 'email_not_verified' });
+      }
+
+      // Successful login — reset lockout counters
+      await pool.query('UPDATE users SET login_attempts = 0, locked_until = NULL, last_login = NOW() WHERE id = $1', [user.id]);
+
       const sid = crypto.randomUUID();
       await pool.query(
         'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
@@ -108,7 +162,6 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         },
         JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
       );
-      pool.query('UPDATE users SET last_login = NOW() WHERE id = $1', [user.id]).catch(() => {});
       logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
         detail: `Login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
       res.json({
@@ -289,6 +342,126 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
     } catch (err) {
       console.error('PUT /api/auth/password error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to update password' });
+    }
+  });
+
+  // GET /api/auth/verify-email?token=xxx
+  router.get('/verify-email', async (req, res) => {
+    try {
+      const { token } = req.query;
+      if (!token) return res.status(400).json({ success: false, error: 'Token is required' });
+      const { rows } = await pool.query(
+        `SELECT id, email_verified, email_verification_expires FROM users
+         WHERE email_verification_token = $1 LIMIT 1`,
+        [token]
+      );
+      const user = rows[0];
+      if (!user) return res.status(400).json({ success: false, error: 'Invalid or already-used verification link.' });
+      if (user.email_verified) return res.json({ success: true }); // already verified — idempotent
+      if (!user.email_verification_expires || new Date(user.email_verification_expires) < new Date()) {
+        return res.status(400).json({ success: false, error: 'Verification link has expired. Please request a new one.' });
+      }
+      await pool.query(
+        'UPDATE users SET email_verified = true, email_verification_token = NULL, email_verification_expires = NULL WHERE id = $1',
+        [user.id]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      console.error('GET /api/auth/verify-email error:', err.message);
+      res.status(500).json({ success: false, error: 'Verification failed' });
+    }
+  });
+
+  // POST /api/auth/resend-verification
+  router.post('/resend-verification', writeLimiter, async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ success: false, error: 'Email is required' });
+      const { rows } = await pool.query(
+        'SELECT id, full_name, email_verified FROM users WHERE email = $1',
+        [email.trim().toLowerCase()]
+      );
+      const user = rows[0];
+      // Always return success to avoid email enumeration
+      if (!user || user.email_verified) return res.json({ success: true });
+      const verifyToken   = crypto.randomBytes(32).toString('hex');
+      const verifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      await pool.query(
+        'UPDATE users SET email_verification_token = $1, email_verification_expires = $2 WHERE id = $3',
+        [verifyToken, verifyExpires, user.id]
+      );
+      const verifyUrl = `${FRONTEND_URL()}/verify-email?token=${verifyToken}`;
+      sendEmail(
+        email.trim().toLowerCase(),
+        'Verify your VolunteerFlow email address',
+        `Hi ${user.full_name},\n\nPlease verify your email address:\n\n${verifyUrl}\n\nThis link expires in 24 hours.\n\n— The VolunteerFlow Team`,
+        undefined
+      ).catch((err) => console.error('Resend verification email error:', err.message));
+      res.json({ success: true });
+    } catch (err) {
+      console.error('POST /api/auth/resend-verification error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to resend verification email' });
+    }
+  });
+
+  // POST /api/auth/forgot-password
+  router.post('/forgot-password', writeLimiter, async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ success: false, error: 'Email is required' });
+      const { rows } = await pool.query(
+        'SELECT id, full_name FROM users WHERE email = $1',
+        [email.trim().toLowerCase()]
+      );
+      const user = rows[0];
+      // Always return success to avoid email enumeration
+      if (user) {
+        const resetToken   = crypto.randomBytes(32).toString('hex');
+        const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+        await pool.query(
+          'UPDATE users SET password_reset_token = $1, password_reset_expires = $2 WHERE id = $3',
+          [resetToken, resetExpires, user.id]
+        );
+        const resetUrl = `${FRONTEND_URL()}/reset-password?token=${resetToken}`;
+        sendEmail(
+          email.trim().toLowerCase(),
+          'Reset your VolunteerFlow password',
+          `Hi ${user.full_name},\n\nWe received a request to reset your password. Click the link below to set a new password:\n\n${resetUrl}\n\nThis link expires in 1 hour. If you did not request a password reset, you can ignore this email.\n\n— The VolunteerFlow Team`,
+          undefined
+        ).catch((err) => console.error('Password reset email error:', err.message));
+      }
+      res.json({ success: true });
+    } catch (err) {
+      console.error('POST /api/auth/forgot-password error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to process request' });
+    }
+  });
+
+  // POST /api/auth/reset-password
+  router.post('/reset-password', writeLimiter, async (req, res) => {
+    try {
+      const { token, password } = req.body;
+      if (!token || !password) return res.status(400).json({ success: false, error: 'Token and password are required' });
+      if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+      const { rows } = await pool.query(
+        'SELECT id, password_reset_expires FROM users WHERE password_reset_token = $1 LIMIT 1',
+        [token]
+      );
+      const user = rows[0];
+      if (!user) return res.status(400).json({ success: false, error: 'Invalid or expired reset link.' });
+      if (!user.password_reset_expires || new Date(user.password_reset_expires) < new Date()) {
+        return res.status(400).json({ success: false, error: 'This reset link has expired. Please request a new one.' });
+      }
+      const newHash = await bcrypt.hash(password, 12);
+      await pool.query(
+        `UPDATE users SET password_hash = $1, password_reset_token = NULL, password_reset_expires = NULL,
+                          login_attempts = 0, locked_until = NULL WHERE id = $2`,
+        [newHash, user.id]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      console.error('POST /api/auth/reset-password error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to reset password' });
     }
   });
 

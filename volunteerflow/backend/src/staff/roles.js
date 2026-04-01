@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const { randomUUID } = require('crypto');
 const { requireStaffAuth, requirePermission, logStaffAudit } = require('./middleware');
 
 module.exports = function staffRolesRouter(pool) {
@@ -28,7 +29,7 @@ module.exports = function staffRolesRouter(pool) {
       const existing = await pool.query('SELECT id FROM staff_roles WHERE name = $1', [name]);
       if (existing.rows[0]) return res.status(409).json({ error: 'Role name already in use' });
 
-      const id = `role_${name.toLowerCase().replace(/\s+/g, '_')}`;
+      const id = `role_custom_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
       const is_system = false;
       const sort_order = 99;
 

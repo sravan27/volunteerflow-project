@@ -121,8 +121,8 @@ function BrandingStep({ orgName, onNext, onBack }: { orgName: string; onNext: ()
     setSaving(true);
     try {
       await Promise.all([
-        api.put('/portal/settings/volunteer', { welcomeMessage: welcome }),
-        // Save accent color to localStorage so AppearanceInit picks it up
+        api.put('/portal/settings/volunteer', { welcomeMessage: welcome, accentColor: color }),
+        // Also persist accent color locally so AppearanceInit picks it up immediately
         new Promise<void>(res => {
           try {
             const existing = JSON.parse(localStorage.getItem('vf_appearance') || '{}');
@@ -209,7 +209,7 @@ function EventStep({ onNext, onSkip, onBack }: { onNext: () => void; onSkip: () 
         description: '',
         category: 'general',
         status: 'upcoming',
-        visibility: 'private',
+        visibility: 'public',
         startDate: date || null,
         endDate: date || null,
         location: location.trim(),
