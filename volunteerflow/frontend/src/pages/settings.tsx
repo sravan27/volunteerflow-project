@@ -4341,7 +4341,7 @@ function IntegrationsTab() {
   useEffect(() => {
     ['mailchimp', 'bloomerang', 'salesforce', 'donorperfect'].forEach(p => {
       api.get<{ data: CrmConfig }>(`/integrations/crm/${p}`)
-        .then(({ data }) => setCrmConfigs(prev => ({ ...prev, [p]: data })))
+        .then(({ data }) => setCrmConfigs(prev => ({ ...prev, [p]: data ?? {} })))
         .catch(() => {});
     });
   }, []);
