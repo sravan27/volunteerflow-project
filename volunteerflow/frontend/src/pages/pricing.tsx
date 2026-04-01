@@ -569,7 +569,7 @@ export default function PricingPage() {
   const router = useRouter();
   const [billing, setBilling] = useState<BillingCycle>('monthly');
   const [purchasedAddOns, setPurchasedAddOns] = useState<AddOnId[]>([]);
-  const { currentPlan, setPlan } = usePlan();
+  const { currentPlan } = usePlan();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   useEffect(() => {
     setIsLoggedIn(Boolean(sessionStorage.getItem('vf_token')));
@@ -578,7 +578,6 @@ export default function PricingPage() {
   const activePlan: PlanId | null = isLoggedIn ? currentPlan : null;
 
   const handleSelectPlan = (planId: PlanId) => {
-    setPlan(planId);
     if (planId === 'enterprise') {
       window.location.href = 'mailto:sales@volunteerflow.com';
     } else {
