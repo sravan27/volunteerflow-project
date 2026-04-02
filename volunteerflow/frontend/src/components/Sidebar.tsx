@@ -31,9 +31,6 @@ import {
   AlertTriangle,
   Layers,
   Sparkles,
-  UserCheck,
-  Mail,
-  LineChart,
   Workflow,
   BadgeCheck,
 } from 'lucide-react';
@@ -92,9 +89,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },
   // ── AI & Automation (Enterprise) ──
-  { name: 'AI Matching', href: '/ai-matching', icon: UserCheck, featureKey: 'ai_matching' },
-  { name: 'AI Messaging', href: '/ai-messaging', icon: Mail, featureKey: 'ai_messaging' },
-  { name: 'AI Reports', href: '/ai-reports', icon: LineChart, featureKey: 'ai_reports' },
+  { name: 'AI Hub', href: '/ai', icon: Sparkles, featureKey: 'ai_matching' },
   { name: 'AI Scheduling', href: '/scheduling', icon: Sparkles, featureKey: 'workflow_automation' },
   { name: 'Automations', href: '/automations', icon: Workflow, featureKey: 'workflow_automation' },
 ];
