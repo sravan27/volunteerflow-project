@@ -6,6 +6,8 @@ import Header from './Header';
 import Sidebar from './Sidebar';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import IdleWarningModal from '@/components/IdleWarningModal';
+import { usePlan } from '@/context/usePlan';
+import type { PlanId, PlanFeatures } from '@/lib/pricing.config';
 
 interface LayoutProps {
   children: ReactNode;
@@ -17,6 +19,7 @@ export default function Layout({ children }: LayoutProps) {
   const router = useRouter();
   // 'checking' avoids the blank-flash while we verify auth
   const [authState, setAuthState] = useState<'checking' | 'authed' | 'redirecting'>('checking');
+  const { planReady, _loadFromServer } = usePlan();
 
   const isAuthed = authState === 'authed';
 
@@ -84,6 +87,22 @@ export default function Layout({ children }: LayoutProps) {
         router.replace('/landing');
       });
   }, [router]);
+
+  // Fetch the org's billing plan as soon as auth is confirmed.
+  // Runs whenever authState flips to 'authed' and the plan hasn't been loaded yet.
+  useEffect(() => {
+    if (authState !== 'authed' || planReady) return;
+    fetch(`${API_BASE}/billing/plan`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(json => {
+        const plan = json?.data?.plan as PlanId | undefined;
+        const features = json?.data?.features as Partial<PlanFeatures> | undefined;
+        if (plan === 'discover' || plan === 'grow' || plan === 'enterprise') {
+          _loadFromServer(plan, features ?? {});
+        }
+      })
+      .catch(() => {});
+  }, [authState, planReady, _loadFromServer]);
 
   if (authState === 'checking') {
     return (

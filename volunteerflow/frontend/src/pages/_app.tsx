@@ -44,8 +44,10 @@ function PlanLoader() {
   const { _loadFromServer, planReady } = usePlan();
   useEffect(() => {
     if (planReady) return;
-    if (!sessionStorage.getItem('vf_user')) return;
     // Use raw fetch — api.get() redirects on 401; we want a silent no-op here.
+    // No sessionStorage guard: if the user has a valid cookie this resolves
+    // immediately; if not, the 401 is ignored. Layout.tsx re-triggers this
+    // via _loadFromServer after auth is confirmed, so no plan is missed.
     const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
     fetch(`${base}/billing/plan`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
