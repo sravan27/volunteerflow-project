@@ -11,9 +11,11 @@ interface LayoutProps {
   children: ReactNode;
 }
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+
 export default function Layout({ children }: LayoutProps) {
   const router = useRouter();
-  // 'checking' avoids the blank-flash while we read localStorage
+  // 'checking' avoids the blank-flash while we verify auth
   const [authState, setAuthState] = useState<'checking' | 'authed' | 'redirecting'>('checking');
 
   const isAuthed = authState === 'authed';
@@ -21,7 +23,7 @@ export default function Layout({ children }: LayoutProps) {
   async function orgLogout() {
     sessionStorage.removeItem('vf_user');
     // Clear the httpOnly cookie server-side
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
     window.location.href = '/landing';
   }
 
@@ -33,29 +35,54 @@ export default function Layout({ children }: LayoutProps) {
   });
 
   useEffect(() => {
-    // Auth is determined by the httpOnly cookie (verified server-side).
-    // Client-side, we use vf_user presence as a fast-path UI signal.
-    // Any expired/invalid cookie will yield a 401 on the first API call, which redirects to /landing.
     const raw = sessionStorage.getItem('vf_user');
-    if (!raw) {
-      setAuthState('redirecting');
-      router.replace('/landing');
-      return;
-    }
-    try {
-      const user = JSON.parse(raw);
-      // Redirect new orgs (role=admin, not a team member) to onboarding if not yet completed
-      if (user.onboardingCompleted === false) {
-        setAuthState('redirecting');
-        router.replace('/onboarding');
+
+    if (raw) {
+      // Fast path: sessionStorage already has user data (same tab / same session)
+      try {
+        const user = JSON.parse(raw);
+        if (user.onboardingCompleted === false) {
+          setAuthState('redirecting');
+          router.replace('/onboarding');
+          return;
+        }
+        setAuthState('authed');
         return;
+      } catch {
+        sessionStorage.removeItem('vf_user');
+        // Fall through to cookie verification below
       }
-      setAuthState('authed');
-    } catch {
-      sessionStorage.removeItem('vf_user');
-      setAuthState('redirecting');
-      router.replace('/landing');
     }
+
+    // Slow path: sessionStorage is empty (new tab, page refresh, browser restart).
+    // The httpOnly cookie may still be valid — verify with the server before redirecting.
+    fetch(`${API_BASE}/auth/me`, { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) {
+          setAuthState('redirecting');
+          router.replace('/landing');
+          return;
+        }
+        const json = await res.json();
+        const user = json?.data ?? json;
+        // Hydrate sessionStorage so subsequent in-tab navigations use the fast path
+        sessionStorage.setItem('vf_user', JSON.stringify({
+          email: user.email,
+          name: user.fullName,
+          orgName: user.orgName ?? '',
+          onboardingCompleted: user.onboardingCompleted ?? true,
+        }));
+        if (user.onboardingCompleted === false) {
+          setAuthState('redirecting');
+          router.replace('/onboarding');
+          return;
+        }
+        setAuthState('authed');
+      })
+      .catch(() => {
+        setAuthState('redirecting');
+        router.replace('/landing');
+      });
   }, [router]);
 
   if (authState === 'checking') {

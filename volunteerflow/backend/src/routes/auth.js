@@ -195,12 +195,12 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   router.get('/me', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
-        'SELECT id, email, full_name, org_name, role, managed_program_id FROM users WHERE id = $1',
+        'SELECT id, email, full_name, org_name, role, managed_program_id, onboarding_completed FROM users WHERE id = $1',
         [req.user.sub]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
       const u = rows[0];
-      res.json({ success: true, data: { id: u.id, email: u.email, fullName: u.full_name, orgName: u.org_name, role: u.role, managedProgramId: u.managed_program_id || null } });
+      res.json({ success: true, data: { id: u.id, email: u.email, fullName: u.full_name, orgName: u.org_name, role: u.role, managedProgramId: u.managed_program_id || null, onboardingCompleted: !!u.onboarding_completed } });
     } catch (err) {
       console.error('Me error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to fetch user' });
