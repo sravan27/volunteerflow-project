@@ -75,75 +75,85 @@ async function processDecision(pool, { requestId, orgId, decidedBy, decision, no
     throw new Error('decision must be "approved" or "rejected"');
   }
 
-  const { rows: reqRows } = await pool.query(
-    `SELECT * FROM approval_requests WHERE id = $1 AND org_id = $2`,
-    [requestId, orgId]
-  );
-  if (!reqRows.length) throw new Error('Approval request not found');
-  const request = reqRows[0];
-  if (request.status !== 'pending') throw new Error(`Request is already ${request.status}`);
+  // Run the entire decision inside a transaction with a row-level lock on the
+  // pending step. This prevents two simultaneous approvals from double-advancing.
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  // Find the current pending step row
-  const { rows: stepRows } = await pool.query(
-    `SELECT ars.*, aps.step_order, aps.workflow_id
-       FROM approval_request_steps ars
-       JOIN approval_steps aps ON aps.id = ars.step_id
-      WHERE ars.request_id = $1 AND ars.status = 'pending'
-      ORDER BY ars.step_order ASC
-      LIMIT 1`,
-    [requestId]
-  );
-  if (!stepRows.length) throw new Error('No pending step found on this request');
-  const currentStepRow = stepRows[0];
-
-  // Mark this step as decided
-  await pool.query(
-    `UPDATE approval_request_steps
-        SET status = $1, decided_by = $2, decision_note = $3, decided_at = NOW()
-      WHERE id = $4`,
-    [decision, decidedBy, note, currentStepRow.id]
-  );
-
-  if (decision === 'rejected') {
-    // Reject terminates the whole request
-    await pool.query(
-      `UPDATE approval_requests
-          SET status = 'rejected', final_decision = 'rejected', final_note = $1, completed_at = NOW()
-        WHERE id = $2`,
-      [note, requestId]
+    const { rows: reqRows } = await client.query(
+      `SELECT * FROM approval_requests WHERE id = $1 AND org_id = $2 FOR UPDATE`,
+      [requestId, orgId]
     );
-  } else {
-    // Check if there are more steps after this one
-    const { rows: nextSteps } = await pool.query(
-      `SELECT aps.* FROM approval_steps aps
-        WHERE aps.workflow_id = $1 AND aps.step_order > $2
-        ORDER BY aps.step_order ASC
-        LIMIT 1`,
-      [request.workflow_id, currentStepRow.step_order]
+    if (!reqRows.length) throw new Error('Approval request not found');
+    const request = reqRows[0];
+    if (request.status !== 'pending') throw new Error(`Request is already ${request.status}`);
+
+    // Lock the current pending step row to prevent concurrent decisions
+    const { rows: stepRows } = await client.query(
+      `SELECT ars.*, aps.step_order, aps.workflow_id
+         FROM approval_request_steps ars
+         JOIN approval_steps aps ON aps.id = ars.step_id
+        WHERE ars.request_id = $1 AND ars.status = 'pending'
+        ORDER BY ars.step_order ASC
+        LIMIT 1
+        FOR UPDATE OF ars`,
+      [requestId]
+    );
+    if (!stepRows.length) throw new Error('No pending step found on this request');
+    const currentStepRow = stepRows[0];
+
+    // Mark this step as decided
+    await client.query(
+      `UPDATE approval_request_steps
+          SET status = $1, decided_by = $2, decision_note = $3, decided_at = NOW()
+        WHERE id = $4`,
+      [decision, decidedBy, note, currentStepRow.id]
     );
 
-    if (nextSteps.length === 0) {
-      // Final step approved — complete the request
-      await pool.query(
+    if (decision === 'rejected') {
+      await client.query(
         `UPDATE approval_requests
-            SET status = 'approved', final_decision = 'approved', final_note = $1,
-                current_step = $2, completed_at = NOW()
-          WHERE id = $3`,
-        [note, currentStepRow.step_order, requestId]
+            SET status = 'rejected', final_decision = 'rejected', final_note = $1, completed_at = NOW()
+          WHERE id = $2`,
+        [note, requestId]
       );
     } else {
-      // Advance to next step
-      const nextStep = nextSteps[0];
-      await pool.query(
-        `UPDATE approval_requests SET current_step = $1 WHERE id = $2`,
-        [nextStep.step_order, requestId]
+      const { rows: nextSteps } = await client.query(
+        `SELECT aps.* FROM approval_steps aps
+          WHERE aps.workflow_id = $1 AND aps.step_order > $2
+          ORDER BY aps.step_order ASC
+          LIMIT 1`,
+        [request.workflow_id, currentStepRow.step_order]
       );
-      await _seedStep(pool, requestId, nextStep, orgId);
-    }
-  }
 
-  const { rows: updated } = await pool.query('SELECT * FROM approval_requests WHERE id = $1', [requestId]);
-  return updated[0];
+      if (nextSteps.length === 0) {
+        await client.query(
+          `UPDATE approval_requests
+              SET status = 'approved', final_decision = 'approved', final_note = $1,
+                  current_step = $2, completed_at = NOW()
+            WHERE id = $3`,
+          [note, currentStepRow.step_order, requestId]
+        );
+      } else {
+        const nextStep = nextSteps[0];
+        await client.query(
+          `UPDATE approval_requests SET current_step = $1 WHERE id = $2`,
+          [nextStep.step_order, requestId]
+        );
+        await _seedStep(client, requestId, nextStep, orgId);
+      }
+    }
+
+    await client.query('COMMIT');
+    const { rows: updated } = await client.query('SELECT * FROM approval_requests WHERE id = $1', [requestId]);
+    return updated[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /**

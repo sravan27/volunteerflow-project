@@ -19,7 +19,11 @@ const DEFAULT_CHAT_MODEL = process.env.AI_PROVIDER === 'openai'
   : 'claude-haiku-4-5-20251001';
 
 class AIService {
+  // Timeout for AI API calls (30 seconds)
+  static AI_TIMEOUT_MS = 30_000;
+
   _getAnthropic() {
+    if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not configured');
     if (!this._anthropic) {
       const Anthropic = require('@anthropic-ai/sdk');
       this._anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -28,11 +32,22 @@ class AIService {
   }
 
   _getOpenAI() {
+    if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not configured');
     if (!this._openai) {
       const OpenAI = require('openai');
       this._openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     }
     return this._openai;
+  }
+
+  /** Wrap a promise with a timeout to prevent indefinite hangs on AI API calls. */
+  _withTimeout(promise, label) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(`AI request timed out after ${AIService.AI_TIMEOUT_MS}ms (${label})`)), AIService.AI_TIMEOUT_MS)
+      ),
+    ]);
   }
 
   /**
@@ -45,14 +60,17 @@ class AIService {
     let result;
     if (process.env.AI_PROVIDER === 'openai') {
       const openai = this._getOpenAI();
-      const resp = await openai.chat.completions.create({
-        model,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: prompt },
-        ],
-        max_tokens: maxTokens,
-      });
+      const resp = await this._withTimeout(
+        openai.chat.completions.create({
+          model,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: prompt },
+          ],
+          max_tokens: maxTokens,
+        }),
+        `openai/${model}`
+      );
       result = {
         text:         resp.choices[0].message.content,
         inputTokens:  resp.usage.prompt_tokens,
@@ -60,12 +78,15 @@ class AIService {
       };
     } else {
       const anthropic = this._getAnthropic();
-      const msg = await anthropic.messages.create({
-        model,
-        max_tokens: maxTokens,
-        system,
-        messages: [{ role: 'user', content: prompt }],
-      });
+      const msg = await this._withTimeout(
+        anthropic.messages.create({
+          model,
+          max_tokens: maxTokens,
+          system,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+        `anthropic/${model}`
+      );
       result = {
         text:         msg.content[0].text,
         inputTokens:  msg.usage.input_tokens,
@@ -83,10 +104,13 @@ class AIService {
    */
   async embed(text) {
     const openai = this._getOpenAI();
-    const resp = await openai.embeddings.create({
-      model: 'text-embedding-3-small',
-      input: text.slice(0, 8000),
-    });
+    const resp = await this._withTimeout(
+      openai.embeddings.create({
+        model: 'text-embedding-3-small',
+        input: text.slice(0, 8000),
+      }),
+      'openai/text-embedding-3-small'
+    );
     this._logUsage({
       orgId: 'system', userId: null, feature: 'embedding',
       model: 'text-embedding-3-small',

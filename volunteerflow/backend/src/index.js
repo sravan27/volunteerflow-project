@@ -37,6 +37,9 @@ const createAuthRouter  = require('./routes/auth');
   }
 }());
 
+// ── HTML escape helper (used in email templates) ──────────────────────────────
+const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
 // ── Supabase Storage client ───────────────────────────────────────────────────
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
@@ -1211,13 +1214,21 @@ app.get('/api/data/export', requireAuth, async (req, res) => {
         break;
       }
       case 'full': {
-        const [vols, evts, apps, mbrs, tcomp] = await Promise.all([
+        // allSettled ensures one failing table doesn't abort the whole export
+        const settled = await Promise.allSettled([
           pool.query('SELECT * FROM volunteers WHERE org_id = $1 ORDER BY created_at', [req.orgId]),
           pool.query('SELECT * FROM events WHERE org_id = $1 ORDER BY created_at', [req.orgId]),
           pool.query('SELECT * FROM applications WHERE org_id = $1 ORDER BY created_at', [req.orgId]),
-          pool.query('SELECT * FROM members WHERE org_id = $1 ORDER BY created_at', [req.orgId]).catch(() => ({ rows: [] })),
-          pool.query('SELECT * FROM training_completions WHERE org_id = $1 ORDER BY created_at', [req.orgId]).catch(() => ({ rows: [] })),
+          pool.query('SELECT * FROM members WHERE org_id = $1 ORDER BY created_at', [req.orgId]),
+          pool.query('SELECT * FROM training_completions WHERE org_id = $1 ORDER BY created_at', [req.orgId]),
         ]);
+        const [vols, evts, apps, mbrs, tcomp] = settled.map((r, i) => {
+          if (r.status === 'rejected') {
+            console.error(`[Export] query ${i} failed:`, r.reason?.message);
+            return { rows: [] };
+          }
+          return r.value;
+        });
         const bundle = {
           exportedAt: new Date().toISOString(),
           volunteers: vols.rows,
@@ -1660,19 +1671,35 @@ app.put('/api/hours/:id', requireAuth, requirePlan('grow'), async (req, res) => 
     if (!old.length) return res.status(404).json({ success: false, error: 'Entry not found' });
 
     const hoursVal = hours_logged !== undefined ? parseFloat(hours_logged) : parseFloat(old[0].hours_logged);
-    const { rows } = await pool.query(`
-      UPDATE volunteer_hours_log SET
-        event_id=$1, date=$2, hours_logged=$3, check_in=$4, check_out=$5, status=$6, notes=$7
-      WHERE id=$8 AND org_id=$9 RETURNING *
-    `, [event_id || null, date, hoursVal, check_in || '', check_out || '', status || 'confirmed', notes || '', req.params.id, req.orgId]);
-
-    // Adjust volunteer aggregate
     const diff = hoursVal - parseFloat(old[0].hours_logged);
+
+    // Wrap both UPDATEs in a transaction — if the volunteer aggregate update fails,
+    // the hours log update is rolled back, keeping totals consistent.
+    const client = await pool.connect();
+    let rows;
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(`
+        UPDATE volunteer_hours_log SET
+          event_id=$1, date=$2, hours_logged=$3, check_in=$4, check_out=$5, status=$6, notes=$7
+        WHERE id=$8 AND org_id=$9 RETURNING *
+      `, [event_id || null, date, hoursVal, check_in || '', check_out || '', status || 'confirmed', notes || '', req.params.id, req.orgId]);
+      rows = result.rows;
+      if (diff !== 0) {
+        await client.query(
+          'UPDATE volunteers SET hours_contributed = GREATEST(0, hours_contributed + $1) WHERE id = $2 AND org_id = $3',
+          [diff, old[0].volunteer_id, req.orgId]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK');
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
     if (diff !== 0) {
-      await pool.query(
-        'UPDATE volunteers SET hours_contributed = GREATEST(0, hours_contributed + $1) WHERE id = $2 AND org_id = $3',
-        [diff, old[0].volunteer_id, req.orgId]
-      );
       setImmediate(() => checkAndAwardMilestones(pool, req.orgId, old[0].volunteer_id).catch(() => {}));
     }
     res.json({ success: true, data: rows[0] });
@@ -2103,7 +2130,7 @@ async function handleBgcAutoActions(pool, orgId, volunteerId, status, provider) 
       sendEmail(
         adminEmail,
         `BGC Complete: ${volName} — ${statusLabel}`,
-        `<p>Background check for <strong>${volName}</strong> via ${providerLabel} has completed.</p><p>Result: <strong>${statusLabel}</strong></p>`,
+        `<p>Background check for <strong>${escHtml(volName)}</strong> via ${escHtml(providerLabel)} has completed.</p><p>Result: <strong>${escHtml(statusLabel)}</strong></p>`,
         emailFrom
       ).catch(() => {});
     }
@@ -11018,9 +11045,9 @@ app.get('/api/volunteers/:id/service-letter', async (req, res) => {
 
     const sessionRows = hourRows.map((r) => `
       <tr>
-        <td>${fmtShort(r.date)}</td>
-        <td>${r.event_name.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
-        <td>${r.event_category.replace(/</g, '&lt;')}</td>
+        <td>${esc(fmtShort(r.date))}</td>
+        <td>${esc(r.event_name)}</td>
+        <td>${esc(r.event_category)}</td>
         <td style="text-align:right;">${parseFloat(r.hours_logged).toFixed(1)}</td>
       </tr>`).join('');
 
@@ -11584,7 +11611,7 @@ async function processScheduledReports() {
       const tdStyle = `padding:6px 10px;border-bottom:1px solid #eee;font-size:13px`;
 
       const tableRows = rows.slice(0, 500).map(row =>
-        `<tr>${cols.map(f => `<td style="${tdStyle}">${row[f] ?? ''}</td>`).join('')}</tr>`
+        `<tr>${cols.map(f => `<td style="${tdStyle}">${escHtml(row[f] ?? '')}</td>`).join('')}</tr>`
       ).join('');
 
       const totalHours =
@@ -11594,13 +11621,13 @@ async function processScheduledReports() {
 
       const html = `
 <div style="font-family:sans-serif;max-width:700px;margin:0 auto;color:#1a1a1a">
-  <h2 style="margin-bottom:4px">${sched.name}</h2>
-  <p style="color:#666;margin-top:0">Period: <strong>${fromDate}</strong> to <strong>${toDate}</strong> &middot; Sent by ${orgName}</p>
-  ${totalHours !== null ? `<p style="color:#444">Total hours: <strong>${totalHours} h</strong></p>` : ''}
+  <h2 style="margin-bottom:4px">${escHtml(sched.name)}</h2>
+  <p style="color:#666;margin-top:0">Period: <strong>${escHtml(fromDate)}</strong> to <strong>${escHtml(toDate)}</strong> &middot; Sent by ${escHtml(orgName)}</p>
+  ${totalHours !== null ? `<p style="color:#444">Total hours: <strong>${escHtml(totalHours)} h</strong></p>` : ''}
   ${rows.length === 0
     ? `<p style="color:#999;padding:20px 0">No data found for this period.</p>`
     : `<table style="width:100%;border-collapse:collapse">
-        <thead><tr>${labels.map(l => `<th style="${thStyle}">${l}</th>`).join('')}</tr></thead>
+        <thead><tr>${labels.map(l => `<th style="${thStyle}">${escHtml(l)}</th>`).join('')}</tr></thead>
         <tbody>${tableRows}</tbody>
        </table>`}
   ${rows.length >= 500 ? `<p style="color:#999;font-size:12px;margin-top:8px">Showing first 500 records. Log in to see full data.</p>` : ''}
@@ -11802,9 +11829,19 @@ app.get('/api/push/vapid-public-key', (req, res) => {
 // Catches any error passed via next(err) and prevents stack traces leaking to clients.
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, _next) => {
-  console.error(`[Unhandled] ${req.method} ${req.path}:`, err);
+  const status = err.status || err.statusCode || 500;
+  const isClientError = status >= 400 && status < 500;
+  if (isClientError) {
+    console.warn(`[${status}] ${req.method} ${req.path}: ${err.message}`);
+  } else {
+    console.error(`[${status}] ${req.method} ${req.path}:`, err);
+  }
   if (res.headersSent) return;
-  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
+  res.status(status).json({
+    success: false,
+    error: isClientError ? err.message : 'Internal server error',
+    ...(err.code ? { code: err.code } : {}),
+  });
 });
 
 // ===== STARTUP =====
@@ -11837,7 +11874,7 @@ async function start() {
   try {
     await waitForDatabase();
     await initializeDatabase();
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(JSON.stringify({
         ts: new Date().toISOString(), level: 'info',
         msg: `VolunteerFlow API running on port ${PORT}`, env: NODE_ENV,
@@ -11848,6 +11885,29 @@ async function start() {
         processScheduledReports();
       }
     });
+
+    // ── Graceful shutdown ───────────────────────────────────────────────────────
+    // Drain in-flight requests before exiting so no transactions are left open.
+    const shutdown = async (signal) => {
+      console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: `${signal} received — shutting down gracefully` }));
+      server.close(async () => {
+        try {
+          await pool.end();
+          console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'DB pool closed — process exiting' }));
+        } catch (e) {
+          console.error('Error closing pool:', e.message);
+        }
+        process.exit(0);
+      });
+      // Force exit if graceful shutdown takes more than 10s
+      setTimeout(() => {
+        console.error('Graceful shutdown timed out — forcing exit');
+        process.exit(1);
+      }, 10_000).unref();
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT',  () => shutdown('SIGINT'));
   } catch (err) {
     console.error(JSON.stringify({
       ts: new Date().toISOString(), level: 'error',
@@ -11876,22 +11936,40 @@ async function withRetry(fn, { retries = 3, delayMs = 30_000, label = 'job' } = 
   }
 }
 
-// ── Automation: no-show detection (runs every 15 minutes) ─────────────────────
-setInterval(() => {
-  withRetry(() => detectNoShows(pool), { retries: 3, delayMs: 30_000, label: 'NoShowSweep' });
-}, 15 * 60 * 1000);
+// ── Background job utilities ──────────────────────────────────────────────────
 
-// Run once shortly after startup
-setTimeout(() => {
-  withRetry(() => detectNoShows(pool), { retries: 2, delayMs: 15_000, label: 'NoShowSweep' });
-}, 60 * 1000);
+/**
+ * Wraps a setInterval job so only one invocation runs at a time.
+ * If the previous run hasn't finished, the tick is skipped rather than stacking.
+ */
+function makeGuardedInterval(fn, intervalMs, label) {
+  let running = false;
+  const tick = async () => {
+    if (running) {
+      console.warn(`[${label}] Previous run still active — skipping tick`);
+      return;
+    }
+    running = true;
+    try { await fn(); }
+    catch (err) { console.error(`[${label}] Uncaught error:`, err.message); }
+    finally { running = false; }
+  };
+  setInterval(tick, intervalMs);
+  return tick; // returned so callers can also do a manual initial run
+}
+
+// ── Automation: no-show detection (runs every 15 minutes) ─────────────────────
+const runNoShowSweep = makeGuardedInterval(
+  () => withRetry(() => detectNoShows(pool), { retries: 3, delayMs: 30_000, label: 'NoShowSweep' }),
+  15 * 60 * 1000,
+  'NoShowSweep'
+);
+setTimeout(() => withRetry(() => detectNoShows(pool), { retries: 2, delayMs: 15_000, label: 'NoShowSweep' }), 60 * 1000);
 
 // ── Certification alerts (runs every 6 hours) ─────────────────────────────────
-setInterval(() => {
-  withRetry(() => runCertificationAlerts(pool), { retries: 3, delayMs: 60_000, label: 'CertAlertSweep' });
-}, 6 * 60 * 60 * 1000);
-
-// Run once 2 minutes after startup
-setTimeout(() => {
-  withRetry(() => runCertificationAlerts(pool), { retries: 2, delayMs: 30_000, label: 'CertAlertSweep' });
-}, 2 * 60 * 1000);
+makeGuardedInterval(
+  () => withRetry(() => runCertificationAlerts(pool), { retries: 3, delayMs: 60_000, label: 'CertAlertSweep' }),
+  6 * 60 * 60 * 1000,
+  'CertAlertSweep'
+);
+setTimeout(() => withRetry(() => runCertificationAlerts(pool), { retries: 2, delayMs: 30_000, label: 'CertAlertSweep' }), 2 * 60 * 1000);
