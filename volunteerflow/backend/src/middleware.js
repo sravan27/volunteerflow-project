@@ -29,6 +29,11 @@ const PLAN_FEATURES = {
     integrations_grow: false, background_checks_direct: false, conflict_detection: false,
     ai_matching: false, ai_messaging: false, ai_reports: false,
     workflow_automation: false, advanced_analytics: false, ai_insights: false,
+    field_encryption: false, ip_allowlist: false, data_residency: false,
+    sso_enforcement: false, forced_logouts: false, device_tracking: false,
+    custom_domain: false,
+    approval_workflows: false, advanced_approvals: false,
+    field_permissions: false, access_scoping: false,
   },
   grow: {
     admin_users: 15, volunteers: 'unlimited', events: 'unlimited',
@@ -46,6 +51,11 @@ const PLAN_FEATURES = {
     integrations_grow: true, background_checks_direct: false, conflict_detection: true,
     ai_matching: false, ai_messaging: false, ai_reports: false,
     workflow_automation: false, advanced_analytics: true, ai_insights: false,
+    field_encryption: false, ip_allowlist: false, data_residency: false,
+    sso_enforcement: false, forced_logouts: false, device_tracking: false,
+    custom_domain: false,
+    approval_workflows: true, advanced_approvals: false,
+    field_permissions: true, access_scoping: true,
   },
   enterprise: {
     admin_users: 50, volunteers: 'unlimited', events: 'unlimited',
@@ -63,6 +73,11 @@ const PLAN_FEATURES = {
     integrations_grow: true, background_checks_direct: true, conflict_detection: true,
     ai_matching: true, ai_messaging: true, ai_reports: true,
     workflow_automation: true, advanced_analytics: true, ai_insights: true,
+    field_encryption: true, ip_allowlist: true, data_residency: true,
+    sso_enforcement: true, forced_logouts: true, device_tracking: true,
+    custom_domain: true,
+    approval_workflows: true, advanced_approvals: true,
+    field_permissions: true, access_scoping: true,
   },
 };
 

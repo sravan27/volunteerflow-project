@@ -225,6 +225,8 @@ app.use((req, res, next) => {
 
 const { createMiddleware, parseUserAgent, PLAN_FEATURES } = require('./middleware');
 const { requireAuth, requirePlan } = createMiddleware(pool);
+const createApprovalsRouter = require('./routes/approvals');
+const createSecurityRouter  = require('./routes/security');
 
 
 function parseIntParam(value, fallback, min = 1, max = Infinity) {
@@ -702,6 +704,12 @@ app.get('/api', (_req, res) => {
 
 // ===== AUTH ROUTES (mounted via routes/auth.js) =====
 app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }));
+
+// ===== PHASE 3: APPROVAL WORKFLOWS =====
+app.use('/api/approvals', createApprovalsRouter({ pool, requireAuth, requirePlan }));
+
+// ===== PHASE 3: ENTERPRISE SECURITY =====
+app.use('/api/security', createSecurityRouter({ pool, requireAuth, requirePlan }));
 app.post('/api/feedback', requireAuth, async (req, res) => {
   try {
     const { type, message } = req.body;

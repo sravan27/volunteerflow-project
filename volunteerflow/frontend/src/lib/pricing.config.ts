@@ -56,7 +56,21 @@ export type FeatureKey =
   | 'ai_reports'
   | 'workflow_automation'
   | 'advanced_analytics'
-  | 'ai_insights';
+  | 'ai_insights'
+  // ── Phase 3: Compliance & Security ────────────────────────────────────────────
+  | 'field_encryption'
+  | 'ip_allowlist'
+  | 'data_residency'
+  | 'sso_enforcement'
+  | 'forced_logouts'
+  | 'device_tracking'
+  // ── Phase 3: White-Label / Branding ──────────────────────────────────────────
+  | 'custom_domain'
+  // ── Phase 3: Permissioning & Approvals ───────────────────────────────────────
+  | 'approval_workflows'
+  | 'advanced_approvals'
+  | 'field_permissions'
+  | 'access_scoping';
 
 export type FeatureValue = boolean | number | string;
 
@@ -109,6 +123,20 @@ export interface PlanFeatures {
   workflow_automation: boolean;
   advanced_analytics: boolean;
   ai_insights: boolean;
+  // ── Phase 3: Compliance & Security ─────────────────────────────────────────
+  field_encryption: boolean;
+  ip_allowlist: boolean;
+  data_residency: boolean;
+  sso_enforcement: boolean;
+  forced_logouts: boolean;
+  device_tracking: boolean;
+  // ── Phase 3: White-Label / Branding ────────────────────────────────────────
+  custom_domain: boolean;
+  // ── Phase 3: Permissioning & Approvals ─────────────────────────────────────
+  approval_workflows: boolean;
+  advanced_approvals: boolean;
+  field_permissions: boolean;
+  access_scoping: boolean;
 }
 
 export interface Plan {
@@ -256,6 +284,27 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'workflow_automation', label: 'Workflow automation engine', tooltip: 'Build trigger-based automations: assign badges, send messages, and update records automatically' },
     ],
   },
+  {
+    title: 'Approval Workflows',
+    features: [
+      { key: 'approval_workflows',  label: 'Multi-step approval workflows',     tooltip: 'Build custom approval chains for volunteer applications, waivers, and hour submissions — up to 5 steps with role-based approvers' },
+      { key: 'advanced_approvals',  label: 'Advanced approvals with SLA',       tooltip: 'Unlimited steps, conditional branching, SLA timers with auto-escalation, and full decision audit trail' },
+      { key: 'field_permissions',   label: 'Field-level permissions',           tooltip: 'Control which roles can view or edit individual fields on volunteer profiles and event records' },
+      { key: 'access_scoping',      label: 'Program & location access scoping', tooltip: 'Restrict admin users to specific programs or locations — they only see data they are authorized for' },
+    ],
+  },
+  {
+    title: 'Enterprise Security & Compliance',
+    features: [
+      { key: 'field_encryption',  label: 'Field-level encryption (PII/PHI)',  tooltip: 'AES-256-GCM encryption for sensitive fields (SSN, health data, DOB) at rest — required for HIPAA workloads' },
+      { key: 'ip_allowlist',      label: 'IP allowlist',                       tooltip: 'Restrict admin dashboard access to approved IP ranges or office subnets' },
+      { key: 'sso_enforcement',   label: 'Enforce SSO for all users',          tooltip: 'Require all team members to authenticate via your SAML IdP — password login is blocked org-wide' },
+      { key: 'custom_domain',     label: 'Custom domain for volunteer portal', tooltip: 'Host the volunteer-facing portal on your own domain (e.g. volunteers.yourorg.com) with automatic SSL provisioning' },
+      { key: 'data_residency',    label: 'Data residency choice',              tooltip: 'Choose which region (US, EU, AU) your data is stored and processed in — required for GDPR and data sovereignty compliance' },
+      { key: 'forced_logouts',    label: 'Instant session revocation',         tooltip: 'Force-log-out any user or all sessions org-wide immediately — useful when offboarding staff or responding to a security incident' },
+      { key: 'device_tracking',   label: 'Trusted device registry',            tooltip: 'Track and manage devices that have accessed the admin dashboard; revoke untrusted devices remotely' },
+    ],
+  },
 ];
 
 // ─── Plan Definitions ──────────────────────────────────────────────────────────
@@ -326,6 +375,17 @@ export const PLANS: Record<PlanId, Plan> = {
       workflow_automation: false,
       advanced_analytics: false,
       ai_insights: false,
+      field_encryption: false,
+      ip_allowlist: false,
+      data_residency: false,
+      sso_enforcement: false,
+      forced_logouts: false,
+      device_tracking: false,
+      custom_domain: false,
+      approval_workflows: false,
+      advanced_approvals: false,
+      field_permissions: false,
+      access_scoping: false,
     },
   },
 
@@ -395,6 +455,17 @@ export const PLANS: Record<PlanId, Plan> = {
       workflow_automation: false,
       advanced_analytics: true,
       ai_insights: false,
+      field_encryption: false,
+      ip_allowlist: false,
+      data_residency: false,
+      sso_enforcement: false,
+      forced_logouts: false,
+      device_tracking: false,
+      custom_domain: false,
+      approval_workflows: true,
+      advanced_approvals: false,
+      field_permissions: true,
+      access_scoping: true,
     },
   },
 
@@ -463,6 +534,17 @@ export const PLANS: Record<PlanId, Plan> = {
       workflow_automation: true,
       advanced_analytics: true,
       ai_insights: true,
+      field_encryption: true,
+      ip_allowlist: true,
+      data_residency: true,
+      sso_enforcement: true,
+      forced_logouts: true,
+      device_tracking: true,
+      custom_domain: true,
+      approval_workflows: true,
+      advanced_approvals: true,
+      field_permissions: true,
+      access_scoping: true,
     },
   },
 };

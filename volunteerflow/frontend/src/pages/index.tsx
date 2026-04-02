@@ -255,7 +255,7 @@ export default function Dashboard() {
                 </div>
                 <p className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums">{stat.value}</p>
                 <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">{stat.title}</p>
-                <p className={`text-xs font-medium mt-1 ${loading ? 'text-neutral-400' : stat.subColor}`}>{stat.sub}</p>
+                <p className={`text-xs font-medium mt-1 ${statsLoading ? 'text-neutral-400' : stat.subColor}`}>{stat.sub}</p>
               </Card>
             );
           })}

@@ -1949,6 +1949,214 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       END $$
     `);
 
+    // ── Phase 3: Enterprise Security & Compliance ─────────────────────────────
+
+    // Per-org security policy (2FA enforcement, SSO enforcement, session timeout, etc.)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS org_security_policy (
+        org_id                  TEXT        PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        enforce_2fa             BOOLEAN     NOT NULL DEFAULT false,
+        enforce_sso             BOOLEAN     NOT NULL DEFAULT false,
+        session_timeout_minutes INTEGER     NOT NULL DEFAULT 480,
+        ip_allowlist_enabled    BOOLEAN     NOT NULL DEFAULT false,
+        device_tracking_enabled BOOLEAN     NOT NULL DEFAULT false,
+        field_encryption_enabled BOOLEAN   NOT NULL DEFAULT false,
+        data_region             TEXT        NOT NULL DEFAULT 'us',
+        max_session_hours       INTEGER     NOT NULL DEFAULT 24,
+        updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    // CIDR-based IP allowlist — org admins can only access dashboard from these ranges
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS org_ip_allowlist (
+        id          TEXT        PRIMARY KEY,
+        org_id      TEXT        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        cidr        TEXT        NOT NULL,
+        label       TEXT        NOT NULL DEFAULT '',
+        created_by  TEXT        NOT NULL DEFAULT '',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ip_allowlist_org ON org_ip_allowlist(org_id)`);
+
+    // Trusted device registry — track devices that have authenticated
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_devices (
+        id             TEXT        PRIMARY KEY,
+        org_id         TEXT        NOT NULL,
+        user_id        TEXT        NOT NULL,
+        fingerprint    TEXT        NOT NULL,
+        device_label   TEXT        NOT NULL DEFAULT '',
+        user_agent     TEXT        NOT NULL DEFAULT '',
+        ip_address     TEXT        NOT NULL DEFAULT '',
+        is_trusted     BOOLEAN     NOT NULL DEFAULT false,
+        last_seen_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_user_devices_org    ON user_devices(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_user_devices_user   ON user_devices(user_id)`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_devices_fp ON user_devices(user_id, fingerprint)`);
+
+    // Force-logout table — JWTs issued before the stored timestamp are rejected
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS forced_logouts (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        user_id      TEXT,                              -- NULL = force-logout ALL org users
+        issued_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),-- JWTs with iat < issued_at are invalid
+        reason       TEXT        NOT NULL DEFAULT '',
+        triggered_by TEXT        NOT NULL DEFAULT ''
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_forced_logouts_org    ON forced_logouts(org_id, issued_at DESC)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_forced_logouts_user   ON forced_logouts(user_id, issued_at DESC) WHERE user_id IS NOT NULL`);
+
+    // ── Phase 3: Field-level Permissions ──────────────────────────────────────
+
+    // Field-level RBAC matrix — which roles can view/edit which fields on which resource types
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS field_permissions (
+        id            TEXT     PRIMARY KEY,
+        org_id        TEXT     NOT NULL,
+        resource_type TEXT     NOT NULL,  -- 'volunteer' | 'event' | 'application' | 'hours'
+        field_name    TEXT     NOT NULL,
+        role_id       TEXT     NOT NULL,
+        can_view      BOOLEAN  NOT NULL DEFAULT true,
+        can_edit      BOOLEAN  NOT NULL DEFAULT false,
+        updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(org_id, resource_type, field_name, role_id)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_field_perms_org      ON field_permissions(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_field_perms_resource ON field_permissions(org_id, resource_type)`);
+
+    // User access scopes — restrict admins to specific programs/locations
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_access_scopes (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        user_id      TEXT        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        scope_type   TEXT        NOT NULL,  -- 'program' | 'location'
+        scope_id     TEXT        NOT NULL,
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(user_id, scope_type, scope_id)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_access_scopes_org  ON user_access_scopes(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_access_scopes_user ON user_access_scopes(user_id)`);
+
+    // ── Phase 3: Approval Workflows ───────────────────────────────────────────
+
+    // Workflow template definitions
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS approval_workflows (
+        id           TEXT        PRIMARY KEY,
+        org_id       TEXT        NOT NULL,
+        name         TEXT        NOT NULL,
+        description  TEXT        NOT NULL DEFAULT '',
+        trigger_type TEXT        NOT NULL DEFAULT 'manual',  -- 'manual' | 'application' | 'hours' | 'waiver'
+        is_active    BOOLEAN     NOT NULL DEFAULT true,
+        created_by   TEXT        NOT NULL DEFAULT '',
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_workflows_org ON approval_workflows(org_id)`);
+
+    // Ordered steps within a workflow template
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS approval_steps (
+        id                  TEXT        PRIMARY KEY,
+        workflow_id         TEXT        NOT NULL REFERENCES approval_workflows(id) ON DELETE CASCADE,
+        org_id              TEXT        NOT NULL,
+        step_order          INTEGER     NOT NULL,
+        name                TEXT        NOT NULL,
+        approver_type       TEXT        NOT NULL DEFAULT 'role',  -- 'role' | 'user' | 'manager' | 'any_admin'
+        approver_role_id    TEXT,
+        approver_user_id    TEXT,
+        sla_hours           INTEGER     NOT NULL DEFAULT 48,
+        escalate_after_hours INTEGER    NOT NULL DEFAULT 72,
+        escalate_to_user_id TEXT,
+        condition_field     TEXT,        -- optional: only run this step if field matches value
+        condition_op        TEXT,        -- 'eq' | 'neq' | 'gt' | 'lt' | 'contains'
+        condition_value     TEXT,
+        created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_steps_workflow ON approval_steps(workflow_id)`);
+
+    // Live workflow instances
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS approval_requests (
+        id              TEXT        PRIMARY KEY,
+        org_id          TEXT        NOT NULL,
+        workflow_id     TEXT        NOT NULL REFERENCES approval_workflows(id),
+        resource_type   TEXT        NOT NULL,   -- 'application' | 'hours' | 'waiver' | 'custom'
+        resource_id     TEXT        NOT NULL,
+        submitted_by    TEXT        NOT NULL DEFAULT '',
+        current_step    INTEGER     NOT NULL DEFAULT 0,
+        status          TEXT        NOT NULL DEFAULT 'pending',  -- 'pending' | 'approved' | 'rejected' | 'escalated' | 'cancelled'
+        final_decision  TEXT,
+        final_note      TEXT        NOT NULL DEFAULT '',
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        completed_at    TIMESTAMPTZ
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_requests_org      ON approval_requests(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_requests_workflow ON approval_requests(workflow_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_requests_resource ON approval_requests(resource_type, resource_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_requests_status   ON approval_requests(org_id, status)`);
+
+    // Per-step decisions on live instances
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS approval_request_steps (
+        id             TEXT        PRIMARY KEY,
+        request_id     TEXT        NOT NULL REFERENCES approval_requests(id) ON DELETE CASCADE,
+        step_id        TEXT        NOT NULL REFERENCES approval_steps(id),
+        org_id         TEXT        NOT NULL,
+        step_order     INTEGER     NOT NULL,
+        status         TEXT        NOT NULL DEFAULT 'pending',  -- 'pending' | 'approved' | 'rejected' | 'skipped' | 'escalated'
+        assigned_to    TEXT,
+        decided_by     TEXT,
+        decision_note  TEXT        NOT NULL DEFAULT '',
+        due_at         TIMESTAMPTZ,
+        decided_at     TIMESTAMPTZ,
+        escalated_at   TIMESTAMPTZ,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_req_steps_req    ON approval_request_steps(request_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_req_steps_org    ON approval_request_steps(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_approval_req_steps_assign ON approval_request_steps(assigned_to) WHERE assigned_to IS NOT NULL`);
+
+    // ── Phase 3: White-Label custom domains ───────────────────────────────────
+
+    // Custom domain configuration per org
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS org_custom_domains (
+        org_id           TEXT        PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        custom_domain    TEXT        UNIQUE,
+        dns_verified     BOOLEAN     NOT NULL DEFAULT false,
+        ssl_provisioned  BOOLEAN     NOT NULL DEFAULT false,
+        verification_txt TEXT        NOT NULL DEFAULT '',
+        status           TEXT        NOT NULL DEFAULT 'pending',  -- 'pending' | 'dns_verified' | 'active' | 'failed'
+        last_checked_at  TIMESTAMPTZ,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_custom_domains_domain ON org_custom_domains(custom_domain) WHERE custom_domain IS NOT NULL`);
+
+    // Extend org_settings with branding fields (no-ops if column already exists)
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS white_label_enabled BOOLEAN NOT NULL DEFAULT false`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS custom_font        TEXT    NOT NULL DEFAULT ''`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS brand_secondary     TEXT    NOT NULL DEFAULT '#6366f1'`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS favicon_url         TEXT    NOT NULL DEFAULT ''`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS email_logo_url      TEXT    NOT NULL DEFAULT ''`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS portal_hero_url     TEXT    NOT NULL DEFAULT ''`);
+
     console.log('[DB] Schema ready.');
   } finally {
     client.release();
