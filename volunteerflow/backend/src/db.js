@@ -964,6 +964,17 @@ const SCHEMA_SQL = `
 
   -- background_check_runs: active check lookups
   CREATE INDEX IF NOT EXISTS idx_bgc_runs_status ON background_check_runs(status);
+
+  -- ── Schema migration tracking ───────────────────────────────────────────────
+  -- One row per applied migration. version is the canonical ordering key.
+  -- DO NOT drop or rename this table — it is the single source of truth for
+  -- what schema changes have been applied to this database instance.
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    version     INTEGER     PRIMARY KEY,
+    name        TEXT        NOT NULL,
+    description TEXT        NOT NULL DEFAULT '',
+    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
 `;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -1275,6 +1286,63 @@ async function seedOrgMessageTemplates(orgId) {
     );
   }
   console.log(`[DB] Message templates seeded for org ${orgId}.`);
+}
+
+// ── Schema migrations ─────────────────────────────────────────────────────────
+// Each entry represents one atomic, idempotent schema change.
+// Migrations are applied in version order and recorded in schema_migrations.
+// RULES:
+//   1. Never edit or delete an existing migration — only append new ones.
+//   2. All SQL must be idempotent (IF NOT EXISTS / ON CONFLICT DO NOTHING).
+//   3. Version numbers must be consecutive integers starting at 1.
+//   4. version 1 is the baseline — it marks everything applied by SCHEMA_SQL
+//      and the legacy inline ALTER TABLEs in initDb(). New work starts at v2+.
+
+const MIGRATIONS = [
+  {
+    version: 1,
+    name: 'baseline',
+    description: 'Marks initial schema state. All tables in SCHEMA_SQL and legacy inline ALTER TABLEs in initDb() are considered applied.',
+    up: async () => { /* no-op — existing code handles this */ },
+  },
+  // ── Add future migrations below this line ──────────────────────────────────
+  // Template:
+  // {
+  //   version: 2,
+  //   name: 'descriptive_snake_case_name',
+  //   description: 'One sentence describing what this migration does and why.',
+  //   up: async (client) => {
+  //     await client.query(`ALTER TABLE some_table ADD COLUMN IF NOT EXISTS new_col TEXT`);
+  //   },
+  // },
+];
+
+/**
+ * Runs any pending migrations against the given client (must be in a transaction
+ * or at minimum the same pool client as the rest of initDb).
+ */
+async function runMigrations(client) {
+  const { rows } = await client.query('SELECT version FROM schema_migrations ORDER BY version');
+  const applied = new Set(rows.map(r => r.version));
+
+  let count = 0;
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    await migration.up(client);
+    await client.query(
+      'INSERT INTO schema_migrations (version, name, description) VALUES ($1, $2, $3)',
+      [migration.version, migration.name, migration.description]
+    );
+    console.log(`[DB] Migration v${migration.version} applied: ${migration.name}`);
+    count++;
+  }
+
+  const total = applied.size + count;
+  if (count === 0) {
+    console.log(`[DB] Schema up to date (${total} migration${total !== 1 ? 's' : ''} applied).`);
+  } else {
+    console.log(`[DB] Applied ${count} new migration${count !== 1 ? 's' : ''} (${total} total).`);
+  }
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -2334,6 +2402,7 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     `);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cert_alert_dedup ON certification_alerts_sent(cert_id, alert_days, channel)`);
 
+    await runMigrations(client);
     console.log('[DB] Schema ready.');
   } finally {
     client.release();

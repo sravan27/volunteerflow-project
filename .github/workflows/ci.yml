@@ -34,8 +34,43 @@ jobs:
           STAFF_JWT_SECRET: ci-test-staff-secret-minimum-64-chars-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
         run: npm test
 
+  build-frontend:
+    name: Frontend Build & Type Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: volunteerflow/frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: volunteerflow/frontend
+        run: npm ci
+
+      - name: Type check
+        working-directory: volunteerflow/frontend
+        run: npx tsc --noEmit
+
+      - name: Lint
+        working-directory: volunteerflow/frontend
+        run: npx next lint --max-warnings 0
+        continue-on-error: true
+
+      - name: Build
+        working-directory: volunteerflow/frontend
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3001/api
+          NEXT_PUBLIC_PAYPAL_CLIENT_ID: placeholder
+        run: npm run build
+
   lint-dockerfile:
-    name: Lint Dockerfile
+    name: Lint Dockerfiles
     runs-on: ubuntu-latest
 
     steps:
@@ -46,4 +81,10 @@ jobs:
         uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: volunteerflow/backend/Dockerfile
+          failure-threshold: error
+
+      - name: Lint frontend Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: volunteerflow/frontend/Dockerfile
           failure-threshold: error

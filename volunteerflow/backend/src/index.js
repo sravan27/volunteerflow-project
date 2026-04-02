@@ -35,6 +35,45 @@ const createAuthRouter  = require('./routes/auth');
     console.error('FATAL: STAFF_JWT_SECRET must be at least 32 characters long.');
     process.exit(1);
   }
+
+  const isProd = (process.env.NODE_ENV || 'development') === 'production';
+
+  // Warn if NODE_ENV is not production but CORS_ORIGIN points to a real domain.
+  // This usually means the developer forgot to set NODE_ENV=production on the server.
+  if (!isProd && process.env.CORS_ORIGIN && !process.env.CORS_ORIGIN.includes('localhost')) {
+    console.warn('WARNING: NODE_ENV is not "production" but CORS_ORIGIN points to a non-localhost domain.');
+    console.warn('         Set NODE_ENV=production in your environment to enable production security settings.');
+  }
+
+  // Detect placeholder webhook secrets — these ship in .env.example and are
+  // never valid. Fail hard in production; warn loudly in development.
+  const PLACEHOLDER_CHECKS = [
+    { key: 'STRIPE_WEBHOOK_SECRET',  sentinel: 'whsec_your_webhook',      feature: 'Stripe webhook verification' },
+    { key: 'CHECKR_WEBHOOK_SECRET',  sentinel: 'your_checkr_webhook',     feature: 'Checkr webhook verification' },
+    { key: 'SUPABASE_WEBHOOK_SECRET',sentinel: 'replace-with-random-hex', feature: 'Supabase webhook verification' },
+  ];
+  for (const { key, sentinel, feature } of PLACEHOLDER_CHECKS) {
+    const val = process.env[key] || '';
+    if (val && val.includes(sentinel)) {
+      const msg = `${key} is still set to the placeholder value from .env.example — ${feature} will not work.`;
+      if (isProd) {
+        console.error(`FATAL: ${msg}`);
+        process.exit(1);
+      } else {
+        console.warn(`WARNING: ${msg}`);
+      }
+    }
+  }
+
+  // Warn if PAYMENT_PROVIDER is unset — all billing endpoints will return 503.
+  if (!process.env.PAYMENT_PROVIDER) {
+    const msg = 'PAYMENT_PROVIDER is not set. All billing endpoints will return 503. Set PAYMENT_PROVIDER=stripe or PAYMENT_PROVIDER=paypal.';
+    if (isProd) {
+      console.warn(`WARNING: ${msg}`);
+    } else {
+      console.warn(`WARNING: ${msg}`);
+    }
+  }
 }());
 
 // ── HTML escape helper (used in email templates) ──────────────────────────────
