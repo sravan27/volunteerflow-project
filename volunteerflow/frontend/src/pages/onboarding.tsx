@@ -266,21 +266,22 @@ function EventStep({ onNext, onSkip, onBack }: { onNext: () => void; onSkip: () 
 // ─── Step 4: Invite Volunteers ────────────────────────────────────────────────
 
 function InviteStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
-  const [emails, setEmails] = useState('');
-  const [sending, setSending] = useState(false);
-  const [sent, setSent]       = useState(false);
+  const [emails, setEmails]     = useState('');
+  const [sending, setSending]   = useState(false);
+  const [sent, setSent]         = useState(false);
+  const [sendError, setSendError] = useState('');
 
   const handleSend = async () => {
     const list = emails.split(/[\n,;]+/).map(e => e.trim()).filter(e => e.includes('@'));
     if (!list.length) return;
     setSending(true);
+    setSendError('');
     try {
       await api.post('/volunteers/invite-batch', { emails: list });
       setSent(true);
       setTimeout(onNext, 1200);
     } catch {
-      // Fallback — skip silently; invites can be sent later
-      onNext();
+      setSendError('Could not send invites — please check your connection and try again, or skip for now.');
     } finally { setSending(false); }
   };
 
@@ -295,12 +296,15 @@ function InviteStep({ onNext, onBack }: { onNext: () => void; onBack: () => void
         <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Email addresses</label>
         <textarea
           value={emails}
-          onChange={e => setEmails(e.target.value)}
+          onChange={e => { setEmails(e.target.value); setSendError(''); }}
           rows={4}
           placeholder="jane@example.com&#10;john@example.com&#10;…"
           className={`${inputCls} resize-none font-mono`}
         />
         <p className="text-xs text-neutral-400 mt-1">Separate multiple emails with a new line, comma, or semicolon.</p>
+        {sendError && (
+          <p className="text-xs text-red-600 mt-2">{sendError}</p>
+        )}
       </div>
 
       <div className="flex gap-3">
@@ -324,7 +328,7 @@ function InviteStep({ onNext, onBack }: { onNext: () => void; onBack: () => void
 
 // ─── Step 5: Done ─────────────────────────────────────────────────────────────
 
-function DoneStep({ orgName, onFinish }: { orgName: string; onFinish: () => void }) {
+function DoneStep({ orgName, onFinish }: { orgName: string; onFinish: (href?: string) => void }) {
   const QUICK_LINKS = [
     { label: 'Add volunteers',    href: '/people',      emoji: '👥' },
     { label: 'Create an event',   href: '/events',      emoji: '📅' },
@@ -344,20 +348,20 @@ function DoneStep({ orgName, onFinish }: { orgName: string; onFinish: () => void
 
       <div className="grid grid-cols-2 gap-3">
         {QUICK_LINKS.map(l => (
-          <a
+          <button
             key={l.href}
-            href={l.href}
-            onClick={onFinish}
+            type="button"
+            onClick={() => onFinish(l.href)}
             className="flex flex-col items-center gap-2 p-4 bg-neutral-50 hover:bg-blue-50 border border-neutral-200 hover:border-blue-200 rounded-xl transition-all group"
           >
             <span className="text-2xl">{l.emoji}</span>
             <span className="text-xs font-semibold text-neutral-700 group-hover:text-blue-700">{l.label}</span>
-          </a>
+          </button>
         ))}
       </div>
 
       <button
-        onClick={onFinish}
+        onClick={() => onFinish()}
         className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors"
       >
         Go to Dashboard →
@@ -386,7 +390,7 @@ export default function OnboardingPage() {
     setReady(true);
   }, [router]);
 
-  const markComplete = async () => {
+  const markComplete = async (href = '/') => {
     try {
       await api.post('/onboarding/complete', {});
       // Update stored user so Layout won't re-redirect
@@ -395,7 +399,7 @@ export default function OnboardingPage() {
         sessionStorage.setItem('vf_user', JSON.stringify({ ...user, onboardingCompleted: true }));
       } catch { /* ignore */ }
     } catch { /* non-blocking */ }
-    router.replace('/');
+    router.replace(href);
   };
 
   if (!ready) {

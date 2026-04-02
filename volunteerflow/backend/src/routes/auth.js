@@ -111,7 +111,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   // POST /api/auth/login
   router.post('/login', loginLimiter, async (req, res) => {
     try {
-      const { email, password } = req.body;
+      const { email, password, remember } = req.body;
       if (!email || !password) {
         return res.status(400).json({ success: false, error: 'Email and password are required' });
       }
@@ -177,7 +177,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        maxAge: remember ? 30 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000,
         path: '/',
       });
 

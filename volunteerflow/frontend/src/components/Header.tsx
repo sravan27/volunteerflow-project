@@ -64,9 +64,11 @@ export default function Header() {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 dark:text-neutral-500" aria-hidden="true" />
             <input
               type="search"
-              placeholder="Search volunteers, events..."
+              placeholder="Search coming soon..."
               aria-label="Search"
-              className="w-full pl-10 pr-4 py-2 bg-neutral-100 dark:bg-neutral-800 border-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:ring-primary-400 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 transition-colors"
+              disabled
+              title="Search coming soon"
+              className="w-full pl-10 pr-4 py-2 bg-neutral-100 dark:bg-neutral-800 border-0 rounded-full text-sm placeholder-neutral-400 dark:placeholder-neutral-500 transition-colors cursor-not-allowed opacity-60"
             />
           </div>
         </div>

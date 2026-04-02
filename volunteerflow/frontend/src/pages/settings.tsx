@@ -112,10 +112,10 @@ export default function Settings() {
           <p className="text-neutral-600 dark:text-neutral-400 mt-1">Manage your organization, team, and preferences</p>
         </div>
 
-        <div className="flex gap-6">
+        <div className="flex flex-col sm:flex-row gap-6">
           {/* Sidebar Nav */}
-          <aside className="w-52 flex-shrink-0">
-            <nav className="space-y-1 sticky top-20">
+          <aside className="w-full sm:w-52 sm:flex-shrink-0">
+            <nav className="flex sm:flex-col gap-1 sm:gap-0 sm:space-y-1 overflow-x-auto pb-1 sm:pb-0 sm:sticky sm:top-20">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -125,7 +125,7 @@ export default function Settings() {
                     <div
                       key={tab.id}
                       title="Upgrade to Enterprise to unlock this feature"
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-400 dark:text-neutral-600 cursor-not-allowed select-none"
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-400 dark:text-neutral-600 cursor-not-allowed select-none shrink-0 sm:w-full"
                     >
                       <Icon className="w-4 h-4 flex-shrink-0" />
                       {tab.label}
@@ -137,7 +137,7 @@ export default function Settings() {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left shrink-0 sm:w-full ${
                       isActive
                         ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
                         : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-neutral-200'

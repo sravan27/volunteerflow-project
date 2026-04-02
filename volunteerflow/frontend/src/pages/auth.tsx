@@ -1,8 +1,23 @@
 ﻿import { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import Head from "next/head";
+import { Playfair_Display, DM_Sans } from "next/font/google";
 import { api, ApiError } from "@/lib/api";
 import { SignInModal } from "@/components/SignInModal";
+
+const playfairFont = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-playfair",
+  display: "swap",
+});
+
+const dmSansFont = DM_Sans({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
 
 // ─── ICONS ────────────────────────────────────────────────────────────────────
 
@@ -34,8 +49,6 @@ const EyeIcon = ({ open = true, size = 18 }: { open?: boolean; size?: number }) 
 // ─── STYLES ───────────────────────────────────────────────────────────────────
 
 const styles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap');
-
   .auth-page *, .auth-page *::before, .auth-page *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   .auth-page {
@@ -65,7 +78,7 @@ const styles = `
     --radius-sm: 8px;
     --radius-lg: 20px;
     --radius-xl: 28px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     -webkit-font-smoothing: antialiased;
     color: var(--ink);
   }
@@ -97,11 +110,11 @@ const styles = `
   }
   .panel-logo-img { width: 64px; height: 64px; flex-shrink: 0; }
   .panel-logo-text {
-    font-family: 'Playfair Display', serif; color: var(--warm-white);
+    font-family: var(--font-playfair), serif; color: var(--warm-white);
     font-size: 20px; font-weight: 600; letter-spacing: -0.3px;
   }
   .panel-headline {
-    font-family: 'Playfair Display', serif; color: var(--warm-white);
+    font-family: var(--font-playfair), serif; color: var(--warm-white);
     font-size: 36px; font-weight: 600; line-height: 1.2; letter-spacing: -0.5px;
     margin-bottom: 20px; position: relative; z-index: 1;
   }
@@ -121,7 +134,7 @@ const styles = `
     justify-content: center; background: rgba(255,255,255,0.10); color: var(--gold-light); flex-shrink: 0;
   }
   .panel-stat-label { color: rgba(255,255,255,0.5); font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
-  .panel-stat-value { color: var(--warm-white); font-size: 18px; font-weight: 600; font-family: 'Playfair Display', serif; }
+  .panel-stat-value { color: var(--warm-white); font-size: 18px; font-weight: 600; font-family: var(--font-playfair), serif; }
 
   /* ── RIGHT PANEL ── */
   .auth-panel-right {
@@ -142,7 +155,7 @@ const styles = `
     text-transform: uppercase; margin-bottom: 14px;
   }
   .auth-card-title {
-    font-family: 'Playfair Display', serif; font-size: 30px; font-weight: 600;
+    font-family: var(--font-playfair), serif; font-size: 30px; font-weight: 600;
     color: var(--ink); letter-spacing: -0.5px; line-height: 1.2; margin-bottom: 8px;
   }
   .auth-card-sub { color: var(--ink-soft); font-size: 15px; line-height: 1.55; }
@@ -157,7 +170,7 @@ const styles = `
   .auth-input-wrap { position: relative; }
   .auth-input {
     width: 100%; padding: 12px 16px; border: 1.5px solid var(--border);
-    border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif;
+    border-radius: var(--radius-sm); font-family: var(--font-dm-sans), sans-serif;
     font-size: 14.5px; color: var(--ink); background: var(--warm-white);
     transition: border-color 0.18s, box-shadow 0.18s; outline: none; appearance: none;
   }
@@ -184,14 +197,14 @@ const styles = `
   .forgot-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
   .forgot-link {
     background: none; border: none; color: var(--sage); font-size: 13px; font-weight: 500;
-    cursor: pointer; font-family: 'DM Sans', sans-serif; padding: 0;
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif; padding: 0;
     text-decoration: underline; text-underline-offset: 2px;
   }
 
   /* ── BUTTONS ── */
   .auth-btn-primary {
     width: 100%; padding: 14px 24px; background: var(--forest); color: var(--warm-white);
-    border: none; border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif;
+    border: none; border-radius: var(--radius-sm); font-family: var(--font-dm-sans), sans-serif;
     font-size: 15px; font-weight: 600; cursor: pointer;
     transition: background 0.18s, transform 0.1s, box-shadow 0.18s;
     display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -203,7 +216,7 @@ const styles = `
   .auth-switch { text-align: center; margin-top: 24px; font-size: 14px; color: var(--ink-soft); }
   .auth-switch button {
     background: none; border: none; color: var(--sage); font-weight: 600;
-    cursor: pointer; font-size: 14px; font-family: 'DM Sans', sans-serif;
+    cursor: pointer; font-size: 14px; font-family: var(--font-dm-sans), sans-serif;
     padding: 0; text-decoration: underline; text-underline-offset: 2px;
   }
 
@@ -232,7 +245,7 @@ const styles = `
     margin: 0 auto 24px; box-shadow: 0 8px 24px rgba(26,58,42,0.25); color: var(--mint);
   }
   .landing-title {
-    font-family: 'Playfair Display', serif; font-size: 38px; font-weight: 700;
+    font-family: var(--font-playfair), serif; font-size: 38px; font-weight: 700;
     color: var(--ink); letter-spacing: -0.8px; line-height: 1.15; margin-bottom: 14px;
   }
   .landing-title span { color: var(--sage); }
@@ -240,7 +253,7 @@ const styles = `
   .landing-btns { display: flex; flex-direction: column; gap: 12px; }
   .btn-landing-primary {
     padding: 15px 32px; background: var(--forest); color: white; border: none;
-    border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif; font-size: 16px;
+    border-radius: var(--radius-sm); font-family: var(--font-dm-sans), sans-serif; font-size: 16px;
     font-weight: 600; cursor: pointer; transition: background 0.18s, transform 0.1s, box-shadow 0.18s;
     box-shadow: 0 4px 16px rgba(26,58,42,0.25);
   }
@@ -248,7 +261,7 @@ const styles = `
   .btn-landing-secondary {
     padding: 15px 32px; background: transparent; color: var(--forest);
     border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-    font-family: 'DM Sans', sans-serif; font-size: 16px; font-weight: 600; cursor: pointer;
+    font-family: var(--font-dm-sans), sans-serif; font-size: 16px; font-weight: 600; cursor: pointer;
     transition: border-color 0.18s, background 0.18s;
   }
   .btn-landing-secondary:hover { border-color: var(--sage); background: var(--mint-pale); }
@@ -275,7 +288,7 @@ const styles = `
     font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; margin-bottom: 16px;
   }
   .pricing-title {
-    font-family: 'Playfair Display', serif; font-size: 40px; font-weight: 700;
+    font-family: var(--font-playfair), serif; font-size: 40px; font-weight: 700;
     color: var(--ink); letter-spacing: -0.8px; line-height: 1.15; margin-bottom: 12px;
   }
   .pricing-sub { color: var(--ink-soft); font-size: 16px; max-width: 500px; margin: 0 auto; line-height: 1.6; }
@@ -323,7 +336,7 @@ const styles = `
   .card-plan.is-light { color: var(--sage); }
   .card-plan.is-dark { color: var(--gold-light); }
   .card-price-row { display: flex; align-items: baseline; gap: 4px; margin-bottom: 6px; }
-  .card-price { font-family: 'Playfair Display', serif; font-size: 48px; font-weight: 700; line-height: 1; }
+  .card-price { font-family: var(--font-playfair), serif; font-size: 48px; font-weight: 700; line-height: 1; }
   .card-price.is-light { color: var(--ink); }
   .card-price.is-dark { color: white; }
   .card-price-per { font-size: 14px; font-weight: 500; }
@@ -344,7 +357,7 @@ const styles = `
   .feature-check.is-dark { background: rgba(200,230,212,0.15); color: var(--gold-light); }
   .btn-plan-light {
     width: 100%; padding: 13px 24px; background: var(--forest); color: white; border: none;
-    border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif; font-size: 15px;
+    border-radius: var(--radius-sm); font-family: var(--font-dm-sans), sans-serif; font-size: 15px;
     font-weight: 600; cursor: pointer; transition: background 0.18s, transform 0.1s;
     box-shadow: 0 2px 8px rgba(26,58,42,0.18);
   }
@@ -352,7 +365,7 @@ const styles = `
   .btn-plan-light:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
   .btn-plan-dark {
     width: 100%; padding: 13px 24px; background: white; color: var(--forest); border: none;
-    border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif; font-size: 15px;
+    border-radius: var(--radius-sm); font-family: var(--font-dm-sans), sans-serif; font-size: 15px;
     font-weight: 600; cursor: pointer; transition: background 0.18s, transform 0.1s;
     box-shadow: 0 2px 8px rgba(0,0,0,0.12);
   }
@@ -403,7 +416,7 @@ const styles = `
   }
   @keyframes vf-spin { to { transform: rotate(360deg); } }
   .welcome-title {
-    font-family: 'Playfair Display', serif; font-size: 34px; font-weight: 700;
+    font-family: var(--font-playfair), serif; font-size: 34px; font-weight: 700;
     color: var(--ink); letter-spacing: -0.6px; line-height: 1.2; margin-bottom: 10px; position: relative; z-index: 1;
   }
   .welcome-sub { color: var(--ink-soft); font-size: 16px; line-height: 1.6; margin-bottom: 36px; position: relative; z-index: 1; }
@@ -585,7 +598,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
     setUnverified(false);
     try {
       const data = await api.post<{ token: string; user: { email: string; fullName: string; orgName: string; role: string } }>(
-        '/auth/login', { email, password }
+        '/auth/login', { email, password, remember }
       );
       // Token is set as httpOnly cookie by the server — do not store in sessionStorage
       sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName, onboardingCompleted: (data.user as any).onboardingCompleted ?? true }));
@@ -604,7 +617,8 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
 
   const handleForgotPassword = async () => {
     if (!email) {
-      setErrors({ email: 'Enter your email above first.' });
+      setForgotMsg('Enter your email address above, then click "Forgot password?" again.');
+      (document.querySelector('.auth-input[type="email"]') as HTMLInputElement | null)?.focus();
       return;
     }
     setForgotLoading(true);
@@ -632,8 +646,8 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
         <p className="panel-desc">Sign in and continue making a difference. Your volunteers and events are waiting for you.</p>
         <div className="panel-stats">
           {[
-            { value: "Free", label: "30-day trial included" },
-            { value: "5 min", label: "Average setup time" },
+            { value: "2,400+", label: "Nonprofits trust us" },
+            { value: "98%", label: "Customer satisfaction" },
             { value: "24/7", label: "Support for every plan" },
           ].map(s => (
             <div className="panel-stat" key={s.label}>
@@ -659,7 +673,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
               <label className="auth-form-label" style={{ margin: 0 }}>Password</label>
               <button className="forgot-link" type="button" onClick={handleForgotPassword} disabled={forgotLoading}>{forgotLoading ? 'Sending…' : 'Forgot password?'}</button>
             </div>
-            {forgotMsg && <p role="status" className="auth-field-hint" style={{ color: 'var(--success-600, #16a34a)', fontSize: 12, marginBottom: 4 }}>{forgotMsg}</p>}
+            {forgotMsg && <p role="status" className="auth-field-hint" style={{ color: forgotMsg.startsWith('Enter') ? 'var(--gray-500, #6b7280)' : 'var(--success-600, #16a34a)', fontSize: 12, marginBottom: 4 }}>{forgotMsg}</p>}
             <div className="auth-input-wrap">
               <input
                 className={`auth-input${errors.password ? " is-error" : ""}`}
@@ -1081,7 +1095,7 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="auth-page">
+    <div className={`auth-page ${playfairFont.variable} ${dmSansFont.variable}`}>
       <Head>
         <title>VolunteerFlow</title>
         <meta name="description" content="Manage volunteers, events, and applications with VolunteerFlow." />

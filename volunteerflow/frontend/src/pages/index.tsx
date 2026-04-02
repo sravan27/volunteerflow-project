@@ -100,7 +100,7 @@ function SkeletonBlock({ h = 'h-20' }: { h?: string }) {
 const QUICK_ACTIONS = [
   { label: 'Add Volunteer',        href: '/people',       icon: UserPlus,      color: 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' },
   { label: 'Create Event',         href: '/events',       icon: CalendarPlus,  color: 'bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400' },
-  { label: 'Review Applications',  href: '/applications', icon: FileText,      color: 'bg-warning-50 dark:bg-warning-900/20 text-warning-600 dark:text-warning-400' },
+  { label: 'Review Applications',  href: '/applications?status=pending', icon: FileText,      color: 'bg-warning-50 dark:bg-warning-900/20 text-warning-600 dark:text-warning-400' },
   { label: 'Vetting Queue',        href: '/vetting',      icon: ShieldCheck,   color: 'bg-danger-50 dark:bg-danger-900/20 text-danger-600 dark:text-danger-400' },
   { label: 'Send Message',         href: '/messages',     icon: MessageSquare, color: 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' },
   { label: 'Generate QR Code',     href: '/qr',           icon: QrCode,        color: 'bg-neutral-100 dark:bg-neutral-700/50 text-neutral-600 dark:text-neutral-300' },
@@ -210,53 +210,67 @@ export default function Dashboard() {
       const stored = sessionStorage.getItem('vf_user');
       if (stored) {
         const parsed = JSON.parse(stored) as { name?: string };
-        if (parsed.name) setUserName(parsed.name.split(' ')[0]);
+        if (parsed.name) setUserName(parsed.name.trim().split(/\s+/)[0]);
       }
     } catch { /* ignore */ }
   }, []);
 
-  const statCards = useMemo(() => [
-    {
-      title: 'Total Volunteers',
-      value: statsLoading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
-      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.activeVolunteers)} active` : '…',
-      trend: 'up',
-      icon: Users,
-      bgColor: 'bg-primary-100 dark:bg-primary-900/30',
-      iconColor: 'text-primary-600 dark:text-primary-400',
-      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
-    },
-    {
-      title: 'Active Events',
-      value: statsLoading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
-      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalEvents)} total` : '…',
-      trend: 'up',
-      icon: Calendar,
-      bgColor: 'bg-success-100 dark:bg-success-900/30',
-      iconColor: 'text-success-600 dark:text-success-400',
-      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
-    },
-    {
-      title: 'Pending Applications',
-      value: statsLoading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
-      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalApplications)} total` : '…',
-      trend: 'down',
-      icon: FileText,
-      bgColor: 'bg-warning-100 dark:bg-warning-900/30',
-      iconColor: 'text-warning-600 dark:text-warning-400',
-      subColor: statsError ? 'text-danger-500' : 'text-danger-600 dark:text-danger-400',
-    },
-    {
-      title: 'Total Hours',
-      value: statsLoading ? '…' : fmtNum(stats?.totalHours ?? 0),
-      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
-      trend: 'up',
-      icon: Clock,
-      bgColor: 'bg-primary-100 dark:bg-primary-900/30',
-      iconColor: 'text-primary-600 dark:text-primary-400',
-      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
-    },
-  ], [stats, statsLoading, statsError]);
+  const statCards = useMemo(() => {
+    // Compute trend direction from last 2 months of trends data
+    const months = trends?.months ?? [];
+    const last = months[months.length - 1];
+    const prev = months[months.length - 2];
+    const volsTrend    = last && prev ? (last.newVolunteers >= prev.newVolunteers ? 'up' : 'down') : null;
+    const hoursTrend   = last && prev ? (last.hours >= prev.hours ? 'up' : 'down') : null;
+    const signupsTrend = last && prev ? (last.signups >= prev.signups ? 'up' : 'down') : null;
+
+    return [
+      {
+        title: 'Total Volunteers',
+        value: statsLoading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
+        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.activeVolunteers)} active` : '…',
+        trend: volsTrend,
+        href: '/people',
+        icon: Users,
+        bgColor: 'bg-primary-100 dark:bg-primary-900/30',
+        iconColor: 'text-primary-600 dark:text-primary-400',
+        subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
+      },
+      {
+        title: 'Active Events',
+        value: statsLoading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
+        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalEvents)} total` : '…',
+        trend: null as string | null,
+        href: '/events',
+        icon: Calendar,
+        bgColor: 'bg-success-100 dark:bg-success-900/30',
+        iconColor: 'text-success-600 dark:text-success-400',
+        subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
+      },
+      {
+        title: 'Pending Applications',
+        value: statsLoading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
+        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalApplications)} total` : '…',
+        trend: signupsTrend,
+        href: '/applications?status=pending',
+        icon: FileText,
+        bgColor: 'bg-warning-100 dark:bg-warning-900/30',
+        iconColor: 'text-warning-600 dark:text-warning-400',
+        subColor: statsError ? 'text-danger-500' : 'text-danger-600 dark:text-danger-400',
+      },
+      {
+        title: 'Total Hours',
+        value: statsLoading ? '…' : fmtNum(stats?.totalHours ?? 0),
+        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
+        trend: hoursTrend,
+        href: '/people?sort=hours_desc',
+        icon: Clock,
+        bgColor: 'bg-primary-100 dark:bg-primary-900/30',
+        iconColor: 'text-primary-600 dark:text-primary-400',
+        subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
+      },
+    ];
+  }, [stats, statsLoading, statsError, trends]);
 
   const applicationPieData = useMemo(() => stats
     ? [
@@ -324,21 +338,23 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {statCards.map((stat, index) => {
             const Icon = stat.icon;
-            const TrendIcon = stat.trend === 'up' ? TrendingUp : TrendingDown;
+            const TrendIcon = stat.trend === 'down' ? TrendingDown : TrendingUp;
             return (
-              <Card key={index} className="p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div className={`w-11 h-11 ${stat.bgColor} rounded-xl flex items-center justify-center shrink-0`}>
-                    <Icon className={`w-5 h-5 ${stat.iconColor}`} />
+              <Link key={index} href={stat.href} className="block group">
+                <Card className="p-5 hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm transition-all cursor-pointer">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className={`w-11 h-11 ${stat.bgColor} rounded-xl flex items-center justify-center shrink-0`}>
+                      <Icon className={`w-5 h-5 ${stat.iconColor}`} />
+                    </div>
+                    {!statsLoading && !statsError && stat.trend && (
+                      <TrendIcon className={`w-4 h-4 ${stat.subColor} mt-1`} />
+                    )}
                   </div>
-                  {!statsLoading && !statsError && (
-                    <TrendIcon className={`w-4 h-4 ${stat.subColor} mt-1`} />
-                  )}
-                </div>
-                <p className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums">{stat.value}</p>
-                <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">{stat.title}</p>
-                <p className={`text-xs font-medium mt-1 ${statsLoading ? 'text-neutral-400' : stat.subColor}`}>{stat.sub}</p>
-              </Card>
+                  <p className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums">{stat.value}</p>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">{stat.title}</p>
+                  <p className={`text-xs font-medium mt-1 ${statsLoading ? 'text-neutral-400' : stat.subColor}`}>{stat.sub}</p>
+                </Card>
+              </Link>
             );
           })}
         </div>
