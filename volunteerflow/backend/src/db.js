@@ -1306,15 +1306,20 @@ const MIGRATIONS = [
     up: async () => { /* no-op — existing code handles this */ },
   },
   // ── Add future migrations below this line ──────────────────────────────────
-  // Template:
-  // {
-  //   version: 2,
-  //   name: 'descriptive_snake_case_name',
-  //   description: 'One sentence describing what this migration does and why.',
-  //   up: async (client) => {
-  //     await client.query(`ALTER TABLE some_table ADD COLUMN IF NOT EXISTS new_col TEXT`);
-  //   },
-  // },
+  {
+    version: 2,
+    name: 'stripe_webhook_events_dedup',
+    description: 'Idempotency table for Stripe webhook events. Prevents duplicate processing when Stripe retries a delivery.',
+    up: async (client) => {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS stripe_webhook_events (
+          id           TEXT        PRIMARY KEY,   -- Stripe event ID (evt_...)
+          type         TEXT        NOT NULL,
+          processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+    },
+  },
 ];
 
 /**

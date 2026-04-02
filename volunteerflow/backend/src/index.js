@@ -899,12 +899,29 @@ app.post('/api/billing/stripe/checkout', requireAuth, requirePaymentProvider('st
 
     let { stripe_customer_id } = rows[0];
     if (!stripe_customer_id) {
+      // Guard against concurrent requests creating duplicate Stripe customers.
+      // Create the customer first, then attempt to claim the slot with a conditional UPDATE.
+      // If another request raced and won, read their customer ID and discard ours.
       const customer = await stripe.customers.create({ email: rows[0].email, name: rows[0].full_name });
-      stripe_customer_id = customer.id;
-      await pool.query('UPDATE users SET stripe_customer_id = $1 WHERE id = $2', [stripe_customer_id, req.user.sub]);
+      const claimResult = await pool.query(
+        'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
+        [customer.id, req.user.sub]
+      );
+      if (claimResult.rowCount === 0) {
+        // Another request already wrote a customer ID — use theirs and discard the one we just created.
+        // (The orphaned Stripe customer can be cleaned up via Stripe dashboard or a periodic job.)
+        const { rows: refetch } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
+        stripe_customer_id = refetch[0]?.stripe_customer_id ?? customer.id;
+      } else {
+        stripe_customer_id = customer.id;
+      }
     }
 
     const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+    // Idempotency key scoped to a 30-minute window so repeated clicks return the same
+    // live session URL rather than a new one, but a genuinely new attempt after the
+    // session expires gets a fresh session.
+    const windowSlot = Math.floor(Date.now() / (30 * 60 * 1000));
     const session = await stripe.checkout.sessions.create({
       customer: stripe_customer_id,
       mode: 'subscription',
@@ -913,7 +930,7 @@ app.post('/api/billing/stripe/checkout', requireAuth, requirePaymentProvider('st
       cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
       metadata:    { userId: req.user.sub, plan, billingCycle },
     }, {
-      idempotencyKey: `checkout-${req.user.sub}-${plan}-${billingCycle}`,
+      idempotencyKey: `checkout-${req.user.sub}-${plan}-${billingCycle}-${windowSlot}`,
     });
     res.json({ success: true, data: { url: session.url } });
   } catch (err) {
@@ -953,20 +970,43 @@ app.post('/api/billing/stripe/webhook', requirePaymentProvider('stripe'), async 
     return res.status(400).send('Webhook signature verification failed');
   }
 
+  // ── Idempotency guard ────────────────────────────────────────────────────────
+  // Stripe guarantees at-least-once delivery; INSERT first, process only if new.
+  // ON CONFLICT DO NOTHING is atomic — no TOCTOU window.
+  try {
+    const dedupResult = await pool.query(
+      'INSERT INTO stripe_webhook_events (id, type) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
+      [event.id, event.type]
+    );
+    if (dedupResult.rowCount === 0) {
+      // Already processed — acknowledge without re-running business logic.
+      return res.json({ received: true, duplicate: true });
+    }
+  } catch (err) {
+    // If the dedup table doesn't exist yet (migration pending), log and continue.
+    // This prevents a hard failure during the deploy window when the migration runs.
+    console.warn('Stripe webhook dedup table unavailable, proceeding without dedup:', err.message);
+  }
+
   try {
     switch (event.type) {
       case 'checkout.session.completed': {
         const s = event.data.object;
         if (s.mode === 'subscription' && s.subscription) {
           const { plan, billingCycle } = s.metadata || {};
-          const newPlan        = plan        && VALID_PLANS.includes(plan)        ? plan        : null;
-          const newCycle       = billingCycle && VALID_CYCLES.includes(billingCycle) ? billingCycle : null;
+          const newPlan  = plan        && VALID_PLANS.includes(plan)          ? plan        : null;
+          const newCycle = billingCycle && VALID_CYCLES.includes(billingCycle) ? billingCycle : null;
+          // Only update plan_updated_at when this is a new subscription, not a webhook retry.
+          // Advancing plan_updated_at on retries would push the calculated renewsAt forward.
           await pool.query(
             `UPDATE users SET
                stripe_subscription_id = $1,
                subscription_status    = 'active',
                billing_provider       = 'stripe',
-               plan_updated_at        = NOW(),
+               plan_updated_at        = CASE
+                                          WHEN stripe_subscription_id IS DISTINCT FROM $1 THEN NOW()
+                                          ELSE plan_updated_at
+                                        END,
                plan                   = COALESCE($3, plan),
                billing_cycle          = COALESCE($4, billing_cycle)
              WHERE stripe_customer_id = $2`,
@@ -990,10 +1030,10 @@ app.post('/api/billing/stripe/webhook', requirePaymentProvider('stripe'), async 
         };
         const mappedStatus = STRIPE_STATUS_MAP[sub.status] ?? sub.status;
         // Sync plan and billing_cycle from the subscription's first item price metadata if available.
-        const item      = sub.items?.data?.[0];
-        const priceId   = item?.price?.id;
-        const interval  = item?.price?.recurring?.interval; // 'month' | 'year'
-        const newCycle  = interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null;
+        const item     = sub.items?.data?.[0];
+        const priceId  = item?.price?.id;
+        const interval = item?.price?.recurring?.interval; // 'month' | 'year'
+        const newCycle = interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null;
         // Reverse-lookup plan from configured price IDs
         let newPlan = null;
         if (priceId) {
@@ -1002,22 +1042,39 @@ app.post('/api/billing/stripe/webhook', requirePaymentProvider('stripe'), async 
               if (pid === priceId) { newPlan = plan; break outer; }
             }
           }
+          if (!newPlan) {
+            // Price ID not in env — plan change via Stripe portal won't be reflected.
+            // Check STRIPE_PRICE_* env vars against Stripe Dashboard price IDs.
+            console.warn(`Stripe webhook: unrecognised priceId "${priceId}" in subscription.updated for customer ${sub.customer}. Plan not updated.`);
+          }
         }
+        // When a subscription becomes canceled or permanently incomplete, reset the org
+        // to the free plan so feature gates take effect immediately without waiting for
+        // subscription.deleted (which may arrive seconds to minutes later).
+        const isCanceled = mappedStatus === 'canceled';
         await pool.query(
           `UPDATE users SET
-             stripe_subscription_id = $1,
+             stripe_subscription_id = CASE WHEN $2 = 'canceled' THEN NULL ELSE $1 END,
              subscription_status    = $2,
-             plan                   = COALESCE($4, plan),
-             billing_cycle          = COALESCE($5, billing_cycle)
+             plan                   = CASE WHEN $6 THEN 'discover' ELSE COALESCE($4, plan) END,
+             billing_cycle          = CASE WHEN $6 THEN 'monthly'  ELSE COALESCE($5, billing_cycle) END
            WHERE stripe_customer_id = $3`,
-          [sub.id, mappedStatus, sub.customer, newPlan, newCycle]
+          [sub.id, mappedStatus, sub.customer, newPlan, newCycle, isCanceled]
         );
         break;
       }
       case 'customer.subscription.deleted': {
         const sub = event.data.object;
+        // Downgrade to free plan immediately — do not leave plan = 'grow'/'enterprise'
+        // after cancellation. subscription.updated with status=canceled usually fires
+        // first, but this is the authoritative cleanup event.
         await pool.query(
-          `UPDATE users SET subscription_status = 'canceled', stripe_subscription_id = NULL WHERE stripe_customer_id = $1`,
+          `UPDATE users SET
+             subscription_status    = 'canceled',
+             stripe_subscription_id = NULL,
+             plan                   = 'discover',
+             billing_cycle          = 'monthly'
+           WHERE stripe_customer_id = $1`,
           [sub.customer]
         );
         break;
@@ -1036,6 +1093,12 @@ app.post('/api/billing/stripe/webhook', requirePaymentProvider('stripe'), async 
         if (!inv.subscription) break;
         const { rows } = await pool.query('SELECT id FROM users WHERE stripe_customer_id = $1', [inv.customer]);
         if (!rows.length) break;
+        // Restore active status if payment was previously past_due (successful retry).
+        await pool.query(
+          `UPDATE users SET subscription_status = 'active'
+           WHERE stripe_customer_id = $1 AND subscription_status = 'past_due'`,
+          [inv.customer]
+        );
         const desc = inv.lines?.data?.[0]?.description || inv.description || '';
         await pool.query(
           `INSERT INTO invoices (id, user_id, provider, amount_cents, currency, status, description, invoice_url, invoice_pdf, period_start, period_end)
