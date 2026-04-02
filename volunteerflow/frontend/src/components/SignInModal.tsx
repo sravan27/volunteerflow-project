@@ -42,13 +42,14 @@ export function SignInModal({ open, onClose }: Props) {
     try {
       const res = await fetch(`${BASE_URL}/auth/login`, {
         method: 'POST',
+        credentials: 'include', // receive httpOnly vf_token cookie
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (res.ok) {
-        const { token, user } = data.data ?? data;
-        sessionStorage.setItem('vf_token', token);
+        const { user } = data.data ?? data;
+        // Token is set as httpOnly cookie by the server — do not store in sessionStorage
         sessionStorage.setItem('vf_user', JSON.stringify({
           email: user.email,
           name: user.fullName,
@@ -65,11 +66,12 @@ export function SignInModal({ open, onClose }: Props) {
       const res = await fetch(`${BASE_URL}/staff/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include', // receives httpOnly vf_staff_token cookie
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (res.ok) {
-        sessionStorage.setItem('vf_staff_token', data.token);
+        // Token is in httpOnly cookie — only store display profile
         sessionStorage.setItem('vf_staff_user', JSON.stringify(data.user));
         onClose();
         router.replace('/staff');

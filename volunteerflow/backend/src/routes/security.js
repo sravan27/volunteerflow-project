@@ -18,10 +18,10 @@
 const express = require('express');
 const crypto  = require('crypto');
 
-module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan }) {
+module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan, requireOrgContext }) {
   const router = express.Router();
 
-  router.use(requireAuth);
+  router.use(requireAuth, requireOrgContext);
 
   // ── Security Policy ────────────────────────────────────────────────────────────
 

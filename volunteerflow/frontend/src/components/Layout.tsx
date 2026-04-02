@@ -18,9 +18,10 @@ export default function Layout({ children }: LayoutProps) {
 
   const isAuthed = authState === 'authed';
 
-  function orgLogout() {
-    sessionStorage.removeItem('vf_token');
+  async function orgLogout() {
     sessionStorage.removeItem('vf_user');
+    // Clear the httpOnly cookie server-side
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     window.location.href = '/landing';
   }
 
@@ -32,34 +33,25 @@ export default function Layout({ children }: LayoutProps) {
   });
 
   useEffect(() => {
-    const token = sessionStorage.getItem('vf_token');
-    if (!token) {
+    // Auth is determined by the httpOnly cookie (verified server-side).
+    // Client-side, we use vf_user presence as a fast-path UI signal.
+    // Any expired/invalid cookie will yield a 401 on the first API call, which redirects to /landing.
+    const raw = sessionStorage.getItem('vf_user');
+    if (!raw) {
       setAuthState('redirecting');
       router.replace('/landing');
       return;
     }
-    // Decode the JWT payload (client-side only — no secret needed, just check expiry)
     try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      if (payload.exp && Date.now() / 1000 > payload.exp) {
-        sessionStorage.removeItem('vf_token');
-        sessionStorage.removeItem('vf_user');
+      const user = JSON.parse(raw);
+      // Redirect new orgs (role=admin, not a team member) to onboarding if not yet completed
+      if (user.onboardingCompleted === false) {
         setAuthState('redirecting');
-        router.replace('/landing');
+        router.replace('/onboarding');
         return;
       }
-      // Redirect new orgs (role=admin, not a team member) to onboarding if not yet completed
-      try {
-        const user = JSON.parse(sessionStorage.getItem('vf_user') || '{}');
-        if (payload.role === 'admin' && user.onboardingCompleted === false) {
-          setAuthState('redirecting');
-          router.replace('/onboarding');
-          return;
-        }
-      } catch { /* ignore — onboarding check is best-effort */ }
       setAuthState('authed');
     } catch {
-      sessionStorage.removeItem('vf_token');
       sessionStorage.removeItem('vf_user');
       setAuthState('redirecting');
       router.replace('/landing');

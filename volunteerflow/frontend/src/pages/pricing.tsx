@@ -274,8 +274,8 @@ function PlanCard({
 
   const topFeatures: Record<PlanId, string[]> = {
     discover: ['5 admin seats', 'Unlimited volunteers & events', 'Email & SMS messaging', '10,000 SMS / year', 'Automated reminders', 'Mobile-friendly'],
-    grow: ['15 admin seats', '50,000 SMS / year', 'Custom design & branding', 'Group registration', 'Applicant vetting', 'Hours & attendance tracking'],
-    enterprise: ['50 admin seats', '100,000 SMS / year', 'Leader / captain user type', 'Credentials & badges', 'SSO / SAML + audit logs', 'Dedicated CSM & SLA'],
+    grow: ['15 admin seats', '50,000 SMS / year', 'Custom design & branding', 'Hours & attendance tracking', 'Multi-step approval workflows', 'Field-level permissions & access scoping'],
+    enterprise: ['50 admin seats', 'Custom domain + white-label', 'SSO / SAML + enforced login policy', 'Field-level encryption (HIPAA/PHI)', 'Audit logs, IP allowlist & data residency', 'Dedicated CSM & 99.9% uptime SLA'],
   };
 
   return (
@@ -445,7 +445,7 @@ function AddOnCard({
 }
 
 function ComparisonTable({ billing }: { billing: BillingCycle }) {
-  const [openGroups, setOpenGroups] = useState<string[]>(['Platform Limits', 'Core Features']);
+  const [openGroups, setOpenGroups] = useState<string[]>(['Platform Limits', 'Core Features', 'Grow Features', 'Approval Workflows']);
 
   const toggle = (title: string) =>
     setOpenGroups((g) => g.includes(title) ? g.filter((x) => x !== title) : [...g, title]);
@@ -538,6 +538,9 @@ const FAQ_ITEMS = [
   { q: 'Do add-ons stack across billing cycles?', a: 'Yes. Add-ons are billed monthly alongside your plan. You can add or remove them at any time with immediate effect.' },
   { q: 'Is my data safe if I cancel?', a: 'Yes. After cancellation you have 90 days to export all your data. We never delete data within that window.' },
   { q: 'Does Enterprise require an annual contract?', a: 'Enterprise pricing is negotiated annually with volume discounts. We also offer month-to-month at a slightly higher rate for flexibility.' },
+  { q: 'Is VolunteerFlow HIPAA-compliant?', a: 'Enterprise plans include field-level AES-256-GCM encryption for PII/PHI fields (SSN, health data, date of birth), immutable audit logs, data residency choice, and IP allowlisting — the technical controls required for HIPAA workloads. A Business Associate Agreement (BAA) is available on Enterprise.' },
+  { q: 'Can I host the volunteer portal on my own domain?', a: 'Yes — Enterprise plans include a custom domain feature. Point your DNS to us (e.g. volunteers.yourorg.com), add the verification TXT record, and we provision SSL automatically. No technical setup needed beyond a DNS change.' },
+  { q: 'What does "data residency" mean?', a: 'Enterprise customers can choose whether their data is stored and processed in the US, EU, or Australia. This is important for organizations subject to GDPR, CCPA, or local data sovereignty laws that require data to stay within a specific region.' },
 ];
 
 function FAQ() {
@@ -572,7 +575,7 @@ export default function PricingPage() {
   const { currentPlan } = usePlan();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   useEffect(() => {
-    setIsLoggedIn(Boolean(sessionStorage.getItem('vf_token')));
+    setIsLoggedIn(Boolean(sessionStorage.getItem('vf_user')));
   }, []);
   // Only highlight a current plan when the user is actually signed in
   const activePlan: PlanId | null = isLoggedIn ? currentPlan : null;
@@ -633,7 +636,7 @@ export default function PricingPage() {
           ))}
         </div>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-sm text-neutral-400">
-          {['🔒 Data encrypted at rest & in transit', '🌱 Built for nonprofits & mission-driven orgs', '💳 No credit card for free plan', '↩️ Cancel anytime'].map((item) => (
+          {['🔒 Data encrypted at rest & in transit', '🌱 Built for nonprofits & mission-driven orgs', '💳 No credit card for free plan', '↩️ Cancel anytime', '🏥 HIPAA-ready on Enterprise'].map((item) => (
             <span key={item} className="font-medium">{item}</span>
           ))}
         </div>
@@ -659,7 +662,7 @@ export default function PricingPage() {
             Running a large-scale<br />volunteer program?
           </h2>
           <p className="text-neutral-400 text-base leading-relaxed max-w-lg mx-auto mb-8">
-            Get white-glove onboarding, custom integrations, a dedicated Customer Success Manager, and enterprise SLAs tailored to your organization.
+            Built for orgs with compliance requirements. Get field-level encryption for HIPAA/PHI data, data residency choice (US / EU / AU), IP allowlists, SSO enforcement, a custom domain for your volunteer portal, and a dedicated Customer Success Manager — all on a contractual SLA.
           </p>
           <div className="flex items-center justify-center gap-4 flex-wrap">
             <a href="mailto:sales@volunteerflow.com" className="cta-btn-dark" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', textDecoration: 'none' }}>
@@ -670,7 +673,7 @@ export default function PricingPage() {
             </a>
           </div>
           <div className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-6">
-            {[['50+', 'Admin seats'], ['99.9%', 'Uptime SLA'], ['< 2hr', 'Support response'], ['Custom', 'Contract terms']].map(([val, label]) => (
+            {[['50+', 'Admin seats'], ['99.9%', 'Uptime SLA'], ['< 2hr', 'Support response'], ['US/EU/AU', 'Data residency']].map(([val, label]) => (
               <div key={label}>
                 <div className="pricing-display text-2xl font-semibold text-amber-400 mb-1">{val}</div>
                 <div className="text-xs text-neutral-500">{label}</div>

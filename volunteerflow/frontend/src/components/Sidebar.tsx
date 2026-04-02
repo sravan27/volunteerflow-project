@@ -35,6 +35,7 @@ import {
   Mail,
   LineChart,
   Workflow,
+  BadgeCheck,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -85,6 +86,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' },
   { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight, featureKey: 'shift_swapping' },
   { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
+  { name: 'Certifications', href: '/certifications', icon: BadgeCheck },
   { name: 'Programs', href: '/programs', icon: Layers, featureKey: 'programs' },
   { name: 'Incidents', href: '/incidents', icon: AlertTriangle, featureKey: 'incidents' },
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
@@ -93,7 +95,8 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'AI Matching', href: '/ai-matching', icon: UserCheck, featureKey: 'ai_matching' },
   { name: 'AI Messaging', href: '/ai-messaging', icon: Mail, featureKey: 'ai_messaging' },
   { name: 'AI Reports', href: '/ai-reports', icon: LineChart, featureKey: 'ai_reports' },
-  { name: 'Workflows', href: '/workflows', icon: Workflow, featureKey: 'workflow_automation' },
+  { name: 'AI Scheduling', href: '/scheduling', icon: Sparkles, featureKey: 'workflow_automation' },
+  { name: 'Automations', href: '/automations', icon: Workflow, featureKey: 'workflow_automation' },
 ];
 
 const devNavigation = [

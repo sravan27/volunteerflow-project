@@ -375,9 +375,8 @@ export default function OnboardingPage() {
   const [ready, setReady]     = useState(false);
 
   useEffect(() => {
-    // Auth guard — redirect if not logged in
-    const token = sessionStorage.getItem('vf_token');
-    if (!token) { router.replace('/landing'); return; }
+    // Auth guard — redirect if not logged in (cookie auth; vf_user is the UI signal)
+    if (!sessionStorage.getItem('vf_user')) { router.replace('/landing'); return; }
     // If already completed, go to dashboard
     try {
       const user = JSON.parse(sessionStorage.getItem('vf_user') || '{}');

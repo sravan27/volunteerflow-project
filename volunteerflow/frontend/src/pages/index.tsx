@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo } from 'react';
+﻿import { useState, useEffect, useMemo, memo } from 'react';
 import dynamic from 'next/dynamic';
 import useSWR from 'swr';
 import { api } from '@/lib/api';
@@ -106,12 +106,94 @@ const QUICK_ACTIONS = [
   { label: 'Generate QR Code',     href: '/qr',           icon: QrCode,        color: 'bg-neutral-100 dark:bg-neutral-700/50 text-neutral-600 dark:text-neutral-300' },
 ];
 
+// Defined outside Dashboard so the array reference is stable across renders
+const BAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626'];
+
+// ── Memoized list-item subcomponents ─────────────────────────────────────────
+// These are extracted so trendTab / other parent state changes don't re-render
+// every item in the Upcoming Events, Applications, and Volunteers lists.
+
+const EventCard = memo(function EventCard({ event }: { event: DashEvent }) {
+  return (
+    <div className="p-4 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
+      <h3 className="font-medium text-neutral-900 dark:text-neutral-100 mb-2 truncate">{event.title}</h3>
+      <div className="space-y-1.5 text-sm">
+        {event.startDate && (
+          <div className="flex items-center text-neutral-500 dark:text-neutral-400 gap-1.5">
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            {new Date(event.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+          </div>
+        )}
+        {event.location && (
+          <div className="flex items-center text-neutral-500 dark:text-neutral-400 gap-1.5">
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{event.location}</span>
+          </div>
+        )}
+        <div className="flex items-center justify-between pt-1">
+          <span className="text-neutral-500 dark:text-neutral-400 text-xs">{event.participantCount}/{event.spotsAvailable} spots</span>
+          <div className="w-20 bg-neutral-200 dark:bg-neutral-600 rounded-full h-1.5">
+            <div
+              className="bg-primary-500 h-1.5 rounded-full"
+              style={{ width: `${Math.min(100, (event.participantCount / Math.max(1, event.spotsAvailable)) * 100)}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const ApplicationCard = memo(function ApplicationCard({ app }: { app: DashApplication }) {
+  const statusStyle = getStatusStyles(app.status);
+  const StatusIcon  = statusStyle.icon;
+  const name        = app.volunteer
+    ? `${app.volunteer.firstName} ${app.volunteer.lastName}`.trim()
+    : app.volunteerId;
+  const eventName   = app.event?.title ?? app.eventId;
+  return (
+    <div className="p-4 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
+      <div className="flex items-start justify-between gap-2 mb-1">
+        <h3 className="font-medium text-neutral-900 dark:text-neutral-100 truncate text-sm">{name}</h3>
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${statusStyle.bg} ${statusStyle.text}`}>
+          <StatusIcon className="w-3 h-3" />
+          {app.status.charAt(0).toUpperCase() + app.status.slice(1).toLowerCase()}
+        </span>
+      </div>
+      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">{eventName}</p>
+      <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
+        {new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+      </p>
+    </div>
+  );
+});
+
+const VolunteerCard = memo(function VolunteerCard({ volunteer: v, rank }: { volunteer: DashVolunteer; rank: number }) {
+  return (
+    <div className="flex items-center gap-3 p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
+      <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-full flex items-center justify-center text-sm font-bold text-primary-600 dark:text-primary-400 shrink-0">
+        {rank}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{v.firstName} {v.lastName}</p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">{fmtNum(v.hoursContributed)} hrs</p>
+      </div>
+    </div>
+  );
+});
+
 const SWR_OPTS = { revalidateOnFocus: false, dedupingInterval: 30_000 } as const;
 const swrFetcher = <T,>(url: string) => api.get<T>(url);
 
 export default function Dashboard() {
   const [userName, setUserName] = useState('');
   const [trendTab, setTrendTab] = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
+
+  // Memoized so it doesn't change on re-renders caused by trendTab/data updates
+  const todayLabel = useMemo(
+    () => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+    [], // computed once on mount — the date won't change mid-session
+  );
 
   const { data: stats,        isLoading: statsLoading,  error: statsError }  = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_OPTS);
   const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=PUBLISHED&limit=3', swrFetcher, SWR_OPTS);
@@ -186,7 +268,6 @@ export default function Dashboard() {
 
   const categoryData = useMemo(() => stats?.eventsByCategory ?? [], [stats]);
 
-  const BAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626'];
   const sortedCategories = useMemo(() => {
     const sorted = [...categoryData].sort((a, b) => b.count - a.count);
     const total = sorted.reduce((s, d) => s + d.count, 0);
@@ -205,11 +286,12 @@ export default function Dashboard() {
         {/* Welcome Header */}
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">
+            {/* suppressHydrationWarning: userName comes from sessionStorage, only readable client-side */}
+            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100" suppressHydrationWarning>
               Welcome back{userName ? `, ${userName}` : ''}
             </h1>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+              {todayLabel}
             </p>
           </div>
         </div>
@@ -499,34 +581,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {events.map((event) => (
-                  <div key={event.id} className="p-4 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
-                    <h3 className="font-medium text-neutral-900 dark:text-neutral-100 mb-2 truncate">{event.title}</h3>
-                    <div className="space-y-1.5 text-sm">
-                      {event.startDate && (
-                        <div className="flex items-center text-neutral-500 dark:text-neutral-400 gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 shrink-0" />
-                          {new Date(event.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </div>
-                      )}
-                      {event.location && (
-                        <div className="flex items-center text-neutral-500 dark:text-neutral-400 gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{event.location}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-neutral-500 dark:text-neutral-400 text-xs">{event.participantCount}/{event.spotsAvailable} spots</span>
-                        <div className="w-20 bg-neutral-200 dark:bg-neutral-600 rounded-full h-1.5">
-                          <div
-                            className="bg-primary-500 h-1.5 rounded-full"
-                            style={{ width: `${Math.min(100, (event.participantCount / Math.max(1, event.spotsAvailable)) * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                {events.map((event) => <EventCard key={event.id} event={event} />)}
               </div>
             )}
           </Card>
@@ -550,29 +605,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {applications.map((app) => {
-                  const statusStyle = getStatusStyles(app.status);
-                  const StatusIcon = statusStyle.icon;
-                  const name = app.volunteer
-                    ? `${app.volunteer.firstName} ${app.volunteer.lastName}`.trim()
-                    : app.volunteerId;
-                  const eventName = app.event?.title ?? app.eventId;
-                  return (
-                    <div key={app.id} className="p-4 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
-                      <div className="flex items-start justify-between gap-2 mb-1">
-                        <h3 className="font-medium text-neutral-900 dark:text-neutral-100 truncate text-sm">{name}</h3>
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${statusStyle.bg} ${statusStyle.text}`}>
-                          <StatusIcon className="w-3 h-3" />
-                          {app.status.charAt(0).toUpperCase() + app.status.slice(1).toLowerCase()}
-                        </span>
-                      </div>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">{eventName}</p>
-                      <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
-                        {new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </p>
-                    </div>
-                  );
-                })}
+                {applications.map((app) => <ApplicationCard key={app.id} app={app} />)}
               </div>
             )}
           </Card>
@@ -598,15 +631,7 @@ export default function Dashboard() {
             ) : (
               <div className="space-y-2">
                 {volunteers.map((v, index) => (
-                  <div key={v.id} className="flex items-center gap-3 p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
-                    <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-full flex items-center justify-center text-sm font-bold text-primary-600 dark:text-primary-400 shrink-0">
-                      {index + 1}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{v.firstName} {v.lastName}</p>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400">{fmtNum(v.hoursContributed)} hrs</p>
-                    </div>
-                  </div>
+                  <VolunteerCard key={v.id} volunteer={v} rank={index + 1} />
                 ))}
               </div>
             )}

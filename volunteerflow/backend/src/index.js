@@ -1,6 +1,7 @@
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
+const express      = require('express');
+const cors         = require('cors');
+const helmet       = require('helmet');
+const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -71,6 +72,20 @@ const upload = multer({
 
 // ── Supabase internal secret (webhooks + pg_cron HTTP calls) ──────────────────
 const SUPABASE_WEBHOOK_SECRET = process.env.SUPABASE_WEBHOOK_SECRET || '';
+
+// ── Payment provider flag ─────────────────────────────────────────────────────
+// Set PAYMENT_PROVIDER=stripe or PAYMENT_PROVIDER=paypal in env.
+// When not set, all provider-specific billing routes return 503.
+const PAYMENT_PROVIDER = (process.env.PAYMENT_PROVIDER || '').toLowerCase();
+
+function requirePaymentProvider(provider) {
+  return (_req, res, next) => {
+    if (PAYMENT_PROVIDER !== provider) {
+      return res.status(503).json({ success: false, error: `${provider} billing is not enabled on this server` });
+    }
+    next();
+  };
+}
 
 // ── Stripe ────────────────────────────────────────────────────────────────────
 const STRIPE_SECRET_KEY      = process.env.STRIPE_SECRET_KEY || '';
@@ -154,12 +169,20 @@ if (!process.env.STAFF_JWT_SECRET || process.env.STAFF_JWT_SECRET.length < 32) {
 app.set('trust proxy', 1);
 app.use(helmet({ hsts: { maxAge: 31536000, includeSubDomains: true } }));
 
-// In production CORS_ORIGIN must be explicitly set — fail hard rather than silently allow all origins.
-if (NODE_ENV === 'production' && !process.env.CORS_ORIGIN) {
-  console.error('FATAL: CORS_ORIGIN must be set in production.');
-  process.exit(1);
+// CORS_ORIGIN must be explicitly set in production. In development, default to localhost but warn.
+if (!process.env.CORS_ORIGIN) {
+  if (NODE_ENV === 'production') {
+    console.error('FATAL: CORS_ORIGIN must be set in production.');
+    process.exit(1);
+  } else {
+    console.warn('WARNING: CORS_ORIGIN not set, defaulting to http://localhost:3000 (development only)');
+  }
 }
-app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' }));
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  credentials: true,
+}));
+app.use(cookieParser());
 
 app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
@@ -224,9 +247,14 @@ app.use((req, res, next) => {
 });
 
 const { createMiddleware, parseUserAgent, PLAN_FEATURES } = require('./middleware');
-const { requireAuth, requirePlan } = createMiddleware(pool);
-const createApprovalsRouter = require('./routes/approvals');
-const createSecurityRouter  = require('./routes/security');
+const { requireAuth, requirePlan, requireOrgContext } = createMiddleware(pool);
+const createApprovalsRouter    = require('./routes/approvals');
+const createSecurityRouter     = require('./routes/security');
+const { createAutomationsRouter } = require('./routes/automations');
+const { fireAutomation, detectNoShows } = require('./services/automationEngine');
+const { createCertificationsRouter } = require('./routes/certifications');
+const { runCertificationAlerts } = require('./services/certificationEngine');
+const { createSchedulingRouter } = require('./routes/scheduling');
 
 
 function parseIntParam(value, fallback, min = 1, max = Infinity) {
@@ -706,10 +734,19 @@ app.get('/api', (_req, res) => {
 app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }));
 
 // ===== PHASE 3: APPROVAL WORKFLOWS =====
-app.use('/api/approvals', createApprovalsRouter({ pool, requireAuth, requirePlan }));
+app.use('/api/approvals', createApprovalsRouter({ pool, requireAuth, requirePlan, requireOrgContext }));
 
 // ===== PHASE 3: ENTERPRISE SECURITY =====
-app.use('/api/security', createSecurityRouter({ pool, requireAuth, requirePlan }));
+app.use('/api/security', createSecurityRouter({ pool, requireAuth, requirePlan, requireOrgContext }));
+
+// ===== AUTOMATION SYSTEM =====
+app.use('/api/automations', createAutomationsRouter({ pool, requireAuth, requirePlan, requireOrgContext }));
+
+// ===== CERTIFICATION TRACKING =====
+app.use('/api/certifications', createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrgContext, supabase, SUPABASE_BUCKET, upload }));
+
+// ===== AI SCHEDULING ASSISTANT =====
+app.use('/api/scheduling', createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgContext, sendEmail, buildFrom }));
 app.post('/api/feedback', requireAuth, async (req, res) => {
   try {
     const { type, message } = req.body;
@@ -805,7 +842,7 @@ app.get('/api/billing/invoices', requireAuth, async (req, res) => {
 });
 
 // ── Billing: Stripe checkout ──────────────────────────────────────────────────
-app.post('/api/billing/stripe/checkout', requireAuth, async (req, res) => {
+app.post('/api/billing/stripe/checkout', requireAuth, requirePaymentProvider('stripe'), async (req, res) => {
   if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
   try {
     const { plan, billingCycle } = req.body;
@@ -844,7 +881,7 @@ app.post('/api/billing/stripe/checkout', requireAuth, async (req, res) => {
 });
 
 // ── Billing: Stripe customer portal ──────────────────────────────────────────
-app.post('/api/billing/stripe/portal', requireAuth, async (req, res) => {
+app.post('/api/billing/stripe/portal', requireAuth, requirePaymentProvider('stripe'), async (req, res) => {
   if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
   try {
     const { rows } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
@@ -864,7 +901,7 @@ app.post('/api/billing/stripe/portal', requireAuth, async (req, res) => {
 });
 
 // ── Billing: Stripe webhook ───────────────────────────────────────────────────
-app.post('/api/billing/stripe/webhook', async (req, res) => {
+app.post('/api/billing/stripe/webhook', requirePaymentProvider('stripe'), async (req, res) => {
   if (!stripe || !STRIPE_WEBHOOK_SECRET) return res.status(400).send('Stripe not configured');
   const sig = req.headers['stripe-signature'];
   let event;
@@ -978,7 +1015,7 @@ app.post('/api/billing/stripe/webhook', async (req, res) => {
 });
 
 // ── Billing: PayPal plan ID lookup ────────────────────────────────────────────
-app.get('/api/billing/paypal/plan-id', requireAuth, (req, res) => {
+app.get('/api/billing/paypal/plan-id', requireAuth, requirePaymentProvider('paypal'), (req, res) => {
   const { plan, cycle } = req.query;
   const planId = PAYPAL_PLAN_IDS[plan]?.[cycle];
   if (!planId) return res.status(400).json({ success: false, error: 'No PayPal plan configured for this plan/cycle' });
@@ -986,7 +1023,7 @@ app.get('/api/billing/paypal/plan-id', requireAuth, (req, res) => {
 });
 
 // ── Billing: PayPal activate subscription ────────────────────────────────────
-app.post('/api/billing/paypal/activate', requireAuth, async (req, res) => {
+app.post('/api/billing/paypal/activate', requireAuth, requirePaymentProvider('paypal'), async (req, res) => {
   try {
     const { subscriptionId, plan, billingCycle } = req.body;
     if (!subscriptionId) return res.status(400).json({ success: false, error: 'subscriptionId required' });
@@ -1025,7 +1062,7 @@ app.post('/api/billing/paypal/activate', requireAuth, async (req, res) => {
 });
 
 // ── Billing: PayPal webhook ───────────────────────────────────────────────────
-app.post('/api/billing/paypal/webhook', async (req, res) => {
+app.post('/api/billing/paypal/webhook', requirePaymentProvider('paypal'), async (req, res) => {
   // Verify signature with PayPal's verify-webhook-signature API
   const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID;
   if (!PAYPAL_WEBHOOK_ID || !PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
@@ -3172,6 +3209,7 @@ app.post('/api/events', requireAuth, async (req, res) => {
         resource: rows[0].title, detail: `New event created (${rows[0].status})` });
       fireWebhooks(pool, req.orgId, 'event.created', mapEvent(rows[0])).catch(() => {});
       fireChatNotifications(pool, req.orgId, 'event.created', mapEvent(rows[0])).catch(() => {});
+      fireAutomation(pool, 'event_created', { orgId: req.orgId, eventId: rows[0].id }).catch(() => {});
       return res.status(201).json({ success: true, data: mapEvent(rows[0]), message: 'Event created' });
     }
 
@@ -3267,6 +3305,7 @@ app.put('/api/events/:id', requireAuth, async (req, res) => {
       ? 'event.published' : 'event.updated';
     fireWebhooks(pool, req.orgId, evWhEvent, mapEvent(rows[0])).catch(() => {});
     fireChatNotifications(pool, req.orgId, evWhEvent, mapEvent(rows[0])).catch(() => {});
+    fireAutomation(pool, 'event_updated', { orgId: req.orgId, eventId: rows[0].id }).catch(() => {});
     res.json({ success: true, data: mapEvent(rows[0]), message: 'Event updated' });
   } catch (err) {
     console.error('PUT /api/events/:id error:', err.message);
@@ -5798,6 +5837,10 @@ app.post('/api/portal/signup', requireAuth, writeLimiter, async (req, res) => {
     const notifEvent = signupStatus === 'WAITLISTED' ? 'signup_waitlisted' : 'signup_confirmed';
     dispatchJobNotif(pool, notifEvent, { orgId: req.orgId, volunteerId }).catch(() => {});
     if (signupStatus === 'APPROVED') checkAndAwardMilestones(pool, req.orgId, volunteerId).catch(() => {});
+    // Fire automation trigger (fire-and-forget)
+    fireAutomation(pool, 'volunteer_signup', {
+      orgId: req.orgId, volunteerId, eventId, shiftId: shiftId || null, status: signupStatus,
+    }).catch(() => {});
     res.status(201).json({ success: true, data: { id, status: signupStatus, waitlistPosition } });
   } catch (err) {
     console.error('POST /api/portal/signup error:', err.message);
@@ -5852,6 +5895,17 @@ app.delete('/api/portal/signup/:eventId', requireAuth, async (req, res) => {
         dispatchJobNotif(pool, 'signup_confirmed', { orgId: req.orgId, volunteerId: nextRows[0].volunteer_id }).catch(() => {});
       }
     }
+    // Fire automation trigger for cancellation (fire-and-forget)
+    // We look up the volunteer by email to get their ID
+    pool.query('SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]).then(({ rows: vr }) => {
+      if (vr.length) {
+        fireAutomation(pool, 'volunteer_cancel', {
+          orgId: req.orgId, volunteerId: vr[0].id,
+          eventId: req.params.eventId, shiftId: shiftId || null,
+        }).catch(() => {});
+      }
+    }).catch(() => {});
     res.json({ success: true });
   } catch (err) {
     console.error('DELETE /api/portal/signup error:', err.message);
@@ -9491,7 +9545,7 @@ app.get('/api/portal/my-badges', requireAuth, async (req, res) => {
       JOIN badge_types bt ON bt.id = ib.badge_type_id
       WHERE ib.volunteer_id = $1 AND ib.org_id = $2
       ORDER BY ib.issued_at DESC
-    `, [req.user.volunteerId, req.orgId]);
+    `, [req.user.sub, req.orgId]);
     res.json({ success: true, data: r.rows.map(row => ({
       id: row.id,
       name: row.name,
@@ -10576,6 +10630,11 @@ app.post('/api/checkin/public/:token', async (req, res) => {
       INSERT INTO event_checkins (id, org_id, event_id, shift_id, token_id, volunteer_id, volunteer_name, volunteer_email, method)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'qr')
     `, [id, tok.org_id, tok.event_id, tok.shift_id, tok.id, volunteer?.id || null, volunteerName, normalizedEmail]);
+    // Fire automation trigger for check-in (fire-and-forget)
+    fireAutomation(pool, 'shift_checkin', {
+      orgId: tok.org_id, volunteerId: volunteer?.id || null,
+      eventId: tok.event_id, shiftId: tok.shift_id || null, checkinId: id,
+    }).catch(() => {});
     res.json({ success: true, data: { checkinId: id, alreadyCheckedIn: false, checkedInAt: new Date().toISOString() } });
   } catch (err) {
     console.error('POST /api/checkin/public/:token error:', err.message);
@@ -11799,3 +11858,40 @@ async function start() {
 }
 
 start();
+
+// ── Background job retry helper ───────────────────────────────────────────────
+async function withRetry(fn, { retries = 3, delayMs = 30_000, label = 'job' } = {}) {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      await fn();
+      return;
+    } catch (err) {
+      if (attempt === retries) {
+        console.error(`[${label}] Failed after ${retries} attempts:`, err.message);
+        return;
+      }
+      console.warn(`[${label}] Attempt ${attempt}/${retries} failed, retrying in ${delayMs}ms:`, err.message);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
+// ── Automation: no-show detection (runs every 15 minutes) ─────────────────────
+setInterval(() => {
+  withRetry(() => detectNoShows(pool), { retries: 3, delayMs: 30_000, label: 'NoShowSweep' });
+}, 15 * 60 * 1000);
+
+// Run once shortly after startup
+setTimeout(() => {
+  withRetry(() => detectNoShows(pool), { retries: 2, delayMs: 15_000, label: 'NoShowSweep' });
+}, 60 * 1000);
+
+// ── Certification alerts (runs every 6 hours) ─────────────────────────────────
+setInterval(() => {
+  withRetry(() => runCertificationAlerts(pool), { retries: 3, delayMs: 60_000, label: 'CertAlertSweep' });
+}, 6 * 60 * 60 * 1000);
+
+// Run once 2 minutes after startup
+setTimeout(() => {
+  withRetry(() => runCertificationAlerts(pool), { retries: 2, delayMs: 30_000, label: 'CertAlertSweep' });
+}, 2 * 60 * 1000);

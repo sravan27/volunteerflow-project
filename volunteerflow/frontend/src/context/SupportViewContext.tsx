@@ -50,7 +50,10 @@ export function SupportViewProvider({ children }: { children: React.ReactNode })
   }, [session]);
 
   const enterSupportView = (s: SupportSession, orgToken: string) => {
-    // Back up any existing org token so we can restore it on exit
+    // TODO(httpOnly-cookie-migration): This flow stores the org JWT in sessionStorage to impersonate
+    // an org from the support panel. With httpOnly cookies this no longer works — a backend
+    // POST /staff/support/impersonate endpoint that sets/swaps the httpOnly cookie is needed.
+    // For now, keep the sessionStorage fallback so support tooling remains functional.
     const existing = sessionStorage.getItem('vf_token');
     if (existing) sessionStorage.setItem('vf_token_backup', existing);
     sessionStorage.setItem('vf_token', orgToken);

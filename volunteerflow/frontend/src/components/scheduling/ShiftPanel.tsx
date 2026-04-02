@@ -1,0 +1,138 @@
+import React from 'react';
+import { Clock, Users, ChevronRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import type { SchedulingAssignment, SchedulingSuggestion } from '../../hooks/useScheduling';
+import ConfidenceBar from './ConfidenceBar';
+
+// ── Types from the event shape (JSONB from backend) ───────────────────────────
+
+export interface Shift {
+  id:        string;
+  name:      string;
+  date:      string;
+  startTime: string;
+  endTime:   string;
+  capacity:  number;
+  signedUp?: number;
+  role?:     string;
+}
+
+interface Props {
+  shift:          Shift;
+  assignments:    SchedulingAssignment[];
+  suggestions:    SchedulingSuggestion[];
+  selected:       boolean;
+  onSelect:       (shiftId: string) => void;
+  onUnassign:     (shiftId: string, volunteerId: string) => void;
+}
+
+function fillColor(assigned: number, capacity: number) {
+  if (capacity === 0) return 'bg-gray-200';
+  const pct = assigned / capacity;
+  if (pct >= 1)    return 'bg-green-500';
+  if (pct >= 0.5)  return 'bg-blue-400';
+  if (pct > 0)     return 'bg-yellow-400';
+  return 'bg-red-300';
+}
+
+export default function ShiftPanel({ shift, assignments, suggestions, selected, onSelect, onUnassign }: Props) {
+  const assigned      = assignments.length;
+  const capacity      = shift.capacity || 0;
+  const pct           = capacity > 0 ? Math.min(100, Math.round((assigned / capacity) * 100)) : 0;
+  const pendingCount  = suggestions.filter((s) => s.status === 'pending').length;
+  const isFull        = assigned >= capacity && capacity > 0;
+
+  return (
+    <div
+      onClick={() => onSelect(shift.id)}
+      className={`rounded-xl border transition-all cursor-pointer ${
+        selected
+          ? 'border-blue-500 shadow-md bg-blue-50/40 ring-1 ring-blue-300'
+          : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between p-4">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-gray-900 text-sm">{shift.name}</h3>
+            {shift.role && (
+              <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full border border-gray-200">
+                {shift.role}
+              </span>
+            )}
+            {isFull && (
+              <span className="text-[10px] font-semibold text-green-700 bg-green-100 px-1.5 py-0.5 rounded-full">
+                Full
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
+            <span className="flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              {shift.date} {shift.startTime && `· ${shift.startTime}–${shift.endTime}`}
+            </span>
+            <span className="flex items-center gap-1">
+              <Users className="h-3.5 w-3.5" />
+              {assigned}/{capacity}
+            </span>
+          </div>
+
+          {/* Fill bar */}
+          <div className="mt-2 flex items-center gap-2">
+            <div className="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden">
+              <div
+                className={`h-1.5 rounded-full transition-all ${fillColor(assigned, capacity)}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <span className="text-[10px] tabular-nums text-gray-400">{pct}%</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 ml-3 shrink-0">
+          {pendingCount > 0 && (
+            <span className="text-[10px] font-semibold text-blue-700 bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded-full">
+              {pendingCount} AI
+            </span>
+          )}
+          <ChevronRight className={`h-4 w-4 transition-transform ${selected ? 'rotate-90 text-blue-500' : 'text-gray-300'}`} />
+        </div>
+      </div>
+
+      {/* Assigned volunteers — show when selected */}
+      {selected && assignments.length > 0 && (
+        <div className="border-t border-gray-100 px-4 py-3 space-y-2">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Assigned ({assignments.length})</p>
+          {assignments.map((a) => (
+            <div key={a.id} className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-green-700 font-semibold text-[10px] shrink-0">
+                  {(a.volunteer_name || '?').charAt(0).toUpperCase()}
+                </div>
+                <span className="text-xs font-medium text-gray-800">{a.volunteer_name}</span>
+                <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+              </div>
+              <button
+                onClick={(e) => { e.stopPropagation(); onUnassign(shift.id, a.volunteer_id); }}
+                className="text-[10px] text-gray-400 hover:text-red-600 transition px-1.5 py-0.5 rounded hover:bg-red-50"
+                title="Unassign"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Empty slot alert */}
+      {selected && assigned === 0 && (
+        <div className="border-t border-dashed border-red-200 mx-4 py-2">
+          <p className="text-xs text-red-500 flex items-center gap-1">
+            <AlertCircle className="h-3.5 w-3.5" /> No volunteers assigned yet
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

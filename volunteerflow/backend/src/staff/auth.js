@@ -61,7 +61,16 @@ module.exports = function staffAuthRouter(pool) {
       category: 'auth', action: 'login', ipAddress: req.ip, staffSessionId: sessionId,
     }).catch(() => {});
 
-    res.json({ token, user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: perms, sessionId } });
+    // Set token in httpOnly cookie — prevents XSS-based token theft
+    res.cookie('vf_staff_token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 8 * 60 * 60 * 1000, // 8 hours
+      path: '/',
+    });
+
+    res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: perms, sessionId } });
   });
 
   router.post('/logout', requireStaffAuth(pool), async (req, res) => {
@@ -70,6 +79,7 @@ module.exports = function staffAuthRouter(pool) {
       staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
       category: 'auth', action: 'logout', ipAddress: req.ip, staffSessionId: req.staff.sessionId,
     }).catch(() => {});
+    res.clearCookie('vf_staff_token', { path: '/' });
     res.json({ ok: true });
   });
 

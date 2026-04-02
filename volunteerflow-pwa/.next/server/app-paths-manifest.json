@@ -1,0 +1,11 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/(auth)/login/page": "app/(auth)/login/page.js",
+  "/manifest.webmanifest/route": "app/manifest.webmanifest/route.js",
+  "/page": "app/page.js",
+  "/(app)/dashboard/page": "app/(app)/dashboard/page.js",
+  "/(app)/schedule/page": "app/(app)/schedule/page.js",
+  "/(app)/messages/page": "app/(app)/messages/page.js",
+  "/(app)/profile/page": "app/(app)/profile/page.js",
+  "/(app)/scan/page": "app/(app)/scan/page.js"
+}

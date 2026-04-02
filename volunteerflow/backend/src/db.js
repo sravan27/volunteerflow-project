@@ -923,6 +923,47 @@ const SCHEMA_SQL = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_system_settings_key ON system_settings (key);
+
+  -- ── Performance & integrity additions ─────────────────────────────────────────
+
+  -- user_sessions: required for auth middleware session lookups (userId → session rows)
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id   ON user_sessions(user_id);
+  -- user_sessions: expire old sessions efficiently
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_last_seen ON user_sessions(last_seen DESC);
+
+  -- volunteers: status filter is used on every org list page
+  CREATE INDEX IF NOT EXISTS idx_volunteers_status ON volunteers(status);
+
+  -- applications: per-volunteer and per-event lookups are both very frequent
+  CREATE INDEX IF NOT EXISTS idx_applications_volunteer_id ON applications(volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_applications_event_id     ON applications(event_id);
+  CREATE INDEX IF NOT EXISTS idx_applications_shift_id     ON applications(shift_id);
+  -- Prevent duplicate signups for the same volunteer+event+shift
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_no_dupe
+    ON applications(volunteer_id, event_id, COALESCE(shift_id, ''));
+
+  -- volunteer_hours_log: compound index covers the most common query pattern
+  CREATE INDEX IF NOT EXISTS idx_hours_log_org_volunteer ON volunteer_hours_log(org_id, volunteer_id);
+  CREATE INDEX IF NOT EXISTS idx_hours_log_event         ON volunteer_hours_log(event_id);
+
+  -- audit_logs: compound (org_id + timestamp) covers paged audit log queries
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_org_ts ON audit_logs(org_id, timestamp DESC);
+
+  -- staff_sessions: used in requireStaffAuth on every authenticated staff request
+  CREATE INDEX IF NOT EXISTS idx_staff_sessions_staff_user ON staff_sessions(staff_user_id);
+  CREATE INDEX IF NOT EXISTS idx_staff_sessions_active     ON staff_sessions(is_active, last_seen DESC);
+
+  -- waiver_signatures: compound lookup for "has this volunteer signed this waiver"
+  CREATE INDEX IF NOT EXISTS idx_waiver_sigs_vol_tpl ON waiver_signatures(volunteer_id, waiver_template_id);
+
+  -- event_checkins: compound lookup for per-event roster queries
+  CREATE INDEX IF NOT EXISTS idx_checkins_event_vol ON event_checkins(event_id, volunteer_id);
+
+  -- issued_badges: per-volunteer badge listing
+  CREATE INDEX IF NOT EXISTS idx_issued_badges_vol_type ON issued_badges(volunteer_id, badge_type_id);
+
+  -- background_check_runs: active check lookups
+  CREATE INDEX IF NOT EXISTS idx_bgc_runs_status ON background_check_runs(status);
 `;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -2156,6 +2197,142 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS favicon_url         TEXT    NOT NULL DEFAULT ''`);
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS email_logo_url      TEXT    NOT NULL DEFAULT ''`);
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS portal_hero_url     TEXT    NOT NULL DEFAULT ''`);
+
+    // ── Automation: no-show tracking column ───────────────────────────────────
+    await client.query(`ALTER TABLE applications ADD COLUMN IF NOT EXISTS no_show_processed BOOLEAN NOT NULL DEFAULT FALSE`);
+
+    // ── Automation System ──────────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS automation_workflows (
+        id              TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        org_id          TEXT NOT NULL,
+        name            TEXT NOT NULL,
+        description     TEXT,
+        is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+        trigger_type    TEXT NOT NULL,
+        trigger_config  JSONB NOT NULL DEFAULT '{}',
+        conditions      JSONB NOT NULL DEFAULT '[]',
+        actions         JSONB NOT NULL DEFAULT '[]',
+        execution_count INTEGER NOT NULL DEFAULT 0,
+        last_executed_at TIMESTAMPTZ,
+        created_by      TEXT,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_automation_workflows_org     ON automation_workflows(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_automation_workflows_trigger ON automation_workflows(trigger_type, is_active)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS automation_logs (
+        id            TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        org_id        TEXT NOT NULL,
+        workflow_id   TEXT NOT NULL,
+        workflow_name TEXT NOT NULL,
+        trigger_type  TEXT NOT NULL,
+        trigger_data  JSONB NOT NULL DEFAULT '{}',
+        status        TEXT NOT NULL CHECK (status IN ('success','failed','partial','skipped')),
+        actions_result JSONB NOT NULL DEFAULT '[]',
+        error_message TEXT,
+        started_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        completed_at  TIMESTAMPTZ,
+        duration_ms   INTEGER,
+        triggered_by  TEXT NOT NULL DEFAULT 'system'
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_automation_logs_org      ON automation_logs(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_automation_logs_workflow  ON automation_logs(workflow_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_automation_logs_started   ON automation_logs(started_at DESC)`);
+
+    // ── AI Scheduling System ──────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ai_schedule_suggestions (
+        id              TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        org_id          TEXT NOT NULL,
+        event_id        TEXT NOT NULL,
+        shift_id        TEXT NOT NULL,
+        volunteer_id    TEXT NOT NULL,
+        confidence      NUMERIC(5,2) NOT NULL DEFAULT 0,
+        score_breakdown JSONB NOT NULL DEFAULT '{}',
+        conflicts       JSONB NOT NULL DEFAULT '[]',
+        reasoning       TEXT,
+        status          TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending','accepted','rejected','expired')),
+        generated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        acted_on_at     TIMESTAMPTZ,
+        acted_on_by     TEXT,
+        feedback        TEXT
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ai_sched_org_event ON ai_schedule_suggestions(org_id, event_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ai_sched_shift     ON ai_schedule_suggestions(shift_id, status)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_ai_sched_volunteer  ON ai_schedule_suggestions(volunteer_id)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ai_schedule_feedback (
+        id           TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        org_id       TEXT NOT NULL,
+        suggestion_id TEXT NOT NULL REFERENCES ai_schedule_suggestions(id) ON DELETE CASCADE,
+        feedback     TEXT NOT NULL,
+        submitted_by TEXT NOT NULL,
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    // ── Certification Tracking System ─────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS certification_types (
+        id                TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        org_id            TEXT NOT NULL,
+        name              TEXT NOT NULL,
+        description       TEXT NOT NULL DEFAULT '',
+        issuing_authority TEXT NOT NULL DEFAULT '',
+        validity_days     INTEGER,
+        is_mandatory      BOOLEAN NOT NULL DEFAULT FALSE,
+        alert_days        INTEGER[] NOT NULL DEFAULT '{30,14,7}',
+        document_url      TEXT,
+        created_by        TEXT NOT NULL,
+        created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        is_active         BOOLEAN NOT NULL DEFAULT TRUE
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_cert_types_org ON certification_types(org_id) WHERE is_active = TRUE`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS volunteer_certifications (
+        id              TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        org_id          TEXT NOT NULL,
+        volunteer_id    TEXT NOT NULL,
+        cert_type_id    TEXT NOT NULL REFERENCES certification_types(id) ON DELETE CASCADE,
+        issue_date      DATE NOT NULL,
+        expiry_date     DATE,
+        document_url    TEXT,
+        document_name   TEXT,
+        notes           TEXT NOT NULL DEFAULT '',
+        verified        BOOLEAN NOT NULL DEFAULT FALSE,
+        verified_by     TEXT,
+        verified_at     TIMESTAMPTZ,
+        created_by      TEXT NOT NULL,
+        created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_vol_certs_org        ON volunteer_certifications(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_vol_certs_volunteer   ON volunteer_certifications(volunteer_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_vol_certs_type       ON volunteer_certifications(cert_type_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_vol_certs_expiry     ON volunteer_certifications(expiry_date) WHERE expiry_date IS NOT NULL`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS certification_alerts_sent (
+        id          TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+        cert_id     TEXT NOT NULL REFERENCES volunteer_certifications(id) ON DELETE CASCADE,
+        alert_days  INTEGER NOT NULL,
+        channel     TEXT NOT NULL,
+        sent_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cert_alert_dedup ON certification_alerts_sent(cert_id, alert_days, channel)`);
 
     console.log('[DB] Schema ready.');
   } finally {

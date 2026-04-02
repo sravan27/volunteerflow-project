@@ -44,10 +44,10 @@ export default function Header() {
     setUserInfo(getUserInfo());
   }, []);
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('vf_token');
+  const handleLogout = async () => {
     sessionStorage.removeItem('vf_user');
     sessionStorage.removeItem('vf_role');
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     router.push('/landing');
   };
 

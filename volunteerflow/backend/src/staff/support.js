@@ -150,7 +150,7 @@ function staffSupportRouter(pool) {
         const orgToken = jwt.sign(
           { sub: org.id, email: org.email, fullName: org.full_name, role: org.role, _supportImpersonation: true, _supportSessionId: supportSessionId },
           JWT_SECRET,
-          { expiresIn: '2h' }
+          { expiresIn: '15m' }
         );
 
         logStaffAudit(pool, {

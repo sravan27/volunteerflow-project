@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend — lint & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Run tests
+        run: npm test
+        env:
+          NODE_ENV: test
+          JWT_SECRET: test-jwt-secret-minimum-32-characters
+          STAFF_JWT_SECRET: test-staff-secret-minimum-32-chars
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/vf_test
+
+  frontend:
+    name: Frontend — typecheck & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3001/api
+          NEXT_PUBLIC_PAYPAL_CLIENT_ID: dummy
+
+  plan-sync:
+    name: Plan feature keys in sync
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Assert plan keys match frontend pricing config
+        run: node -e "
+          const { PLAN_FEATURES } = require('./src/middleware');
+          const fs = require('fs');
+          const pricingRaw = fs.readFileSync('../frontend/src/lib/pricing.config.ts', 'utf8');
+          const backendKeys = Object.keys(PLAN_FEATURES.enterprise).sort();
+          // Extract FeatureKey union members from the TypeScript file
+          const matches = [...pricingRaw.matchAll(/\| '([a-z_]+)'/g)].map(m => m[1]).sort();
+          const missingInBackend = matches.filter(k => !backendKeys.includes(k));
+          const missingInFrontend = backendKeys.filter(k => !matches.includes(k));
+          if (missingInBackend.length || missingInFrontend.length) {
+            console.error('PLAN FEATURE DRIFT DETECTED');
+            if (missingInBackend.length) console.error('In frontend but not backend:', missingInBackend);
+            if (missingInFrontend.length) console.error('In backend but not frontend:', missingInFrontend);
+            process.exit(1);
+          }
+          console.log('Plan keys in sync (' + backendKeys.length + ' features)');
+        "

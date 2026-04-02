@@ -14,7 +14,8 @@ function requireStaffAuth(pool) {
       return res.status(500).json({ error: 'Server configuration error' });
     }
 
-    const token = req.headers.authorization?.split(' ')[1];
+    // Prefer httpOnly cookie; fall back to Bearer header for API clients
+    const token = req.cookies?.vf_staff_token || req.headers.authorization?.split(' ')[1];
     if (!token) return res.status(401).json({ error: 'No staff token' });
 
     let payload;

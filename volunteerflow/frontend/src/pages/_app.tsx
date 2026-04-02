@@ -44,12 +44,10 @@ function PlanLoader() {
   const { _loadFromServer, planReady } = usePlan();
   useEffect(() => {
     if (planReady) return;
-    const token = sessionStorage.getItem('vf_token');
-    if (!token) return;
-    // Use raw fetch — api.get() redirects to /landing?mode=signin on 401,
-    // which would pop the sign-in modal for any expired token.
+    if (!sessionStorage.getItem('vf_user')) return;
+    // Use raw fetch — api.get() redirects on 401; we want a silent no-op here.
     const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
-    fetch(`${base}/billing/plan`, { headers: { Authorization: `Bearer ${token}` } })
+    fetch(`${base}/billing/plan`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
       .then(json => {
         const plan = json?.data?.plan as PlanId | undefined;

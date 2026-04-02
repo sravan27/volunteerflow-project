@@ -47,6 +47,12 @@ const nextConfig = {
       ],
     },
   },
+  async redirects() {
+    return [
+      { source: '/workflows', destination: '/automations', permanent: true },
+      { source: '/workflows/:path*', destination: '/automations/:path*', permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       {

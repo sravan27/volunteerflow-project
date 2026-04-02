@@ -18,12 +18,13 @@ export default function StaffLogin() {
       const raw = await fetch(`${baseUrl}/staff/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include', // receives httpOnly vf_staff_token cookie
         body: JSON.stringify({ email, password }),
       });
       const res = await raw.json();
       if (!raw.ok) throw new Error(res?.error ?? 'Login failed');
-      const { token, user } = res;
-      sessionStorage.setItem('vf_staff_token', token);
+      const { user } = res;
+      // Store user profile for display — token is in httpOnly cookie, not here
       sessionStorage.setItem('vf_staff_user', JSON.stringify(user));
       login(user);
       router.replace('/staff');

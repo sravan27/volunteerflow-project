@@ -308,6 +308,7 @@ export default function SignupPage() {
       const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
       const res = await fetch(`${base}/auth/register`, {
         method: 'POST',
+        credentials: 'include', // receive httpOnly vf_token cookie
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: `${form.firstName.trim()} ${form.lastName.trim()}`,
@@ -324,7 +325,7 @@ export default function SignupPage() {
         setLoading(false);
         return;
       }
-      sessionStorage.setItem('vf_token', json.data.token);
+      // Token is set as httpOnly cookie by the server — do not store in sessionStorage
       sessionStorage.setItem('vf_user', JSON.stringify({
         id: json.data.user?.id ?? json.data.userId ?? null,
         name: json.data.user?.fullName ?? `${form.firstName.trim()} ${form.lastName.trim()}`,
@@ -346,22 +347,17 @@ export default function SignupPage() {
     setWizardSaving(true);
     setWizardError('');
     try {
-      const token = sessionStorage.getItem('vf_token');
       const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
       await fetch(`${base}/settings`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(wizard),
       });
       await fetch(`${base}/onboarding/complete`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       try {

@@ -10,10 +10,8 @@ export class StaffApiError extends Error {
   }
 }
 
-function getStaffToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return sessionStorage.getItem('vf_staff_token');
-}
+// Token is stored in an httpOnly cookie (vf_staff_token) set by the server.
+// We do not read it from sessionStorage — the browser sends it automatically with credentials: 'include'.
 
 function getSupportSessionId(): string | null {
   if (typeof window === 'undefined') return null;
@@ -27,22 +25,20 @@ function getSupportSessionId(): string | null {
 }
 
 async function staffFetch(path: string, init: RequestInit = {}): Promise<unknown> {
-  const token = getStaffToken();
   const supportSessionId = getSupportSessionId();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(supportSessionId ? { 'X-Support-Session-Id': supportSessionId } : {}),
     ...(init.headers as Record<string, string> ?? {}),
   };
 
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
+  // credentials: 'include' sends the httpOnly vf_staff_token cookie automatically
+  const res = await fetch(`${BASE}${path}`, { ...init, headers, credentials: 'include' });
 
   if (res.status === 401) {
-    // Only redirect if we had a token (session expired), not during login itself
-    if (token) {
-      sessionStorage.removeItem('vf_staff_token');
+    // Session expired — clear display state and redirect to login
+    if (typeof window !== 'undefined') {
       sessionStorage.removeItem('vf_staff_user');
       window.location.href = '/staff/login';
       return;

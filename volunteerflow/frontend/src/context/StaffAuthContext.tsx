@@ -35,8 +35,7 @@ export function StaffAuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    await staffApi.post('/auth/logout', {}).catch(() => {});
-    sessionStorage.removeItem('vf_staff_token');
+    await staffApi.post('/auth/logout', {}).catch(() => {}); // clears httpOnly cookie server-side
     sessionStorage.removeItem('vf_staff_user');
     setStaffUser(null);
     window.location.href = '/staff/login';

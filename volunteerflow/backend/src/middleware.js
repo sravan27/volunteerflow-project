@@ -28,12 +28,14 @@ const PLAN_FEATURES = {
     shift_swapping: false, programs: false, incidents: false, announcements: false,
     integrations_grow: false, background_checks_direct: false, conflict_detection: false,
     ai_matching: false, ai_messaging: false, ai_reports: false,
-    workflow_automation: false, advanced_analytics: false, ai_insights: false,
+    workflow_automation: true, advanced_analytics: false, ai_insights: false,
     field_encryption: false, ip_allowlist: false, data_residency: false,
     sso_enforcement: false, forced_logouts: false, device_tracking: false,
     custom_domain: false,
     approval_workflows: false, advanced_approvals: false,
     field_permissions: false, access_scoping: false,
+    workflow_limit: 2, ai_scheduling_monthly: 0,
+    certifications_tracking: false, certifications_enforcement: false,
   },
   grow: {
     admin_users: 15, volunteers: 'unlimited', events: 'unlimited',
@@ -50,12 +52,14 @@ const PLAN_FEATURES = {
     shift_swapping: true, programs: true, incidents: true, announcements: true,
     integrations_grow: true, background_checks_direct: false, conflict_detection: true,
     ai_matching: false, ai_messaging: false, ai_reports: false,
-    workflow_automation: false, advanced_analytics: true, ai_insights: false,
+    workflow_automation: true, advanced_analytics: true, ai_insights: false,
     field_encryption: false, ip_allowlist: false, data_residency: false,
     sso_enforcement: false, forced_logouts: false, device_tracking: false,
     custom_domain: false,
     approval_workflows: true, advanced_approvals: false,
     field_permissions: true, access_scoping: true,
+    workflow_limit: 25, ai_scheduling_monthly: 50,
+    certifications_tracking: true, certifications_enforcement: false,
   },
   enterprise: {
     admin_users: 50, volunteers: 'unlimited', events: 'unlimited',
@@ -78,6 +82,8 @@ const PLAN_FEATURES = {
     custom_domain: true,
     approval_workflows: true, advanced_approvals: true,
     field_permissions: true, access_scoping: true,
+    workflow_limit: 'unlimited', ai_scheduling_monthly: 'unlimited',
+    certifications_tracking: true, certifications_enforcement: true,
   },
 };
 
@@ -112,11 +118,15 @@ function createMiddleware(pool) {
     // Idempotent — skip if a prior middleware already authenticated this request.
     if (req.user) return next();
 
-    const h = req.headers.authorization;
-    if (!h || !h.startsWith('Bearer ')) {
+    // Prefer httpOnly cookie; fall back to Authorization header (for API keys and legacy clients)
+    const cookieToken = req.cookies?.vf_token;
+    const h           = req.headers.authorization;
+    const bearerToken = h?.startsWith('Bearer ') ? h.slice(7) : null;
+    const token       = cookieToken || bearerToken;
+
+    if (!token) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
     }
-    const token = h.slice(7);
 
     // API key authentication (enterprise REST API access)
     if (token.startsWith('vf_live_')) {
@@ -164,7 +174,8 @@ function createMiddleware(pool) {
         const fullPath = (req.baseUrl || '') + (req.path || '');
         const isAllowed = fullPath.startsWith('/api/portal') ||
                           fullPath.startsWith('/api/auth') ||
-                          fullPath.startsWith('/api/public');
+                          fullPath.startsWith('/api/public') ||
+                          fullPath.startsWith('/api/push');
         if (!isAllowed) {
           return res.status(403).json({ success: false, error: 'Forbidden' });
         }
@@ -212,7 +223,19 @@ function createMiddleware(pool) {
     };
   }
 
-  return { requireAuth, requireAdmin, requirePlan };
+  /**
+   * Verifies that any :orgId URL parameter matches the authenticated org.
+   * Prevents cross-org data access when a route exposes orgId in the URL.
+   */
+  function requireOrgContext(req, res, next) {
+    const paramOrgId = req.params.orgId;
+    if (paramOrgId !== undefined && paramOrgId !== req.orgId) {
+      return res.status(403).json({ success: false, error: 'Forbidden' });
+    }
+    next();
+  }
+
+  return { requireAuth, requireAdmin, requirePlan, requireOrgContext };
 }
 
 module.exports = { createMiddleware, parseUserAgent, PLAN_FEATURES };

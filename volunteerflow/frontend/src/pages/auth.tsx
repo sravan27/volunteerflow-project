@@ -587,7 +587,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
       const data = await api.post<{ token: string; user: { email: string; fullName: string; orgName: string; role: string } }>(
         '/auth/login', { email, password }
       );
-      sessionStorage.setItem('vf_token', data.token);
+      // Token is set as httpOnly cookie by the server — do not store in sessionStorage
       sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName, onboardingCompleted: (data.user as any).onboardingCompleted ?? true }));
       onSuccess();
     } catch (err) {
@@ -742,7 +742,7 @@ function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSign
       const data = await api.post<{ token: string; user: { email: string; fullName: string; role: string } }>(
         '/auth/register', { fullName: form.fullName, email: form.email, password: form.password, orgName: form.orgName }
       );
-      sessionStorage.setItem('vf_token', data.token);
+      // Token is set as httpOnly cookie by the server — do not store in sessionStorage
       sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, onboardingCompleted: false }));
       onSuccess();
     } catch (err) {

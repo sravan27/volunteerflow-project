@@ -1588,9 +1588,8 @@ export default function VolunteerDetail() {
                   <button
                     type="button"
                     onClick={async () => {
-                      const token = sessionStorage.getItem('vf_token') ?? '';
                       const res = await fetch(`/api/volunteers/${volunteer.id}/service-letter`, {
-                        headers: { Authorization: `Bearer ${token}` },
+                        credentials: 'include',
                       });
                       if (!res.ok) return;
                       const blob = await res.blob();
@@ -2188,7 +2187,7 @@ export default function VolunteerDetail() {
                           try {
                             const fd = new FormData();
                             fd.append('file', file);
-                            const r = await fetch(`/api/volunteers/${volunteer.id}/insurance-certs`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('vf_token')}` }, body: fd });
+                            const r = await fetch(`/api/volunteers/${volunteer.id}/insurance-certs`, { method: 'POST', credentials: 'include', body: fd });
                             const json = await r.json();
                             if (json.data) setInsuranceCerts(prev => [json.data, ...prev]);
                           } catch { /* ignore */ } finally {

@@ -268,9 +268,8 @@ export default function StaffAuditPage() {
       if (filters.to) params.set('to', filters.to);
       if (debouncedQ) params.set('q', debouncedQ);
 
-      const token = typeof window !== 'undefined' ? sessionStorage.getItem('vf_staff_token') : null;
       const res = await fetch(`${STAFF_API_BASE}/audit/export?${params}`, {
-        headers: { Authorization: `Bearer ${token ?? ''}` },
+        credentials: 'include', // sends httpOnly vf_staff_token cookie
       });
       if (!res.ok) throw new Error('Export failed');
       const blob = await res.blob();

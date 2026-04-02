@@ -28,13 +28,11 @@ type RequestOptions = Omit<RequestInit, 'body'> & {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, headers, ...rest } = options;
 
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('vf_token') : null;
-
   const init: RequestInit = {
     ...rest,
+    credentials: 'include', // send httpOnly vf_token cookie automatically
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(headers as Record<string, string>),
     },
   };
@@ -58,10 +56,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!response.ok) {
-    // 401: token invalid/expired — clear stored auth and redirect to login
+    // 401: session expired — clear UI state and redirect to login
     if (response.status === 401 && typeof window !== 'undefined') {
       sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
-      sessionStorage.removeItem('vf_token');
       sessionStorage.removeItem('vf_user');
       window.location.href = '/landing';
     }
@@ -97,11 +94,10 @@ export const api = {
 
   /** Upload a file as multipart/form-data. Do NOT set Content-Type — the browser sets it with the boundary. */
   upload: async <T>(path: string, formData: FormData): Promise<T> => {
-    const token = typeof window !== 'undefined' ? sessionStorage.getItem('vf_token') : null;
     const url = path.startsWith('http') ? path : `${BASE_URL}${path}`;
     const response = await fetch(url, {
       method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include', // send httpOnly vf_token cookie automatically
       body: formData,
     });
 
@@ -114,7 +110,6 @@ export const api = {
     if (!response.ok) {
       if (response.status === 401 && typeof window !== 'undefined') {
         sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
-        sessionStorage.removeItem('vf_token');
         sessionStorage.removeItem('vf_user');
         window.location.href = '/landing';
       }

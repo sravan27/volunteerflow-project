@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Offline — VolunteerFlow</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      background: #f9fafb;
+      color: #111827;
+      text-align: center;
+      padding: 1.5rem;
+    }
+    svg { color: #9ca3af; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.25rem; font-weight: 700; margin: 0 0 0.5rem; }
+    p  { font-size: 0.875rem; color: #6b7280; margin: 0 0 1.5rem; max-width: 22rem; }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 0.75rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <svg width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+    <path stroke-linecap="round" stroke-linejoin="round"
+      d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+  </svg>
+  <h1>You're offline</h1>
+  <p>Check your internet connection. Any QR check-ins you scan will be queued and synced automatically when you reconnect.</p>
+  <button onclick="location.reload()">Try again</button>
+</body>
+</html>

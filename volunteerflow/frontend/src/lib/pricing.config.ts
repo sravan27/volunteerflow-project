@@ -2,10 +2,6 @@ export type PlanId = 'discover' | 'grow' | 'enterprise';
 export type BillingCycle = 'monthly' | 'yearly';
 export type AddOnId =
   | 'custom_branding'
-  | 'advanced_tracking'
-  | 'team_groups'
-  | 'verification_workflows'
-  | 'api_access'
   | 'extra_admins';
 
 export type FeatureKey =
@@ -70,7 +66,13 @@ export type FeatureKey =
   | 'approval_workflows'
   | 'advanced_approvals'
   | 'field_permissions'
-  | 'access_scoping';
+  | 'access_scoping'
+  // ── Usage limits (numeric/unlimited) ─────────────────────────────────────────
+  | 'workflow_limit'           // 2 | 25 | 'unlimited'
+  | 'ai_scheduling_monthly'   // 0 | 50 | 'unlimited'
+  // ── Certifications sub-features ──────────────────────────────────────────────
+  | 'certifications_tracking'     // Grow+: types CRUD, expiration alerts, compliance dashboard
+  | 'certifications_enforcement'; // Enterprise: block shifts when cert expired
 
 export type FeatureValue = boolean | number | string;
 
@@ -137,6 +139,12 @@ export interface PlanFeatures {
   advanced_approvals: boolean;
   field_permissions: boolean;
   access_scoping: boolean;
+  // ── Usage limits ─────────────────────────────────────────────────────────────
+  workflow_limit: number | 'unlimited';
+  ai_scheduling_monthly: number | 'unlimited';
+  // ── Certifications sub-features ──────────────────────────────────────────────
+  certifications_tracking: boolean;
+  certifications_enforcement: boolean;
 }
 
 export interface Plan {
@@ -256,7 +264,6 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     features: [
       { key: 'locations', label: 'Multi-location management', tooltip: 'Separate your volunteers, events, and staff across multiple locations or sites' },
       { key: 'leader_user_type', label: 'Leader / captain user type', tooltip: 'Designate volunteer leaders and captains with elevated permissions' },
-      { key: 'job_notifications', label: 'Job notifications', tooltip: 'Notify staff and leaders when specific roles are filled or vacated' },
       { key: 'shift_permissions', label: 'Shift permissions', tooltip: 'Fine-grained controls over who can create, edit, or close shifts' },
       { key: 'background_checks_direct', label: 'Background check integrations', tooltip: 'Direct API integration with Checkr and Sterling for automated background checks' },
       { key: 'api_access', label: 'Full REST API access', tooltip: 'Programmatic access to all data with OAuth2 and webhook support' },
@@ -281,7 +288,33 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'ai_matching',        label: 'AI volunteer matching',       tooltip: 'Automatically rank and suggest the best volunteers for any event using AI' },
       { key: 'ai_messaging',       label: 'AI messaging assistant',      tooltip: 'Generate personalized emails and SMS drafts for reminders, thank-yous, and announcements' },
       { key: 'ai_reports',         label: 'AI report generator',         tooltip: 'Generate grant-ready impact reports and insights from your volunteer data' },
-      { key: 'workflow_automation', label: 'Workflow automation engine', tooltip: 'Build trigger-based automations: assign badges, send messages, and update records automatically' },
+      {
+        key: 'workflow_automation', label: 'Workflow automation engine',
+        tooltip: 'Build trigger-based automations: assign badges, send messages, and update records automatically',
+      },
+      {
+        key: 'workflow_limit', label: 'Active workflows',
+        tooltip: 'Maximum number of active automation workflows',
+        formatValue: (v) => (v === 'unlimited' ? 'Unlimited' : `Up to ${v}`),
+      },
+      {
+        key: 'ai_scheduling_monthly', label: 'AI scheduling suggestions / month',
+        tooltip: 'Monthly quota of AI-powered volunteer-to-shift assignments',
+        formatValue: (v) => (v === 'unlimited' ? 'Unlimited' : v === 0 ? 'None' : `${v} / month`),
+      },
+    ],
+  },
+  {
+    title: 'Certification & Compliance',
+    features: [
+      {
+        key: 'certifications_tracking', label: 'Certification tracking & alerts',
+        tooltip: 'Track volunteer certifications, set expiration alerts, and view compliance dashboards',
+      },
+      {
+        key: 'certifications_enforcement', label: 'Certification enforcement',
+        tooltip: 'Automatically block volunteers from signing up for shifts when required certifications are expired',
+      },
     ],
   },
   {
@@ -372,7 +405,7 @@ export const PLANS: Record<PlanId, Plan> = {
       ai_matching: false,
       ai_messaging: false,
       ai_reports: false,
-      workflow_automation: false,
+      workflow_automation: true,
       advanced_analytics: false,
       ai_insights: false,
       field_encryption: false,
@@ -386,6 +419,10 @@ export const PLANS: Record<PlanId, Plan> = {
       advanced_approvals: false,
       field_permissions: false,
       access_scoping: false,
+      workflow_limit: 2,
+      ai_scheduling_monthly: 0,
+      certifications_tracking: false,
+      certifications_enforcement: false,
     },
   },
 
@@ -452,7 +489,7 @@ export const PLANS: Record<PlanId, Plan> = {
       ai_matching: false,
       ai_messaging: false,
       ai_reports: false,
-      workflow_automation: false,
+      workflow_automation: true,
       advanced_analytics: true,
       ai_insights: false,
       field_encryption: false,
@@ -466,6 +503,10 @@ export const PLANS: Record<PlanId, Plan> = {
       advanced_approvals: false,
       field_permissions: true,
       access_scoping: true,
+      workflow_limit: 25,
+      ai_scheduling_monthly: 50,
+      certifications_tracking: true,
+      certifications_enforcement: false,
     },
   },
 
@@ -545,6 +586,10 @@ export const PLANS: Record<PlanId, Plan> = {
       advanced_approvals: true,
       field_permissions: true,
       access_scoping: true,
+      workflow_limit: 'unlimited',
+      ai_scheduling_monthly: 'unlimited',
+      certifications_tracking: true,
+      certifications_enforcement: true,
     },
   },
 };
@@ -562,50 +607,6 @@ export const ADD_ONS: Record<AddOnId, AddOn> = {
     lockedAbove: 'grow',
     featureKey: 'custom_branding',
     tooltip: 'Included free in Grow and Enterprise plans',
-  },
-  advanced_tracking: {
-    id: 'advanced_tracking',
-    name: 'Hours & Attendance Tracking',
-    description: 'Track volunteer hours, attendance, and generate detailed reports.',
-    monthlyPrice: 29,
-    yearlyPrice: 22,
-    availableFor: ['discover'],
-    lockedAbove: 'grow',
-    featureKey: 'hours_tracking',
-    tooltip: 'Included free in Grow and Enterprise plans',
-  },
-  team_groups: {
-    id: 'team_groups',
-    name: 'Group Registration',
-    description: 'Allow volunteers to sign up as groups and manage team-based events.',
-    monthlyPrice: 19,
-    yearlyPrice: 14,
-    availableFor: ['discover'],
-    lockedAbove: 'grow',
-    featureKey: 'group_registration',
-    tooltip: 'Included free in Grow and Enterprise plans',
-  },
-  verification_workflows: {
-    id: 'verification_workflows',
-    name: 'Applicant Vetting',
-    description: 'Build multi-step screening and approval flows for volunteer onboarding.',
-    monthlyPrice: 25,
-    yearlyPrice: 19,
-    availableFor: ['discover'],
-    lockedAbove: 'grow',
-    featureKey: 'applicant_vetting',
-    tooltip: 'Included free in Grow and Enterprise plans',
-  },
-  api_access: {
-    id: 'api_access',
-    name: 'API Access',
-    description: 'Integrate with your existing tools using our full REST API and webhooks.',
-    monthlyPrice: 49,
-    yearlyPrice: 39,
-    availableFor: ['grow'],
-    lockedAbove: 'enterprise',
-    featureKey: 'api_access',
-    tooltip: 'Included free in Enterprise plan — or available as an add-on for Grow',
   },
   extra_admins: {
     id: 'extra_admins',

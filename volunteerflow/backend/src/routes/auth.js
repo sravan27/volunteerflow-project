@@ -84,9 +84,17 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         { sub: user.id, email: user.email, fullName: user.full_name, role: user.role, orgId: user.id },
         JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
       );
+      // Set token in httpOnly cookie — mirrors login flow
+      res.cookie('vf_token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: '/',
+      });
       res.status(201).json({
         success: true,
-        data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: false } },
+        data: { user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: false } },
       });
     } catch (err) {
       if (err.code === '23505') {
@@ -115,10 +123,9 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       );
       const user = rows[0];
 
-      // Account lockout check
+      // Account lockout check — return generic 401 to avoid confirming account existence
       if (user && user.locked_until && new Date(user.locked_until) > new Date()) {
-        const mins = Math.ceil((new Date(user.locked_until) - Date.now()) / 60000);
-        return res.status(429).json({ success: false, error: `Account temporarily locked. Try again in ${mins} minute${mins !== 1 ? 's' : ''}.` });
+        return res.status(401).json({ success: false, error: 'Invalid email or password' });
       }
 
       const passwordOk = user && await bcrypt.compare(password, user.password_hash);
@@ -164,9 +171,19 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       );
       logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
         detail: `Login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
+
+      // Set token in httpOnly cookie — prevents XSS-based session hijacking
+      res.cookie('vf_token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        path: '/',
+      });
+
       res.json({
         success: true,
-        data: { token, user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: !!user.onboarding_completed } },
+        data: { user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: !!user.onboarding_completed } },
       });
     } catch (err) {
       console.error('Login error:', err.message);
@@ -188,6 +205,12 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       console.error('Me error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to fetch user' });
     }
+  });
+
+  // POST /api/auth/logout — clears the httpOnly session cookie
+  router.post('/logout', (req, res) => {
+    res.clearCookie('vf_token', { path: '/' });
+    res.json({ success: true });
   });
 
   // GET /api/auth/security-settings
@@ -373,7 +396,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/resend-verification
-  router.post('/resend-verification', writeLimiter, async (req, res) => {
+  router.post('/resend-verification', loginLimiter, async (req, res) => {
     try {
       const { email } = req.body;
       if (!email) return res.status(400).json({ success: false, error: 'Email is required' });
@@ -405,7 +428,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/forgot-password
-  router.post('/forgot-password', writeLimiter, async (req, res) => {
+  router.post('/forgot-password', loginLimiter, async (req, res) => {
     try {
       const { email } = req.body;
       if (!email) return res.status(400).json({ success: false, error: 'Email is required' });

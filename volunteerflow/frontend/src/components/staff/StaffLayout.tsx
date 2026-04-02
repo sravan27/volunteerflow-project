@@ -21,11 +21,8 @@ export function StaffLayout({ children, requiredPerm }: Props) {
   }, [isLoading, isAuthenticated, router]);
 
   function staffLogout() {
-    fetch('/api/staff/auth/logout', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + sessionStorage.getItem('vf_staff_token') },
-    }).catch(() => {});
-    sessionStorage.removeItem('vf_staff_token');
+    // Cookie is cleared server-side via logout endpoint; credentials: 'include' sends it automatically
+    fetch('/api/staff/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     sessionStorage.removeItem('vf_staff_user');
     window.location.href = '/staff/login';
   }

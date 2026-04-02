@@ -9,11 +9,11 @@ const express = require('express');
 const crypto  = require('crypto');
 const { createRequest, processDecision, cancelRequest } = require('../services/approvalEngine');
 
-module.exports = function createApprovalsRouter({ pool, requireAuth, requirePlan }) {
+module.exports = function createApprovalsRouter({ pool, requireAuth, requirePlan, requireOrgContext }) {
   const router = express.Router();
 
   // All approval routes require at least Grow plan
-  router.use(requireAuth, requirePlan('grow'));
+  router.use(requireAuth, requireOrgContext, requirePlan('grow'));
 
   // ── Workflow Templates ────────────────────────────────────────────────────────
 
@@ -52,15 +52,14 @@ module.exports = function createApprovalsRouter({ pool, requireAuth, requirePlan
         [workflowId, req.orgId, name.trim(), description, trigger_type, req.user.sub]
       );
 
-      for (let i = 0; i < steps.length; i++) {
-        const s = steps[i];
-        await client.query(
-          `INSERT INTO approval_steps
-             (id, workflow_id, org_id, step_order, name, approver_type,
-              approver_role_id, approver_user_id, sla_hours, escalate_after_hours,
-              escalate_to_user_id, condition_field, condition_op, condition_value)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-          [
+      if (steps.length > 0) {
+        // Batch-insert all steps in one query instead of one-per-step
+        const stepValues = [];
+        const stepParams = [];
+        steps.forEach((s, i) => {
+          const base = stepParams.length + 1;
+          stepValues.push(`($${base},$${base+1},$${base+2},$${base+3},$${base+4},$${base+5},$${base+6},$${base+7},$${base+8},$${base+9},$${base+10},$${base+11},$${base+12},$${base+13})`);
+          stepParams.push(
             crypto.randomUUID(), workflowId, req.orgId, i,
             s.name || `Step ${i + 1}`,
             s.approver_type || 'any_admin',
@@ -72,7 +71,15 @@ module.exports = function createApprovalsRouter({ pool, requireAuth, requirePlan
             s.condition_field || null,
             s.condition_op || null,
             s.condition_value || null,
-          ]
+          );
+        });
+        await client.query(
+          `INSERT INTO approval_steps
+             (id, workflow_id, org_id, step_order, name, approver_type,
+              approver_role_id, approver_user_id, sla_hours, escalate_after_hours,
+              escalate_to_user_id, condition_field, condition_op, condition_value)
+           VALUES ${stepValues.join(',')}`,
+          stepParams
         );
       }
 
