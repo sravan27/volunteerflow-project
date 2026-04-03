@@ -1324,6 +1324,23 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'normalize_volunteer_status_casing',
+    description: 'Normalizes volunteer status values to uppercase to match chk_vol_status constraint. Fixes rows written with lowercase status (e.g. "active" from onboarding auto-activation bug).',
+    up: async (client) => {
+      await client.query(`
+        UPDATE volunteers
+        SET status = CASE
+          WHEN LOWER(status) IN ('active', 'approved') THEN 'ACTIVE'
+          WHEN LOWER(status) = 'inactive'              THEN 'INACTIVE'
+          WHEN LOWER(status) = 'suspended'             THEN 'SUSPENDED'
+          ELSE 'PENDING'
+        END
+        WHERE status NOT IN ('PENDING', 'ACTIVE', 'INACTIVE', 'SUSPENDED')
+      `);
+    },
+  },
 ];
 
 /**

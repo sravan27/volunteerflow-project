@@ -5867,7 +5867,7 @@ app.put('/api/volunteers/:id/onboarding/:taskId', requireAuth, async (req, res) 
             "SELECT status FROM volunteers WHERE id=$1", [volId]);
           if (volRows[0]?.status === 'PENDING') {
             await pool.query(
-              "UPDATE volunteers SET status='active' WHERE id=$1", [volId]);
+              "UPDATE volunteers SET status='ACTIVE' WHERE id=$1", [volId]);
             autoActivated = true;
             logAudit({ req, category: 'volunteer', verb: 'updated', resource: volId,
               detail: 'Auto-activated: all required onboarding tasks completed' });
@@ -7744,7 +7744,7 @@ app.post('/api/ai/rebuild-embeddings', requireAuth, requirePlan('enterprise'), a
   try {
     const { rows } = await pool.query(
       `SELECT id, tags, availability, notes, city, state, first_name, last_name
-       FROM volunteers WHERE org_id=$1 AND status='approved'`,
+       FROM volunteers WHERE org_id=$1 AND status='ACTIVE'`,
       [req.orgId],
     );
     let updated = 0;
