@@ -55,9 +55,9 @@ export default function ChatPage() {
         }
 
         // Event chat rooms — fetch events with chat enabled and get their rooms
-        const eventsData = await api.get<{ data: { id: string; title: string; chatEnabled?: boolean; chat_enabled?: boolean }[]; pagination: unknown }>('/events?limit=100');
+        const eventsData = await api.get<{ id: string; title: string; chatEnabled?: boolean; chat_enabled?: boolean }[]>('/events?limit=100');
         if (cancelled) return;
-        const chatEvents = (eventsData?.data ?? []).filter(e => e.chatEnabled || e.chat_enabled);
+        const chatEvents = (eventsData ?? []).filter(e => e.chatEnabled || e.chat_enabled);
 
         const rooms: EventChatRoom[] = [];
         await Promise.allSettled(
