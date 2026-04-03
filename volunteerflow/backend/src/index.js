@@ -10971,43 +10971,49 @@ app.use((err, req, res, next) => {
 });
 
 async function start() {
+  // Start listening immediately so the /health endpoint is reachable during
+  // DB initialisation. Railway's health check will get 503 (DB not yet ready)
+  // until the pool is up, then 200 — without this, connection-refused caused
+  // health check failures when initDb() took longer than the retry window.
+  const server = app.listen(PORT, () => {
+    console.log(JSON.stringify({
+      ts: new Date().toISOString(), level: 'info',
+      msg: `VolunteerFlow API listening on port ${PORT}`, env: NODE_ENV,
+    }));
+  });
+
+  // ── Graceful shutdown ─────────────────────────────────────────────────────
+  const shutdown = async (signal) => {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: `${signal} received — shutting down gracefully` }));
+    server.close(async () => {
+      try {
+        await pool.end();
+        console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'DB pool closed — process exiting' }));
+      } catch (e) {
+        console.error('Error closing pool:', e.message);
+      }
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.error('Graceful shutdown timed out — forcing exit');
+      process.exit(1);
+    }, 10_000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT',  () => shutdown('SIGINT'));
+
   try {
     await waitForDatabase();
     await initializeDatabase();
-    const server = app.listen(PORT, () => {
-      console.log(JSON.stringify({
-        ts: new Date().toISOString(), level: 'info',
-        msg: `VolunteerFlow API running on port ${PORT}`, env: NODE_ENV,
-      }));
-      if (NODE_ENV !== 'test') {
-        processAutoReminders();
-        processScheduledMessages();
-        processScheduledReports();
-      }
-    });
-
-    // ── Graceful shutdown ───────────────────────────────────────────────────────
-    // Drain in-flight requests before exiting so no transactions are left open.
-    const shutdown = async (signal) => {
-      console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: `${signal} received — shutting down gracefully` }));
-      server.close(async () => {
-        try {
-          await pool.end();
-          console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'DB pool closed — process exiting' }));
-        } catch (e) {
-          console.error('Error closing pool:', e.message);
-        }
-        process.exit(0);
-      });
-      // Force exit if graceful shutdown takes more than 10s
-      setTimeout(() => {
-        console.error('Graceful shutdown timed out — forcing exit');
-        process.exit(1);
-      }, 10_000).unref();
-    };
-
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-    process.on('SIGINT',  () => shutdown('SIGINT'));
+    if (NODE_ENV !== 'test') {
+      processAutoReminders();
+      processScheduledMessages();
+      processScheduledReports();
+    }
+    console.log(JSON.stringify({
+      ts: new Date().toISOString(), level: 'info',
+      msg: 'VolunteerFlow API ready', env: NODE_ENV,
+    }));
   } catch (err) {
     console.error(JSON.stringify({
       ts: new Date().toISOString(), level: 'error',
