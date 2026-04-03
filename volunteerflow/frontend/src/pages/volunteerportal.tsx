@@ -2128,6 +2128,14 @@ function MyEventsTab({
   const upcomingList = signups.filter(s => isUpcoming(s.start_date));
   const pastList     = signups.filter(s => !isUpcoming(s.start_date));
 
+  // Group upcoming signups by event so multiple shift signups collapse into one card
+  const upcomingByEvent: { eventId: string; signups: PortalSignup[] }[] = [];
+  for (const s of upcomingList) {
+    const existing = upcomingByEvent.find(g => g.eventId === s.event_id);
+    if (existing) existing.signups.push(s);
+    else upcomingByEvent.push({ eventId: s.event_id, signups: [s] });
+  }
+
   const handleCancel = async (signupId: string, eventId: string, shiftId?: string) => {
     setBusy(signupId);
     try {
@@ -2193,7 +2201,7 @@ function MyEventsTab({
 
       <div className="flex gap-2 mb-4 flex-wrap">
         {([
-          ['upcoming', `Upcoming (${upcomingList.length})`],
+          ['upcoming', `Upcoming (${upcomingByEvent.length})`],
           ['past',     `Past (${pastList.length})`],
           ['swaps',    '🔄 Swap Board'],
         ] as const).map(([id, label]) => (
@@ -2212,95 +2220,113 @@ function MyEventsTab({
       </div>
 
       {subTab === 'upcoming' && (
-        upcomingList.length === 0 ? (
+        upcomingByEvent.length === 0 ? (
           <div className="text-center py-12 border-2 border-dashed border-neutral-200 dark:border-neutral-700 rounded-2xl bg-white dark:bg-neutral-800">
             <div className="text-4xl mb-3">📭</div>
             <p className="font-semibold text-neutral-900 dark:text-neutral-100 mb-1">No upcoming events yet</p>
             <p className="text-sm text-neutral-500 dark:text-neutral-400">Browse available opportunities and sign up for events that interest you.</p>
           </div>
         ) : (
-          upcomingList.map(s => {
-            const { month, day } = parseEventDate(s.start_date);
-            const time = formatEventTime(s.start_date, s.end_date);
+          upcomingByEvent.map(({ eventId, signups: group }) => {
+            // Use the first signup for event-level info
+            const first = group[0];
+            const { month, day } = parseEventDate(first.start_date);
+            const time = formatEventTime(first.start_date, first.end_date);
+            const allApproved = group.every(s => s.status === 'APPROVED');
+            const chatEnabled = first.chat_enabled;
             return (
-              <div key={s.id} className="bg-white dark:bg-neutral-800 border border-success-200 dark:border-success-800 rounded-xl p-5 mb-3 shadow-sm relative overflow-hidden">
+              <div key={eventId} className="bg-white dark:bg-neutral-800 border border-success-200 dark:border-success-800 rounded-xl p-5 mb-3 shadow-sm relative overflow-hidden">
                 <div className="absolute top-0 left-0 right-0 h-0.5 rounded-t-xl bg-gradient-to-r from-success-400 to-primary-400" />
                 <div className="flex gap-3 items-start mb-3">
                   <DateBlock month={month} day={day} />
                   <div className="flex-1">
-                    <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 mb-1.5">{s.title}</p>
+                    <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 mb-1.5">{first.title}</p>
                     <div className="flex flex-wrap gap-2">
                       {time && <span className="text-xs text-neutral-500 dark:text-neutral-400">⏰ {time}</span>}
-                      {s.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {s.location}</span>}
+                      {first.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {first.location}</span>}
                     </div>
                   </div>
                 </div>
-                {s.description && <p className="text-[13.5px] text-neutral-500 dark:text-neutral-400 leading-relaxed mb-4 line-clamp-2">{s.description}</p>}
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex flex-col gap-0.5">
-                    {s.status === 'WAITLISTED' ? (
-                      <span className="flex items-center gap-1 px-3 py-1.5 bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-xs font-bold rounded-full border border-amber-200 dark:border-amber-800">
-                        ⏳ Waitlisted{s.waitlist_position ? ` (#${s.waitlist_position})` : ''}
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 px-3 py-1.5 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-xs font-bold rounded-full border border-success-200 dark:border-success-800">✓ You're going</span>
-                    )}
-                    {s.shift_id && <span className="text-[11px] text-neutral-400 dark:text-neutral-500 px-1">Shift signup</span>}
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap justify-end">
-                    {s.status !== 'WAITLISTED' && (
-                      <PortalAddToCalendarMenu
-                        title={s.shift_name ? `${s.title} — ${s.shift_name}` : s.title}
-                        startDate={s.shift_date ?? s.start_date}
-                        endDate={s.shift_date ?? s.end_date}
-                        description={s.description}
-                        location={s.location}
-                        uid={s.id}
-                        startTime={s.shift_start_time}
-                        endTime={s.shift_end_time}
-                      />
-                    )}
-                    {s.shift_id && s.status === 'APPROVED' && (
-                      requestedSwaps.has(`${s.event_id}:${s.shift_id}`) ? (
-                        <span className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
-                          🔄 Swap requested
-                        </span>
-                      ) : (
+                {first.description && <p className="text-[13.5px] text-neutral-500 dark:text-neutral-400 leading-relaxed mb-3 line-clamp-2">{first.description}</p>}
+
+                {/* Shift rows — one row per signup */}
+                <div className="flex flex-col gap-2 mb-3">
+                  {group.map(s => (
+                    <div key={s.id} className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {s.status === 'WAITLISTED' ? (
+                          <span className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-xs font-bold rounded-full border border-amber-200 dark:border-amber-800">
+                            ⏳ Waitlisted{s.waitlist_position ? ` (#${s.waitlist_position})` : ''}
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1 px-2.5 py-1 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-xs font-bold rounded-full border border-success-200 dark:border-success-800">✓ Going</span>
+                        )}
+                        {s.shift_name && (
+                          <span className="text-xs text-neutral-600 dark:text-neutral-400 font-medium">
+                            {s.shift_name}{s.shift_start_time ? ` · ${s.shift_start_time}–${s.shift_end_time ?? ''}` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {s.status !== 'WAITLISTED' && (
+                          <PortalAddToCalendarMenu
+                            title={s.shift_name ? `${first.title} — ${s.shift_name}` : first.title}
+                            startDate={s.shift_date ?? first.start_date}
+                            endDate={s.shift_date ?? first.end_date}
+                            description={first.description}
+                            location={first.location}
+                            uid={s.id}
+                            startTime={s.shift_start_time}
+                            endTime={s.shift_end_time}
+                          />
+                        )}
+                        {s.shift_id && s.status === 'APPROVED' && (
+                          requestedSwaps.has(`${s.event_id}:${s.shift_id}`) ? (
+                            <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+                              🔄 Swap requested
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => { setSwapTarget(s); setSwapReason(''); }}
+                              className="px-2.5 py-1 border border-neutral-200 dark:border-neutral-600 text-neutral-600 dark:text-neutral-300 text-xs font-semibold rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                            >
+                              🔄 Swap
+                            </button>
+                          )
+                        )}
                         <button
-                          onClick={() => { setSwapTarget(s); setSwapReason(''); }}
-                          className="px-3 py-1.5 border border-neutral-200 dark:border-neutral-600 text-neutral-600 dark:text-neutral-300 text-xs font-semibold rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                          onClick={() => handleCancel(s.id, s.event_id, s.shift_id ?? undefined)}
+                          disabled={busy === s.id}
+                          className="px-2.5 py-1 border border-danger-200 dark:border-danger-800 text-danger-600 dark:text-danger-400 text-xs font-semibold rounded-lg hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-60"
                         >
-                          🔄 Request swap
+                          {busy === s.id ? '…' : 'Cancel'}
                         </button>
-                      )
-                    )}
-                    {s.chat_enabled && s.status === 'APPROVED' && (
-                      <button
-                        onClick={() => openEventChat(s.event_id)}
-                        className={`px-3 py-1.5 border text-xs font-semibold rounded-lg transition-colors ${
-                          eventChatOpen === s.event_id
-                            ? 'bg-primary-600 border-primary-600 text-white'
-                            : 'border-primary-200 dark:border-primary-800 text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20'
-                        }`}
-                      >
-                        💬 Chat
-                      </button>
-                    )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Event-level chat button (one per event, shown if any signup is APPROVED) */}
+                {chatEnabled && allApproved && (
+                  <div className="border-t border-neutral-100 dark:border-neutral-700 pt-3 mt-1">
                     <button
-                      onClick={() => handleCancel(s.id, s.event_id, s.shift_id ?? undefined)}
-                      disabled={busy === s.id}
-                      className="px-3 py-1.5 border border-danger-200 dark:border-danger-800 text-danger-600 dark:text-danger-400 text-xs font-semibold rounded-lg hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors disabled:opacity-60"
+                      onClick={() => openEventChat(eventId)}
+                      className={`px-3 py-1.5 border text-xs font-semibold rounded-lg transition-colors ${
+                        eventChatOpen === eventId
+                          ? 'bg-primary-600 border-primary-600 text-white'
+                          : 'border-primary-200 dark:border-primary-800 text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20'
+                      }`}
                     >
-                      {busy === s.id ? '…' : 'Cancel signup'}
+                      💬 {eventChatOpen === eventId ? 'Close chat' : 'Event chat'}
                     </button>
                   </div>
-                </div>
-                {eventChatOpen === s.event_id && (
-                  <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
+                )}
+                {eventChatOpen === eventId && (
+                  <div className="mt-3">
                     <ChatWindow
                       roomId={eventChatRoomId}
                       token={vpToken}
-                      roomName={`${s.title} — Chat`}
+                      roomName={`${first.title} — Chat`}
                       isArchived={eventChatArchived}
                     />
                   </div>
@@ -3713,12 +3739,19 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
         {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
         {tab === 'chat'     && (
-          <ChatWindow
-            roomId={chatRoomId}
-            token={chatToken}
-            roomName="Community Chat"
-            isArchived={chatArchived}
-          />
+          chatToken && chatRoomId ? (
+            <ChatWindow
+              roomId={chatRoomId}
+              token={chatToken}
+              roomName="Community Chat"
+              isArchived={chatArchived}
+              className="h-[calc(100vh-200px)]"
+            />
+          ) : (
+            <div className="flex items-center justify-center h-40 text-sm text-neutral-400 dark:text-neutral-500">
+              {chatToken ? 'Loading chat…' : 'Chat not available'}
+            </div>
+          )
         )}
       </div>
       <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} chatEnabled={chatEnabled} />
