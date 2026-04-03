@@ -12,13 +12,13 @@ const footerStyles = `
 
 export default function PublicFooter() {
   return (
-    <footer className="pub-footer" style={{ padding: '24px 0' }}>
+    <footer className="pub-footer" style={{ padding: '56px 0 32px' }}>
       <style dangerouslySetInnerHTML={{ __html: footerStyles }} />
       <div className="pub-container">
-        <div className="pub-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 48, marginBottom: 32 }}>
+        <div className="pub-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 48, marginBottom: 40 }}>
           <div>
-            <a href="/landing" className="pub-nav-logo" style={{ marginBottom: -55, display: 'flex' }}>
-              <img src="/vf-logo-full.png" style={{ width: 240, height: 'auto' }} alt="VolunteerFlow" />
+            <a href="/landing" className="pub-nav-logo" style={{ display: 'inline-flex', marginBottom: 16 }}>
+              <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
             </a>
             <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', lineHeight: 1.7, maxWidth: 260 }}>
               The volunteer management platform built for organizations that want to make a bigger impact.

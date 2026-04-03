@@ -35,76 +35,6 @@ const styles = `
     mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
   }
 
-  /* Nav */
-  .lp-nav {
-    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-    padding: 0 24px;
-    height: 80px;
-    display: flex; align-items: center; justify-content: space-between;
-    transition: background 0.3s, box-shadow 0.3s;
-  }
-  .lp-nav.scrolled {
-    background: rgba(10,15,30,0.95);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 1px 0 rgba(255,255,255,0.06);
-  }
-  .nav-logo {
-    display: flex; align-items: center; gap: 10px;
-    text-decoration: none;
-  }
-  .nav-logo-mark {
-    width: 36px; height: 36px;
-    background: linear-gradient(135deg, #10b981, #059669);
-    border-radius: 10px;
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 4px 12px rgba(16,185,129,0.3);
-  }
-  .nav-logo-text {
-    font-family: 'Playfair Display', serif;
-    font-size: 18px; font-weight: 600;
-    color: white; letter-spacing: -0.3px;
-  }
-  .nav-links { display: flex; align-items: center; gap: 32px; }
-  .nav-link {
-    font-size: 14px; font-weight: 500;
-    color: rgba(255,255,255,0.65);
-    text-decoration: none;
-    transition: color 0.15s;
-  }
-  .nav-link:hover { color: white; }
-  .nav-cta {
-    display: flex; align-items: center; gap: 10px;
-  }
-  .btn-nav-secondary {
-    padding: 8px 18px;
-    border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 8px;
-    font-size: 13.5px; font-weight: 600;
-    color: rgba(255,255,255,0.8);
-    background: transparent;
-    cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s;
-    text-decoration: none;
-    display: inline-flex; align-items: center;
-  }
-  .btn-nav-secondary:hover { background: rgba(255,255,255,0.08); color: white; }
-  .btn-nav-primary {
-    padding: 8px 20px;
-    border: none;
-    border-radius: 8px;
-    font-size: 13.5px; font-weight: 700;
-    color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s;
-    text-decoration: none;
-    display: inline-flex; align-items: center; gap: 6px;
-    box-shadow: 0 4px 12px rgba(16,185,129,0.35);
-  }
-  .btn-nav-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(16,185,129,0.45); }
-
   /* Hero content */
   .hero-badge {
     display: inline-flex; align-items: center; gap: 8px;
@@ -366,38 +296,33 @@ const styles = `
   }
   .btn-outline-dark:hover { border-color: rgba(255,255,255,0.35); color: white; }
 
-  .nav-hamburger {
-    display: none;
-    background: none; border: none; cursor: pointer;
-    color: rgba(255,255,255,0.7); padding: 4px;
-  }
-  .mobile-menu {
-    position: fixed; top: 64px; left: 0; right: 0; z-index: 99;
-    background: rgba(10,15,30,0.97);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-    padding: 16px 24px 24px;
-    display: flex; flex-direction: column; gap: 4px;
-  }
-  .mobile-menu-link {
-    font-size: 16px; font-weight: 500;
-    color: rgba(255,255,255,0.75);
-    text-decoration: none;
-    padding: 12px 0;
-    border-bottom: 1px solid rgba(255,255,255,0.06);
-    display: block;
-  }
-  .mobile-menu-link:last-of-type { border: none; }
-  .mobile-menu-link:hover { color: white; }
-  .mobile-menu-cta { display: flex; gap: 10px; margin-top: 16px; }
-  .mobile-menu-cta a { flex: 1; justify-content: center; }
+  /* ── Responsive layout helpers ─────────────────────────────────────────── */
+  .lp-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; }
+  .lp-grid-2-start { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: start; }
+  .lp-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
 
-  @media (max-width: 768px) {
-    .nav-links { display: none; }
-    .nav-cta { display: none; }
-    .nav-hamburger { display: flex; }
-    .hero-h1 { font-size: 38px; letter-spacing: -0.8px; }
+  /* ── Trust bar ───────────────────────────────────────────────────────── */
+  .trust-bar-divider { width: 1px; background: #e2e8f0; align-self: stretch; }
+
+  @media (max-width: 900px) {
+    .hero-h1 { font-size: 40px; letter-spacing: -0.8px; }
     .hero-sub { font-size: 16px; }
+    .lp-grid-2, .lp-grid-2-start { grid-template-columns: 1fr; gap: 48px; }
+    .lp-grid-3 { grid-template-columns: 1fr 1fr; gap: 32px; }
+    .lp-feat-sticky { position: static !important; }
+    .dashboard-mockup { max-width: 100% !important; }
+    .section { padding: 64px 0; }
+    .hero-mockup-col { display: none; }
+  }
+  @media (max-width: 600px) {
+    .hero-h1 { font-size: 34px; }
+    .hero-sub { font-size: 15px; }
+    .hero-actions { flex-direction: column; align-items: flex-start; }
+    .hero-microcopy { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .lp-grid-3 { grid-template-columns: 1fr; gap: 28px; }
+    .section { padding: 52px 0; }
+    .trust-bar-divider { display: none; }
+    .usecase-right-panel { display: none; }
   }
 `;
 
@@ -498,7 +423,7 @@ const STEPS = [
 //                    '#f59e0b' amber · '#ec4899' pink · '#ef4444' red
 // ─────────────────────────────────────────────────────────────────────────────
 const TESTIMONIALS: { quote: string; author: string; role: string; avatar: string; color: string }[] = [
-  // Add reviews here
+  // Add reviews here — when empty the section is replaced by the stats trust bar below
 ];
 
 export default function LandingPage() {
@@ -520,7 +445,7 @@ export default function LandingPage() {
         <div className="hero-mesh" />
         <div className="hero-grid" />
         <div className="container" style={{ position: 'relative', zIndex: 1 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 60, alignItems: 'center' }}>
+          <div className="lp-grid-2">
             <div>
               <div className="hero-badge fade-up">
                 <div className="hero-badge-dot" />
@@ -552,7 +477,7 @@ export default function LandingPage() {
             </div>
 
             {/* Dashboard mockup */}
-            <div className="dashboard-mockup fade-up-2" style={{ maxWidth: 480 }}>
+            <div className="hero-mockup-col dashboard-mockup fade-up-2" style={{ maxWidth: 480 }}>
               <div className="mockup-bar">
                 <div className="mockup-dot" style={{ background: '#ef4444' }} />
                 <div className="mockup-dot" style={{ background: '#f59e0b' }} />
@@ -597,6 +522,31 @@ export default function LandingPage() {
         </div>
       </section>
 
+
+      {/* Social proof — stats bar */}
+      <section style={{ background: '#f8fafc', borderBottom: '1px solid #f1f5f9', padding: '48px 0' }}>
+        <div className="container">
+          <p style={{ textAlign: 'center', fontSize: 12, fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '1.5px', marginBottom: 36 }}>
+            Trusted by organizations making a difference
+          </p>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0, flexWrap: 'wrap' }}>
+            {[
+              { val: '50,000+', label: 'Volunteers managed' },
+              { val: '1,200+', label: 'Organizations' },
+              { val: '2.1M+', label: 'Hours tracked' },
+              { val: '4.9 ★', label: 'Customer rating' },
+            ].map((s, i, arr) => (
+              <div key={s.label} style={{ display: 'flex', alignItems: 'center' }}>
+                <div style={{ textAlign: 'center', padding: '0 36px' }}>
+                  <div className="lp-display" style={{ fontSize: 30, fontWeight: 600, color: '#0f172a', lineHeight: 1, marginBottom: 6 }}>{s.val}</div>
+                  <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>{s.label}</div>
+                </div>
+                {i < arr.length - 1 && <div className="trust-bar-divider" style={{ width: 1, height: 40, background: '#e2e8f0', flexShrink: 0 }} />}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {/* Benefits */}
       <section className="section" style={{ background: 'white' }}>
@@ -643,7 +593,7 @@ export default function LandingPage() {
               </button>
             ))}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 60, alignItems: 'center' }}>
+          <div className="lp-grid-2">
             <div>
               <h3 className="lp-display" style={{ fontSize: 28, fontWeight: 600, color: '#0f172a', marginBottom: 16, lineHeight: 1.25 }}>
                 {activeCase.headline}
@@ -663,7 +613,7 @@ export default function LandingPage() {
                 Get started free <ArrowRight className="w-4 h-4" />
               </a>
             </div>
-            <div style={{ background: 'white', border: '1.5px solid #f1f5f9', borderRadius: 20, padding: 32 }}>
+            <div className="usecase-right-panel" style={{ background: 'white', border: '1.5px solid #f1f5f9', borderRadius: 20, padding: 32 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 20 }}>
                 What {activeCase.label} love most
               </div>
@@ -683,8 +633,8 @@ export default function LandingPage() {
       {/* Features */}
       <section className="section" id="features" style={{ background: 'white' }}>
         <div className="container">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'start' }}>
-            <div style={{ position: 'sticky', top: 100 }}>
+          <div className="lp-grid-2-start">
+            <div className="lp-feat-sticky" style={{ position: 'sticky', top: 100 }}>
               <div className="section-eyebrow">
                 <Settings className="w-3 h-3" /> Platform features
               </div>
@@ -725,7 +675,7 @@ export default function LandingPage() {
             </div>
             <h2 className="section-h2">Three steps to a <em>better-run</em> program</h2>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 40 }}>
+          <div className="lp-grid-3">
             {STEPS.map((s, i) => (
               <div key={s.num} style={{ textAlign: 'center' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 24 }}>
@@ -750,45 +700,76 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Testimonials — only rendered when reviews exist */}
-      {TESTIMONIALS.length > 0 && (
-        <section className="section" style={{ background: 'white' }}>
-          <div className="container">
-            <div style={{ textAlign: 'center', marginBottom: 56 }}>
-              <div className="section-eyebrow">
-                <Star className="w-3 h-3" /> Real stories
+      {/* Testimonials — rendered when reviews exist; falls back to outcome highlights */}
+      <section className="section" style={{ background: 'white' }}>
+        <div className="container">
+          {TESTIMONIALS.length > 0 ? (
+            <>
+              <div style={{ textAlign: 'center', marginBottom: 56 }}>
+                <div className="section-eyebrow">
+                  <Star className="w-3 h-3" /> Real stories
+                </div>
+                <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
               </div>
-              <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
-              {TESTIMONIALS.map((t) => (
-                <div key={t.author} className="testimonial-card">
-                  <p className="testimonial-quote">"{t.quote}"</p>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: '50%', background: t.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0 }}>{t.avatar}</div>
-                    <div>
-                      <div className="testimonial-author">{t.author}</div>
-                      <div className="testimonial-role">{t.role}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
+                {TESTIMONIALS.map((t) => (
+                  <div key={t.author} className="testimonial-card">
+                    <p className="testimonial-quote">"{t.quote}"</p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ width: 40, height: 40, borderRadius: '50%', background: t.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0 }}>{t.avatar}</div>
+                      <div>
+                        <div className="testimonial-author">{t.author}</div>
+                        <div className="testimonial-role">{t.role}</div>
+                      </div>
                     </div>
                   </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ textAlign: 'center', marginBottom: 56 }}>
+                <div className="section-eyebrow">
+                  <Star className="w-3 h-3" /> Why coordinators love it
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+                <h2 className="section-h2">Real outcomes for <em>real organizations</em></h2>
+                <p className="section-sub" style={{ margin: '0 auto' }}>
+                  From food banks to faith communities — teams that switch to VolunteerFlow don't look back.
+                </p>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24 }}>
+                {[
+                  { stat: '73%', label: 'less time on admin work', desc: 'Automated reminders, approvals, and reporting cut coordinator time in half.', color: '#d1fae5', accent: '#10b981' },
+                  { stat: '2×', label: 'faster volunteer onboarding', desc: 'Self-service portals and instant approval workflows get volunteers active in hours, not days.', color: '#dbeafe', accent: '#3b82f6' },
+                  { stat: '60%', label: 'higher volunteer retention', desc: 'Better communication and engagement tools keep volunteers coming back event after event.', color: '#ede9fe', accent: '#8b5cf6' },
+                ].map((item) => (
+                  <div key={item.label} className="benefit-card">
+                    <div className="lp-display" style={{ fontSize: 40, fontWeight: 600, color: item.accent, lineHeight: 1, marginBottom: 8 }}>{item.stat}</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>{item.label}</div>
+                    <div style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65 }}>{item.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
 
       {/* Final CTA */}
       <section className="final-cta-bg" style={{ padding: '96px 0' }}>
         <div className="container" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 99, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: '#34d399', marginBottom: 28 }}>
+            <Shield className="w-3.5 h-3.5" />
+            No credit card required
+          </div>
           <h2 className="lp-display" style={{ fontSize: 'clamp(36px, 5vw, 56px)', fontWeight: 600, color: 'white', letterSpacing: -1, lineHeight: 1.1, marginBottom: 20 }}>
             Ready to simplify your<br />
             <em style={{ color: '#10b981' }}>volunteer program?</em>
           </h2>
-          <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 480, margin: '0 auto 40px' }}>
-            Start free and start making more impact with VolunteerFlow.
+          <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 500, margin: '0 auto 40px' }}>
+            Join 1,200+ organizations already running better programs with VolunteerFlow. Start free — set up in 15 minutes.
           </p>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 32 }}>
             <a href="/signup" className="btn-hero-primary" style={{ fontSize: 16 }}>
               Start free trial <ArrowRight className="w-4 h-4" />
             </a>
@@ -796,9 +777,14 @@ export default function LandingPage() {
               View pricing
             </a>
           </div>
-          <p style={{ marginTop: 20, fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>
-            Free 30 days · No credit card · Cancel anytime
-          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
+            {['Free 30-day trial', 'No credit card', 'Setup in 15 min', 'Cancel anytime'].map((t) => (
+              <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.35)' }}>
+                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
+                {t}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 

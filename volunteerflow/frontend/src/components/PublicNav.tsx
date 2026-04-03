@@ -123,7 +123,7 @@ export default function PublicNav() {
       <style dangerouslySetInnerHTML={{ __html: navStyles }} />
       <nav className={`lp-nav ${scrolled ? 'scrolled' : ''}`}>
         <a href="/landing" className="nav-logo">
-          <img src="/vf-logo-full.png" style={{ width: 320, height: 'auto' }} alt="VolunteerFlow" />
+          <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
         </a>
         <div className="nav-links">
           <a href={featuresHref} className="nav-link">Features</a>

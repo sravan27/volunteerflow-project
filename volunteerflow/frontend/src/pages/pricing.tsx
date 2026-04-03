@@ -7,6 +7,7 @@ import {
   Minus,
   Zap,
   Shield,
+  Heart,
   Crown,
   ChevronDown,
   ChevronUp,
@@ -615,14 +616,23 @@ export default function PricingPage() {
         <p className="text-lg text-neutral-400 max-w-xl mx-auto mb-10 leading-relaxed">
           Start free. Scale to thousands of volunteers. No hidden fees, no lock-in.
         </p>
-        <div className="inline-flex flex-col items-center gap-2">
+        <div className="inline-flex flex-col items-center gap-3">
           <div className="billing-toggle">
             <button className={`billing-opt ${billing === 'monthly' ? 'is-active' : ''}`} onClick={() => setBilling('monthly')}>Monthly</button>
-            <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>Yearly</button>
+            <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>
+              Yearly
+              {billing !== 'yearly' && (
+                <span className="ml-2 text-[10px] font-bold text-emerald-400 bg-emerald-900/40 px-1.5 py-0.5 rounded-full">-16%</span>
+              )}
+            </button>
           </div>
-          {billing === 'yearly' && (
-            <span className="text-xs font-bold text-emerald-400 bg-emerald-900/30 px-3 py-1 rounded-full">
-              💚 Save up to 16% with annual billing
+          {billing === 'yearly' ? (
+            <span className="text-xs font-bold text-emerald-400 bg-emerald-900/30 px-3 py-1.5 rounded-full border border-emerald-500/20">
+              You save up to 16% with annual billing
+            </span>
+          ) : (
+            <span className="text-xs text-neutral-500 cursor-pointer hover:text-neutral-300 transition-colors" onClick={() => setBilling('yearly')}>
+              Switch to yearly and save up to 16% →
             </span>
           )}
         </div>
@@ -635,9 +645,18 @@ export default function PricingPage() {
             <PlanCard key={pid} planId={pid} billing={billing} currentPlan={activePlan} onSelect={handleSelectPlan} />
           ))}
         </div>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-sm text-neutral-400">
-          {['🔒 Data encrypted at rest & in transit', '🌱 Built for nonprofits & mission-driven orgs', '💳 No credit card for free plan', '↩️ Cancel anytime', '🏥 HIPAA-ready on Enterprise'].map((item) => (
-            <span key={item} className="font-medium">{item}</span>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-neutral-400">
+          {[
+            { icon: Shield, text: 'Encrypted at rest & in transit' },
+            { icon: Heart, text: 'Built for mission-driven orgs' },
+            { icon: Zap, text: 'No credit card for free plan' },
+            { icon: ArrowRight, text: 'Cancel anytime' },
+            { icon: Check, text: 'HIPAA-ready on Enterprise' },
+          ].map(({ icon: Icon, text }) => (
+            <span key={text} className="flex items-center gap-1.5 font-medium">
+              <Icon className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+              {text}
+            </span>
           ))}
         </div>
       </div>
@@ -648,8 +667,59 @@ export default function PricingPage() {
           <h2 className="pricing-display text-3xl font-semibold text-white mb-3">Full feature comparison</h2>
           <p className="text-neutral-400 text-sm">Expand each section to compare every feature side by side.</p>
         </div>
-        <ComparisonTable billing={billing} />
+        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+          <div className="min-w-[640px]">
+            <ComparisonTable billing={billing} />
+          </div>
+        </div>
       </div>
+
+      {/* Add-ons */}
+      {addOnIds.length > 0 && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 border-t border-white/8">
+          <div className="text-center mb-10">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/8 text-neutral-300 text-xs font-bold uppercase tracking-widest mb-4">
+              <Plus className="w-3 h-3" />
+              Add-ons
+            </div>
+            <h2 className="pricing-display text-3xl font-semibold text-white mb-3">Supercharge your plan</h2>
+            <p className="text-neutral-400 text-sm max-w-lg mx-auto">
+              Add only what you need. Available on Discover and Grow — mix and match as your program grows.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
+            {addOnIds.map((id) => (
+              <AddOnCard
+                key={id}
+                addOnId={id}
+                billing={billing}
+                currentPlan={activePlan}
+                purchased={purchasedAddOns.includes(id)}
+                onToggle={() => toggleAddOn(id)}
+              />
+            ))}
+          </div>
+          {purchasedAddOns.length > 0 && (
+            <div className="mt-8 max-w-2xl mx-auto p-4 rounded-xl bg-emerald-900/20 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-emerald-400">
+                  {purchasedAddOns.length} add-on{purchasedAddOns.length > 1 ? 's' : ''} selected
+                </p>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  +${addOnTotal}/mo added to your plan
+                </p>
+              </div>
+              <a
+                href="/signup"
+                className="flex-shrink-0 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 rounded-lg transition-colors"
+                style={{ textDecoration: 'none' }}
+              >
+                Get started with add-ons →
+              </a>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Enterprise CTA */}
       <div className="bg-black/60">
