@@ -9800,6 +9800,149 @@ app.post('/api/checkin/public/:token/checkout', async (req, res) => {
   }
 });
 
+// ── Kiosk: search volunteers by name/email/phone (public, scoped to token's org) ──
+app.get('/api/checkin/public/:token/search', async (req, res) => {
+  try {
+    const t = await pool.query(
+      'SELECT org_id, event_id, is_active, expires_at FROM event_checkin_tokens WHERE token=$1',
+      [req.params.token]
+    );
+    if (!t.rows.length) return res.status(404).json({ success: false, error: 'Invalid kiosk link' });
+    const tok = t.rows[0];
+    if (!tok.is_active) return res.status(410).json({ success: false, error: 'This kiosk link is no longer active' });
+    if (tok.expires_at && new Date(tok.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'This kiosk link has expired' });
+    }
+    const q = (req.query.q || '').toString().trim();
+    if (!q || q.length < 2) return res.json({ success: true, data: [] });
+
+    const pattern = `%${q.toLowerCase()}%`;
+    const rows = await pool.query(`
+      SELECT id, first_name, last_name, email, phone, avatar,
+             (SELECT checked_in_at FROM event_checkins
+              WHERE volunteer_id=v.id AND event_id=$2 AND checked_out_at IS NULL
+              LIMIT 1) AS active_checkin_at,
+             (SELECT id FROM event_checkins
+              WHERE volunteer_id=v.id AND event_id=$2 AND checked_out_at IS NULL
+              LIMIT 1) AS active_checkin_id
+      FROM volunteers v
+      WHERE org_id=$1
+        AND status NOT IN ('INACTIVE','REJECTED')
+        AND (
+          LOWER(first_name||' '||last_name) LIKE $3
+          OR LOWER(email) LIKE $3
+          OR LOWER(phone) LIKE $3
+        )
+      ORDER BY first_name, last_name
+      LIMIT 10
+    `, [tok.org_id, tok.event_id, pattern]);
+
+    res.json({ success: true, data: rows.rows.map(r => ({
+      id: r.id,
+      firstName: r.first_name,
+      lastName: r.last_name,
+      email: r.email,
+      phone: r.phone,
+      avatar: r.avatar || null,
+      checkedIn: !!r.active_checkin_at,
+      checkinId: r.active_checkin_id || null,
+      checkedInAt: r.active_checkin_at || null,
+    })) });
+  } catch (err) {
+    console.error('GET /api/checkin/public/:token/search error:', err.message);
+    res.status(500).json({ success: false, error: 'Search failed' });
+  }
+});
+
+// ── Kiosk: register a new volunteer then immediately check them in ──
+app.post('/api/checkin/public/:token/register', async (req, res) => {
+  try {
+    const t = await pool.query(
+      'SELECT id, org_id, event_id, shift_id, is_active, expires_at FROM event_checkin_tokens WHERE token=$1',
+      [req.params.token]
+    );
+    if (!t.rows.length) return res.status(404).json({ success: false, error: 'Invalid kiosk link' });
+    const tok = t.rows[0];
+    if (!tok.is_active) return res.status(410).json({ success: false, error: 'This kiosk link is no longer active' });
+    if (tok.expires_at && new Date(tok.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'This kiosk link has expired' });
+    }
+
+    const { firstName, lastName, email, phone } = req.body;
+    if (!firstName?.trim()) return res.status(400).json({ success: false, error: 'First name required' });
+    if (!lastName?.trim())  return res.status(400).json({ success: false, error: 'Last name required' });
+    if (!email?.trim())     return res.status(400).json({ success: false, error: 'Email required' });
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check if volunteer already exists — if so, just check them in instead
+    const existing = await pool.query(
+      'SELECT id, first_name, last_name FROM volunteers WHERE org_id=$1 AND LOWER(email)=$2 LIMIT 1',
+      [tok.org_id, normalizedEmail]
+    );
+
+    let volunteerId, volunteerName;
+    if (existing.rows.length) {
+      volunteerId  = existing.rows[0].id;
+      volunteerName = `${existing.rows[0].first_name} ${existing.rows[0].last_name}`;
+    } else {
+      // Create new volunteer record
+      volunteerId  = crypto.randomUUID();
+      volunteerName = `${firstName.trim()} ${lastName.trim()}`;
+      await pool.query(`
+        INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date)
+        VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7)
+      `, [
+        volunteerId, tok.org_id,
+        firstName.trim(), lastName.trim(),
+        normalizedEmail,
+        (phone || '').trim(),
+        new Date().toISOString().slice(0, 10),
+      ]);
+    }
+
+    // Guard against duplicate active check-in
+    const dup = await pool.query(
+      `SELECT id, checked_in_at FROM event_checkins
+       WHERE org_id=$1 AND event_id=$2 AND volunteer_id=$3 AND checked_out_at IS NULL`,
+      [tok.org_id, tok.event_id, volunteerId]
+    );
+    if (dup.rows.length) {
+      return res.json({ success: true, data: {
+        checkinId: dup.rows[0].id,
+        alreadyCheckedIn: true,
+        checkedInAt: dup.rows[0].checked_in_at,
+        volunteerId,
+        volunteerName,
+      }});
+    }
+
+    const checkinId = crypto.randomUUID();
+    await pool.query(`
+      INSERT INTO event_checkins
+        (id, org_id, event_id, shift_id, token_id, volunteer_id, volunteer_name, volunteer_email, method)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'kiosk')
+    `, [checkinId, tok.org_id, tok.event_id, tok.shift_id, tok.id, volunteerId, volunteerName, normalizedEmail]);
+
+    fireAutomation(pool, 'shift_checkin', {
+      orgId: tok.org_id, volunteerId, eventId: tok.event_id,
+      shiftId: tok.shift_id || null, checkinId,
+    }).catch(() => {});
+
+    res.json({ success: true, data: {
+      checkinId,
+      alreadyCheckedIn: false,
+      checkedInAt: new Date().toISOString(),
+      volunteerId,
+      volunteerName,
+    }});
+  } catch (err) {
+    console.error('POST /api/checkin/public/:token/register error:', err.message);
+    if (err.code === '23505') return res.status(409).json({ success: false, error: 'A volunteer with that email already exists' });
+    res.status(500).json({ success: false, error: 'Registration failed' });
+  }
+});
+
 // Admin: get check-in log for an event
 app.get('/api/checkin/log', requireAuth, async (req, res) => {
   try {

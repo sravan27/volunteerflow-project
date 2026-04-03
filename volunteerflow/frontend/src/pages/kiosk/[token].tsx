@@ -1,0 +1,848 @@
+/**
+ * /kiosk/[token]
+ *
+ * Tablet/kiosk check-in portal.
+ *
+ * REUSED:
+ *  - GET  /api/checkin/public/:token          → event info
+ *  - POST /api/checkin/public/:token          → check-in by email (existing volunteers)
+ *  - POST /api/checkin/public/:token/checkout → check-out
+ *  - publicFetch pattern from /checkin/[token].tsx
+ *
+ * NEW (minimal backend additions):
+ *  - GET  /api/checkin/public/:token/search   → search volunteers by name/email/phone
+ *  - POST /api/checkin/public/:token/register → register new volunteer + check-in
+ */
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+import Head from 'next/head';
+import { useRouter } from 'next/router';
+
+// ─── API ──────────────────────────────────────────────────────────────────────
+
+const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+
+async function publicFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const json = await res.json().catch(() => ({})) as { success?: boolean; data?: T; error?: string };
+  if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+  return (json?.success !== undefined && 'data' in json ? json.data : json) as T;
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface EventInfo {
+  tokenId: string;
+  eventId: string;
+  eventTitle: string;
+  startDate: string | null;
+  endDate: string | null;
+  location: string;
+  orgName: string;
+  label: string;
+}
+
+interface VolunteerResult {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  avatar: string | null;
+  checkedIn: boolean;
+  checkinId: string | null;
+  checkedInAt: string | null;
+}
+
+interface CheckinResult {
+  checkinId: string;
+  alreadyCheckedIn: boolean;
+  checkedInAt: string;
+  volunteerId?: string;
+  volunteerName?: string;
+}
+
+interface CheckoutResult {
+  id: string;
+  checked_in_at: string;
+  checked_out_at: string;
+  hours_logged: number;
+}
+
+type Screen =
+  | 'home'
+  | 'search'
+  | 'confirm'
+  | 'success'
+  | 'checkout-confirm'
+  | 'checkout-success'
+  | 'register';
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function formatDate(iso: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) +
+    ' · ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function Avatar({ vol, size = 56 }: { vol: VolunteerResult; size?: number }) {
+  const initials = `${vol.firstName[0] ?? ''}${vol.lastName[0] ?? ''}`.toUpperCase();
+  const colors = ['#10b981','#3b82f6','#8b5cf6','#f59e0b','#ec4899','#ef4444'];
+  const color  = colors[(vol.firstName.charCodeAt(0) + vol.lastName.charCodeAt(0)) % colors.length];
+  if (vol.avatar) {
+    return <img src={vol.avatar} alt={initials} style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />;
+  }
+  return (
+    <div style={{ width: size, height: size, borderRadius: '50%', background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: 'white', flexShrink: 0, letterSpacing: '0.5px' }}>
+      {initials}
+    </div>
+  );
+}
+
+// ─── Sub-screens ──────────────────────────────────────────────────────────────
+
+function HomeScreen({ event, onAction }: {
+  event: EventInfo;
+  onAction: (mode: 'checkin' | 'checkout' | 'register') => void;
+}) {
+  const now = new Date();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, padding: '32px 24px', gap: 40 }}>
+      {/* Clock */}
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: 'clamp(48px, 10vw, 80px)', fontWeight: 700, color: '#0f172a', lineHeight: 1, letterSpacing: '-2px' }}>
+          {now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+        </div>
+        <div style={{ fontSize: 16, color: '#94a3b8', fontWeight: 500, marginTop: 6 }}>
+          {now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+        </div>
+      </div>
+
+      {/* Event card */}
+      <div style={{ background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 20, padding: '20px 28px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#10b981', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 8 }}>
+          {event.orgName}
+        </div>
+        <div style={{ fontSize: 'clamp(18px, 4vw, 24px)', fontWeight: 700, color: '#0f172a', marginBottom: 6, lineHeight: 1.3 }}>
+          {event.eventTitle}
+        </div>
+        {event.label && (
+          <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>{event.label}</div>
+        )}
+        {event.startDate && (
+          <div style={{ fontSize: 14, color: '#94a3b8', marginTop: 8 }}>{formatDate(event.startDate)}</div>
+        )}
+        {event.location && (
+          <div style={{ fontSize: 14, color: '#94a3b8', marginTop: 4 }}>📍 {event.location}</div>
+        )}
+      </div>
+
+      {/* Action buttons */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: '100%', maxWidth: 420 }}>
+        <button
+          onClick={() => onAction('checkin')}
+          style={{ height: 72, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 'clamp(18px,4vw,22px)', fontWeight: 700, cursor: 'pointer', boxShadow: '0 6px 20px rgba(16,185,129,0.35)', transition: 'transform 0.12s, box-shadow 0.12s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+          onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.97)')}
+          onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+        >
+          <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+          Check In
+        </button>
+
+        <button
+          onClick={() => onAction('checkout')}
+          style={{ height: 72, borderRadius: 18, border: '2px solid #e2e8f0', background: 'white', color: '#334155', fontSize: 'clamp(18px,4vw,22px)', fontWeight: 700, cursor: 'pointer', transition: 'transform 0.12s, border-color 0.12s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+          onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.97)')}
+          onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+        >
+          <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1" /></svg>
+          Check Out
+        </button>
+
+        <button
+          onClick={() => onAction('register')}
+          style={{ height: 56, borderRadius: 14, border: 'none', background: '#f1f5f9', color: '#475569', fontSize: 16, fontWeight: 600, cursor: 'pointer', transition: 'transform 0.12s, background 0.12s' }}
+          onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.97)')}
+          onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+        >
+          New Volunteer? Register Here
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SearchScreen({ token, mode, onSelect, onBack }: {
+  token: string;
+  mode: 'checkin' | 'checkout';
+  onSelect: (vol: VolunteerResult) => void;
+  onBack: () => void;
+}) {
+  const [query, setQuery]       = useState('');
+  const [results, setResults]   = useState<VolunteerResult[]>([]);
+  const [loading, setLoading]   = useState(false);
+  const [error, setError]       = useState<string | null>(null);
+  const debounceRef             = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inputRef                = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { inputRef.current?.focus(); }, []);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (query.trim().length < 2) { setResults([]); return; }
+    debounceRef.current = setTimeout(async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await publicFetch<VolunteerResult[]>(
+          'GET', `/checkin/public/${token}/search?q=${encodeURIComponent(query.trim())}`
+        );
+        // Filter: check-in mode hides already-checked-in; checkout mode shows only checked-in
+        const filtered = mode === 'checkin'
+          ? data
+          : data.filter(v => v.checkedIn);
+        setResults(filtered);
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setLoading(false);
+      }
+    }, 280);
+  }, [query, token, mode]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 24px 32px' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        <button onClick={onBack} style={{ width: 44, height: 44, borderRadius: 12, border: '1.5px solid #e2e8f0', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+        </button>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>
+            {mode === 'checkin' ? 'Find Your Name' : 'Check Out'}
+          </div>
+          <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 1 }}>
+            {mode === 'checkin' ? 'Search by name, email, or phone' : 'Search to log your hours'}
+          </div>
+        </div>
+      </div>
+
+      {/* Search input */}
+      <div style={{ position: 'relative', marginBottom: 20 }}>
+        <svg style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35" /></svg>
+        <input
+          ref={inputRef}
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Type your name or email…"
+          style={{ width: '100%', height: 60, paddingLeft: 48, paddingRight: 20, fontSize: 18, border: '2px solid #e2e8f0', borderRadius: 16, outline: 'none', background: 'white', boxSizing: 'border-box', fontFamily: 'inherit', transition: 'border-color 0.15s' }}
+          onFocus={e => (e.target.style.borderColor = '#10b981')}
+          onBlur={e => (e.target.style.borderColor = '#e2e8f0')}
+        />
+        {loading && (
+          <div style={{ position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)' }}>
+            <div style={{ width: 20, height: 20, border: '2px solid #10b981', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14, marginBottom: 16 }}>
+          {error}
+        </div>
+      )}
+
+      {/* Results */}
+      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {query.trim().length >= 2 && !loading && results.length === 0 && !error && (
+          <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
+            <div style={{ fontSize: 40, marginBottom: 12 }}>🔍</div>
+            <div style={{ fontSize: 16, fontWeight: 600, color: '#64748b' }}>No volunteers found</div>
+            <div style={{ fontSize: 14, marginTop: 6 }}>
+              {mode === 'checkin' ? 'Try a different search, or use Register.' : 'Make sure you checked in first.'}
+            </div>
+          </div>
+        )}
+
+        {results.map(vol => (
+          <button
+            key={vol.id}
+            onClick={() => onSelect(vol)}
+            style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px', background: 'white', border: `2px solid ${vol.checkedIn && mode === 'checkin' ? '#fde68a' : '#e2e8f0'}`, borderRadius: 16, cursor: 'pointer', textAlign: 'left', transition: 'border-color 0.15s, box-shadow 0.15s', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}
+            onPointerEnter={e => { e.currentTarget.style.borderColor = '#10b981'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(16,185,129,0.12)'; }}
+            onPointerLeave={e => { e.currentTarget.style.borderColor = vol.checkedIn && mode === 'checkin' ? '#fde68a' : '#e2e8f0'; e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.04)'; }}
+          >
+            <Avatar vol={vol} size={48} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
+                {vol.firstName} {vol.lastName}
+              </div>
+              <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {vol.email}
+              </div>
+            </div>
+            {vol.checkedIn && (
+              <span style={{ fontSize: 11, fontWeight: 700, background: '#d1fae5', color: '#065f46', padding: '4px 10px', borderRadius: 99, flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                Checked In
+              </span>
+            )}
+            <svg style={{ color: '#cbd5e1', flexShrink: 0 }} width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ConfirmScreen({ vol, mode, token, eventTitle, onDone, onBack }: {
+  vol: VolunteerResult;
+  mode: 'checkin' | 'checkout';
+  token: string;
+  eventTitle: string;
+  onDone: (result: CheckinResult | CheckoutResult) => void;
+  onBack: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState<string | null>(null);
+
+  const handleConfirm = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (mode === 'checkin') {
+        // REUSE existing POST /checkin/public/:token
+        const data = await publicFetch<CheckinResult>('POST', `/checkin/public/${token}`, {
+          email: vol.email,
+          name: `${vol.firstName} ${vol.lastName}`,
+        });
+        onDone(data);
+      } else {
+        if (!vol.checkinId) throw new Error('No active check-in found');
+        // REUSE existing POST /checkin/public/:token/checkout
+        const data = await publicFetch<CheckoutResult>('POST', `/checkin/public/${token}/checkout`, {
+          checkinId: vol.checkinId,
+        });
+        onDone(data);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+      setLoading(false);
+    }
+  };
+
+  const isCheckout = mode === 'checkout';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px', alignItems: 'center', justifyContent: 'center', gap: 24 }}>
+      <div style={{ width: '100%', maxWidth: 440 }}>
+        {/* Back */}
+        <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#94a3b8', fontSize: 14, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', marginBottom: 24, padding: 0 }}>
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          Back
+        </button>
+
+        {/* Volunteer card */}
+        <div style={{ background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 24, padding: '32px 24px', textAlign: 'center', boxShadow: '0 8px 32px rgba(0,0,0,0.06)', marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            <Avatar vol={vol} size={80} />
+          </div>
+          <div style={{ fontSize: 26, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+            {vol.firstName} {vol.lastName}
+          </div>
+          <div style={{ fontSize: 14, color: '#94a3b8' }}>{vol.email}</div>
+          {vol.phone && <div style={{ fontSize: 14, color: '#94a3b8', marginTop: 2 }}>{vol.phone}</div>}
+
+          {isCheckout && vol.checkedInAt && (
+            <div style={{ marginTop: 16, padding: '10px 16px', background: '#f0fdf4', borderRadius: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#10b981" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <span style={{ fontSize: 13, fontWeight: 600, color: '#065f46' }}>
+                Checked in at {formatTime(vol.checkedInAt)}
+              </span>
+            </div>
+          )}
+
+          <div style={{ marginTop: 16, fontSize: 15, color: '#64748b', background: '#f8fafc', borderRadius: 12, padding: '10px 16px' }}>
+            {eventTitle}
+          </div>
+        </div>
+
+        {error && (
+          <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14, marginBottom: 16, textAlign: 'center' }}>
+            {error}
+          </div>
+        )}
+
+        {/* Confirm button */}
+        <button
+          onClick={handleConfirm}
+          disabled={loading}
+          style={{ width: '100%', height: 72, borderRadius: 18, border: 'none', background: isCheckout ? 'linear-gradient(135deg,#3b82f6,#2563eb)' : 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 22, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1, boxShadow: isCheckout ? '0 6px 20px rgba(59,130,246,0.35)' : '0 6px 20px rgba(16,185,129,0.35)', transition: 'transform 0.12s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+          onPointerDown={e => !loading && (e.currentTarget.style.transform = 'scale(0.97)')}
+          onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+        >
+          {loading ? (
+            <div style={{ width: 26, height: 26, border: '3px solid rgba(255,255,255,0.5)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+          ) : (
+            <>
+              {isCheckout ? (
+                <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1" /></svg>
+              ) : (
+                <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+              )}
+              {isCheckout ? 'Confirm Check Out' : 'Confirm Check In'}
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SuccessScreen({ vol, mode, result, eventTitle, hoursLogged, onDone }: {
+  vol: VolunteerResult;
+  mode: 'checkin' | 'checkout';
+  result: CheckinResult | CheckoutResult;
+  eventTitle: string;
+  hoursLogged?: number;
+  onDone: () => void;
+}) {
+  const [countdown, setCountdown] = useState(8);
+
+  useEffect(() => {
+    const t = setInterval(() => setCountdown(c => c - 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => { if (countdown <= 0) onDone(); }, [countdown, onDone]);
+
+  const isCheckout = mode === 'checkout';
+  const checkinResult = result as CheckinResult;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, alignItems: 'center', justifyContent: 'center', padding: '32px 24px', gap: 28 }}>
+      {/* Success icon */}
+      <div style={{ width: 96, height: 96, borderRadius: '50%', background: isCheckout ? '#dbeafe' : '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <svg width="48" height="48" fill="none" viewBox="0 0 24 24" stroke={isCheckout ? '#2563eb' : '#10b981'} strokeWidth={2.5}>
+          {isCheckout
+            ? <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            : <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />}
+        </svg>
+      </div>
+
+      <div style={{ textAlign: 'center', maxWidth: 380 }}>
+        <div style={{ fontSize: 'clamp(28px, 6vw, 40px)', fontWeight: 700, color: '#0f172a', marginBottom: 8, lineHeight: 1.15 }}>
+          {isCheckout
+            ? `Thanks, ${vol.firstName}!`
+            : checkinResult.alreadyCheckedIn
+              ? 'Already Checked In'
+              : `Welcome, ${vol.firstName}!`}
+        </div>
+
+        <div style={{ fontSize: 16, color: '#64748b', lineHeight: 1.6 }}>
+          {isCheckout
+            ? 'Your hours have been recorded.'
+            : checkinResult.alreadyCheckedIn
+              ? `You were checked in at ${formatTime(checkinResult.checkedInAt)}.`
+              : `You're checked in for ${eventTitle}.`}
+        </div>
+
+        {isCheckout && hoursLogged != null && (
+          <div style={{ marginTop: 20, padding: '14px 24px', background: '#eff6ff', border: '1.5px solid #bfdbfe', borderRadius: 16, display: 'inline-block' }}>
+            <div style={{ fontSize: 36, fontWeight: 700, color: '#1d4ed8', lineHeight: 1 }}>{hoursLogged}</div>
+            <div style={{ fontSize: 13, color: '#3b82f6', fontWeight: 600, marginTop: 4 }}>hours logged</div>
+          </div>
+        )}
+
+        {!isCheckout && !checkinResult.alreadyCheckedIn && (
+          <div style={{ marginTop: 16, fontSize: 15, color: '#94a3b8' }}>
+            Checked in at {formatTime(checkinResult.checkedInAt)}
+          </div>
+        )}
+      </div>
+
+      {/* Countdown */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, width: '100%', maxWidth: 380 }}>
+        <div style={{ width: '100%', height: 4, background: '#f1f5f9', borderRadius: 99, overflow: 'hidden' }}>
+          <div style={{ height: '100%', background: isCheckout ? '#3b82f6' : '#10b981', borderRadius: 99, width: `${(countdown / 8) * 100}%`, transition: 'width 1s linear' }} />
+        </div>
+        <button
+          onClick={onDone}
+          style={{ height: 52, paddingInline: 32, borderRadius: 14, border: '1.5px solid #e2e8f0', background: 'white', color: '#475569', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}
+        >
+          Done ({countdown})
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RegisterScreen({ token, eventTitle, onDone, onBack }: {
+  token: string;
+  eventTitle: string;
+  onDone: (name: string, result: CheckinResult) => void;
+  onBack: () => void;
+}) {
+  const [form, setForm]       = useState({ firstName: '', lastName: '', email: '', phone: '' });
+  const [errors, setErrors]   = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError]     = useState<string | null>(null);
+
+  const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm(f => ({ ...f, [field]: e.target.value }));
+
+  const validate = () => {
+    const errs: Record<string, string> = {};
+    if (!form.firstName.trim()) errs.firstName = 'Required';
+    if (!form.lastName.trim())  errs.lastName  = 'Required';
+    if (!form.email.trim())     errs.email     = 'Required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errs.email = 'Invalid email';
+    return errs;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs = validate();
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setSubmitting(true);
+    setApiError(null);
+    try {
+      // NEW endpoint: register + check-in in one call
+      const data = await publicFetch<CheckinResult>('POST', `/checkin/public/${token}/register`, {
+        firstName: form.firstName.trim(),
+        lastName:  form.lastName.trim(),
+        email:     form.email.trim().toLowerCase(),
+        phone:     form.phone.trim(),
+      });
+      onDone(`${form.firstName.trim()} ${form.lastName.trim()}`, data);
+    } catch (err) {
+      setApiError((err as Error).message);
+      setSubmitting(false);
+    }
+  };
+
+  const inputStyle = (field: string): React.CSSProperties => ({
+    width: '100%', height: 56, padding: '0 16px', fontSize: 17,
+    border: `2px solid ${errors[field] ? '#fca5a5' : '#e2e8f0'}`, borderRadius: 14,
+    outline: 'none', background: 'white', boxSizing: 'border-box',
+    fontFamily: 'inherit', transition: 'border-color 0.15s',
+  });
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px', overflowY: 'auto' }}>
+      <div style={{ maxWidth: 480, width: '100%', margin: '0 auto' }}>
+        {/* Header */}
+        <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#94a3b8', fontSize: 14, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', marginBottom: 24, padding: 0 }}>
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          Back
+        </button>
+        <div style={{ fontSize: 24, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>New Volunteer</div>
+        <div style={{ fontSize: 14, color: '#94a3b8', marginBottom: 28 }}>
+          Register and check in for <strong style={{ color: '#64748b' }}>{eventTitle}</strong>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: 6 }}>First Name *</label>
+              <input
+                value={form.firstName} onChange={set('firstName')}
+                placeholder="Jane" style={inputStyle('firstName')}
+                onFocus={e => (e.target.style.borderColor = '#10b981')}
+                onBlur={e => (e.target.style.borderColor = errors.firstName ? '#fca5a5' : '#e2e8f0')}
+              />
+              {errors.firstName && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.firstName}</div>}
+            </div>
+            <div>
+              <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: 6 }}>Last Name *</label>
+              <input
+                value={form.lastName} onChange={set('lastName')}
+                placeholder="Smith" style={inputStyle('lastName')}
+                onFocus={e => (e.target.style.borderColor = '#10b981')}
+                onBlur={e => (e.target.style.borderColor = errors.lastName ? '#fca5a5' : '#e2e8f0')}
+              />
+              {errors.lastName && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.lastName}</div>}
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: 6 }}>Email Address *</label>
+            <input
+              type="email" value={form.email} onChange={set('email')}
+              placeholder="jane@example.com" style={inputStyle('email')}
+              onFocus={e => (e.target.style.borderColor = '#10b981')}
+              onBlur={e => (e.target.style.borderColor = errors.email ? '#fca5a5' : '#e2e8f0')}
+            />
+            {errors.email && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.email}</div>}
+          </div>
+
+          <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: 6 }}>Phone <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>— optional</span></label>
+            <input
+              type="tel" value={form.phone} onChange={set('phone')}
+              placeholder="(555) 000-0000" style={inputStyle('phone')}
+              onFocus={e => (e.target.style.borderColor = '#10b981')}
+              onBlur={e => (e.target.style.borderColor = '#e2e8f0')}
+            />
+          </div>
+
+          {apiError && (
+            <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14 }}>
+              {apiError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            style={{ height: 68, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.7 : 1, boxShadow: '0 6px 20px rgba(16,185,129,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 4 }}
+            onPointerDown={e => !submitting && (e.currentTarget.style.transform = 'scale(0.97)')}
+            onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+          >
+            {submitting
+              ? <div style={{ width: 26, height: 26, border: '3px solid rgba(255,255,255,0.5)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+              : <><svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg> Register &amp; Check In</>
+            }
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
+
+export default function KioskPage() {
+  const router = useRouter();
+  const token  = router.query.token as string | undefined;
+
+  const [eventInfo, setEventInfo]   = useState<EventInfo | null>(null);
+  const [loadError, setLoadError]   = useState<string | null>(null);
+  const [loading, setLoading]       = useState(true);
+
+  const [screen, setScreen]         = useState<Screen>('home');
+  const [mode, setMode]             = useState<'checkin' | 'checkout'>('checkin');
+  const [selectedVol, setSelectedVol] = useState<VolunteerResult | null>(null);
+  const [checkinResult, setCheckinResult] = useState<CheckinResult | null>(null);
+  const [checkoutResult, setCheckoutResult] = useState<CheckoutResult | null>(null);
+  // For register flow where we create a synthetic vol object for success screen
+  const [registerName, setRegisterName] = useState('');
+
+  // Idle reset
+  const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const IDLE_MS = 45_000;
+
+  const resetIdle = useCallback(() => {
+    if (idleRef.current) clearTimeout(idleRef.current);
+    if (screen !== 'home') {
+      idleRef.current = setTimeout(() => {
+        setScreen('home');
+        setSelectedVol(null);
+        setCheckinResult(null);
+        setCheckoutResult(null);
+      }, IDLE_MS);
+    }
+  }, [screen]);
+
+  useEffect(() => {
+    resetIdle();
+    return () => { if (idleRef.current) clearTimeout(idleRef.current); };
+  }, [resetIdle, screen]);
+
+  // Live clock ticker for home screen
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick(n => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Load event info once token is ready
+  useEffect(() => {
+    if (!token) return;
+    publicFetch<EventInfo>('GET', `/checkin/public/${token}`)
+      .then(d => setEventInfo(d))
+      .catch(e => setLoadError(e.message))
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  const goHome = useCallback(() => {
+    setScreen('home');
+    setSelectedVol(null);
+    setCheckinResult(null);
+    setCheckoutResult(null);
+    setRegisterName('');
+  }, []);
+
+  const handleAction = (m: 'checkin' | 'checkout' | 'register') => {
+    if (m === 'register') { setScreen('register'); return; }
+    setMode(m);
+    setScreen('search');
+  };
+
+  const handleVolSelect = (vol: VolunteerResult) => {
+    setSelectedVol(vol);
+    setScreen('confirm');
+  };
+
+  const handleConfirmDone = (result: CheckinResult | CheckoutResult) => {
+    if (mode === 'checkin') {
+      setCheckinResult(result as CheckinResult);
+      setScreen('success');
+    } else {
+      setCheckoutResult(result as CheckoutResult);
+      setScreen('checkout-success');
+    }
+  };
+
+  const handleRegisterDone = (name: string, result: CheckinResult) => {
+    setRegisterName(name);
+    setCheckinResult(result);
+    setScreen('success');
+  };
+
+  // Build synthetic vol for success screen when coming from register
+  const successVol: VolunteerResult = selectedVol ?? {
+    id: '', firstName: registerName.split(' ')[0] ?? '', lastName: registerName.split(' ').slice(1).join(' ') ?? '',
+    email: '', phone: '', avatar: null, checkedIn: false, checkinId: null, checkedInAt: null,
+  };
+
+  return (
+    <>
+      <Head>
+        <title>{eventInfo ? `${eventInfo.eventTitle} · Kiosk` : 'Check-In Kiosk'}</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <style>{`
+          *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+          html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+          body { font-family: -apple-system, 'Inter', 'DM Sans', system-ui, sans-serif; background: #f8fafc; }
+          @keyframes spin { to { transform: rotate(360deg); } }
+          @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+          .kiosk-screen { animation: fadeIn 0.22s ease both; }
+        `}</style>
+      </Head>
+
+      <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#f8fafc', userSelect: 'none' }} onClick={resetIdle} onTouchStart={resetIdle}>
+
+        {/* Top bar */}
+        <div style={{ height: 56, background: 'white', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', flexShrink: 0, boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+          <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 24, width: 'auto', opacity: 0.8 }} />
+          {eventInfo && (
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {eventInfo.eventTitle}
+              </div>
+              {eventInfo.label && (
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>{eventInfo.label}</div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Main content */}
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+
+          {/* Loading */}
+          {loading && (
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ width: 40, height: 40, border: '3px solid #10b981', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+            </div>
+          )}
+
+          {/* Error */}
+          {!loading && loadError && (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, textAlign: 'center' }}>
+              <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
+                <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="#ef4444" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
+              </div>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>Kiosk Unavailable</div>
+              <div style={{ fontSize: 15, color: '#64748b' }}>{loadError}</div>
+            </div>
+          )}
+
+          {/* Screens */}
+          {!loading && eventInfo && (
+            <div className="kiosk-screen" key={screen} style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+
+              {screen === 'home' && (
+                <HomeScreen event={eventInfo} onAction={handleAction} />
+              )}
+
+              {(screen === 'search') && (
+                <SearchScreen
+                  token={token!}
+                  mode={mode}
+                  onSelect={handleVolSelect}
+                  onBack={goHome}
+                />
+              )}
+
+              {screen === 'confirm' && selectedVol && (
+                <ConfirmScreen
+                  vol={selectedVol}
+                  mode={mode}
+                  token={token!}
+                  eventTitle={eventInfo.eventTitle}
+                  onDone={handleConfirmDone}
+                  onBack={() => setScreen('search')}
+                />
+              )}
+
+              {screen === 'success' && checkinResult && (
+                <SuccessScreen
+                  vol={successVol}
+                  mode="checkin"
+                  result={checkinResult}
+                  eventTitle={eventInfo.eventTitle}
+                  onDone={goHome}
+                />
+              )}
+
+              {screen === 'checkout-success' && checkoutResult && selectedVol && (
+                <SuccessScreen
+                  vol={selectedVol}
+                  mode="checkout"
+                  result={checkoutResult}
+                  eventTitle={eventInfo.eventTitle}
+                  hoursLogged={Number(checkoutResult.hours_logged)}
+                  onDone={goHome}
+                />
+              )}
+
+              {screen === 'register' && (
+                <RegisterScreen
+                  token={token!}
+                  eventTitle={eventInfo.eventTitle}
+                  onDone={handleRegisterDone}
+                  onBack={goHome}
+                />
+              )}
+
+            </div>
+          )}
+        </div>
+
+        {/* Bottom bar */}
+        <div style={{ height: 36, background: 'white', borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <span style={{ fontSize: 11, color: '#cbd5e1', fontWeight: 500 }}>
+            Powered by <strong style={{ color: '#94a3b8' }}>VolunteerFlow</strong>
+            {screen !== 'home' && (
+              <> · <button onClick={goHome} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: 11, cursor: 'pointer', padding: 0, fontWeight: 600 }}>← Home</button></>
+            )}
+          </span>
+        </div>
+      </div>
+    </>
+  );
+}
