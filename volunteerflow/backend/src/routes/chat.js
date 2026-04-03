@@ -403,6 +403,12 @@ function setupChatSocket(io, pool) {
       const text = String(content).trim().slice(0, MSG_MAX_LENGTH);
       if (!text) return;
 
+      // Ensure the socket has joined this room (chat:join must have succeeded first)
+      if (!socket.rooms.has(`room:${roomId}`)) {
+        socket.emit('chat:error', { message: 'Not in this room. Please rejoin.' });
+        return;
+      }
+
       // Simple per-socket rate limit
       const now = Date.now();
       const counter = sendCounters.get(socket.id) ?? { count: 0, resetAt: now + 60_000 };

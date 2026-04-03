@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useChat, ChatMessage } from '@/hooks/useChat';
+import { useChat } from '@/hooks/useChat';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
 import { MessageCircle, Wifi, WifiOff, Archive } from 'lucide-react';
@@ -29,6 +29,16 @@ interface ChatWindowProps {
   className?: string;
 }
 
+/** Decode the `sub` claim from a JWT without verification (client-side only). */
+function jwtSub(token: string | null | undefined): string {
+  if (!token) return '';
+  try {
+    return JSON.parse(atob(token.split('.')[1])).sub ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export default function ChatWindow({
   roomId,
   token,
@@ -39,11 +49,13 @@ export default function ChatWindow({
 }: ChatWindowProps) {
   const bottomRef  = useRef<HTMLDivElement>(null);
   const [autoScroll, setAutoScroll] = useState(true);
+  const currentUserId = jwtSub(token);
 
   const {
     messages,
     typingUsers,
     connected,
+    error,
     sendMessage,
     sendTyping,
     deleteMessage,
@@ -117,10 +129,16 @@ export default function ChatWindow({
             Load earlier messages
           </button>
         )}
+        {error && (
+          <div className="mx-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/30 text-xs text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        )}
         <MessageList
           messages={messages}
           isAdmin={isAdmin}
           onDelete={deleteMessage}
+          currentUserId={currentUserId}
         />
         {typingUsers.length > 0 && (
           <div className="flex items-center gap-1.5 px-2 py-1">

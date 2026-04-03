@@ -32,14 +32,13 @@ interface UseChatOptions {
   roomId:     string | undefined;
   /** JWT token for socket auth (admin chat-token or volunteer vp_token). */
   token:      string | null | undefined;
-  /** Initial messages loaded from REST API (older history). */
-  initialMessages?: ChatMessage[];
 }
 
 interface UseChatReturn {
   messages:       ChatMessage[];
   typingUsers:    TypingUser[];
   connected:      boolean;
+  error:          string | null;
   sendMessage:    (content: string) => void;
   sendTyping:     (isTyping: boolean) => void;
   deleteMessage:  (msgId: string) => void;
@@ -54,28 +53,58 @@ const SOCKET_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/ap
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
 
-export function useChat({ roomId, token, initialMessages = [] }: UseChatOptions): UseChatReturn {
+/** Decode JWT payload (no verification — client side only). */
+function jwtRole(token: string): string {
+  try {
+    return JSON.parse(atob(token.split('.')[1])).role ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
   const socketRef  = useRef<Socket | null>(null);
-  const [messages, setMessages]     = useState<ChatMessage[]>(initialMessages);
-  const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
-  const [connected, setConnected]   = useState(false);
-  const [hasMore, setHasMore]       = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [messages, setMessages]         = useState<ChatMessage[]>([]);
+  const [typingUsers, setTypingUsers]   = useState<TypingUser[]>([]);
+  const [connected, setConnected]       = useState(false);
+  const [error, setError]               = useState<string | null>(null);
+  const [hasMore, setHasMore]           = useState(false);
+  const [loadingMore, setLoadingMore]   = useState(false);
   // cursor for pagination (ISO timestamp of oldest loaded message)
   const cursorRef = useRef<string | null>(null);
 
+  // Reset when room changes
   useEffect(() => {
-    setMessages(initialMessages);
-    if (initialMessages.length > 0) {
-      cursorRef.current = initialMessages[0].createdAt;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setMessages([]);
+    setHasMore(false);
+    cursorRef.current = null;
   }, [roomId]);
 
+  // Load initial message history from REST + create Socket.IO connection
   useEffect(() => {
     if (!roomId || !token) return;
 
-    // Create or reuse socket
+    let cancelled = false;
+    const prefix = jwtRole(token) === 'volunteer' ? '/portal/chat' : '/chat';
+
+    // Fetch recent history before the socket connects
+    setLoadingMore(true);
+    fetch(`${API_BASE}${prefix}/rooms/${roomId}/messages`, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(json => {
+        if (cancelled) return;
+        const msgs: ChatMessage[] = json?.data?.messages ?? [];
+        setMessages(msgs);
+        setHasMore(json?.data?.hasMore ?? false);
+        if (msgs.length > 0) cursorRef.current = msgs[0].createdAt;
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLoadingMore(false); });
+
+    // Create socket
     const socket = io(SOCKET_URL, {
       auth:       { token },
       transports: ['websocket', 'polling'],
@@ -84,31 +113,34 @@ export function useChat({ roomId, token, initialMessages = [] }: UseChatOptions)
     });
     socketRef.current = socket;
 
-    socket.on('connect',       () => setConnected(true));
+    const joinRoom = () => socket.emit('chat:join', { roomId });
+
+    socket.on('connect',       () => { setConnected(true); setError(null); joinRoom(); });
     socket.on('disconnect',    () => setConnected(false));
     socket.on('connect_error', (err) => {
       console.error('[chat] connection error:', err.message);
       setConnected(false);
     });
 
-    // Join the room after connecting
-    socket.on('connect', () => {
-      socket.emit('chat:join', { roomId });
-    });
-    // Also join immediately if already connected (re-mount)
-    if (socket.connected) {
-      socket.emit('chat:join', { roomId });
-    }
+    // Re-join on reconnect (connect fires again after reconnection)
+    if (socket.connected) joinRoom();
 
     socket.on('chat:message', (msg: ChatMessage) => {
-      setMessages((prev) => [...prev, msg]);
+      if (cancelled) return;
+      setMessages((prev) => {
+        // Deduplicate: ignore if already present (e.g. arrived via REST initial load)
+        if (prev.some(m => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
     });
 
     socket.on('chat:delete', ({ msgId }: { msgId: string }) => {
+      if (cancelled) return;
       setMessages((prev) => prev.filter((m) => m.id !== msgId));
     });
 
     socket.on('chat:typing', (payload: { userId: string; name: string; isTyping: boolean }) => {
+      if (cancelled) return;
       setTypingUsers((prev) => {
         if (payload.isTyping) {
           const exists = prev.find((u) => u.userId === payload.userId);
@@ -118,7 +150,15 @@ export function useChat({ roomId, token, initialMessages = [] }: UseChatOptions)
       });
     });
 
+    socket.on('chat:error', ({ message }: { message: string }) => {
+      if (cancelled) return;
+      setError(message);
+      // Auto-clear after 5 seconds
+      setTimeout(() => { if (!cancelled) setError(null); }, 5000);
+    });
+
     return () => {
+      cancelled = true;
       socket.emit('chat:leave', { roomId });
       socket.disconnect();
       socketRef.current = null;
@@ -145,14 +185,7 @@ export function useChat({ roomId, token, initialMessages = [] }: UseChatOptions)
     setLoadingMore(true);
     try {
       const params = cursorRef.current ? `?before=${encodeURIComponent(cursorRef.current)}` : '';
-      // Determine endpoint prefix (volunteer vs admin)
-      const isVolunteer = token && (() => {
-        try {
-          const payload = JSON.parse(atob(token.split('.')[1]));
-          return payload.role === 'volunteer';
-        } catch { return false; }
-      })();
-      const prefix = isVolunteer ? '/portal/chat' : '/chat';
+      const prefix = jwtRole(token) === 'volunteer' ? '/portal/chat' : '/chat';
       const res = await fetch(`${API_BASE}${prefix}/rooms/${roomId}/messages${params}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
@@ -169,5 +202,5 @@ export function useChat({ roomId, token, initialMessages = [] }: UseChatOptions)
     finally  { setLoadingMore(false); }
   }, [roomId, token, loadingMore, hasMore]);
 
-  return { messages, typingUsers, connected, sendMessage, sendTyping, deleteMessage, loadMore, hasMore, loadingMore };
+  return { messages, typingUsers, connected, error, sendMessage, sendTyping, deleteMessage, loadMore, hasMore, loadingMore };
 }
