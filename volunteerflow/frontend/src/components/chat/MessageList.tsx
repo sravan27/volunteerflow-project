@@ -33,22 +33,24 @@ function formatDate(iso: string): string {
 }
 
 /** Colour band based on sender name (stable across renders) */
-function avatarColor(name: string): string {
+function avatarColor(name: string | null | undefined): string {
   const colours = [
     'bg-purple-500', 'bg-blue-500', 'bg-emerald-500', 'bg-amber-500',
     'bg-rose-500',   'bg-indigo-500', 'bg-teal-500',  'bg-orange-500',
   ];
+  if (!name) return colours[0];
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
   return colours[Math.abs(hash) % colours.length];
 }
 
-function initials(name: string): string {
+function initials(name: string | null | undefined): string {
+  if (!name) return '';
   const parts = name.trim().split(/\s+/);
   return (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '');
 }
 
-export default function MessageList({ messages, isAdmin, onDelete, currentUserId }: MessageListProps) {
+export default function MessageList({ messages = [], isAdmin, onDelete, currentUserId }: MessageListProps) {
   if (messages.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-2">
