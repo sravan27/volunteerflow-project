@@ -84,8 +84,12 @@ export function useChat({ roomId, token, initialMessages = [] }: UseChatOptions)
     });
     socketRef.current = socket;
 
-    socket.on('connect',    () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
+    socket.on('connect',       () => setConnected(true));
+    socket.on('disconnect',    () => setConnected(false));
+    socket.on('connect_error', (err) => {
+      console.error('[chat] connection error:', err.message);
+      setConnected(false);
+    });
 
     // Join the room after connecting
     socket.on('connect', () => {

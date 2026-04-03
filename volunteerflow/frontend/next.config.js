@@ -5,6 +5,14 @@ const withBundleAnalyzer = require('@next/bundle-analyzer')({
 });
 const { withSentryConfig } = require('@sentry/nextjs');
 
+// Strip any trailing /api path so the rewrite destination becomes
+// ${BACKEND_URL}/api/:path* without doubling the /api segment.
+const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
+
+// WebSocket origin — same host as BACKEND_URL but with ws(s):// scheme.
+// Required in connect-src so Socket.IO WebSocket connections aren't blocked by CSP.
+const SOCKET_ORIGIN = BACKEND_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+
 // Build CSP — self-hosted fonts (next/font) mean no Google Fonts CDN needed.
 // 'unsafe-inline' for styles is required by Tailwind CSS class injection.
 // 'unsafe-eval' is required by Next.js in development only.
@@ -20,8 +28,8 @@ const cspDirectives = [
   "img-src 'self' data: blob: https://*.supabase.co",
   // Fonts: self only (next/font self-hosts all fonts)
   "font-src 'self'",
-  // XHR / fetch: self + backend API + Stripe + PayPal + Vercel + Sentry
-  "connect-src 'self' https://api.volunteerflow.us https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io",
+  // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
+  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io`,
   // iframes: Stripe payment elements + PayPal checkout
   "frame-src https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
   // Never allow plugins
@@ -58,10 +66,6 @@ const securityHeaders = [
     value: cspDirectives,
   },
 ];
-
-// Strip any trailing /api path so the rewrite destination becomes
-// ${BACKEND_URL}/api/:path* without doubling the /api segment.
-const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/api\/?$/, '');
 
 const nextConfig = {
   reactStrictMode: true,
