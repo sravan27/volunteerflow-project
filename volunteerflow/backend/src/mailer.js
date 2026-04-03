@@ -39,7 +39,9 @@ async function sendEmail(to, subject, body, from) {
   if (!to) return;
   const sender = from || RESEND_FROM;
   if (!RESEND_API_KEY) {
-    console.log(`[Mailer] Email (no RESEND_API_KEY) from="${sender}" → ${to} | ${subject}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[Mailer] Email (no RESEND_API_KEY) from="${sender}" → ${to} | ${subject}`);
+    }
     return;
   }
   const res = await fetch('https://api.resend.com/emails', {
@@ -81,7 +83,9 @@ function toE164(phone) {
 async function sendSms(to, body) {
   if (!to) return;
   if (!twilioClient) {
-    console.log(`[Mailer] SMS (Twilio not configured) → ${to} | ${body.slice(0, 50)}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[Mailer] SMS (Twilio not configured) → ${to} | ${body.slice(0, 50)}`);
+    }
     return;
   }
   const normalized = toE164(to);

@@ -3726,6 +3726,37 @@ app.get('/api/application-templates/:id/public', async (req, res) => {
   }
 });
 
+// POST /api/application-templates/:id/invite — email an application link to an external address
+app.post('/api/application-templates/:id/invite', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { to, message } = req.body;
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      return res.status(400).json({ success: false, error: 'A valid recipient email is required' });
+    }
+    const { rows } = await pool.query(
+      "SELECT id, name FROM application_templates WHERE id = $1 AND org_id = $2 AND status = 'active'",
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Template not found' });
+
+    const tmpl = rows[0];
+    const appUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/apply?id=${tmpl.id}`;
+    const orgRow = await pool.query('SELECT org_name, email_from, email_from_name FROM users WHERE id = $1', [req.user.sub]);
+    const org = orgRow.rows[0] || {};
+    const from = buildFrom({ org_name: org.org_name, email_from: org.email_from, email_from_name: org.email_from_name });
+    const subject = `You're invited to apply: ${tmpl.name}`;
+    const body = `${message ? message + '\n\n' : ''}Apply here: ${appUrl}`;
+
+    await sendEmail(to, subject, body, from);
+    logAudit({ req, category: 'application', verb: 'invited',
+      resource: tmpl.name, detail: `Invite sent to ${to}` });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/application-templates/:id/invite error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to send invite' });
+  }
+});
+
 // ─── Form Submissions ─────────────────────────────────────────────────────────
 
 // Public endpoint — no auth, so volunteers can submit from /apply

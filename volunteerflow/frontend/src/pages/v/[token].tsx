@@ -178,7 +178,7 @@ export default function PublicVolunteerProfile({ profile }: Props) {
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { token } = context.params as { token: string };
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://api.volunteerflow.us';
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
   try {
     const res = await fetch(`${apiBase}/api/public/volunteer/${token}`);

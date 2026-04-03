@@ -131,8 +131,10 @@ async function getOrgIpAllowlist(pool, orgId) {
     const entry = { enabled, cidrs, expiry: Date.now() + IP_ALLOWLIST_TTL };
     _ipAllowlistCache.set(orgId, entry);
     return entry;
-  } catch {
+  } catch (err) {
     // On error, fail open (allowlist check skipped) rather than locking out all users
+    console.error(JSON.stringify({ ts: new Date().toISOString(), level: 'error',
+      msg: 'IP allowlist DB error — failing open', orgId, err: err.message }));
     return { enabled: false, cidrs: [] };
   }
 }

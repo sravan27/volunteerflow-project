@@ -519,6 +519,7 @@ export default function Applications() {
   const [emailTo, setEmailTo] = useState('');
   const [emailMessage, setEmailMessage] = useState('');
   const [emailSent, setEmailSent] = useState(false);
+  const [emailSending, setEmailSending] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
   // Invite link modal — shown after approving a submission
@@ -795,14 +796,24 @@ export default function Applications() {
     setEmailSent(false);
   };
 
-  const handleSendEmail = () => {
-    if (!emailTemplate || !emailTo.trim()) return;
-    // TODO: Replace with real email API call
-    setEmailSent(true);
-    setTimeout(() => {
-      setEmailSent(false);
-      setEmailTemplate(null);
-    }, 2500);
+  const handleSendEmail = async () => {
+    if (!emailTemplate || !emailTo.trim() || emailSending) return;
+    setEmailSending(true);
+    try {
+      await api.post(`/application-templates/${emailTemplate.id}/invite`, {
+        to: emailTo.trim(),
+        message: emailMessage.trim() || undefined,
+      });
+      setEmailSent(true);
+      setTimeout(() => {
+        setEmailSent(false);
+        setEmailTemplate(null);
+      }, 2500);
+    } catch {
+      showToast('Failed to send invite. Check your email settings.');
+    } finally {
+      setEmailSending(false);
+    }
   };
 
   const filteredSubmissions = submissions.filter((s) => {
@@ -1751,11 +1762,11 @@ export default function Applications() {
                 {/* Send button */}
                 <Button
                   onClick={handleSendEmail}
-                  disabled={!emailTo.trim()}
+                  disabled={!emailTo.trim() || emailSending}
                   className="w-full"
                 >
                   <Send className="w-4 h-4 mr-2" />
-                  Send Application Link
+                  {emailSending ? 'Sending…' : 'Send Application Link'}
                 </Button>
               </div>
             )}
