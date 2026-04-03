@@ -259,7 +259,11 @@ const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS idx_volunteers_org_id ON volunteers(org_id);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_volunteers_email_org ON volunteers(email, org_id);
-  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS password_hash TEXT;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS password_hash          TEXT;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_token    TEXT;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_expires  TIMESTAMPTZ;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS login_attempts         INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS locked_until           TIMESTAMPTZ;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]';
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS checkr_candidate_id TEXT;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS checkr_report_id TEXT;

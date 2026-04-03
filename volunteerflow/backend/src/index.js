@@ -4504,7 +4504,7 @@ function mapPortalSettings(row) {
 
 app.post('/api/portal/login', loginLimiter, async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required' });
     const { rows } = await pool.query(
       'SELECT id, email, first_name, last_name, org_id, password_hash, login_attempts, locked_until FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
@@ -4541,7 +4541,7 @@ app.post('/api/portal/login', loginLimiter, async (req, res) => {
     );
     res.json({ success: true, data: { token, user: { id: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim() } } });
   } catch (err) {
-    console.error('Portal login error:', err.message);
+    console.error('Portal login error:', err.message, err.stack);
     res.status(500).json({ success: false, error: 'Login failed' });
   }
 });
