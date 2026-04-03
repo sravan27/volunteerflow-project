@@ -1,5 +1,5 @@
-const CACHE_NAME = 'volunteerflow-v1';
-const STATIC_ASSETS = ['/', '/portal', '/offline.html'];
+const CACHE_NAME = 'volunteerflow-v3';
+const STATIC_ASSETS = ['/offline.html'];
 
 self.addEventListener('install', evt => {
   evt.waitUntil(
@@ -36,31 +36,43 @@ self.addEventListener('fetch', evt => {
     return;
   }
 
-  // Cache-first for static assets
-  if (request.destination === 'image' || request.destination === 'font') {
+  // Navigation requests (HTML pages) must always be network-first.
+  // Serving stale HTML causes build-ID mismatch: the cached page references
+  // static assets from an old deployment that no longer exist (manifest 404s).
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    evt.respondWith(
+      fetch(request).catch(() => caches.match('/offline.html').then(r => r || new Response('Offline', { status: 503 })))
+    );
+    return;
+  }
+
+  // Cache-first for immutable Next.js static assets (they have content-hash names)
+  if (url.pathname.startsWith('/_next/static/')) {
     evt.respondWith(
       caches.match(request).then(cached => cached || fetch(request).then(resp => {
-        const clone = resp.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
+        if (resp.ok) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
+        }
         return resp;
       }))
     );
     return;
   }
 
-  // Stale-while-revalidate for pages
-  evt.respondWith(
-    caches.match(request).then(cached => {
-      const network = fetch(request).then(resp => {
+  // Cache-first for images and fonts
+  if (request.destination === 'image' || request.destination === 'font') {
+    evt.respondWith(
+      caches.match(request).then(cached => cached || fetch(request).then(resp => {
         if (resp.ok) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
         }
         return resp;
-      }).catch(() => null);
-      return cached || network;
-    })
-  );
+      }))
+    );
+    return;
+  }
 });
 
 // Background sync for offline check-ins
