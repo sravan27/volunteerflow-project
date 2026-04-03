@@ -10,15 +10,6 @@ const { withSentryConfig } = require('@sentry/nextjs');
 // 'unsafe-eval' is required by Next.js in development only.
 const isDev = process.env.NODE_ENV !== 'production';
 
-// Extract the backend origin so direct cross-origin API calls are allowed.
-// NEXT_PUBLIC_API_URL may include a path (e.g. https://api.example.com/api),
-// so we extract just the origin portion.
-const _rawApiUrl = process.env.NEXT_PUBLIC_API_URL || '';
-let _apiOrigin = '';
-try { _apiOrigin = _rawApiUrl ? new URL(_rawApiUrl).origin : ''; } catch {}
-// Only add if it's a real different origin (not localhost 'null' or same-origin).
-const _extraConnectSrc = (_apiOrigin && _apiOrigin !== 'null') ? ` ${_apiOrigin}` : '';
-
 const cspDirectives = [
   "default-src 'self'",
   // Scripts: self + Stripe + PayPal + Vercel analytics
@@ -29,8 +20,8 @@ const cspDirectives = [
   "img-src 'self' data: blob: https://*.supabase.co",
   // Fonts: self only (next/font self-hosts all fonts)
   "font-src 'self'",
-  // XHR / fetch: self + backend API origin + Stripe + PayPal + Vercel + Sentry
-  `connect-src 'self'${_extraConnectSrc} https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io`,
+  // XHR / fetch: self + backend API + Stripe + PayPal + Vercel + Sentry
+  "connect-src 'self' https://api.volunteerflow.us https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io",
   // iframes: Stripe payment elements + PayPal checkout
   "frame-src https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
   // Never allow plugins

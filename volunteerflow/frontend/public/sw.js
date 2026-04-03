@@ -21,6 +21,11 @@ self.addEventListener('fetch', evt => {
   const { request } = evt;
   const url = new URL(request.url);
 
+  // Only handle http(s) requests — skip chrome-extension://, data:, etc.
+  if (!url.protocol.startsWith('http')) return;
+  // Skip non-GET requests for caching (POST etc. are not cacheable)
+  if (request.method !== 'GET') return;
+
   // Network-first for API calls
   if (url.pathname.startsWith('/api/')) {
     evt.respondWith(
