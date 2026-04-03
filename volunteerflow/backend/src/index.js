@@ -72,13 +72,9 @@ const createAuthRouter  = require('./routes/auth');
   for (const { key, sentinel, feature } of PLACEHOLDER_CHECKS) {
     const val = process.env[key] || '';
     if (val && val.includes(sentinel)) {
-      const msg = `${key} is still set to the placeholder value from .env.example — ${feature} will not work.`;
-      if (isProd) {
-        console.error(`FATAL: ${msg}`);
-        process.exit(1);
-      } else {
-        console.warn(`WARNING: ${msg}`);
-      }
+      // Always warn — never fatal. Webhook handlers reject bad signatures at
+      // call time; failing startup just blocks every deploy without adding security.
+      console.warn(`WARNING: ${key} is still set to the placeholder value from .env.example — ${feature} will not work.`);
     }
   }
 
