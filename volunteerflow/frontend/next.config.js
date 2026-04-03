@@ -3,6 +3,33 @@ const path = require('path');
 const withBundleAnalyzer = require('@next/bundle-analyzer')({
   enabled: process.env.ANALYZE === 'true',
 });
+const { withSentryConfig } = require('@sentry/nextjs');
+
+// Build CSP — self-hosted fonts (next/font) mean no Google Fonts CDN needed.
+// 'unsafe-inline' for styles is required by Tailwind CSS class injection.
+// 'unsafe-eval' is required by Next.js in development only.
+const isDev = process.env.NODE_ENV !== 'production';
+const cspDirectives = [
+  "default-src 'self'",
+  // Scripts: self + Stripe + PayPal + Vercel analytics
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com`,
+  // Styles: self + inline (Tailwind / emotion)
+  "style-src 'self' 'unsafe-inline'",
+  // Images: self + data URIs (inline images, QR codes) + Supabase Storage
+  "img-src 'self' data: blob: https://*.supabase.co",
+  // Fonts: self only (next/font self-hosts all fonts)
+  "font-src 'self'",
+  // XHR / fetch: self (Next.js rewrites proxy backend) + Stripe + PayPal + Vercel
+  "connect-src 'self' https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com",
+  // iframes: Stripe payment elements + PayPal checkout
+  "frame-src https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
+  // Never allow plugins
+  "object-src 'none'",
+  // Prevent base tag hijacking
+  "base-uri 'self'",
+  // Disallow form submissions to third parties
+  "form-action 'self'",
+].join('; ');
 
 const securityHeaders = [
   {
@@ -24,6 +51,10 @@ const securityHeaders = [
   {
     key: 'Permissions-Policy',
     value: 'camera=(), microphone=(), geolocation=()',
+  },
+  {
+    key: 'Content-Security-Policy',
+    value: cspDirectives,
   },
 ];
 
@@ -80,4 +111,15 @@ const nextConfig = {
   poweredByHeader: false,
 };
 
-module.exports = withBundleAnalyzer(nextConfig);
+const baseConfig = withBundleAnalyzer(nextConfig);
+
+// Sentry is opt-in: only active when NEXT_PUBLIC_SENTRY_DSN is set.
+// When the DSN is absent (CI, local dev without Sentry) the build proceeds normally.
+module.exports = process.env.NEXT_PUBLIC_SENTRY_DSN
+  ? withSentryConfig(baseConfig, {
+      silent: true,           // suppress Sentry CLI output in CI
+      hideSourceMaps: true,   // don't expose source maps in production bundle
+      widenClientFileUpload: true,
+      disableLogger: true,
+    })
+  : baseConfig;

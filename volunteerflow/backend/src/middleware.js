@@ -110,6 +110,33 @@ function parseUserAgent(ua) {
  * Creates requireAuth and requirePlan middleware bound to the given pool.
  * Call once at startup and reuse the returned functions.
  */
+// ── IP allowlist cache ────────────────────────────────────────────────────────
+// Cached per org (60s TTL) to avoid a DB hit on every authenticated request.
+const _ipAllowlistCache = new Map();
+const IP_ALLOWLIST_TTL  = 60_000;
+
+async function getOrgIpAllowlist(pool, orgId) {
+  const cached = _ipAllowlistCache.get(orgId);
+  if (cached && Date.now() < cached.expiry) return cached;
+  try {
+    const { rows: settings } = await pool.query(
+      'SELECT ip_allowlist_enabled FROM security_settings WHERE org_id = $1', [orgId]
+    );
+    const enabled = settings[0]?.ip_allowlist_enabled ?? false;
+    let cidrs = [];
+    if (enabled) {
+      const { rows } = await pool.query('SELECT cidr FROM org_ip_allowlist WHERE org_id = $1', [orgId]);
+      cidrs = rows.map(r => r.cidr);
+    }
+    const entry = { enabled, cidrs, expiry: Date.now() + IP_ALLOWLIST_TTL };
+    _ipAllowlistCache.set(orgId, entry);
+    return entry;
+  } catch {
+    // On error, fail open (allowlist check skipped) rather than locking out all users
+    return { enabled: false, cidrs: [] };
+  }
+}
+
 function createMiddleware(pool) {
   const JWT_SECRET   = process.env.JWT_SECRET;
   const PLAN_ORDER   = ['discover', 'grow', 'enterprise'];
@@ -178,6 +205,27 @@ function createMiddleware(pool) {
                           fullPath.startsWith('/api/push');
         if (!isAllowed) {
           return res.status(403).json({ success: false, error: 'Forbidden' });
+        }
+      }
+
+      // IP allowlist enforcement (enterprise feature, admin users only)
+      // Skip for volunteers — they access the portal, not the admin API.
+      if (req.user.role !== 'volunteer' && req.orgId) {
+        const allowlist = await getOrgIpAllowlist(pool, req.orgId);
+        if (allowlist.enabled && allowlist.cidrs.length > 0) {
+          const clientIp = (
+            req.headers['x-forwarded-for']?.split(',')[0].trim() ||
+            req.socket?.remoteAddress ||
+            ''
+          );
+          // Delegate CIDR matching to PostgreSQL — avoids a JS dependency
+          const { rows: match } = await pool.query(
+            `SELECT 1 FROM unnest($1::text[]) AS cidr(cidr) WHERE $2::inet <<= cidr::cidr LIMIT 1`,
+            [allowlist.cidrs, clientIp]
+          );
+          if (!match.length) {
+            return res.status(403).json({ success: false, error: 'Access denied: IP address not in allowlist' });
+          }
         }
       }
 

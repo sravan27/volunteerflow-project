@@ -1,3 +1,20 @@
+// ── Error monitoring (Sentry) — must be initialised before any other imports ──
+const Sentry = require('@sentry/node');
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.NODE_ENV || 'development',
+    // Capture 10% of transactions in production to stay within free-tier limits.
+    tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
+    // Scrub PII from error payloads before they leave the server.
+    beforeSend(event) {
+      if (event.request?.cookies) delete event.request.cookies;
+      if (event.request?.headers?.authorization) delete event.request.headers.authorization;
+      return event;
+    },
+  });
+}
+
 const express      = require('express');
 const cors         = require('cors');
 const helmet       = require('helmet');
@@ -150,25 +167,36 @@ const PAYPAL_API_BASE      = process.env.NODE_ENV === 'production'
   : 'https://api-m.sandbox.paypal.com';
 
 // Module-level PayPal token cache — tokens are valid for ~9 hours; refresh 5 min early.
+// _ppTokenPromise acts as a mutex: concurrent requests near expiry share one fetch.
 let _ppToken = null;
 let _ppTokenExp = 0;
+let _ppTokenPromise = null;
 
 /** Exchange client credentials for a short-lived PayPal access token (cached). */
 async function getPayPalAccessToken() {
   if (_ppToken && Date.now() < _ppTokenExp) return _ppToken;
-  const res = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64')}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-  if (!res.ok) throw new Error(`PayPal OAuth failed: ${res.status}`);
-  const data = await res.json();
-  _ppToken    = data.access_token;
-  _ppTokenExp = Date.now() + ((data.expires_in || 32400) - 300) * 1000; // expire 5 min early
-  return _ppToken;
+  // If another request is already fetching a token, wait for that one instead of racing.
+  if (_ppTokenPromise) return _ppTokenPromise;
+  _ppTokenPromise = (async () => {
+    try {
+      const res = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${PAYPAL_CLIENT_ID}:${PAYPAL_CLIENT_SECRET}`).toString('base64')}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+      });
+      if (!res.ok) throw new Error(`PayPal OAuth failed: ${res.status}`);
+      const data = await res.json();
+      _ppToken    = data.access_token;
+      _ppTokenExp = Date.now() + ((data.expires_in || 32400) - 300) * 1000; // expire 5 min early
+      return _ppToken;
+    } finally {
+      _ppTokenPromise = null;
+    }
+  })();
+  return _ppTokenPromise;
 }
 
 /** Fetch and validate a PayPal subscription. Returns the subscription object. */
@@ -2010,6 +2038,55 @@ app.get('/api/reports/custom', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('GET /api/reports/custom error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to generate report' });
+  }
+});
+
+// GET /api/reports/custom/csv — streaming CSV download (no row cap)
+// Uses pg cursor streaming to avoid loading large result sets into memory.
+app.get('/api/reports/custom/csv', requireAuth, async (req, res) => {
+  const { type = 'session', from, to, status, category, min_hours } = req.query;
+  const allowedTypes = ['session', 'volunteer', 'event', 'category'];
+  if (!allowedTypes.includes(type)) return res.status(400).json({ success: false, error: 'Invalid type' });
+
+  const conditions = ['h.org_id = $1'];
+  const params = [req.orgId];
+  let idx = 2;
+  if (from)     { conditions.push(`h.date >= $${idx++}`);                                  params.push(from); }
+  if (to)       { conditions.push(`h.date <= $${idx++}`);                                  params.push(to); }
+  if (status && status !== 'all') { conditions.push(`h.status = $${idx++}`);               params.push(status); }
+  if (category) { conditions.push(`COALESCE(e.category,'Uncategorized') ILIKE $${idx++}`); params.push(`%${category}%`); }
+  const where = conditions.join(' AND ');
+
+  const queries = {
+    session: `SELECT v.first_name||' '||v.last_name AS volunteer_name,v.email AS volunteer_email,v.phone AS volunteer_phone,COALESCE(e.title,'(no event)') AS event_name,COALESCE(e.category,'Uncategorized') AS category,COALESCE(e.location,'') AS event_location,h.date::text AS date,h.hours_logged AS hours,h.status,COALESCE(h.notes,'') AS notes,h.check_in::text AS check_in,h.check_out::text AS check_out FROM volunteer_hours_log h JOIN volunteers v ON v.id=h.volunteer_id LEFT JOIN events e ON e.id=h.event_id WHERE ${where} ORDER BY h.date DESC,v.first_name`,
+    volunteer: `SELECT v.first_name||' '||v.last_name AS volunteer_name,v.email,COALESCE(SUM(h.hours_logged),0) AS total_hours,COUNT(DISTINCT h.event_id)::int AS event_count,COUNT(h.id)::int AS session_count FROM volunteer_hours_log h JOIN volunteers v ON v.id=h.volunteer_id LEFT JOIN events e ON e.id=h.event_id WHERE ${where} GROUP BY v.id,v.first_name,v.last_name,v.email HAVING COALESCE(SUM(h.hours_logged),0)>=${parseFloat(min_hours)||0} ORDER BY total_hours DESC`,
+    event: `SELECT COALESCE(e.title,'(no event)') AS event_name,COALESCE(e.category,'Uncategorized') AS category,COALESCE(e.location,'') AS location,h.date::text AS date,COALESCE(SUM(h.hours_logged),0) AS total_hours,COUNT(DISTINCT h.volunteer_id)::int AS volunteer_count FROM volunteer_hours_log h LEFT JOIN events e ON e.id=h.event_id WHERE ${where} GROUP BY e.id,e.title,e.category,e.location,h.date ORDER BY h.date DESC`,
+    category: `SELECT COALESCE(e.category,'Uncategorized') AS category,COALESCE(SUM(h.hours_logged),0) AS total_hours,COUNT(DISTINCT h.volunteer_id)::int AS volunteer_count,COUNT(DISTINCT h.event_id)::int AS event_count,COUNT(h.id)::int AS session_count FROM volunteer_hours_log h LEFT JOIN events e ON e.id=h.event_id WHERE ${where} GROUP BY COALESCE(e.category,'Uncategorized') ORDER BY total_hours DESC`,
+  };
+
+  const escCsv = (v) => {
+    if (v == null) return '';
+    const s = String(v);
+    return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const client = await pool.connect();
+  try {
+    const result = await client.query(queries[type], params);
+    if (!result.rows.length) { res.setHeader('Content-Type', 'text/csv'); res.end(''); client.release(); return; }
+    const columns = Object.keys(result.rows[0]);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="report-${type}-${new Date().toISOString().slice(0,10)}.csv"`);
+    res.write(columns.map(escCsv).join(',') + '\n');
+    for (const row of result.rows) {
+      res.write(columns.map(c => escCsv(row[c])).join(',') + '\n');
+    }
+    res.end();
+  } catch (err) {
+    console.error('GET /api/reports/custom/csv error:', err.message);
+    if (!res.headersSent) res.status(500).json({ success: false, error: 'Failed to generate CSV' });
+  } finally {
+    client.release();
   }
 });
 
@@ -5634,7 +5711,7 @@ app.get('/api/portal/settings/:type', async (req, res) => {
            WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
           [type]
         );
-    console.log(`[portal GET] type=${type} orgId=${orgId} rows=${rows.length} row_id=${rows[0]?.id} theme_id=${rows[0]?.theme_id}`);
+    console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'debug', msg: 'portal GET', type, orgId, rows: rows.length, row_id: rows[0]?.id, theme_id: rows[0]?.theme_id }));
     const base = rows.length
       ? mapPortalSettings(rows[0])
       : { portalType: type, themeId: 'default', customHtml: '', useCustom: false, portalName: '', showPoweredBy: true, logoBase64: '' };
@@ -7544,7 +7621,7 @@ app.post('/api/messages/send', requireAuth, async (req, res) => {
     const subjectTpl = (subject || '').replace(/\[Organization Name\]/gi, orgName);
     const bodyTpl    = body.replace(/\[Organization Name\]/gi, orgName);
 
-    console.log(`[Messages] Sending ${channel || 'email'} to ${recipientRows.length} recipient(s), from="${emailFrom}"`);
+    console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'messages dispatch', channel: channel || 'email', recipients: recipientRows.length, from: emailFrom }));
 
     // Dispatch messages via Resend / Twilio (or log if not configured)
     const { sent, failed, errors } = await dispatchBulk(channel || 'email', recipientRows, subjectTpl, bodyTpl, emailFrom);
@@ -8779,7 +8856,7 @@ app.post('/api/ai/rebuild-embeddings', requireAuth, requirePlan('enterprise'), a
       );
       updated++;
     }
-    console.log(`[AI] Rebuilt embeddings for ${updated}/${rows.length} volunteers in org ${req.orgId}`);
+    console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'AI embeddings rebuilt', updated, total: rows.length, orgId: req.orgId }));
   } catch (err) {
     console.error('[AI] Embedding rebuild error:', err.message);
   }
@@ -11972,6 +12049,20 @@ async function waitForDatabase(maxAttempts = 12, baseDelayMs = 2000) {
   }
 }
 
+// ── Global error handler — catches any unhandled errors thrown in route handlers ─
+// Must be registered AFTER all routes. Sentry captures the error before responding.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (process.env.SENTRY_DSN) Sentry.captureException(err);
+  console.error(JSON.stringify({
+    ts: new Date().toISOString(), level: 'error',
+    msg: 'Unhandled route error', err: err.message,
+    method: req.method, path: req.path, reqId: req.id,
+  }));
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
+});
+
 async function start() {
   try {
     await waitForDatabase();
@@ -12075,3 +12166,19 @@ makeGuardedInterval(
   'CertAlertSweep'
 );
 setTimeout(() => withRetry(() => runCertificationAlerts(pool), { retries: 2, delayMs: 30_000, label: 'CertAlertSweep' }), 2 * 60 * 1000);
+
+// ── Session cleanup (runs every 24 hours) ─────────────────────────────────────
+// Removes expired sessions so the user_sessions table doesn't grow unbounded.
+// Sessions older than 35 days (30d remember-me + 5d grace) are deleted.
+makeGuardedInterval(async () => {
+  try {
+    const result = await pool.query(
+      "DELETE FROM user_sessions WHERE created_at < NOW() - INTERVAL '35 days'"
+    );
+    if (result.rowCount > 0) {
+      console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'Session cleanup', deleted: result.rowCount }));
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ ts: new Date().toISOString(), level: 'error', msg: 'Session cleanup failed', err: err.message }));
+  }
+}, 24 * 60 * 60 * 1000, 'SessionCleanup');

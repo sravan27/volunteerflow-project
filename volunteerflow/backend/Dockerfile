@@ -7,7 +7,7 @@ WORKDIR /app
 
 # Install dependencies before copying source so layer is cached between code-only changes
 COPY package*.json ./
-RUN npm install --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy application source (node_modules and .env excluded via .dockerignore)
 COPY src ./src
