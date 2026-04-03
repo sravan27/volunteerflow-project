@@ -9,3 +9,5 @@ npm-debug.log*
 .DS_Store
 uploads/
 .cache/
+# Sentry Config File
+.env.sentry-build-plugin

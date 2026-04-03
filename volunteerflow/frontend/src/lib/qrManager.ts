@@ -182,68 +182,6 @@ export function deleteQrCode(id: string): void {
 
 // ─── Mock analytics generator ─────────────────────────────────────────────────
 
-function randomInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-export function generateMockAnalytics(qr: SavedQrCode): QrAnalyticsData {
-  // Deterministic-ish seed from qr id so same QR always shows same data
-  const seed = qr.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-  const rng = (min: number, max: number, offset = 0) => {
-    const s = Math.sin(seed + offset) * 10000;
-    return Math.floor((s - Math.floor(s)) * (max - min + 1)) + min;
-  };
-
-  // Timeline: 30 days
-  const timeline: ScanDataPoint[] = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().slice(0, 10);
-    timeline.push({ date: dateStr, scans: rng(0, 40, i) });
-  }
-
-  const totalScans = qr.totalScans || timeline.reduce((a, p) => a + p.scans, 0);
-  const today = timeline[timeline.length - 1]?.scans ?? 0;
-  const weekScans = timeline.slice(-7).reduce((a, p) => a + p.scans, 0);
-
-  const devices: DeviceBreakdown[] = [
-    { name: 'Mobile',  value: rng(50, 75, 1), fill: '#3b82f6' },
-    { name: 'Desktop', value: rng(15, 30, 2), fill: '#8b5cf6' },
-    { name: 'Tablet',  value: rng(5, 15, 3),  fill: '#10b981' },
-  ];
-
-  const topLocations = [
-    { city: 'New York',    country: 'US', scans: rng(20, 80, 10) },
-    { city: 'Los Angeles', country: 'US', scans: rng(10, 50, 11) },
-    { city: 'Chicago',     country: 'US', scans: rng(8, 40,  12) },
-    { city: 'Houston',     country: 'US', scans: rng(5, 30,  13) },
-    { city: 'London',      country: 'GB', scans: rng(3, 25,  14) },
-  ];
-
-  const topReferrers = [
-    { source: 'Direct scan',  scans: rng(30, 60, 20) },
-    { source: 'instagram.com',scans: rng(10, 40, 21) },
-    { source: 'facebook.com', scans: rng(5, 30,  22) },
-    { source: 'twitter.com',  scans: rng(2, 20,  23) },
-  ];
-
-  const hourlyHeatmap = Array.from({ length: 24 }, (_, h) => rng(0, 20, h + 30));
-
-  return {
-    qrId: qr.id,
-    totalScans,
-    uniqueScans: Math.floor(totalScans * 0.75),
-    scansToday: today,
-    scansThisWeek: weekScans,
-    timeline,
-    devices,
-    topLocations,
-    topReferrers,
-    hourlyHeatmap,
-  };
-}
-
 // ─── Seed data ────────────────────────────────────────────────────────────────
 
 const _now = Date.now();

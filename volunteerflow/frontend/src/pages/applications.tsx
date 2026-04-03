@@ -520,6 +520,7 @@ export default function Applications() {
   const [emailMessage, setEmailMessage] = useState('');
   const [emailSent, setEmailSent] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
 
   // Invite link modal — shown after approving a submission
@@ -794,6 +795,7 @@ export default function Applications() {
     setEmailTo('');
     setEmailMessage(`You're invited to apply: ${tmpl.name}`);
     setEmailSent(false);
+    setEmailError(null);
   };
 
   const handleSendEmail = async () => {
@@ -810,7 +812,7 @@ export default function Applications() {
         setEmailTemplate(null);
       }, 2500);
     } catch {
-      showToast('Failed to send invite. Check your email settings.');
+      setEmailError('Failed to send invite. Check your email settings.');
     } finally {
       setEmailSending(false);
     }
@@ -1731,7 +1733,7 @@ export default function Applications() {
                     <input
                       type="email"
                       value={emailTo}
-                      onChange={(e) => setEmailTo(e.target.value)}
+                      onChange={(e) => { setEmailTo(e.target.value); setEmailError(null); }}
                       placeholder="volunteer@example.com"
                       className="w-full pl-10 pr-4 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500"
                     />
@@ -1758,6 +1760,11 @@ export default function Applications() {
                     {getApplicationUrl(emailTemplate.id)}
                   </p>
                 </div>
+
+                {/* Error message */}
+                {emailError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">{emailError}</p>
+                )}
 
                 {/* Send button */}
                 <Button

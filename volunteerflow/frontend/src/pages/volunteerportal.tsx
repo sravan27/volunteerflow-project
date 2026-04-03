@@ -3814,6 +3814,7 @@ export default function VolunteerPortal() {
     return (
       <iframe
         srcDoc={customHtml}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
         style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 'none' }}
         title="Volunteer Portal"
       />

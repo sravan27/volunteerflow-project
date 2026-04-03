@@ -4613,7 +4613,9 @@ app.get('/api/portal/settings/:type', async (req, res) => {
            WHERE ps.portal_type = $1 ORDER BY ps.updated_at DESC LIMIT 1`,
           [type]
         );
-    console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'debug', msg: 'portal GET', type, orgId, rows: rows.length, row_id: rows[0]?.id, theme_id: rows[0]?.theme_id }));
+    if (process.env.NODE_ENV !== 'production') {
+      console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'debug', msg: 'portal GET', type, orgId, rows: rows.length, row_id: rows[0]?.id, theme_id: rows[0]?.theme_id }));
+    }
     const base = rows.length
       ? mapPortalSettings(rows[0])
       : { portalType: type, themeId: 'default', customHtml: '', useCustom: false, portalName: '', showPoweredBy: true, logoBase64: '' };
