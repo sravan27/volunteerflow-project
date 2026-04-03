@@ -43,19 +43,122 @@ const PLAN_BORDER: Record<PlanId, string> = {
 };
 
 const pageStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:wght@300;400;500;600&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
 
   .pricing-page {
     font-family: 'DM Sans', sans-serif;
+    color: #0f172a;
   }
 
   .pricing-display { font-family: 'Playfair Display', serif; }
 
+  /* ── Hero background — matches landing hero-bg exactly ─────────────────── */
   .pricing-hero-bg {
-    background: radial-gradient(ellipse at 50% 0%, rgba(16,185,129,0.10) 0%, transparent 60%),
-                radial-gradient(ellipse at 80% 50%, rgba(245,158,11,0.05) 0%, transparent 50%),
-                #0a0f1e;
+    background: #0a0f1e;
+    position: relative;
+    overflow: hidden;
   }
+  .pricing-hero-mesh {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.12) 0%, transparent 55%),
+      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.06) 0%, transparent 45%),
+      radial-gradient(ellipse at 60% 80%, rgba(245,158,11,0.07) 0%, transparent 40%);
+  }
+  .pricing-hero-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+  }
+
+  /* ── Section containers ─────────────────────────────────────────────────── */
+  .pricing-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .pricing-section { padding: 96px 0; }
+  .pricing-section-sm { padding: 64px 0; }
+
+  /* ── Section headers — matches landing .section-eyebrow / .section-h2 ─── */
+  .pricing-eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(16,185,129,0.12);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 99px;
+    padding: 6px 14px;
+    font-size: 12px; font-weight: 700;
+    color: #34d399;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 20px;
+  }
+  .pricing-eyebrow-amber {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(245,158,11,0.12);
+    border: 1px solid rgba(245,158,11,0.25);
+    border-radius: 99px;
+    padding: 6px 14px;
+    font-size: 12px; font-weight: 700;
+    color: #fbbf24;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 20px;
+  }
+  /* Light-section eyebrow — matches landing .section-eyebrow exactly */
+  .pricing-eyebrow-light {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: #f0fdf4; color: #16a34a;
+    border-radius: 99px; padding: 5px 14px;
+    font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 16px;
+  }
+  .pricing-eyebrow-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: #10b981;
+    animation: pulse-dot 2s infinite;
+  }
+  @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* Hero H1 — matches landing .hero-h1 */
+  .pricing-h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(42px, 6vw, 68px);
+    font-weight: 600;
+    color: white;
+    line-height: 1.08;
+    letter-spacing: -1.5px;
+    margin-bottom: 20px;
+  }
+  .pricing-h1 em { color: #10b981; font-style: italic; }
+
+  /* Section H2 — matches landing .section-h2 for dark backgrounds */
+  .pricing-h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(32px, 4vw, 48px);
+    font-weight: 600;
+    color: white;
+    letter-spacing: -0.8px;
+    line-height: 1.15;
+    margin-bottom: 16px;
+  }
+  .pricing-h2 em { color: #10b981; font-style: italic; }
+
+  /* Section sub — matches landing .section-sub for dark backgrounds */
+  .pricing-sub {
+    font-size: 17px;
+    color: rgba(255,255,255,0.55);
+    line-height: 1.65;
+    max-width: 520px;
+  }
+
+  /* ── Entrance animations — identical to landing ─────────────────────────── */
+  @keyframes fade-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+  .fade-up   { animation: fade-up 0.6s ease both; }
+  .fade-up-1 { animation: fade-up 0.6s ease 0.1s both; }
+  .fade-up-2 { animation: fade-up 0.6s ease 0.2s both; }
+  .fade-up-3 { animation: fade-up 0.6s ease 0.3s both; }
+
+  /* ── Section background rhythm ──────────────────────────────────────────── */
+  .pricing-bg-dark  { background: #0a0f1e; }
+  .pricing-bg-mid   { background: #0d1220; }   /* cards/table rows */
+  .pricing-bg-light { background: #f8fafc; }   /* alternating light sections */
 
   .plan-card-pro {
     background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
@@ -292,7 +395,7 @@ function PlanCard({
         className={`rounded-2xl border-2 transition-all ${PLAN_BORDER[planId]} ${
           isPro
             ? 'plan-card-pro pro-shine shadow-2xl scale-[1.02]'
-            : 'bg-[#111827] shadow-sm hover:shadow-lg hover:shadow-black/20'
+            : 'bg-[#111827] shadow-lg shadow-slate-900/30 hover:shadow-xl hover:shadow-slate-900/40'
         }`}
       >
 
@@ -547,19 +650,21 @@ const FAQ_ITEMS = [
 function FAQ() {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <div className="space-y-3">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {FAQ_ITEMS.map((item, i) => (
-        <div key={i} className="border border-white/10 rounded-xl overflow-hidden">
+        <div key={i} style={{ border: '1.5px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', background: 'white', transition: 'border-color 0.15s', ...(open === i ? { borderColor: '#6ee7b7' } : {}) }}>
           <button
             onClick={() => setOpen(open === i ? null : i)}
-            className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-white/5 transition-colors"
+            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', gap: 16 }}
           >
-            <span className="text-sm font-semibold text-white">{item.q}</span>
-            {open === i ? <ChevronUp className="w-4 h-4 text-neutral-400 flex-shrink-0" /> : <ChevronDown className="w-4 h-4 text-neutral-400 flex-shrink-0" />}
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', fontFamily: "'DM Sans', sans-serif" }}>{item.q}</span>
+            {open === i
+              ? <ChevronUp style={{ width: 16, height: 16, color: '#10b981', flexShrink: 0 }} />
+              : <ChevronDown style={{ width: 16, height: 16, color: '#94a3b8', flexShrink: 0 }} />}
           </button>
           {open === i && (
-            <div className="px-5 pb-4">
-              <p className="text-sm text-neutral-400 leading-relaxed">{item.a}</p>
+            <div style={{ padding: '0 20px 16px' }}>
+              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, fontFamily: "'DM Sans', sans-serif" }}>{item.a}</p>
             </div>
           )}
         </div>
@@ -599,91 +704,108 @@ export default function PricingPage() {
   );
 
   return (
-    <div className="pricing-page min-h-screen pricing-hero-bg">
+    <div className="pricing-page min-h-screen">
       <style dangerouslySetInnerHTML={{ __html: pageStyles }} />
       <PublicNav />
 
-      {/* Hero */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-8 text-center" style={{ paddingTop: 100 }}>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-900/30 text-emerald-400 text-xs font-bold uppercase tracking-widest mb-6">
-          <Zap className="w-3 h-3" />
-          Simple, transparent pricing
-        </div>
-        <h1 className="pricing-display text-5xl sm:text-6xl font-semibold text-white leading-tight tracking-tight mb-4">
-          Pricing that grows<br />
-          <em className="text-emerald-400">with your mission</em>
-        </h1>
-        <p className="text-lg text-neutral-400 max-w-xl mx-auto mb-10 leading-relaxed">
-          Start free. Scale to thousands of volunteers. No hidden fees, no lock-in.
-        </p>
-        <div className="inline-flex flex-col items-center gap-3">
-          <div className="billing-toggle">
-            <button className={`billing-opt ${billing === 'monthly' ? 'is-active' : ''}`} onClick={() => setBilling('monthly')}>Monthly</button>
-            <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>
-              Yearly
-              {billing !== 'yearly' && (
-                <span className="ml-2 text-[10px] font-bold text-emerald-400 bg-emerald-900/40 px-1.5 py-0.5 rounded-full">-16%</span>
-              )}
-            </button>
+      {/* ── Hero ── */}
+      <div className="pricing-hero-bg" style={{ paddingBottom: 80 }}>
+        <div className="pricing-hero-mesh" />
+        <div className="pricing-hero-grid" />
+        <div className="pricing-container" style={{ paddingTop: 120, textAlign: 'center', position: 'relative', zIndex: 1 }}>
+          <div className="pricing-eyebrow fade-up" style={{ marginBottom: 24 }}>
+            <div className="pricing-eyebrow-dot" />
+            Simple, transparent pricing
           </div>
-          {billing === 'yearly' ? (
-            <span className="text-xs font-bold text-emerald-400 bg-emerald-900/30 px-3 py-1.5 rounded-full border border-emerald-500/20">
-              You save up to 16% with annual billing
-            </span>
-          ) : (
-            <span className="text-xs text-neutral-500 cursor-pointer hover:text-neutral-300 transition-colors" onClick={() => setBilling('yearly')}>
-              Switch to yearly and save up to 16% →
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Plan Cards */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-16">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start pt-4">
-          {PLAN_ORDER.map((pid) => (
-            <PlanCard key={pid} planId={pid} billing={billing} currentPlan={activePlan} onSelect={handleSelectPlan} />
-          ))}
-        </div>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-neutral-400">
-          {[
-            { icon: Shield, text: 'Encrypted at rest & in transit' },
-            { icon: Heart, text: 'Built for mission-driven orgs' },
-            { icon: Zap, text: 'No credit card for free plan' },
-            { icon: ArrowRight, text: 'Cancel anytime' },
-            { icon: Check, text: 'HIPAA-ready on Enterprise' },
-          ].map(({ icon: Icon, text }) => (
-            <span key={text} className="flex items-center gap-1.5 font-medium">
-              <Icon className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-              {text}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* Comparison Table */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
-        <div className="text-center mb-10">
-          <h2 className="pricing-display text-3xl font-semibold text-white mb-3">Full feature comparison</h2>
-          <p className="text-neutral-400 text-sm">Expand each section to compare every feature side by side.</p>
-        </div>
-        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-          <div className="min-w-[640px]">
-            <ComparisonTable billing={billing} />
+          <h1 className="pricing-h1 fade-up-1">
+            Pricing that grows<br />
+            <em>with your mission</em>
+          </h1>
+          <p className="pricing-sub fade-up-2" style={{ margin: '0 auto 40px', textAlign: 'center' }}>
+            Start free. Scale to thousands of volunteers. No hidden fees, no lock-in.
+          </p>
+          <div className="fade-up-3" style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+            <div className="billing-toggle">
+              <button className={`billing-opt ${billing === 'monthly' ? 'is-active' : ''}`} onClick={() => setBilling('monthly')}>Monthly</button>
+              <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>
+                Yearly
+                {billing !== 'yearly' && (
+                  <span className="ml-2 text-[10px] font-bold text-emerald-400 bg-emerald-900/40 px-1.5 py-0.5 rounded-full">-16%</span>
+                )}
+              </button>
+            </div>
+            {billing === 'yearly' ? (
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#34d399', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', padding: '6px 16px', borderRadius: 99 }}>
+                You save up to 16% with annual billing
+              </span>
+            ) : (
+              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', cursor: 'pointer' }} onClick={() => setBilling('yearly')}>
+                Switch to yearly and save up to 16% →
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Add-ons */}
+      {/* ── Plan Cards — light section, matches landing's benefit-cards section ── */}
+      <div className="pricing-bg-light" style={{ padding: '72px 0 56px' }}>
+        <div className="pricing-container">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+            {PLAN_ORDER.map((pid) => (
+              <PlanCard key={pid} planId={pid} billing={billing} currentPlan={activePlan} onSelect={handleSelectPlan} />
+            ))}
+          </div>
+          <div style={{ marginTop: 36, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '12px 24px' }}>
+            {[
+              { icon: Shield, text: 'Encrypted at rest & in transit' },
+              { icon: Heart, text: 'Built for mission-driven orgs' },
+              { icon: Zap, text: 'No credit card for free plan' },
+              { icon: ArrowRight, text: 'Cancel anytime' },
+              { icon: Check, text: 'HIPAA-ready on Enterprise' },
+            ].map(({ icon: Icon, text }) => (
+              <span key={text} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: '#64748b' }}>
+                <Icon style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
+                {text}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Comparison Table — dark section ── */}
+      <div className="pricing-bg-dark" style={{ padding: '96px 0' }}>
+        <div className="pricing-container">
+          <div style={{ textAlign: 'center', marginBottom: 48 }}>
+            <div className="pricing-eyebrow" style={{ marginBottom: 16 }}>
+              <Check style={{ width: 12, height: 12 }} />
+              Everything side by side
+            </div>
+            <h2 className="pricing-h2">Full feature <em>comparison</em></h2>
+            <p className="pricing-sub" style={{ margin: '0 auto' }}>
+              Expand each section to compare every feature across all plans.
+            </p>
+          </div>
+          <div style={{ overflowX: 'auto', margin: '0 -24px', padding: '0 24px' }}>
+            <div style={{ minWidth: 640 }}>
+              <ComparisonTable billing={billing} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Add-ons — light section ── */}
       {addOnIds.length > 0 && (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 border-t border-white/8">
-          <div className="text-center mb-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/8 text-neutral-300 text-xs font-bold uppercase tracking-widest mb-4">
-              <Plus className="w-3 h-3" />
+        <div className="pricing-bg-light" style={{ padding: '96px 0' }}>
+          <div className="pricing-container">
+          <div style={{ textAlign: 'center', marginBottom: 48 }}>
+            <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
+              <Plus style={{ width: 12, height: 12 }} />
               Add-ons
             </div>
-            <h2 className="pricing-display text-3xl font-semibold text-white mb-3">Supercharge your plan</h2>
-            <p className="text-neutral-400 text-sm max-w-lg mx-auto">
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 16 }}>
+              Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
+            </h2>
+            <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
               Add only what you need. Available on Discover and Grow — mix and match as your program grows.
             </p>
           </div>
@@ -700,41 +822,42 @@ export default function PricingPage() {
             ))}
           </div>
           {purchasedAddOns.length > 0 && (
-            <div className="mt-8 max-w-2xl mx-auto p-4 rounded-xl bg-emerald-900/20 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div style={{ marginTop: 32, maxWidth: 640, margin: '32px auto 0', padding: '16px 20px', borderRadius: 16, background: '#d1fae5', border: '1.5px solid #6ee7b7', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div>
-                <p className="text-sm font-bold text-emerald-400">
+                <p style={{ fontSize: 14, fontWeight: 700, color: '#065f46' }}>
                   {purchasedAddOns.length} add-on{purchasedAddOns.length > 1 ? 's' : ''} selected
                 </p>
-                <p className="text-xs text-neutral-400 mt-0.5">
+                <p style={{ fontSize: 13, color: '#047857', marginTop: 2 }}>
                   +${addOnTotal}/mo added to your plan
                 </p>
               </div>
               <a
                 href="/signup"
-                className="flex-shrink-0 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 rounded-lg transition-colors"
-                style={{ textDecoration: 'none' }}
+                style={{ flexShrink: 0, fontSize: 13, fontWeight: 700, color: 'white', background: 'linear-gradient(135deg,#10b981,#059669)', padding: '10px 20px', borderRadius: 10, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 4px 12px rgba(16,185,129,0.3)' }}
               >
-                Get started with add-ons →
+                Get started with add-ons <ArrowRight style={{ width: 14, height: 14 }} />
               </a>
             </div>
           )}
+          </div>
         </div>
       )}
 
-      {/* Enterprise CTA */}
-      <div className="bg-black/60">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold uppercase tracking-widest mb-6">
-            <Crown className="w-3 h-3" />
+      {/* ── Enterprise CTA — dark section with bottom glow, matches landing final-cta-bg ── */}
+      <div style={{ background: '#0a0f1e', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 100%, rgba(245,158,11,0.1) 0%, transparent 60%), radial-gradient(ellipse at 50% 0%, rgba(16,185,129,0.06) 0%, transparent 50%)', pointerEvents: 'none' }} />
+        <div className="pricing-container" style={{ padding: '96px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
+          <div className="pricing-eyebrow-amber" style={{ marginBottom: 24 }}>
+            <Crown style={{ width: 12, height: 12 }} />
             Enterprise
           </div>
-          <h2 className="pricing-display text-4xl font-semibold text-white mb-4 leading-tight">
-            Running a large-scale<br />volunteer program?
+          <h2 className="pricing-h2">
+            Running a large-scale<br /><em style={{ color: '#fbbf24', fontStyle: 'italic' }}>volunteer program?</em>
           </h2>
-          <p className="text-neutral-400 text-base leading-relaxed max-w-lg mx-auto mb-8">
-            Built for orgs with compliance requirements. Get field-level encryption for HIPAA/PHI data, data residency choice (US / EU / AU), IP allowlists, SSO enforcement, a custom domain for your volunteer portal, and a dedicated Customer Success Manager — all on a contractual SLA.
+          <p className="pricing-sub" style={{ margin: '0 auto 40px' }}>
+            Built for orgs with compliance requirements. Field-level encryption for HIPAA/PHI data, data residency (US / EU / AU), IP allowlists, SSO enforcement, custom domain, and a dedicated Customer Success Manager — all on a contractual SLA.
           </p>
-          <div className="flex items-center justify-center gap-4 flex-wrap">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             <a href="mailto:sales@volunteerflow.com" className="cta-btn-dark" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', textDecoration: 'none' }}>
               <Crown className="w-4 h-4" /> Talk to sales
             </a>
@@ -742,33 +865,41 @@ export default function PricingPage() {
               Book a demo <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
-          <div className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-6">
+          <div style={{ marginTop: 56, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 24 }}>
             {[['50+', 'Admin seats'], ['99.9%', 'Uptime SLA'], ['< 2hr', 'Support response'], ['US/EU/AU', 'Data residency']].map(([val, label]) => (
               <div key={label}>
-                <div className="pricing-display text-2xl font-semibold text-amber-400 mb-1">{val}</div>
-                <div className="text-xs text-neutral-500">{label}</div>
+                <div className="pricing-display" style={{ fontSize: 28, fontWeight: 600, color: '#fbbf24', marginBottom: 4, lineHeight: 1 }}>{val}</div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', fontWeight: 500 }}>{label}</div>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* FAQ */}
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16">
-        <div className="text-center mb-10">
-          <h2 className="pricing-display text-3xl font-semibold text-white mb-3">Frequently asked questions</h2>
+      {/* ── FAQ — light section ── */}
+      <div className="pricing-bg-light" style={{ padding: '96px 0' }}>
+        <div className="pricing-container" style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px' }}>
+          <div style={{ textAlign: 'center', marginBottom: 48 }}>
+            <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
+              <Info style={{ width: 12, height: 12 }} />
+              FAQ
+            </div>
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
+              Frequently asked <em style={{ color: '#10b981', fontStyle: 'italic' }}>questions</em>
+            </h2>
+          </div>
+          <FAQ />
         </div>
-        <FAQ />
       </div>
 
-      {/* Footer nudge */}
-      <div className="border-t border-white/10 bg-[#0a0f1e]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
+      {/* ── Footer nudge — dark, matches landing final-cta bottom strip ── */}
+      <div style={{ background: '#0a0f1e', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <div className="pricing-container" style={{ padding: '40px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 24 }}>
           <div>
-            <p className="text-base font-bold text-white">Still have questions?</p>
-            <p className="text-sm text-neutral-400">Our team responds within a few hours on business days.</p>
+            <p style={{ fontSize: 16, fontWeight: 700, color: 'white', marginBottom: 4 }}>Still have questions?</p>
+            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)' }}>Our team responds within a few hours on business days.</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <a href="/landing#features" className="cta-btn-outline" style={{ width: 'auto', padding: '10px 20px', textDecoration: 'none' }}>
               View features <ExternalLink className="w-3.5 h-3.5" />
             </a>
