@@ -1,0 +1,465 @@
+'use strict';
+/**
+ * Billing routes: plan, invoices, Stripe, PayPal.
+ * Mounted at /api/billing in index.js.
+ */
+const express = require('express');
+const { PLAN_FEATURES } = require('../middleware');
+const { logAudit } = require('../helpers');
+
+const VALID_PLANS  = ['discover', 'grow', 'enterprise'];
+const VALID_CYCLES = ['monthly', 'yearly'];
+
+module.exports = function createBillingRouter({
+  pool, requireAuth, requirePaymentProvider,
+  stripe, STRIPE_PRICE_IDS, STRIPE_WEBHOOK_SECRET,
+  PAYPAL_PLAN_IDS, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET,
+  getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE,
+}) {
+  const router = express.Router();
+
+  const logAuditBound = (opts) => logAudit(pool, opts);
+
+  // GET /api/billing/plan
+  router.get('/plan', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT plan, billing_cycle, plan_updated_at, subscription_status, billing_provider FROM users WHERE id = $1',
+        [req.user.sub]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
+      const { plan, billing_cycle, plan_updated_at, subscription_status, billing_provider } = rows[0];
+      const base = new Date(plan_updated_at);
+      const renewsAt = new Date(base);
+      if (billing_cycle === 'yearly') renewsAt.setFullYear(renewsAt.getFullYear() + 1);
+      else renewsAt.setMonth(renewsAt.getMonth() + 1);
+      res.json({ success: true, data: {
+        plan, billingCycle: billing_cycle, renewsAt: renewsAt.toISOString(),
+        subscriptionStatus: subscription_status || null,
+        billingProvider: billing_provider || null,
+        features: PLAN_FEATURES[plan] ?? PLAN_FEATURES.discover,
+      }});
+    } catch (err) {
+      console.error('GET /api/billing/plan error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch billing info' });
+    }
+  });
+
+  // PUT /api/billing/plan
+  router.put('/plan', requireAuth, async (req, res) => {
+    try {
+      const { plan, billingCycle } = req.body;
+      if (!VALID_PLANS.includes(plan)) return res.status(400).json({ success: false, error: 'Invalid plan' });
+      if (!VALID_CYCLES.includes(billingCycle)) return res.status(400).json({ success: false, error: 'Invalid billing cycle' });
+
+      // Paid plan upgrades must go through a payment provider (Stripe/PayPal checkout).
+      // This endpoint only permits the discover (free) plan or downgrade to it.
+      if (plan !== 'discover') {
+        return res.status(403).json({
+          success: false,
+          error: 'Paid plan changes must be made through the billing checkout flow',
+        });
+      }
+
+      await pool.query(
+        'UPDATE users SET plan = $1, billing_cycle = $2, plan_updated_at = NOW() WHERE id = $3',
+        [plan, billingCycle, req.user.sub]
+      );
+      logAuditBound({ req, category: 'billing', verb: 'update', resource: 'Plan', detail: `${plan} (${billingCycle})` });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('PUT /api/billing/plan error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to update plan' });
+    }
+  });
+
+  // GET /api/billing/invoices
+  router.get('/invoices', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT * FROM invoices WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
+        [req.user.sub]
+      );
+      res.json({ success: true, data: rows });
+    } catch (err) {
+      console.error('GET /api/billing/invoices error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch invoices' });
+    }
+  });
+
+  // ── Stripe checkout ──────────────────────────────────────────────────────────
+
+  // POST /api/billing/stripe/checkout
+  router.post('/stripe/checkout', requireAuth, requirePaymentProvider('stripe'), async (req, res) => {
+    if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
+    try {
+      const { plan, billingCycle } = req.body;
+      const priceId = STRIPE_PRICE_IDS[plan]?.[billingCycle];
+      if (!priceId) return res.status(400).json({ success: false, error: 'No Stripe price configured for this plan/cycle' });
+
+      const { rows } = await pool.query(
+        'SELECT stripe_customer_id, email, full_name FROM users WHERE id = $1',
+        [req.user.sub]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
+
+      let { stripe_customer_id } = rows[0];
+      if (!stripe_customer_id) {
+        // Guard against concurrent requests creating duplicate Stripe customers.
+        // Create the customer first, then attempt to claim the slot with a conditional UPDATE.
+        // If another request raced and won, read their customer ID and discard ours.
+        const customer = await stripe.customers.create({ email: rows[0].email, name: rows[0].full_name });
+        const claimResult = await pool.query(
+          'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
+          [customer.id, req.user.sub]
+        );
+        if (claimResult.rowCount === 0) {
+          // Another request already wrote a customer ID — use theirs and discard the one we just created.
+          // (The orphaned Stripe customer can be cleaned up via Stripe dashboard or a periodic job.)
+          const { rows: refetch } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
+          stripe_customer_id = refetch[0]?.stripe_customer_id ?? customer.id;
+        } else {
+          stripe_customer_id = customer.id;
+        }
+      }
+
+      const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+      // Idempotency key scoped to a 30-minute window so repeated clicks return the same
+      // live session URL rather than a new one, but a genuinely new attempt after the
+      // session expires gets a fresh session.
+      const windowSlot = Math.floor(Date.now() / (30 * 60 * 1000));
+      const session = await stripe.checkout.sessions.create({
+        customer: stripe_customer_id,
+        mode: 'subscription',
+        line_items: [{ price: priceId, quantity: 1 }],
+        success_url: `${FRONTEND_URL}/settings?tab=billing&stripe=success`,
+        cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
+        metadata:    { userId: req.user.sub, plan, billingCycle },
+      }, {
+        idempotencyKey: `checkout-${req.user.sub}-${plan}-${billingCycle}-${windowSlot}`,
+      });
+      res.json({ success: true, data: { url: session.url } });
+    } catch (err) {
+      console.error('POST /api/billing/stripe/checkout error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to create checkout session' });
+    }
+  });
+
+  // POST /api/billing/stripe/portal
+  router.post('/stripe/portal', requireAuth, requirePaymentProvider('stripe'), async (req, res) => {
+    if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
+    try {
+      const { rows } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
+      if (!rows.length || !rows[0].stripe_customer_id) {
+        return res.status(400).json({ success: false, error: 'No Stripe customer on file' });
+      }
+      const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const session = await stripe.billingPortal.sessions.create({
+        customer:   rows[0].stripe_customer_id,
+        return_url: `${FRONTEND_URL}/settings?tab=billing`,
+      });
+      res.json({ success: true, data: { url: session.url } });
+    } catch (err) {
+      console.error('POST /api/billing/stripe/portal error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to open billing portal' });
+    }
+  });
+
+  // POST /api/billing/stripe/webhook
+  router.post('/stripe/webhook', requirePaymentProvider('stripe'), async (req, res) => {
+    if (!stripe || !STRIPE_WEBHOOK_SECRET) return res.status(400).send('Stripe not configured');
+    const sig = req.headers['stripe-signature'];
+    let event;
+    try {
+      event = stripe.webhooks.constructEvent(req.rawBody, sig, STRIPE_WEBHOOK_SECRET);
+    } catch (err) {
+      return res.status(400).send('Webhook signature verification failed');
+    }
+
+    // ── Idempotency guard ────────────────────────────────────────────────────────
+    // Stripe guarantees at-least-once delivery; INSERT first, process only if new.
+    // ON CONFLICT DO NOTHING is atomic — no TOCTOU window.
+    try {
+      const dedupResult = await pool.query(
+        'INSERT INTO stripe_webhook_events (id, type) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
+        [event.id, event.type]
+      );
+      if (dedupResult.rowCount === 0) {
+        // Already processed — acknowledge without re-running business logic.
+        return res.json({ received: true, duplicate: true });
+      }
+    } catch (err) {
+      // If the dedup table doesn't exist yet (migration pending), log and continue.
+      // This prevents a hard failure during the deploy window when the migration runs.
+      console.warn('Stripe webhook dedup table unavailable, proceeding without dedup:', err.message);
+    }
+
+    try {
+      switch (event.type) {
+        case 'checkout.session.completed': {
+          const s = event.data.object;
+          if (s.mode === 'subscription' && s.subscription) {
+            const { plan, billingCycle } = s.metadata || {};
+            const newPlan  = plan        && VALID_PLANS.includes(plan)          ? plan        : null;
+            const newCycle = billingCycle && VALID_CYCLES.includes(billingCycle) ? billingCycle : null;
+            // Only update plan_updated_at when this is a new subscription, not a webhook retry.
+            // Advancing plan_updated_at on retries would push the calculated renewsAt forward.
+            await pool.query(
+              `UPDATE users SET
+                 stripe_subscription_id = $1,
+                 subscription_status    = 'active',
+                 billing_provider       = 'stripe',
+                 plan_updated_at        = CASE
+                                            WHEN stripe_subscription_id IS DISTINCT FROM $1 THEN NOW()
+                                            ELSE plan_updated_at
+                                          END,
+                 plan                   = COALESCE($3, plan),
+                 billing_cycle          = COALESCE($4, billing_cycle)
+               WHERE stripe_customer_id = $2`,
+              [s.subscription, s.customer, newPlan, newCycle]
+            );
+          }
+          break;
+        }
+        case 'customer.subscription.updated': {
+          const sub = event.data.object;
+          // Map all Stripe subscription statuses explicitly; unknown statuses stay as-is.
+          const STRIPE_STATUS_MAP = {
+            active:              'active',
+            trialing:            'trialing',
+            past_due:            'past_due',
+            unpaid:              'past_due',
+            incomplete:          'incomplete',
+            incomplete_expired:  'canceled',
+            paused:              'paused',
+            canceled:            'canceled',
+          };
+          const mappedStatus = STRIPE_STATUS_MAP[sub.status] ?? sub.status;
+          // Sync plan and billing_cycle from the subscription's first item price metadata if available.
+          const item     = sub.items?.data?.[0];
+          const priceId  = item?.price?.id;
+          const interval = item?.price?.recurring?.interval; // 'month' | 'year'
+          const newCycle = interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null;
+          // Reverse-lookup plan from configured price IDs
+          let newPlan = null;
+          if (priceId) {
+            outer: for (const [plan, cycles] of Object.entries(STRIPE_PRICE_IDS)) {
+              for (const [cycle, pid] of Object.entries(cycles)) {
+                if (pid === priceId) { newPlan = plan; break outer; }
+              }
+            }
+            if (!newPlan) {
+              // Price ID not in env — plan change via Stripe portal won't be reflected.
+              // Check STRIPE_PRICE_* env vars against Stripe Dashboard price IDs.
+              console.warn(`Stripe webhook: unrecognised priceId "${priceId}" in subscription.updated for customer ${sub.customer}. Plan not updated.`);
+            }
+          }
+          // When a subscription becomes canceled or permanently incomplete, reset the org
+          // to the free plan so feature gates take effect immediately without waiting for
+          // subscription.deleted (which may arrive seconds to minutes later).
+          const isCanceled = mappedStatus === 'canceled';
+          await pool.query(
+            `UPDATE users SET
+               stripe_subscription_id = CASE WHEN $2 = 'canceled' THEN NULL ELSE $1 END,
+               subscription_status    = $2,
+               plan                   = CASE WHEN $6 THEN 'discover' ELSE COALESCE($4, plan) END,
+               billing_cycle          = CASE WHEN $6 THEN 'monthly'  ELSE COALESCE($5, billing_cycle) END
+             WHERE stripe_customer_id = $3`,
+            [sub.id, mappedStatus, sub.customer, newPlan, newCycle, isCanceled]
+          );
+          break;
+        }
+        case 'customer.subscription.deleted': {
+          const sub = event.data.object;
+          // Downgrade to free plan immediately — do not leave plan = 'grow'/'enterprise'
+          // after cancellation. subscription.updated with status=canceled usually fires
+          // first, but this is the authoritative cleanup event.
+          await pool.query(
+            `UPDATE users SET
+               subscription_status    = 'canceled',
+               stripe_subscription_id = NULL,
+               plan                   = 'discover',
+               billing_cycle          = 'monthly'
+             WHERE stripe_customer_id = $1`,
+            [sub.customer]
+          );
+          break;
+        }
+        case 'invoice.payment_failed': {
+          const inv = event.data.object;
+          if (!inv.subscription) break;
+          await pool.query(
+            `UPDATE users SET subscription_status = 'past_due' WHERE stripe_customer_id = $1`,
+            [inv.customer]
+          );
+          break;
+        }
+        case 'invoice.paid': {
+          const inv = event.data.object;
+          if (!inv.subscription) break;
+          const { rows } = await pool.query('SELECT id FROM users WHERE stripe_customer_id = $1', [inv.customer]);
+          if (!rows.length) break;
+          // Restore active status if payment was previously past_due (successful retry).
+          await pool.query(
+            `UPDATE users SET subscription_status = 'active'
+             WHERE stripe_customer_id = $1 AND subscription_status = 'past_due'`,
+            [inv.customer]
+          );
+          const desc = inv.lines?.data?.[0]?.description || inv.description || '';
+          await pool.query(
+            `INSERT INTO invoices (id, user_id, provider, amount_cents, currency, status, description, invoice_url, invoice_pdf, period_start, period_end)
+             VALUES ($1,$2,'stripe',$3,$4,'paid',$5,$6,$7,to_timestamp($8),to_timestamp($9))
+             ON CONFLICT (id) DO NOTHING`,
+            [inv.id, rows[0].id, inv.amount_paid, inv.currency, desc,
+             inv.hosted_invoice_url || '', inv.invoice_pdf || '',
+             inv.period_start || null, inv.period_end || null]
+          );
+          break;
+        }
+      }
+    } catch (err) {
+      // Return 500 so Stripe retries the event instead of silently losing it.
+      console.error('Stripe webhook processing error:', err.message);
+      return res.status(500).json({ error: 'Webhook handler failed' });
+    }
+    res.json({ received: true });
+  });
+
+  // ── PayPal ────────────────────────────────────────────────────────────────────
+
+  // GET /api/billing/paypal/plan-id
+  router.get('/paypal/plan-id', requireAuth, requirePaymentProvider('paypal'), (req, res) => {
+    const { plan, cycle } = req.query;
+    const planId = PAYPAL_PLAN_IDS[plan]?.[cycle];
+    if (!planId) return res.status(400).json({ success: false, error: 'No PayPal plan configured for this plan/cycle' });
+    res.json({ success: true, data: { planId } });
+  });
+
+  // POST /api/billing/paypal/activate
+  router.post('/paypal/activate', requireAuth, requirePaymentProvider('paypal'), async (req, res) => {
+    try {
+      const { subscriptionId, plan, billingCycle } = req.body;
+      if (!subscriptionId) return res.status(400).json({ success: false, error: 'subscriptionId required' });
+      if (!plan || !VALID_PLANS.includes(plan)) return res.status(400).json({ success: false, error: 'Invalid plan' });
+      if (!billingCycle || !VALID_CYCLES.includes(billingCycle)) return res.status(400).json({ success: false, error: 'Invalid billing cycle' });
+
+      // Verify the subscription is real, active, and for the claimed plan before trusting it
+      if (!PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
+        return res.status(503).json({ success: false, error: 'PayPal not configured' });
+      }
+      const expectedPlanId = PAYPAL_PLAN_IDS[plan]?.[billingCycle];
+      try {
+        await verifyPayPalSubscription(subscriptionId, expectedPlanId);
+      } catch (verifyErr) {
+        console.error('PayPal subscription verification failed:', verifyErr.message);
+        return res.status(400).json({ success: false, error: 'PayPal subscription could not be verified' });
+      }
+
+      await pool.query(
+        `UPDATE users SET
+           paypal_subscription_id = $1,
+           subscription_status    = 'active',
+           billing_provider       = 'paypal',
+           plan_updated_at        = NOW(),
+           plan                   = $3,
+           billing_cycle          = $4
+         WHERE id = $2`,
+        [subscriptionId, req.user.sub, plan, billingCycle]
+      );
+      logAuditBound({ req, category: 'billing', verb: 'subscribe', resource: 'PayPal', detail: `${plan} (${billingCycle})` });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('POST /api/billing/paypal/activate error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to activate PayPal subscription' });
+    }
+  });
+
+  // POST /api/billing/paypal/webhook
+  router.post('/paypal/webhook', requirePaymentProvider('paypal'), async (req, res) => {
+    // Verify signature with PayPal's verify-webhook-signature API
+    const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID;
+    if (!PAYPAL_WEBHOOK_ID || !PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
+      return res.sendStatus(503);
+    }
+    try {
+      const ppToken = await getPayPalAccessToken();
+      const verifyRes = await fetch(`${PAYPAL_API_BASE}/v1/notifications/verify-webhook-signature`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ppToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transmission_id:   req.headers['paypal-transmission-id'],
+          transmission_time: req.headers['paypal-transmission-time'],
+          cert_url:          req.headers['paypal-cert-url'],
+          auth_algo:         req.headers['paypal-auth-algo'],
+          transmission_sig:  req.headers['paypal-transmission-sig'],
+          webhook_id:        PAYPAL_WEBHOOK_ID,
+          webhook_event:     req.body,
+        }),
+      });
+      const { verification_status } = await verifyRes.json();
+      // Return 500 (not 401) so PayPal retries — PayPal only retries on 5xx responses.
+      if (verification_status !== 'SUCCESS') return res.sendStatus(500);
+    } catch (verifyErr) {
+      console.error('PayPal webhook verification error:', verifyErr.message);
+      return res.sendStatus(500);
+    }
+    try {
+      const { event_type, resource } = req.body;
+      if (!event_type || !resource) return res.status(400).json({ error: 'Invalid payload' });
+
+      switch (event_type) {
+        case 'BILLING.SUBSCRIPTION.ACTIVATED':
+          await pool.query(
+            `UPDATE users SET subscription_status = 'active' WHERE paypal_subscription_id = $1`,
+            [resource.id]
+          );
+          break;
+        case 'BILLING.SUBSCRIPTION.UPDATED': {
+          // Reflect the actual PayPal subscription status rather than always setting active.
+          const PAYPAL_STATUS_MAP = {
+            ACTIVE:    'active',
+            SUSPENDED: 'past_due',
+            CANCELLED: 'canceled',
+            EXPIRED:   'canceled',
+          };
+          const ppStatus = PAYPAL_STATUS_MAP[resource.status] ?? 'active';
+          await pool.query(
+            `UPDATE users SET subscription_status = $1 WHERE paypal_subscription_id = $2`,
+            [ppStatus, resource.id]
+          );
+          break;
+        }
+        case 'BILLING.SUBSCRIPTION.CANCELLED':
+        case 'BILLING.SUBSCRIPTION.EXPIRED':
+          await pool.query(
+            `UPDATE users SET subscription_status = 'canceled', paypal_subscription_id = NULL WHERE paypal_subscription_id = $1`,
+            [resource.id]
+          );
+          break;
+        case 'PAYMENT.SALE.COMPLETED':
+          if (resource.billing_agreement_id) {
+            const { rows } = await pool.query(
+              'SELECT id FROM users WHERE paypal_subscription_id = $1', [resource.billing_agreement_id]
+            );
+            if (rows.length) {
+              const amountCents = Math.round(parseFloat(resource.amount?.total || '0') * 100);
+              const currency = (resource.amount?.currency || 'usd').toLowerCase();
+              await pool.query(
+                `INSERT INTO invoices (id, user_id, provider, amount_cents, currency, status, description)
+                 VALUES ($1,$2,'paypal',$3,$4,'paid','PayPal subscription payment') ON CONFLICT (id) DO NOTHING`,
+                [resource.id, rows[0].id, amountCents, currency]
+              );
+            }
+          }
+          break;
+      }
+    } catch (err) {
+      // Return 500 so PayPal retries the event instead of silently losing it.
+      console.error('PayPal webhook processing error:', err.message);
+      return res.status(500).json({ error: 'Webhook handler failed' });
+    }
+    res.json({ received: true });
+  });
+
+  return router;
+};

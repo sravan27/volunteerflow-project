@@ -9,9 +9,7 @@ if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
     // Capture replays for 10% of sessions, 100% on error
     replaysSessionSampleRate: 0.1,
     replaysOnErrorSampleRate: 1.0,
-    integrations: [Sentry.replayIntegration()],
-    // Mask PII in session replays
-    maskAllText: true,
-    blockAllMedia: false,
+    // maskAllText masks all text in session replays to protect PII
+    integrations: [Sentry.replayIntegration({ maskAllText: true, blockAllMedia: false })],
   });
 }
