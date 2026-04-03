@@ -114,6 +114,7 @@ interface PortalSignup {
   location: string;
   category: string;
   description: string;
+  chat_enabled?: boolean;
   shift_name?: string | null;
   shift_date?: string | null;
   shift_start_time?: string | null;
@@ -2083,6 +2084,23 @@ function MyEventsTab({
   const [calToken, setCalToken]   = useState<string | null>(null);
   const [calLoading, setCalLoading] = useState(false);
   const [calCopied, setCalCopied]  = useState(false);
+  // Event chat state: eventId → { roomId, token, archived }
+  const [eventChatOpen,   setEventChatOpen]   = useState<string | null>(null);
+  const [eventChatRoomId, setEventChatRoomId] = useState<string | undefined>();
+  const [eventChatArchived, setEventChatArchived] = useState(false);
+  const vpToken = typeof window !== 'undefined' ? sessionStorage.getItem('vp_token') : null;
+
+  const openEventChat = async (eventId: string) => {
+    if (eventChatOpen === eventId) { setEventChatOpen(null); return; }
+    try {
+      const r = await portalApi.get<{ room: { id: string; is_active: boolean } }>(`/portal/chat/event/${eventId}`);
+      setEventChatRoomId(r?.room?.id);
+      setEventChatArchived(r?.room?.is_active === false);
+      setEventChatOpen(eventId);
+    } catch {
+      showToast('❌ Could not load event chat');
+    }
+  };
 
   const feedUrl   = calToken ? `${BASE_URL}/calendar/${calToken}/feed.ics` : null;
   const webcalUrl = feedUrl ? feedUrl.replace(/^https?:\/\//, 'webcal://') : null;
@@ -2256,6 +2274,18 @@ function MyEventsTab({
                         </button>
                       )
                     )}
+                    {s.chat_enabled && s.status === 'APPROVED' && (
+                      <button
+                        onClick={() => openEventChat(s.event_id)}
+                        className={`px-3 py-1.5 border text-xs font-semibold rounded-lg transition-colors ${
+                          eventChatOpen === s.event_id
+                            ? 'bg-primary-600 border-primary-600 text-white'
+                            : 'border-primary-200 dark:border-primary-800 text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20'
+                        }`}
+                      >
+                        💬 Chat
+                      </button>
+                    )}
                     <button
                       onClick={() => handleCancel(s.id, s.event_id, s.shift_id ?? undefined)}
                       disabled={busy === s.id}
@@ -2265,6 +2295,16 @@ function MyEventsTab({
                     </button>
                   </div>
                 </div>
+                {eventChatOpen === s.event_id && (
+                  <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
+                    <ChatWindow
+                      roomId={eventChatRoomId}
+                      token={vpToken}
+                      roomName={`${s.title} — Chat`}
+                      isArchived={eventChatArchived}
+                    />
+                  </div>
+                )}
               </div>
             );
           })

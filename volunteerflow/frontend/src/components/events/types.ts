@@ -94,6 +94,8 @@ export interface VolunteerEvent {
   recurrenceEndDate?: string | null;
   recurrenceCount?: number;
   recurrenceSeriesId?: string | null;
+  chatEnabled?: boolean;
+  chatArchiveHours?: number;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -199,4 +201,8 @@ export interface ApiEvent {
   recurrenceDays?: string[];
   recurrenceEndDate?: string | null;
   recurrenceSeriesId?: string | null;
+  chatEnabled?: boolean;
+  chatArchiveHours?: number;
+  chat_enabled?: boolean;
+  chat_archive_hours?: number;
 }

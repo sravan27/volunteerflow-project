@@ -1,4 +1,6 @@
 // src/components/events/EventDetail.tsx
+import { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { PlanGate } from '@/components/PlanGate';
@@ -20,7 +22,10 @@ import {
   UserCheck,
   Zap,
   ExternalLink,
+  MessageCircle,
 } from 'lucide-react';
+
+const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: false });
 import {
   VolunteerEvent,
   ShiftSignupEntry,
@@ -101,6 +106,8 @@ export interface EventDetailProps {
   onToggleShift: (eventId: string, shiftId: string) => void;
 }
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+
 export function EventDetail({
   activeEvent,
   openShiftId,
@@ -116,6 +123,25 @@ export function EventDetail({
 }: EventDetailProps) {
   const statusBadge = EVENT_STATUS_CONFIG[activeEvent.status];
   const catMeta = CATEGORIES.find((c) => c.value === activeEvent.category);
+
+  // ── Event chat ──────────────────────────────────────────────────────────────
+  const [chatRoomId,  setChatRoomId]  = useState<string | undefined>();
+  const [chatToken,   setChatToken]   = useState<string | null>(null);
+  const [chatArchived, setChatArchived] = useState(false);
+
+  useEffect(() => {
+    if (!activeEvent.chatEnabled) return;
+    let cancelled = false;
+    Promise.all([
+      fetch(`${API_BASE}/chat/event/${activeEvent.id}`, { credentials: 'include' }),
+      fetch(`${API_BASE}/chat/token`,                   { credentials: 'include' }),
+    ]).then(async ([roomRes, tokenRes]) => {
+      if (cancelled) return;
+      if (roomRes.ok)  { const j = await roomRes.json();  setChatRoomId(j?.data?.room?.id); setChatArchived(j?.data?.room?.is_active === false); }
+      if (tokenRes.ok) { const j = await tokenRes.json(); setChatToken(j?.data?.token ?? null); }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeEvent.id, activeEvent.chatEnabled]);
   const vol = activeEvent.shifts.reduce((sum, s) => sum + s.signedUp, 0);
   const cap = activeEvent.shifts.reduce((sum, s) => sum + s.capacity, 0);
 
@@ -471,6 +497,23 @@ export function EventDetail({
               </div>
             )}
           </Card>
+        </div>
+      )}
+
+      {/* Event chat */}
+      {activeEvent.chatEnabled && (
+        <div>
+          <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100 mb-3 flex items-center gap-2">
+            <MessageCircle className="w-5 h-5 text-primary-500" />
+            Event Chat
+          </h2>
+          <ChatWindow
+            roomId={chatRoomId}
+            token={chatToken}
+            roomName={activeEvent.title}
+            isArchived={chatArchived}
+            isAdmin
+          />
         </div>
       )}
 

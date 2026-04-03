@@ -615,6 +615,8 @@ function mapEvent(r) {
     participantCount: parseInt(r.participant_count ?? 0, 10),
     applicationCount: parseInt(r.application_count ?? 0, 10),
     locationId: r.location_id ?? null,
+    chatEnabled: r.chat_enabled ?? false,
+    chatArchiveHours: r.chat_archive_hours ?? 24,
   };
 }
 
@@ -701,6 +703,7 @@ const EVENT_UPDATABLE = [
   'spotsAvailable','maxVolunteers','status','visibility','tags','coverImage',
   'images','contactName','contactEmail','contactPhone','notes',
   'registrationDeadline','shifts','eligibility','needLead','leadTag','programId',
+  'chatEnabled','chatArchiveHours',
 ];
 const EVENT_COL_MAP = {
   title: 'title', description: 'description', category: 'category',
@@ -711,6 +714,7 @@ const EVENT_COL_MAP = {
   contactPhone: 'contact_phone', notes: 'notes',
   registrationDeadline: 'registration_deadline', shifts: 'shifts', eligibility: 'eligibility',
   needLead: 'need_lead', leadTag: 'lead_tag', programId: 'program_id',
+  chatEnabled: 'chat_enabled', chatArchiveHours: 'chat_archive_hours',
 };
 const EVENT_JSONB = new Set(['tags', 'images', 'shifts', 'eligibility']);
 
@@ -4833,6 +4837,7 @@ app.get('/api/portal/my-signups', requireAuth, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT a.id, a.event_id, a.shift_id, a.status, a.waitlist_position, a.created_at,
               e.title, e.start_date, e.end_date, e.location, e.category, e.description,
+              e.chat_enabled,
               CASE WHEN a.shift_id IS NOT NULL THEN
                 (SELECT s->>'name' FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) s WHERE s->>'id' = a.shift_id LIMIT 1)
               END AS shift_name,

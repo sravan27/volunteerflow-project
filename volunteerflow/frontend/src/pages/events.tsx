@@ -237,6 +237,8 @@ function mapApiEvent(v: ApiEvent): VolunteerEvent {
     recurrenceDays: v.recurrenceDays ?? [],
     recurrenceEndDate: v.recurrenceEndDate ?? null,
     recurrenceSeriesId: v.recurrenceSeriesId ?? null,
+    chatEnabled: v.chatEnabled ?? v.chat_enabled ?? false,
+    chatArchiveHours: v.chatArchiveHours ?? v.chat_archive_hours ?? 24,
   };
 }
 
@@ -271,6 +273,8 @@ function toApiEvent(ev: VolunteerEvent): Record<string, unknown> {
     recurrenceDays: ev.recurrenceDays ?? [],
     recurrenceEndDate: ev.recurrenceEndDate ?? null,
     recurrenceCount: ev.recurrenceCount,
+    chatEnabled: ev.chatEnabled ?? false,
+    chatArchiveHours: ev.chatArchiveHours ?? 24,
   };
 }
 

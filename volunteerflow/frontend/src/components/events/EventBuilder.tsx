@@ -22,6 +22,7 @@ import {
   Lock,
   Upload,
   AlertCircle,
+  MessageCircle,
 } from 'lucide-react';
 import {
   VolunteerEvent,
@@ -978,6 +979,43 @@ export function EventBuilder({
       </BuilderSection>
 
       {/* ── Section 6: Notes ───────────────────────────────────────────────── */}
+      <BuilderSection title="Event Chat" subtitle="Real-time chat for registered volunteers" icon={MessageCircle}>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-neutral-800 dark:text-neutral-200">Enable event chat</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              Let registered volunteers chat in real time during this event.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={editingEvent.chatEnabled ?? false}
+            onClick={() => updateField('chatEnabled', !(editingEvent.chatEnabled ?? false))}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 ${
+              editingEvent.chatEnabled ? 'bg-primary-500' : 'bg-neutral-200 dark:bg-neutral-600'
+            }`}
+          >
+            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${editingEvent.chatEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
+        </div>
+        {editingEvent.chatEnabled && (
+          <Field label="Auto-archive chat after event ends (hours)">
+            <input
+              type="number"
+              min={1}
+              max={720}
+              value={editingEvent.chatArchiveHours ?? 24}
+              onChange={(e) => updateField('chatArchiveHours', Math.max(1, parseInt(e.target.value) || 24))}
+              className={inputClass}
+            />
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+              Chat becomes read-only this many hours after the event ends.
+            </p>
+          </Field>
+        )}
+      </BuilderSection>
+
       <BuilderSection title="Internal Notes" subtitle="Private notes for organizers only" icon={Briefcase}>
         <Field label="Organizer Notes">
           <textarea
