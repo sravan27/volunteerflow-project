@@ -1341,6 +1341,47 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'chat_system',
+    description: 'Adds real-time chat: chat_rooms + chat_messages tables, chat_enabled on org_settings and events.',
+    up: async (client) => {
+      // ── Chat rooms (one per org for ORG type, one per event for EVENT type) ──
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS chat_rooms (
+          id         TEXT        PRIMARY KEY,
+          org_id     TEXT        NOT NULL,
+          type       TEXT        NOT NULL DEFAULT 'ORG',
+          event_id   TEXT,
+          is_active  BOOLEAN     NOT NULL DEFAULT TRUE,
+          archive_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_chat_rooms_org   ON chat_rooms(org_id)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_chat_rooms_event ON chat_rooms(event_id) WHERE event_id IS NOT NULL`);
+
+      // ── Chat messages ─────────────────────────────────────────────────────
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS chat_messages (
+          id          TEXT        PRIMARY KEY,
+          room_id     TEXT        NOT NULL REFERENCES chat_rooms(id) ON DELETE CASCADE,
+          sender_id   TEXT        NOT NULL,
+          sender_name TEXT        NOT NULL DEFAULT '',
+          sender_role TEXT        NOT NULL DEFAULT 'volunteer',
+          content     TEXT        NOT NULL,
+          deleted_at  TIMESTAMPTZ,
+          created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_chat_msgs_room ON chat_messages(room_id, created_at)`);
+
+      // ── New columns on existing tables ────────────────────────────────────
+      await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS chat_enabled       BOOLEAN NOT NULL DEFAULT FALSE`);
+      await client.query(`ALTER TABLE events       ADD COLUMN IF NOT EXISTS chat_enabled       BOOLEAN NOT NULL DEFAULT FALSE`);
+      await client.query(`ALTER TABLE events       ADD COLUMN IF NOT EXISTS chat_archive_hours INTEGER NOT NULL DEFAULT 24`);
+    },
+  },
 ];
 
 /**

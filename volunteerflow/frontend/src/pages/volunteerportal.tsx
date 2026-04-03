@@ -1,5 +1,8 @@
 ﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
+import dynamic from 'next/dynamic';
+
+const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: false });
 
 // ─── Portal API client (uses separate vp_token to avoid conflicts with staff auth) ──
 
@@ -533,7 +536,7 @@ function isLightColor(hex: string): boolean {
 
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 
-type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile';
+type Tab = 'home' | 'events' | 'myevents' | 'training' | 'waivers' | 'surveys' | 'profile' | 'chat';
 
 interface SwapRequest {
   id: string;
@@ -777,8 +780,8 @@ function SwapsTab({ signups, showToast, portalColors }: { signups: PortalSignup[
   );
 }
 
-function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: Tab; setTab: (t: Tab) => void; myCount: number; trainingCount: number; waiverCount: number }) {
-  const items: { id: Tab; emoji: string; label: string }[] = [
+function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount, chatEnabled }: { tab: Tab; setTab: (t: Tab) => void; myCount: number; trainingCount: number; waiverCount: number; chatEnabled?: boolean }) {
+  const baseItems: { id: Tab; emoji: string; label: string }[] = [
     { id: 'home',     emoji: '🏠', label: 'Home'      },
     { id: 'events',   emoji: '📅', label: 'Sign Up'   },
     { id: 'myevents', emoji: '✅', label: 'My Events' },
@@ -787,6 +790,9 @@ function BottomNav({ tab, setTab, myCount, trainingCount, waiverCount }: { tab: 
     { id: 'surveys',  emoji: '📝', label: 'Surveys'   },
     { id: 'profile',  emoji: '👤', label: 'Profile'   },
   ];
+  const items = chatEnabled
+    ? [...baseItems.slice(0, 5), { id: 'chat' as Tab, emoji: '💬', label: 'Chat' }, ...baseItems.slice(5)]
+    : baseItems;
   return (
     <div className="fixed bottom-0 left-0 right-0 h-16 bg-white dark:bg-neutral-900 border-t border-neutral-200 dark:border-neutral-700 flex items-stretch z-50 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
       {items.map(item => (
@@ -3529,6 +3535,13 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
   const [loading, setLoading] = useState(true);
   const [toast, setToast]     = useState<string | null>(null);
 
+  // ── Chat state ──────────────────────────────────────────────────────────────
+  const [chatEnabled,  setChatEnabled]  = useState(false);
+  const [chatRoomId,   setChatRoomId]   = useState<string | undefined>();
+  const [chatArchived, setChatArchived] = useState(false);
+  // volunteers use their vp_token directly for socket auth
+  const chatToken = typeof window !== 'undefined' ? sessionStorage.getItem('vp_token') : null;
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2800);
@@ -3549,6 +3562,17 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
       if (trainingResult.status === 'fulfilled') setCourses(trainingResult.value ?? []);
       if (waiverResult.status === 'fulfilled') setWaivers(waiverResult.value ?? []);
     }).finally(() => { if (!cancelled) setLoading(false); });
+
+    // Load org chat room (non-blocking — chat is optional)
+    portalApi.get<{ room: { id: string; is_active: boolean } }>('/portal/chat/org')
+      .then(r => {
+        if (cancelled) return;
+        setChatEnabled(true);
+        setChatRoomId(r?.room?.id);
+        setChatArchived(r?.room?.is_active === false);
+      })
+      .catch(() => { if (!cancelled) setChatEnabled(false); });
+
     return () => { cancelled = true; };
   }, []);
 
@@ -3648,8 +3672,16 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
         {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
         {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
+        {tab === 'chat'     && (
+          <ChatWindow
+            roomId={chatRoomId}
+            token={chatToken}
+            roomName="Community Chat"
+            isArchived={chatArchived}
+          />
+        )}
       </div>
-      <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} />
+      <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} chatEnabled={chatEnabled} />
       {showPoweredBy && (
         <div className="pb-20 pt-2 text-center text-[11px] text-neutral-400 dark:text-neutral-600">
           Powered by <span className="font-semibold">VolunteerFlow</span>

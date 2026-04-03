@@ -15,6 +15,7 @@ if (process.env.SENTRY_DSN) {
   });
 }
 
+const http         = require('http');
 const express      = require('express');
 const cors         = require('cors');
 const helmet       = require('helmet');
@@ -24,6 +25,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const crypto = require('crypto');
+const { Server: SocketIOServer } = require('socket.io');
 const { generateSecret, generateURI, verifySync } = require('./services/totp');
 const Stripe = require('stripe');
 const { createClient } = require('@supabase/supabase-js');
@@ -208,8 +210,17 @@ async function verifyPayPalSubscription(subscriptionId, expectedPlanId) {
   return sub;
 }
 
-const app = express();
-const PORT = process.env.PORT || 3001;
+const app        = express();
+const httpServer = http.createServer(app);
+const io         = new SocketIOServer(httpServer, {
+  cors: {
+    origin:      process.env.CORS_ORIGIN || 'http://localhost:3000',
+    credentials: true,
+  },
+  // Prefer WebSocket; fall back to long-polling only if needed
+  transports: ['websocket', 'polling'],
+});
+const PORT     = process.env.PORT || 3001;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 // Public-facing backend URL used to generate QR tracking redirect links.
@@ -327,6 +338,7 @@ const createApplicationsRouter = require('./routes/applications');
 const createFilesRouter        = require('./routes/files');
 const createBillingRouter      = require('./routes/billing');
 const createMessagesRouter     = require('./routes/messages');
+const { createChatRouter, createPortalChatRouter, setupChatSocket } = require('./routes/chat');
 
 
 function parseIntParam(value, fallback, min = 1, max = Infinity) {
@@ -804,6 +816,11 @@ app.get('/api', (_req, res) => {
 
 // ===== AUTH ROUTES (mounted via routes/auth.js) =====
 app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }));
+
+// ===== CHAT REST + SOCKET.IO =====
+app.use('/api/chat',        createChatRouter({ pool, requireAuth }));
+app.use('/api/portal/chat', createPortalChatRouter({ pool, requireAuth }));
+setupChatSocket(io, pool);
 
 // ===== PHASE 3: APPROVAL WORKFLOWS =====
 app.use('/api/approvals', createApprovalsRouter({ pool, requireAuth, requirePlan, requireOrgContext }));
@@ -5296,6 +5313,7 @@ app.get('/api/settings/features', requireAuth, async (req, res) => {
       healthCertsEnabled:          s.health_certs_enabled          === true,
       insuranceCertsEnabled:       s.insurance_certs_enabled       === true,
       hipaaModeEnabled:            s.hipaa_mode_enabled            === true,
+      chatEnabled:                 s.chat_enabled                  === true,
       orgId:                       req.orgId,
     }});
   } catch (err) {
@@ -5307,7 +5325,8 @@ app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) =>
   try {
     const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled, orientationTrackingEnabled,
             publicBoardEnabled, mapViewEnabled, embeddableWidgetEnabled,
-            incidentReportingEnabled, healthCertsEnabled, insuranceCertsEnabled, hipaaModeEnabled } = req.body;
+            incidentReportingEnabled, healthCertsEnabled, insuranceCertsEnabled, hipaaModeEnabled,
+            chatEnabled } = req.body;
     const s = await getOrgSettings(req.orgId);
     const nextSkills      = skillsMatchingEnabled      !== undefined ? skillsMatchingEnabled      === true : s.skills_matching_enabled      === true;
     const nextOnboarding  = onboardingWorkflowEnabled  !== undefined ? onboardingWorkflowEnabled  === true : s.onboarding_workflow_enabled  === true;
@@ -5320,11 +5339,12 @@ app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) =>
     const nextHealthCerts = healthCertsEnabled         !== undefined ? healthCertsEnabled         === true : s.health_certs_enabled         === true;
     const nextInsurance   = insuranceCertsEnabled      !== undefined ? insuranceCertsEnabled      === true : s.insurance_certs_enabled      === true;
     const nextHipaa       = hipaaModeEnabled           !== undefined ? hipaaModeEnabled           === true : s.hipaa_mode_enabled           === true;
+    const nextChat        = chatEnabled                !== undefined ? chatEnabled                === true : s.chat_enabled                === true;
     await pool.query(
       `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, orientation_tracking_enabled,
          public_board_enabled, map_view_enabled, embeddable_widget_enabled,
-         incident_reporting_enabled, health_certs_enabled, insurance_certs_enabled, hipaa_mode_enabled, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
+         incident_reporting_enabled, health_certs_enabled, insurance_certs_enabled, hipaa_mode_enabled, chat_enabled, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())
        ON CONFLICT (id) DO UPDATE SET
          skills_matching_enabled      = EXCLUDED.skills_matching_enabled,
          onboarding_workflow_enabled  = EXCLUDED.onboarding_workflow_enabled,
@@ -5337,14 +5357,15 @@ app.put('/api/settings/features', requireAuth, writeLimiter, async (req, res) =>
          health_certs_enabled         = EXCLUDED.health_certs_enabled,
          insurance_certs_enabled      = EXCLUDED.insurance_certs_enabled,
          hipaa_mode_enabled           = EXCLUDED.hipaa_mode_enabled,
+         chat_enabled                 = EXCLUDED.chat_enabled,
          updated_at                   = NOW()`,
-      [req.orgId, nextSkills, nextOnboarding, nextRefChecks, nextOrientation, nextPublicBoard, nextMapView, nextWidget, nextIncidents, nextHealthCerts, nextInsurance, nextHipaa]
+      [req.orgId, nextSkills, nextOnboarding, nextRefChecks, nextOrientation, nextPublicBoard, nextMapView, nextWidget, nextIncidents, nextHealthCerts, nextInsurance, nextHipaa, nextChat]
     );
     logAudit({ req, category: 'settings', verb: 'updated', resource: 'Features',
       detail: `features updated: incidents=${nextIncidents} healthCerts=${nextHealthCerts} insurance=${nextInsurance} hipaa=${nextHipaa}` });
     res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks, orientationTrackingEnabled: nextOrientation,
       publicBoardEnabled: nextPublicBoard, mapViewEnabled: nextMapView, embeddableWidgetEnabled: nextWidget,
-      incidentReportingEnabled: nextIncidents, healthCertsEnabled: nextHealthCerts, insuranceCertsEnabled: nextInsurance, hipaaModeEnabled: nextHipaa } });
+      incidentReportingEnabled: nextIncidents, healthCertsEnabled: nextHealthCerts, insuranceCertsEnabled: nextInsurance, hipaaModeEnabled: nextHipaa, chatEnabled: nextChat } });
   } catch (err) {
     res.status(500).json({ success: false, error: 'Internal server error' });
   }
@@ -10584,6 +10605,47 @@ async function processAutoReminders() {
   }
 }
 
+/**
+ * Archive expired event chat rooms.
+ * Runs hourly. Marks rooms as inactive (read-only) when archive_at has passed.
+ * Also auto-computes archive_at for EVENT rooms whose event has ended but no archive_at is set.
+ */
+async function processChatArchive() {
+  try {
+    // 1. Mark rooms whose archive_at has passed as inactive
+    await pool.query(`
+      UPDATE chat_rooms
+      SET    is_active = FALSE
+      WHERE  is_active = TRUE
+        AND  archive_at IS NOT NULL
+        AND  archive_at <= NOW()
+    `);
+
+    // 2. For EVENT rooms without archive_at, compute it from the event's end_date + chat_archive_hours
+    const { rows: pending } = await pool.query(`
+      SELECT cr.id, cr.event_id, e.end_date, e.chat_archive_hours
+      FROM   chat_rooms cr
+      JOIN   events e ON e.id = cr.event_id
+      WHERE  cr.type = 'EVENT'
+        AND  cr.is_active = TRUE
+        AND  cr.archive_at IS NULL
+        AND  e.end_date IS NOT NULL
+        AND  e.end_date <> ''
+        AND  e.end_date::timestamptz <= NOW()
+    `);
+    for (const row of pending) {
+      const hours     = row.chat_archive_hours ?? 24;
+      const archiveAt = new Date(new Date(row.end_date).getTime() + hours * 3600_000);
+      await pool.query(
+        `UPDATE chat_rooms SET archive_at = $1 WHERE id = $2`,
+        [archiveAt, row.id],
+      );
+    }
+  } catch (err) {
+    console.error('[ChatArchive] error:', err.message);
+  }
+}
+
 async function processScheduledReports() {
   try {
     const { rows: schedules } = await pool.query(
@@ -10971,7 +11033,7 @@ async function start() {
   // DB initialisation. Railway's health check will get 503 (DB not yet ready)
   // until the pool is up, then 200 — without this, connection-refused caused
   // health check failures when initDb() took longer than the retry window.
-  const server = app.listen(PORT, () => {
+  const server = httpServer.listen(PORT, () => {
     console.log(JSON.stringify({
       ts: new Date().toISOString(), level: 'info',
       msg: `VolunteerFlow API listening on port ${PORT}`, env: NODE_ENV,
@@ -11005,6 +11067,7 @@ async function start() {
       processAutoReminders();
       processScheduledMessages();
       processScheduledReports();
+      processChatArchive();
     }
     console.log(JSON.stringify({
       ts: new Date().toISOString(), level: 'info',

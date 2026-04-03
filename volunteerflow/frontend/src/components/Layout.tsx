@@ -1,13 +1,17 @@
 ﻿'use client';
 
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/router';
+import dynamic from 'next/dynamic';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import IdleWarningModal from '@/components/IdleWarningModal';
 import { usePlan } from '@/context/usePlan';
 import type { PlanId, PlanFeatures } from '@/lib/pricing.config';
+import { MessageCircle, X } from 'lucide-react';
+
+const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: false });
 
 interface LayoutProps {
   children: ReactNode;
@@ -17,9 +21,15 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api'
 
 export default function Layout({ children }: LayoutProps) {
   const router = useRouter();
-  // 'checking' avoids the blank-flash while we verify auth
   const [authState, setAuthState] = useState<'checking' | 'authed' | 'redirecting'>('checking');
   const { planReady, _loadFromServer } = usePlan();
+
+  // ── Org chat state ──────────────────────────────────────────────────────────
+  const [chatOpen,    setChatOpen]    = useState(false);
+  const [chatRoomId,  setChatRoomId]  = useState<string | undefined>();
+  const [chatToken,   setChatToken]   = useState<string | null>(null);
+  const [chatEnabled, setChatEnabled] = useState(false);
+  const [chatArchived, setChatArchived] = useState(false);
 
   const isAuthed = authState === 'authed';
 
@@ -88,8 +98,36 @@ export default function Layout({ children }: LayoutProps) {
       });
   }, [router]);
 
+  // Load org chat room + WS token when authed
+  const loadOrgChat = useCallback(async () => {
+    try {
+      const settingsRes = await fetch(`${API_BASE}/settings/features`, { credentials: 'include' });
+      if (!settingsRes.ok) return;
+      const settingsJson = await settingsRes.json();
+      const enabled = settingsJson?.data?.chatEnabled === true;
+      setChatEnabled(enabled);
+      if (!enabled) return;
+
+      const [roomRes, tokenRes] = await Promise.all([
+        fetch(`${API_BASE}/chat/org`, { credentials: 'include' }),
+        fetch(`${API_BASE}/chat/token`, { credentials: 'include' }),
+      ]);
+      if (roomRes.ok && tokenRes.ok) {
+        const roomJson  = await roomRes.json();
+        const tokenJson = await tokenRes.json();
+        setChatRoomId(roomJson?.data?.room?.id);
+        setChatArchived(roomJson?.data?.room?.is_active === false);
+        setChatToken(tokenJson?.data?.token ?? null);
+      }
+    } catch { /* non-fatal */ }
+  }, []);
+
   // Fetch the org's billing plan as soon as auth is confirmed.
   // Runs whenever authState flips to 'authed' and the plan hasn't been loaded yet.
+  useEffect(() => {
+    if (authState === 'authed') loadOrgChat();
+  }, [authState, loadOrgChat]);
+
   useEffect(() => {
     if (authState !== 'authed' || planReady) return;
     fetch(`${API_BASE}/billing/plan`, { credentials: 'include' })
@@ -132,6 +170,33 @@ export default function Layout({ children }: LayoutProps) {
           {children}
         </main>
       </div>
+
+      {/* ── Floating org chat ─────────────────────────────────────────────── */}
+      {chatEnabled && (
+        <>
+          {/* Expand/collapse button */}
+          <button
+            onClick={() => setChatOpen((o) => !o)}
+            title="Organization Chat"
+            className="fixed bottom-6 right-6 z-50 w-12 h-12 flex items-center justify-center rounded-full bg-primary-600 hover:bg-primary-700 text-white shadow-lg transition-all"
+          >
+            {chatOpen ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
+          </button>
+
+          {/* Chat panel */}
+          {chatOpen && (
+            <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 shadow-2xl rounded-xl overflow-hidden">
+              <ChatWindow
+                roomId={chatRoomId}
+                token={chatToken}
+                roomName="Organization Chat"
+                isArchived={chatArchived}
+                isAdmin
+              />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

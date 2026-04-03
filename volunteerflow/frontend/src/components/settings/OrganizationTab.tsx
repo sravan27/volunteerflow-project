@@ -3,7 +3,7 @@ import {
   Globe, Mail, Upload, X, Check, AlertTriangle,
   Users, CheckCircle2, AlarmCheck, MapPin, Code,
   FileCheck2, Shield, Lock, Zap, Copy, ExternalLink,
-  Plus, Trash2, Target,
+  Plus, Trash2, Target, MessageCircle,
 } from 'lucide-react';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
@@ -52,6 +52,7 @@ export default function OrganizationTab() {
     healthCertsEnabled: false,
     insuranceCertsEnabled: false,
     hipaaModeEnabled: false,
+    chatEnabled: false,
   });
   const setFlag = (key: keyof typeof features, val: boolean) =>
     setFeatures((f) => ({ ...f, [key]: val }));
@@ -61,6 +62,7 @@ export default function OrganizationTab() {
     orientationTrackingEnabled, publicBoardEnabled, mapViewEnabled,
     embeddableWidgetEnabled, incidentReportingEnabled,
     healthCertsEnabled, insuranceCertsEnabled, hipaaModeEnabled,
+    chatEnabled,
   } = features;
   const [showHipaaConfirm, setShowHipaaConfirm] = useState(false);
   const [orgId, setOrgId] = useState('');
@@ -142,6 +144,7 @@ export default function OrganizationTab() {
           healthCertsEnabled:       fd.healthCertsEnabled       === true,
           insuranceCertsEnabled:    fd.insuranceCertsEnabled    === true,
           hipaaModeEnabled:         fd.hipaaModeEnabled         === true,
+          chatEnabled:              fd.chatEnabled              === true,
         });
         if (fd.orgId) setOrgId(fd.orgId);
         // Fire all conditional sub-fetches in parallel rather than sequentially
@@ -374,6 +377,15 @@ export default function OrganizationTab() {
     try {
       await api.put('/settings/features', { hipaaModeEnabled: next });
     } catch { setFlag('hipaaModeEnabled', !next); } finally { setSavingFeatures(false); }
+  };
+
+  const handleToggleChat = async () => {
+    const next = !chatEnabled;
+    setFlag('chatEnabled', next);
+    setSavingFeatures(true);
+    try {
+      await api.put('/settings/features', { chatEnabled: next });
+    } catch { setFlag('chatEnabled', !next); } finally { setSavingFeatures(false); }
   };
 
   const handleAddOnboardingTask = async () => {
@@ -685,6 +697,20 @@ export default function OrganizationTab() {
               </div>
             </div>
             <Toggle checked={insuranceCertsEnabled} onChange={handleToggleInsuranceCerts} />
+          </div>
+          <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <MessageCircle className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Organization Chat</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                  Enable real-time chat between all volunteers and staff in a shared channel. Shows as a floating widget in the dashboard and as a tab in the volunteer portal.
+                </p>
+              </div>
+            </div>
+            <Toggle checked={chatEnabled} onChange={handleToggleChat} />
           </div>
           <div className="border-t border-neutral-100 dark:border-neutral-700 pt-4 flex items-center justify-between gap-4">
             <div className="flex items-start gap-3">
