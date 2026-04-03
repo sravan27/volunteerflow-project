@@ -4512,7 +4512,10 @@ app.post('/api/portal/login', loginLimiter, async (req, res) => {
     );
     const vol = rows[0];
     if (!vol) return res.status(401).json({ success: false, error: 'Invalid email or password' });
-    if (!vol.password_hash) return res.status(401).json({ success: false, error: 'no_password' });
+    // Treat missing, null-string, or non-bcrypt hash as "no password set"
+    if (!vol.password_hash || !String(vol.password_hash).startsWith('$2')) {
+      return res.status(401).json({ success: false, error: 'no_password' });
+    }
 
     // Account lockout check
     if (vol.locked_until && new Date(vol.locked_until) > new Date()) {

@@ -213,7 +213,7 @@ export default function CreateAccountPage() {
       }
 
       setDone(true);
-      setTimeout(() => router.push('/volunteerportal'), 1800);
+      setTimeout(() => router.push('/volunteerportal').catch(() => {}), 1800);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Activation failed. Please try again.');
     } finally {
