@@ -20,9 +20,6 @@ import {
   X,
   ChevronRight,
   Copy,
-  Users,
-  UserCheck,
-  Briefcase,
   Megaphone,
   Pin,
   Trash2,
@@ -30,11 +27,16 @@ import {
   Pencil,
   Calendar,
   SlidersHorizontal,
+  Monitor,
+  Clock,
+  LogIn,
+  LogOut,
+  ArrowLeftRight,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type PortalTab = 'themes' | 'settings' | 'custom' | 'preview' | 'announcements';
+type PortalTab = 'themes' | 'settings' | 'custom' | 'preview' | 'announcements' | 'kiosk';
 
 interface Announcement {
   id: string;
@@ -45,13 +47,6 @@ interface Announcement {
   createdBy: string;
   createdAt: string;
 }
-type PortalType = 'volunteer' | 'member' | 'employee';
-
-const PORTAL_TYPES: { id: PortalType; label: string; icon: React.ComponentType<{ className?: string }>; orgLabel: string; heroHeading: string; heroSubtext: string }[] = [
-  { id: 'volunteer', label: 'Volunteer Portal', icon: Users,     orgLabel: 'Volunteer Portal', heroHeading: 'Make a Difference Today',        heroSubtext: 'Browse open volunteer opportunities and sign up in minutes.' },
-  { id: 'member',    label: 'Member Portal',    icon: UserCheck, orgLabel: 'Member Portal',    heroHeading: 'Welcome Back, Member',           heroSubtext: 'View your membership, upcoming events, and renewal status.' },
-  { id: 'employee',  label: 'Employee Portal',  icon: Briefcase, orgLabel: 'Employee Portal',  heroHeading: 'Your Workplace Hub',             heroSubtext: 'Check your schedule, submit timesheets, and stay connected.' },
-];
 
 interface Theme {
   id: string;
@@ -614,12 +609,34 @@ type PortalSettings = {
   useCustom: boolean;
   showVolunteerCount: boolean;
   welcomeMessage: string;
+  portalName: string;
 };
 
-const DEFAULT_SETTINGS: Record<PortalType, PortalSettings> = {
-  volunteer: { selectedThemeId: 'default',   customHtml: DEFAULT_CUSTOM_HTML, useCustom: false, showVolunteerCount: true, welcomeMessage: '' },
-  member:    { selectedThemeId: 'ocean',      customHtml: DEFAULT_CUSTOM_HTML, useCustom: false, showVolunteerCount: true, welcomeMessage: '' },
-  employee:  { selectedThemeId: 'dark_pro',   customHtml: DEFAULT_CUSTOM_HTML, useCustom: false, showVolunteerCount: true, welcomeMessage: '' },
+type KioskMode = 'both' | 'checkin' | 'checkout';
+
+type KioskSettings = {
+  themeId: string;
+  heading: string;
+  subtext: string;
+  mode: KioskMode;
+  timeoutSeconds: number;
+};
+
+const DEFAULT_SETTINGS: PortalSettings = {
+  selectedThemeId: 'default',
+  customHtml: DEFAULT_CUSTOM_HTML,
+  useCustom: false,
+  showVolunteerCount: true,
+  welcomeMessage: '',
+  portalName: '',
+};
+
+const DEFAULT_KIOSK: KioskSettings = {
+  themeId: 'default',
+  heading: 'Welcome!',
+  subtext: 'Touch to sign in for your shift.',
+  mode: 'both',
+  timeoutSeconds: 30,
 };
 
 const COLOR_PRESETS = [
@@ -631,9 +648,10 @@ const COLOR_PRESETS = [
 
 export default function PortalDesignerPage() {
   const [activeTab, setActiveTab] = useState<PortalTab>('themes');
-  const [portalType, setPortalType] = useState<PortalType>('volunteer');
-  const [settings, setSettings] = useState<Record<PortalType, PortalSettings>>(DEFAULT_SETTINGS);
-  const loadedRef = useRef<Set<PortalType>>(new Set());
+  const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
+  const [kiosk, setKiosk] = useState<KioskSettings>(DEFAULT_KIOSK);
+  const [kioskSaving, setKioskSaving] = useState(false);
+  const loadedRef = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -671,30 +689,28 @@ export default function PortalDesignerPage() {
       .catch(() => { /* keep THEMES fallback */ });
   }, []);
 
-  // Load settings for a portal type the first time it's viewed
-  const loadPortalType = useCallback(async (type: PortalType) => {
-    if (loadedRef.current.has(type)) return;
-    loadedRef.current.add(type);
+  // Load portal settings once on mount
+  const loadSettings = useCallback(async () => {
+    if (loadedRef.current) return;
+    loadedRef.current = true;
     try {
-      const data = await api.get<{ themeId: string; customHtml: string; useCustom: boolean; showVolunteerCount: boolean; welcomeMessage: string }>(
-        `/portal/settings/${type}`
+      const data = await api.get<{ themeId: string; customHtml: string; useCustom: boolean; showVolunteerCount: boolean; welcomeMessage: string; portalName: string }>(
+        `/portal/settings`
       );
-      setSettings(prev => ({
-        ...prev,
-        [type]: {
-          selectedThemeId:    data.themeId || DEFAULT_SETTINGS[type].selectedThemeId,
-          customHtml:         data.customHtml || DEFAULT_CUSTOM_HTML,
-          useCustom:          data.useCustom,
-          showVolunteerCount: data.showVolunteerCount !== false,
-          welcomeMessage:     data.welcomeMessage || '',
-        },
-      }));
+      setSettings({
+        selectedThemeId:    data.themeId || DEFAULT_SETTINGS.selectedThemeId,
+        customHtml:         data.customHtml || DEFAULT_CUSTOM_HTML,
+        useCustom:          data.useCustom,
+        showVolunteerCount: data.showVolunteerCount !== false,
+        welcomeMessage:     data.welcomeMessage || '',
+        portalName:         data.portalName || '',
+      });
     } catch {
       // keep defaults on error
     }
   }, []);
 
-  useEffect(() => { loadPortalType(portalType); }, [portalType]);
+  useEffect(() => { loadSettings(); }, [loadSettings]);
 
   // Load announcements when tab first opened
   useEffect(() => {
@@ -745,53 +761,66 @@ export default function PortalDesignerPage() {
     }
   }
 
-  const cur = settings[portalType];
-  const portalMeta = PORTAL_TYPES.find(p => p.id === portalType)!;
-  const selectedThemeId    = cur.selectedThemeId;
-  const customHtml         = cur.customHtml;
-  const useCustom          = cur.useCustom;
-  const showVolunteerCount = cur.showVolunteerCount;
-  const welcomeMessage     = cur.welcomeMessage;
+  const selectedThemeId    = settings.selectedThemeId;
+  const customHtml         = settings.customHtml;
+  const useCustom          = settings.useCustom;
+  const showVolunteerCount = settings.showVolunteerCount;
+  const welcomeMessage     = settings.welcomeMessage;
+  const portalName         = settings.portalName;
 
   function updateSettings(patch: Partial<PortalSettings>) {
-    setSettings(prev => ({ ...prev, [portalType]: { ...prev[portalType], ...patch } }));
+    setSettings(prev => ({ ...prev, ...patch }));
   }
   const setSelectedThemeId    = (id: string) => updateSettings({ selectedThemeId: id });
   const setCustomHtml         = (html: string) => updateSettings({ customHtml: html });
   const setUseCustom          = (v: boolean | ((p: boolean) => boolean)) =>
-    updateSettings({ useCustom: typeof v === 'function' ? v(cur.useCustom) : v });
+    updateSettings({ useCustom: typeof v === 'function' ? v(settings.useCustom) : v });
   const setShowVolunteerCount = (v: boolean) => updateSettings({ showVolunteerCount: v });
   const setWelcomeMessage     = (v: string)  => updateSettings({ welcomeMessage: v });
+  const setPortalName         = (v: string)  => updateSettings({ portalName: v });
 
   const selectedTheme = themes.find(t => t.id === selectedThemeId) ?? themes[0] ?? THEMES[0];
 
+  const DEFAULT_HERO_HEADING = 'Make a Difference Today';
+  const DEFAULT_HERO_SUBTEXT = 'Browse open volunteer opportunities and sign up in minutes.';
+
   const previewHtml = useCustom
     ? customHtml
-        .replace(/\{\{org_name\}\}/g, orgName)
-        .replace(/\{\{hero_heading\}\}/g, welcomeMessage.trim() || portalMeta.heroHeading)
-        .replace(/\{\{hero_subtext\}\}/g, portalMeta.heroSubtext)
+        .replace(/\{\{org_name\}\}/g, portalName || orgName)
+        .replace(/\{\{hero_heading\}\}/g, welcomeMessage.trim() || DEFAULT_HERO_HEADING)
+        .replace(/\{\{hero_subtext\}\}/g, DEFAULT_HERO_SUBTEXT)
         .replace(/\{\{event_count\}\}/g, '3')
         .replace(/\{\{portal_url\}\}/g, `${typeof window !== 'undefined' ? window.location.origin : ''}/volunteerportal`)
-    : buildThemeHTML(selectedTheme, orgName, { welcomeMessage, showVolunteerCount });
+    : buildThemeHTML(selectedTheme, portalName || orgName, { welcomeMessage, showVolunteerCount });
 
   async function handleSave() {
     setSaving(true);
     try {
-      await api.put(`/portal/settings/${portalType}`, {
+      await api.put(`/portal/settings`, {
         themeId: selectedThemeId,
         customHtml,
         useCustom,
         showVolunteerCount,
         welcomeMessage,
+        portalName,
       });
-      toast.success(useCustom
-        ? `${portalMeta.label} custom design published!`
-        : `"${selectedTheme.name}" theme published to ${portalMeta.label}`
-      );
+      toast.success(useCustom ? 'Custom design published!' : `"${selectedTheme.name}" theme published`);
     } catch {
       toast.error('Failed to save portal settings');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleKioskSave() {
+    setKioskSaving(true);
+    try {
+      await api.put(`/portal/settings/kiosk`, kiosk);
+      toast.success('Kiosk settings saved');
+    } catch {
+      toast.error('Failed to save kiosk settings');
+    } finally {
+      setKioskSaving(false);
     }
   }
 
@@ -823,6 +852,7 @@ export default function PortalDesignerPage() {
     { id: 'custom',        label: 'Custom HTML',   icon: Code2 },
     { id: 'preview',       label: 'Preview',       icon: Eye },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
+    { id: 'kiosk',         label: 'Kiosk Portal',  icon: Monitor },
   ];
 
   return (
@@ -837,7 +867,7 @@ export default function PortalDesignerPage() {
               <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Portal Designer</h1>
             </div>
             <p className="text-sm text-neutral-500 dark:text-neutral-400">
-              Choose a theme or write custom HTML for your public volunteer portal.
+              Customize your public portal — one portal, your branding, your group name.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -857,24 +887,6 @@ export default function PortalDesignerPage() {
               }
             </Button>
           </div>
-        </div>
-
-        {/* Portal type selector */}
-        <div className="flex gap-2 flex-wrap">
-          {PORTAL_TYPES.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => setPortalType(id)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border-2 transition-colors ${
-                portalType === id
-                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
-                  : 'border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600 hover:bg-neutral-50 dark:hover:bg-neutral-800'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {label}
-            </button>
-          ))}
         </div>
 
         {/* Active mode badge */}
@@ -1104,6 +1116,29 @@ export default function PortalDesignerPage() {
         {/* ── SETTINGS TAB ─────────────────────────────────────────────────── */}
         {activeTab === 'settings' && (
           <div className="max-w-2xl space-y-6">
+
+            {/* Portal name */}
+            <Card className="p-5">
+              <label className="block text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-1">
+                Portal name
+              </label>
+              <p className="text-xs text-neutral-400 mb-3">
+                The name shown at the top of the portal — e.g. "Volunteer Hub", "Member Center", "Staff Portal". Leave blank to show your organization name.
+              </p>
+              <input
+                type="text"
+                value={portalName}
+                onChange={e => setPortalName(e.target.value)}
+                placeholder={orgName || 'e.g. Volunteer Hub'}
+                className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+              {portalName.trim() && (
+                <p className="text-xs text-neutral-400 mt-2">
+                  Shown as: <span className="font-medium text-neutral-700 dark:text-neutral-300">"{portalName.trim()}"</span>
+                </p>
+              )}
+            </Card>
+
             {/* Color theme presets */}
             <Card className="p-5">
               <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-1">Color Theme</p>
@@ -1163,7 +1198,7 @@ export default function PortalDesignerPage() {
                 type="text"
                 value={welcomeMessage}
                 onChange={e => setWelcomeMessage(e.target.value)}
-                placeholder={portalMeta.heroHeading}
+                placeholder={DEFAULT_HERO_HEADING}
                 className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
               {welcomeMessage.trim() && (
@@ -1172,6 +1207,181 @@ export default function PortalDesignerPage() {
                 </p>
               )}
             </Card>
+          </div>
+        )}
+
+        {/* ── KIOSK TAB ────────────────────────────────────────────────────── */}
+        {activeTab === 'kiosk' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Settings column */}
+            <div className="space-y-5">
+              <Card className="p-5 space-y-4">
+                <div>
+                  <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-0.5">Kiosk Portal</p>
+                  <p className="text-xs text-neutral-400">Design the self-service check-in screen displayed on a shared tablet or kiosk device at your events.</p>
+                </div>
+
+                {/* Heading */}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">Heading</label>
+                  <input
+                    type="text"
+                    value={kiosk.heading}
+                    onChange={e => setKiosk(k => ({ ...k, heading: e.target.value }))}
+                    placeholder="Welcome!"
+                    className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+
+                {/* Subtext */}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">Subtext</label>
+                  <input
+                    type="text"
+                    value={kiosk.subtext}
+                    onChange={e => setKiosk(k => ({ ...k, subtext: e.target.value }))}
+                    placeholder="Touch to sign in for your shift."
+                    className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+
+                {/* Mode */}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2">Check-in mode</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      { id: 'both',     label: 'Check in & out', icon: ArrowLeftRight },
+                      { id: 'checkin',  label: 'Check in only',  icon: LogIn },
+                      { id: 'checkout', label: 'Check out only', icon: LogOut },
+                    ] as const).map(({ id, label, icon: Icon }) => (
+                      <button
+                        key={id}
+                        onClick={() => setKiosk(k => ({ ...k, mode: id }))}
+                        className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 text-xs font-medium transition-all ${
+                          kiosk.mode === id
+                            ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                            : 'border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Theme */}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2">Theme</label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {COLOR_PRESETS.map(preset => (
+                      <button
+                        key={preset.id}
+                        onClick={() => setKiosk(k => ({ ...k, themeId: preset.themeId }))}
+                        className={`flex flex-col items-center gap-1.5 p-2.5 rounded-xl border-2 transition-all ${
+                          kiosk.themeId === preset.themeId
+                            ? 'border-primary-500 ring-2 ring-primary-200 dark:ring-primary-900'
+                            : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600'
+                        }`}
+                      >
+                        <span className="w-6 h-6 rounded-full border border-black/10" style={{ background: preset.swatch }} />
+                        <span className="text-[10px] font-medium text-neutral-600 dark:text-neutral-400 text-center leading-tight">{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Auto-reset timeout */}
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
+                    Auto-reset after inactivity
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <Clock className="w-4 h-4 text-neutral-400 shrink-0" />
+                    <input
+                      type="range"
+                      min={10}
+                      max={120}
+                      step={5}
+                      value={kiosk.timeoutSeconds}
+                      onChange={e => setKiosk(k => ({ ...k, timeoutSeconds: Number(e.target.value) }))}
+                      className="flex-1 accent-primary-600"
+                    />
+                    <span className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 w-16 text-right">
+                      {kiosk.timeoutSeconds}s
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-400 mt-1">Returns to the welcome screen after {kiosk.timeoutSeconds} seconds with no interaction.</p>
+                </div>
+              </Card>
+
+              <Button onClick={handleKioskSave} disabled={kioskSaving} className="w-full flex items-center justify-center gap-2">
+                {kioskSaving
+                  ? <><div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Saving…</>
+                  : <><Save className="w-4 h-4" />Save Kiosk Settings</>
+                }
+              </Button>
+            </div>
+
+            {/* Preview column */}
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">Preview</p>
+              <div
+                className="rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-700 aspect-[9/16] max-h-[600px] flex flex-col items-center justify-center relative"
+                style={{ background: themes.find(t => t.id === kiosk.themeId)?.colors.bg ?? '#f8fafc' }}
+              >
+                {/* Kiosk mock header */}
+                <div
+                  className="absolute top-0 left-0 right-0 h-16 flex items-center px-6"
+                  style={{ background: themes.find(t => t.id === kiosk.themeId)?.colors.header ?? '#2563eb' }}
+                >
+                  <span className="text-white font-bold text-lg">{portalName || orgName || 'Your Organization'}</span>
+                </div>
+
+                {/* Kiosk welcome content */}
+                <div className="flex flex-col items-center gap-4 px-8 text-center mt-10">
+                  <div
+                    className="w-24 h-24 rounded-full flex items-center justify-center"
+                    style={{ background: `${themes.find(t => t.id === kiosk.themeId)?.colors.accent ?? '#2563eb'}20` }}
+                  >
+                    {kiosk.mode === 'checkin' ? (
+                      <LogIn className="w-10 h-10" style={{ color: themes.find(t => t.id === kiosk.themeId)?.colors.accent ?? '#2563eb' }} />
+                    ) : kiosk.mode === 'checkout' ? (
+                      <LogOut className="w-10 h-10" style={{ color: themes.find(t => t.id === kiosk.themeId)?.colors.accent ?? '#2563eb' }} />
+                    ) : (
+                      <ArrowLeftRight className="w-10 h-10" style={{ color: themes.find(t => t.id === kiosk.themeId)?.colors.accent ?? '#2563eb' }} />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold" style={{ color: themes.find(t => t.id === kiosk.themeId)?.colors.text ?? '#1e293b' }}>
+                      {kiosk.heading || 'Welcome!'}
+                    </p>
+                    <p className="text-sm mt-1" style={{ color: themes.find(t => t.id === kiosk.themeId)?.colors.subtext ?? '#64748b' }}>
+                      {kiosk.subtext || 'Touch to sign in for your shift.'}
+                    </p>
+                  </div>
+                  <button
+                    className="mt-2 px-8 py-3 rounded-xl text-sm font-bold shadow"
+                    style={{ background: themes.find(t => t.id === kiosk.themeId)?.colors.accent ?? '#2563eb', color: '#fff' }}
+                  >
+                    {kiosk.mode === 'checkout' ? 'Check Out' : 'Check In'}
+                  </button>
+                  {kiosk.mode === 'both' && (
+                    <button
+                      className="px-8 py-2.5 rounded-xl text-sm font-semibold border"
+                      style={{ borderColor: themes.find(t => t.id === kiosk.themeId)?.colors.border ?? '#e2e8f0', color: themes.find(t => t.id === kiosk.themeId)?.colors.text ?? '#1e293b' }}
+                    >
+                      Check Out
+                    </button>
+                  )}
+                </div>
+
+                {/* Reset timer indicator */}
+                <p className="absolute bottom-4 text-xs opacity-40" style={{ color: themes.find(t => t.id === kiosk.themeId)?.colors.subtext ?? '#64748b' }}>
+                  Resets after {kiosk.timeoutSeconds}s inactivity
+                </p>
+              </div>
+            </div>
           </div>
         )}
 

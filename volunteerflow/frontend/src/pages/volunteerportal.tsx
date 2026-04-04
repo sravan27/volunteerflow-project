@@ -363,7 +363,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
       <div className="relative z-10">
         <div className="inline-flex items-center gap-2 mb-6 px-3 py-1.5 rounded-full border border-white/15 bg-white/10 text-white/70 text-xs font-semibold uppercase tracking-wider">
           <div className="w-1.5 h-1.5 rounded-full bg-primary-400" />
-          Volunteer Portal
+          {portalName || 'Volunteer Portal'}
         </div>
         <h1 className="text-4xl font-bold text-white leading-tight mb-4">
           Make a <span className="text-primary-400 italic">real</span> difference<br />in your community.
@@ -496,26 +496,15 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
 
 // ─── Top Bar ──────────────────────────────────────────────────────────────────
 
-function TopBar({ profile, onLogout, portalColors }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors }) {
+function TopBar({ profile, onLogout, portalColors, portalName }: { profile: VolunteerProfile; onLogout: () => void; portalColors: PortalColors; portalName: string }) {
   const isLight = isLightColor(portalColors.header);
   const textCls = isLight ? 'text-neutral-800' : 'text-white';
   const mutedCls = isLight ? 'text-neutral-500' : 'text-white/60';
-  const badgeCls = isLight
-    ? 'bg-black/10 border-black/10 text-neutral-700'
-    : 'bg-white/15 border-white/10 text-white/80';
   const avatarBg = isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.2)';
   return (
     <div className="h-14 flex items-center px-4 gap-3 sticky top-0 z-50" style={{ backgroundColor: portalColors.header }}>
-      <div className="flex items-center mr-auto">
-        <img
-          src="/vf-logo-full.png"
-          alt="VolunteerFlow"
-          className="h-6 w-auto"
-          style={{ filter: isLight ? 'none' : 'brightness(0) invert(1)' }}
-        />
-      </div>
-      <span className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border ${badgeCls}`}>
-        Volunteer
+      <span className={`text-sm font-bold mr-auto truncate ${textCls}`}>
+        {portalName || 'Volunteer Portal'}
       </span>
       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs border-2 ${textCls}`} style={{ backgroundColor: avatarBg, borderColor: isLight ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.3)' }}>
         {getInitials(profile.name)}
@@ -3735,7 +3724,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: portalColors.bg }}>
-      <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} />
+      <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} portalName={portalName} />
 
       {/* Chat tab gets full-height treatment — no side padding or max-width */}
       {tab === 'chat' ? (
@@ -3828,7 +3817,7 @@ export default function VolunteerPortal() {
         })
         .catch(() => {});
     } else {
-      fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store' })
+      fetch(`${BASE_URL}/portal/settings`, { cache: 'no-store' })
         .then(r => r.json())
         .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean; useCustom?: boolean; customHtml?: string; publicProfilesEnabled?: boolean }) => {
           const name = settings.portalName || '';
