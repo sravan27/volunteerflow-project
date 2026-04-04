@@ -848,6 +848,7 @@ app.use('/api/applications', createApplicationsRouter({ pool, requireAuth, requi
 app.use('/api',              createFilesRouter({ pool, requireAuth, requirePlan, upload, supabase, SUPABASE_BUCKET, storageEnabled }));
 app.use('/api/dashboard',    createDashboardRouter({ pool, requireAuth }));
 app.use('/api/messages',     createMessagesRouter({ pool, requireAuth, requirePlan, writeLimiter, dispatchBulk, buildFrom, sendEmail, getOrgSettings, logVolunteerMessages, fireWebhooks, fireChatNotifications, seedOrgMessageTemplates, seedJobNotifRulesForOrg }));
+app.use('/api/tickets',      require('./routes/tickets')({ pool, requireAuth }));
 
 app.post('/api/feedback', requireAuth, async (req, res) => {
   try {

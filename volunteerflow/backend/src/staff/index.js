@@ -12,5 +12,6 @@ module.exports = function createStaffRouter(pool) {
   router.use('/roles', require('./roles')(pool));
   router.use('/help', require('./help')(pool));
   router.use('/settings', require('./settings')(pool));
+  router.use('/tickets',  require('./tickets')(pool));
   return router;
 };

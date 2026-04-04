@@ -6,13 +6,15 @@ import { useStaffAuth } from '../../context/StaffAuthContext';
 import { PERMISSIONS } from '../../lib/staffPermissions';
 
 const NAV_ITEMS = [
-  { href: '/staff', label: 'Home', icon: '🏠' },
-  { href: '/staff/orgs', label: 'Organizations', icon: '🏢' },
-  { href: '/staff/audit', label: 'Audit Log', icon: '📋' },
-  { href: '/staff/feedback', label: 'Feedback', icon: '💬' },
-  { href: '/staff/employees', label: 'Employees', icon: '👥' },
-  { href: '/staff/roles', label: 'Roles', icon: '🔑' },
-  { href: '/staff/help', label: 'Documentation', icon: '📖' },
+  { href: '/staff',                label: 'Home',           icon: '🏠',  perm: null },
+  { href: '/staff/orgs',           label: 'Organizations',  icon: '🏢',  perm: PERMISSIONS.ORGS_VIEW },
+  { href: '/staff/tickets',        label: 'Support Tickets',icon: '🎫',  perm: PERMISSIONS.TICKETS_VIEW },
+  { href: '/staff/subscriptions',  label: 'Subscriptions',  icon: '💳',  perm: PERMISSIONS.ORGS_MANAGE_TRIAL },
+  { href: '/staff/audit',          label: 'Audit Log',      icon: '📋',  perm: PERMISSIONS.AUDIT_VIEW_ORG },
+  { href: '/staff/feedback',       label: 'Feedback',       icon: '💬',  perm: null },
+  { href: '/staff/employees',      label: 'Employees',      icon: '👥',  perm: PERMISSIONS.EMPLOYEES_VIEW },
+  { href: '/staff/roles',          label: 'Roles',          icon: '🔑',  perm: PERMISSIONS.ROLES_VIEW },
+  { href: '/staff/help',           label: 'Documentation',  icon: '📖',  perm: null },
 ];
 
 export function StaffSidebar() {
@@ -25,7 +27,7 @@ export function StaffSidebar() {
         <span className="text-amber-400 font-bold text-sm tracking-wide uppercase">Staff Portal</span>
       </div>
       <ul className="flex-1 py-3 space-y-1 px-2">
-        {NAV_ITEMS.map(item => {
+        {NAV_ITEMS.filter(item => !item.perm || permissions.includes(item.perm)).map(item => {
           const isActive = item.href === '/staff'
             ? router.pathname === '/staff'
             : router.pathname === item.href || router.pathname.startsWith(item.href + '/');

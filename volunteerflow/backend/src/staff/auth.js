@@ -24,7 +24,7 @@ module.exports = function staffAuthRouter(pool) {
 
     const result = await pool.query(`
       SELECT su.id, su.email, su.full_name, su.role_id, su.is_active,
-             su.password_hash, sr.permissions
+             su.password_hash, su.is_system_owner, sr.permissions
       FROM staff_users su
       JOIN staff_roles sr ON sr.id = su.role_id
       WHERE su.email = $1
@@ -50,9 +50,17 @@ module.exports = function staffAuthRouter(pool) {
     pool.query('UPDATE staff_users SET last_login = NOW() WHERE id = $1', [user.id]).catch(() => {});
 
     const STAFF_JWT_SECRET = process.env.STAFF_JWT_SECRET;
+    // System owner gets all permissions implicitly; flag is embedded in JWT
+    // so downstream middleware can bypass per-perm checks efficiently.
+    const effectivePerms = user.is_system_owner
+      ? [...new Set([...perms, 'orgs.manage_trial', 'orgs.manage_lifetime', 'tickets.view', 'tickets.manage', 'tickets.assign'])]
+      : perms;
+
     const payload = {
       staffId: user.id, email: user.email, name: user.full_name,
-      roleId: user.role_id, permissions: perms, sessionId,
+      roleId: user.role_id, permissions: effectivePerms,
+      isSystemOwner: user.is_system_owner === true,
+      sessionId,
     };
     const token = jwt.sign(payload, STAFF_JWT_SECRET, { expiresIn: '8h' });
 
@@ -70,7 +78,7 @@ module.exports = function staffAuthRouter(pool) {
       path: '/',
     });
 
-    res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: perms, sessionId } });
+    res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: effectivePerms, isSystemOwner: user.is_system_owner === true, sessionId } });
   });
 
   router.post('/logout', requireStaffAuth(pool), async (req, res) => {

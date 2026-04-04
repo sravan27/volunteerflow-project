@@ -433,5 +433,176 @@ module.exports = function staffOrgsRouter(pool) {
     }
   });
 
+  // ──────────────────────────────────────────────────────────────────────────
+  // POST /:id/trial-extension  –  extend an org's trial period
+  //
+  // Body: { days: number, reason?: string }
+  //   days – number of days to extend from today (or from existing trial_end_date,
+  //          whichever is later).  Max 365 per request; system owner has no cap.
+  //
+  // Permission: orgs.manage_trial  (or is_system_owner)
+  // ──────────────────────────────────────────────────────────────────────────
+  router.post('/:id/trial-extension',
+    requireStaffAuth(pool),
+    async (req, res) => {
+      try {
+        // System owner bypasses permission gate; others need orgs.manage_trial
+        const isOwner = req.staff.isSystemOwner === true;
+        if (!isOwner && !req.staff.permissions.includes('orgs.manage_trial')) {
+          return res.status(403).json({ error: 'Insufficient permissions', required: 'orgs.manage_trial' });
+        }
+
+        const { id } = req.params;
+        const { days, reason } = req.body;
+
+        const parsedDays = parseInt(days);
+        if (!parsedDays || parsedDays < 1) {
+          return res.status(400).json({ error: 'days must be a positive integer' });
+        }
+        const MAX_DAYS = isOwner ? 3650 : 365;
+        if (parsedDays > MAX_DAYS) {
+          return res.status(400).json({ error: `days cannot exceed ${MAX_DAYS}` });
+        }
+
+        const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
+        const org = orgResult.rows[0];
+
+        // Compute new trial_end_date: extend from today or existing end, whichever is later
+        const baseline = org.trial_end_date
+          ? new Date(Math.max(Date.now(), new Date(org.trial_end_date).getTime()))
+          : new Date();
+        const newEnd = new Date(baseline.getTime() + parsedDays * 24 * 60 * 60 * 1000);
+
+        await pool.query(`
+          UPDATE users
+          SET
+            trial_end_date        = $1,
+            trial_extended_count  = COALESCE(trial_extended_count, 0) + 1,
+            trial_extended_at     = NOW(),
+            trial_extended_by     = $2
+          WHERE id = $3
+        `, [newEnd.toISOString(), req.staff.staffId, id]);
+
+        logStaffAudit(pool, {
+          staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+          targetOrgId: id, targetOrgName: org.org_name,
+          category: 'orgs', action: 'trial_extended',
+          reason: reason || null,
+          fieldChanges: {
+            trial_end_date: { before: org.trial_end_date, after: newEnd.toISOString() },
+            days_added: parsedDays,
+          },
+          ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+        }).catch(() => {});
+
+        res.json({ ok: true, trial_end_date: newEnd.toISOString() });
+      } catch (err) {
+        console.error('[staff/orgs] trial-extension error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    },
+  );
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // POST /:id/lifetime-access  –  grant free lifetime access to an org
+  //   Permission: orgs.manage_lifetime  (or is_system_owner)
+  // ──────────────────────────────────────────────────────────────────────────
+  router.post('/:id/lifetime-access',
+    requireStaffAuth(pool),
+    async (req, res) => {
+      try {
+        const isOwner = req.staff.isSystemOwner === true;
+        if (!isOwner && !req.staff.permissions.includes('orgs.manage_lifetime')) {
+          return res.status(403).json({ error: 'Insufficient permissions', required: 'orgs.manage_lifetime' });
+        }
+
+        const { id }     = req.params;
+        const { reason } = req.body;
+
+        const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
+        const org = orgResult.rows[0];
+
+        if (org.lifetime_access) {
+          return res.status(409).json({ error: 'Org already has lifetime access' });
+        }
+
+        await pool.query(`
+          UPDATE users
+          SET
+            lifetime_access             = true,
+            lifetime_access_granted_at  = NOW(),
+            lifetime_access_granted_by  = $1,
+            lifetime_access_revoked_at  = NULL,
+            lifetime_access_revoked_by  = NULL
+          WHERE id = $2
+        `, [req.staff.staffId, id]);
+
+        logStaffAudit(pool, {
+          staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+          targetOrgId: id, targetOrgName: org.org_name,
+          category: 'orgs', action: 'lifetime_access_granted',
+          reason: reason || null,
+          ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+        }).catch(() => {});
+
+        res.json({ ok: true });
+      } catch (err) {
+        console.error('[staff/orgs] lifetime-access POST error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    },
+  );
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // DELETE /:id/lifetime-access  –  revoke lifetime access
+  //   Permission: orgs.manage_lifetime  (or is_system_owner)
+  // ──────────────────────────────────────────────────────────────────────────
+  router.delete('/:id/lifetime-access',
+    requireStaffAuth(pool),
+    async (req, res) => {
+      try {
+        const isOwner = req.staff.isSystemOwner === true;
+        if (!isOwner && !req.staff.permissions.includes('orgs.manage_lifetime')) {
+          return res.status(403).json({ error: 'Insufficient permissions', required: 'orgs.manage_lifetime' });
+        }
+
+        const { id }     = req.params;
+        const { reason } = req.body;
+
+        const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
+        const org = orgResult.rows[0];
+
+        if (!org.lifetime_access) {
+          return res.status(409).json({ error: 'Org does not have lifetime access' });
+        }
+
+        await pool.query(`
+          UPDATE users
+          SET
+            lifetime_access             = false,
+            lifetime_access_revoked_at  = NOW(),
+            lifetime_access_revoked_by  = $1
+          WHERE id = $2
+        `, [req.staff.staffId, id]);
+
+        logStaffAudit(pool, {
+          staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+          targetOrgId: id, targetOrgName: org.org_name,
+          category: 'orgs', action: 'lifetime_access_revoked',
+          reason: reason || null,
+          ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+        }).catch(() => {});
+
+        res.json({ ok: true });
+      } catch (err) {
+        console.error('[staff/orgs] lifetime-access DELETE error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    },
+  );
+
   return router;
 };
