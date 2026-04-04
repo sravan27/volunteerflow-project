@@ -275,17 +275,6 @@ const styles = `
   .fade-up-3 { animation: fade-up 0.6s ease 0.3s both; }
 
   /* Buttons */
-  .btn-primary {
-    padding: 14px 28px; border: none; border-radius: 10px;
-    font-size: 15px; font-weight: 700; color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s;
-    display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 16px rgba(16,185,129,0.30);
-    text-decoration: none;
-  }
-  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
   .btn-outline-dark {
     padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
     font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);

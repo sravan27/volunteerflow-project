@@ -4,7 +4,7 @@ import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
 import {
   ArrowRight, CheckCircle, Zap, Settings, Users,
-  Calendar, MessageSquare, BarChart2, Shield,
+  MessageSquare, BarChart2,
 } from 'lucide-react';
 
 const styles = `
@@ -176,26 +176,6 @@ const styles = `
     pointer-events: none;
   }
 
-  .btn-primary {
-    padding: 14px 28px; border: none; border-radius: 10px;
-    font-size: 15px; font-weight: 700; color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s;
-    display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 16px rgba(16,185,129,0.30);
-    text-decoration: none;
-  }
-  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
-  .btn-outline-light {
-    padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
-    font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);
-    background: transparent; cursor: pointer; font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s; display: inline-flex; align-items: center; gap: 8px;
-    text-decoration: none;
-  }
-  .btn-outline-light:hover { border-color: rgba(255,255,255,0.35); color: white; }
-
   @media (max-width: 900px) {
     .hiw-section { padding: 64px 0; }
     .hiw-hero { padding: 120px 0 64px; }
@@ -307,7 +287,7 @@ export default function HowItWorksPage() {
             </Link>
           </div>
           <div style={{ display: 'flex', gap: 20, marginTop: 24, flexWrap: 'wrap' }}>
-            {['No credit card required', 'Free 30-day trial', 'Setup in 15 minutes'].map((t) => (
+            {['Up and running today', 'No IT needed', 'Cancel anytime'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.4)' }}>
                 <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} aria-hidden="true" />
                 {t}
@@ -376,9 +356,9 @@ export default function HowItWorksPage() {
                     <div className="hiw-step-visual">
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Recent applications</div>
                       {[
-                        { name: 'Sarah Johnson', event: 'Food Bank Drive', status: 'Approved', bg: '#d1fae5', color: '#16a34a', avc: '#059669', av: 'SJ' },
-                        { name: 'Marcus T.', event: 'Community Cleanup', status: 'Pending', bg: '#fef3c7', color: '#b45309', avc: '#1d4ed8', av: 'MT' },
-                        { name: 'Emily Davis', event: 'Youth Mentorship', status: 'Approved', bg: '#d1fae5', color: '#16a34a', avc: '#0d9488', av: 'ED' },
+                        { name: 'Alex Rivera', event: 'Food Bank Drive', status: 'Approved', bg: '#d1fae5', color: '#16a34a', avc: '#059669', av: 'AR' },
+                        { name: 'Jordan Kim', event: 'Community Cleanup', status: 'Pending', bg: '#fef3c7', color: '#b45309', avc: '#1d4ed8', av: 'JK' },
+                        { name: 'Taylor B.', event: 'Youth Mentorship', status: 'Approved', bg: '#d1fae5', color: '#16a34a', avc: '#0d9488', av: 'TB' },
                       ].map((r) => (
                         <div key={r.name} className="hiw-mini-row">
                           <div className="hiw-mini-avatar" style={{ background: r.avc }}>{r.av}</div>
@@ -420,43 +400,15 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      {/* What's included */}
+      {/* Features link */}
       <section className="hiw-section hiw-section-alt">
-        <div className="hiw-container">
-          <div style={{ textAlign: 'center', marginBottom: 56 }}>
-            <div className="hiw-eyebrow" style={{ margin: '0 auto 16px' }}>
-              <CheckCircle className="w-3 h-3" /> What's included
-            </div>
-            <h2 className="hiw-h2" style={{ textAlign: 'center' }}>Everything in <em>every plan</em></h2>
-            <p className="hiw-section-sub" style={{ margin: '0 auto', textAlign: 'center' }}>
-              No features locked behind expensive tiers. Every plan includes the full platform.
-            </p>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-            {[
-              { icon: Users, label: 'Volunteer database', color: '#d1fae5', iconColor: '#10b981' },
-              { icon: Calendar, label: 'Event scheduling', color: '#dbeafe', iconColor: '#3b82f6' },
-              { icon: MessageSquare, label: 'Messaging tools', color: '#fef3c7', iconColor: '#f59e0b' },
-              { icon: Shield, label: 'Vetting & compliance', color: '#f0fdf4', iconColor: '#16a34a' },
-              { icon: BarChart2, label: 'Reporting & analytics', color: '#fce7f3', iconColor: '#ec4899' },
-              { icon: Zap, label: 'Automations', color: '#ede9fe', iconColor: '#8b5cf6' },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.label} style={{ background: 'white', border: '1.5px solid #f1f5f9', borderRadius: 14, padding: '20px 22px', display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div style={{ width: 40, height: 40, borderRadius: 10, background: item.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Icon className="w-4 h-4" style={{ color: item.iconColor }} aria-hidden="true" />
-                  </div>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{item.label}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div style={{ textAlign: 'center', marginTop: 36 }}>
-            <Link href="/features" style={{ fontSize: 14, fontWeight: 600, color: '#10b981', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              See full feature list <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+        <div className="hiw-container" style={{ textAlign: 'center' }}>
+          <p style={{ fontSize: 16, color: '#64748b', marginBottom: 16 }}>
+            Every plan includes the full platform — no features locked behind expensive tiers.
+          </p>
+          <Link href="/features" style={{ fontSize: 15, fontWeight: 600, color: '#10b981', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            See everything that's included <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </section>
 

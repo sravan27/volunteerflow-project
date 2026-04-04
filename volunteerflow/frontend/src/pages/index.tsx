@@ -3,9 +3,9 @@ import Head from 'next/head';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
 import {
-  Users, Calendar, Bell, BarChart2, CheckCircle, ArrowRight,
+  Users, Bell, BarChart2, CheckCircle, ArrowRight,
   Star, Zap, Clock, Heart, Shield,
-  FileText, MessageSquare, TrendingUp, Settings,
+  TrendingUp, Settings,
 } from 'lucide-react';
 
 const styles = `
@@ -274,17 +274,6 @@ const styles = `
   .fade-up-3 { animation: fade-up 0.6s ease 0.3s both; }
 
   /* Buttons */
-  .btn-primary {
-    padding: 14px 28px; border: none; border-radius: 10px;
-    font-size: 15px; font-weight: 700; color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s;
-    display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 16px rgba(16,185,129,0.30);
-    text-decoration: none;
-  }
-  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
   .btn-outline-dark {
     padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
     font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);
@@ -393,19 +382,6 @@ const USE_CASES = [
   },
 ];
 
-const FEATURES = [
-  { icon: Users, color: '#d1fae5', iconColor: '#10b981', title: 'Volunteer database', desc: 'Centralized profiles with skills, certifications, availability, and full history. Search, filter, and segment your team instantly.' },
-  { icon: Calendar, color: '#dbeafe', iconColor: '#3b82f6', title: 'Event scheduling & shifts', desc: 'Create multi-shift events, set capacity limits, and let volunteers self-register. Handle waitlists and last-minute changes effortlessly.' },
-  { icon: MessageSquare, color: '#fef3c7', iconColor: '#f59e0b', title: 'Messaging & notifications', desc: 'Send targeted email blasts, event reminders, and status updates. Reach your whole team or specific groups with one click.' },
-  { icon: FileText, color: '#ede9fe', iconColor: '#8b5cf6', title: 'Application & approval system', desc: 'Build custom application forms, review submissions, and approve or reject candidates — all with automated follow-up emails.' },
-  { icon: BarChart2, color: '#fce7f3', iconColor: '#ec4899', title: 'Reporting & tracking', desc: 'Track volunteer hours, event attendance, and engagement metrics. Export reports for grant applications and board presentations.' },
-];
-
-const STEPS = [
-  { num: '1', title: 'Set up your organization', desc: 'Create your account, customize your volunteer portal with your branding, and configure your application forms in under 15 minutes.' },
-  { num: '2', title: 'Add volunteers and events', desc: 'Import existing volunteers or invite them to self-register. Create events with shifts, set capacities, and publish — volunteers can sign up instantly.' },
-  { num: '3', title: 'Manage and track everything', desc: 'Review applications, send communications, track hours, and monitor performance from your central dashboard. Your team stays informed automatically.' },
-];
 
 // ─── TESTIMONIALS ─────────────────────────────────────────────────────────────
 // To add a review, copy one of the template objects below into the array.
@@ -630,34 +606,36 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Features */}
+      {/* Features teaser */}
       <section className="section" id="features" style={{ background: 'white' }}>
         <div className="container">
-          <div className="lp-grid-2-start">
-            <div className="lp-feat-sticky" style={{ position: 'sticky', top: 100 }}>
+          <div className="lp-grid-2">
+            <div>
               <div className="section-eyebrow">
                 <Settings className="w-3 h-3" /> Platform features
               </div>
               <h2 className="section-h2">Everything your team <em>actually needs</em></h2>
               <p className="section-sub" style={{ marginBottom: 32 }}>
-                No bloated feature lists. Just the tools that matter for running a volunteer program effectively.
+                Volunteer database, event scheduling, custom application forms, messaging, reporting, automations, and more — the full toolkit for running a modern volunteer program.
               </p>
-              <a href="/signup" className="btn-primary">
+              <a href="/features" className="btn-primary">
                 Explore all features <ArrowRight className="w-4 h-4" />
               </a>
             </div>
-            <div>
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              {[
+                { icon: Users, color: '#d1fae5', iconColor: '#10b981', label: 'Volunteer database' },
+                { icon: Bell, color: '#fef3c7', iconColor: '#f59e0b', label: 'Messaging & alerts' },
+                { icon: Shield, color: '#f0fdf4', iconColor: '#16a34a', label: 'Vetting & compliance' },
+                { icon: BarChart2, color: '#fce7f3', iconColor: '#ec4899', label: 'Reporting & analytics' },
+              ].map((item) => {
+                const Icon = item.icon;
                 return (
-                  <div key={f.title} className="feature-item">
-                    <div className="feature-icon-wrap" style={{ background: f.color }}>
-                      <Icon className="w-5 h-5" style={{ color: f.iconColor }} />
+                  <div key={item.label} style={{ background: '#f8fafc', border: '1.5px solid #f1f5f9', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ width: 40, height: 40, borderRadius: 10, background: item.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon className="w-4 h-4" style={{ color: item.iconColor }} />
                     </div>
-                    <div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{f.title}</div>
-                      <div style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65 }}>{f.desc}</div>
-                    </div>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{item.label}</span>
                   </div>
                 );
               })}
@@ -666,94 +644,49 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* How it works */}
+      {/* How it works teaser */}
       <section className="section" id="how-it-works" style={{ background: '#f8fafc' }}>
-        <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 64 }}>
-            <div className="section-eyebrow">
-              <Zap className="w-3 h-3" /> Get started in minutes
-            </div>
-            <h2 className="section-h2">Three steps to a <em>better-run</em> program</h2>
+        <div className="container" style={{ textAlign: 'center' }}>
+          <div className="section-eyebrow" style={{ margin: '0 auto 16px' }}>
+            <Zap className="w-3 h-3" /> Simple setup
           </div>
-          <div className="lp-grid-3">
-            {STEPS.map((s, i) => (
-              <div key={s.num} style={{ textAlign: 'center' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 24 }}>
-                  <div className="step-num lp-display">{s.num}</div>
-                  {i < STEPS.length - 1 && (
-                    <div style={{ width: '100%', height: 1, background: '#e2e8f0', marginTop: 24, position: 'relative' }}>
-                      <div style={{ position: 'absolute', right: -12, top: -6, color: '#d1d5db', fontSize: 12 }}>→</div>
-                    </div>
-                  )}
-                </div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', marginBottom: 10 }}>{s.title}</div>
-                <div style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7 }}>{s.desc}</div>
-              </div>
-            ))}
-          </div>
-          <div style={{ textAlign: 'center', marginTop: 56 }}>
-            <a href="/signup" className="btn-primary" style={{ fontSize: 16 }}>
-              Start your free trial <ArrowRight className="w-4 h-4" />
-            </a>
-            <p style={{ marginTop: 12, fontSize: 13, color: '#94a3b8' }}>No credit card required · Set up in 15 minutes</p>
-          </div>
+          <h2 className="section-h2">Up and running in <em>15 minutes</em></h2>
+          <p className="section-sub" style={{ margin: '0 auto 32px' }}>
+            No IT department, no complicated onboarding. Most organizations have their portal live and first event published within the same day they sign up.
+          </p>
+          <a href="/how-it-works" className="btn-primary">
+            See how it works <ArrowRight className="w-4 h-4" />
+          </a>
         </div>
       </section>
 
-      {/* Testimonials — rendered when reviews exist; falls back to outcome highlights */}
-      <section className="section" style={{ background: 'white' }}>
-        <div className="container">
-          {TESTIMONIALS.length > 0 ? (
-            <>
-              <div style={{ textAlign: 'center', marginBottom: 56 }}>
-                <div className="section-eyebrow">
-                  <Star className="w-3 h-3" /> Real stories
-                </div>
-                <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
+      {/* Testimonials — only rendered when reviews are added to the TESTIMONIALS array */}
+      {TESTIMONIALS.length > 0 && (
+        <section className="section" style={{ background: 'white' }}>
+          <div className="container">
+            <div style={{ textAlign: 'center', marginBottom: 56 }}>
+              <div className="section-eyebrow">
+                <Star className="w-3 h-3" /> Real stories
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
-                {TESTIMONIALS.map((t) => (
-                  <div key={t.author} className="testimonial-card">
-                    <p className="testimonial-quote">"{t.quote}"</p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ width: 40, height: 40, borderRadius: '50%', background: t.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0 }}>{t.avatar}</div>
-                      <div>
-                        <div className="testimonial-author">{t.author}</div>
-                        <div className="testimonial-role">{t.role}</div>
-                      </div>
+              <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
+              {TESTIMONIALS.map((t) => (
+                <div key={t.author} className="testimonial-card">
+                  <p className="testimonial-quote">"{t.quote}"</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ width: 40, height: 40, borderRadius: '50%', background: t.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0 }}>{t.avatar}</div>
+                    <div>
+                      <div className="testimonial-author">{t.author}</div>
+                      <div className="testimonial-role">{t.role}</div>
                     </div>
                   </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ textAlign: 'center', marginBottom: 56 }}>
-                <div className="section-eyebrow">
-                  <Star className="w-3 h-3" /> Why coordinators love it
                 </div>
-                <h2 className="section-h2">Real outcomes for <em>real organizations</em></h2>
-                <p className="section-sub" style={{ margin: '0 auto' }}>
-                  From food banks to faith communities — teams that switch to VolunteerFlow don't look back.
-                </p>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24 }}>
-                {[
-                  { stat: '73%', label: 'less time on admin work', desc: 'Automated reminders, approvals, and reporting cut coordinator time in half.', color: '#d1fae5', accent: '#10b981' },
-                  { stat: '2×', label: 'faster volunteer onboarding', desc: 'Self-service portals and instant approval workflows get volunteers active in hours, not days.', color: '#dbeafe', accent: '#3b82f6' },
-                  { stat: '60%', label: 'higher volunteer retention', desc: 'Better communication and engagement tools keep volunteers coming back event after event.', color: '#ede9fe', accent: '#8b5cf6' },
-                ].map((item) => (
-                  <div key={item.label} className="benefit-card">
-                    <div className="lp-display" style={{ fontSize: 40, fontWeight: 600, color: item.accent, lineHeight: 1, marginBottom: 8 }}>{item.stat}</div>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>{item.label}</div>
-                    <div style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65 }}>{item.desc}</div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </section>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Final CTA */}
       <section className="final-cta-bg" style={{ padding: '96px 0' }}>

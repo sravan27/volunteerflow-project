@@ -166,26 +166,6 @@ const styles = `
     pointer-events: none;
   }
 
-  .btn-primary {
-    padding: 14px 28px; border: none; border-radius: 10px;
-    font-size: 15px; font-weight: 700; color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s;
-    display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 16px rgba(16,185,129,0.30);
-    text-decoration: none;
-  }
-  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
-  .btn-outline-light {
-    padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
-    font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);
-    background: transparent; cursor: pointer; font-family: 'DM Sans', sans-serif;
-    transition: all 0.18s; display: inline-flex; align-items: center; gap: 8px;
-    text-decoration: none;
-  }
-  .btn-outline-light:hover { border-color: rgba(255,255,255,0.35); color: white; }
-
   @media (max-width: 900px) {
     .fp-feature-row { grid-template-columns: 1fr; gap: 40px; direction: ltr !important; }
     .fp-card-grid { grid-template-columns: 1fr; }
@@ -330,7 +310,7 @@ export default function FeaturesPage() {
             </Link>
           </div>
           <div style={{ display: 'flex', gap: 20, marginTop: 24, flexWrap: 'wrap' }}>
-            {['Free 30-day trial', 'No credit card required', 'Setup in 15 minutes'].map((t) => (
+            {['8 core features', 'No feature gates', 'Free trial included'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.4)' }}>
                 <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
                 {t}
