@@ -76,13 +76,17 @@ interface TrendsData {
   retentionRate: number;
   active: number;
   total: number;
+  hasData: boolean;
   engagementScore: number;
   engagementTrend: number;
 }
 
+type TrendDir = 'up' | 'down' | null;
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmtNum = (n: number) => n.toLocaleString();
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 function getStatusStyles(status: string) {
   switch (status.toLowerCase()) {
@@ -93,7 +97,7 @@ function getStatusStyles(status: string) {
   }
 }
 
-function SkeletonBlock({ h = 'h-20' }: { h?: string }) {
+function SkeletonBlock({ h }: { h: string }) {
   return <div className={`${h} bg-neutral-100 dark:bg-neutral-700 rounded-xl animate-pulse`} />;
 }
 
@@ -104,12 +108,19 @@ const QUICK_ACTIONS = [
   { label: 'Create Event',         href: '/events',       icon: CalendarPlus,  color: 'bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400' },
   { label: 'Review Applications',  href: '/applications?status=pending', icon: FileText,      color: 'bg-warning-50 dark:bg-warning-900/20 text-warning-600 dark:text-warning-400' },
   { label: 'Vetting Queue',        href: '/vetting',      icon: ShieldCheck,   color: 'bg-danger-50 dark:bg-danger-900/20 text-danger-600 dark:text-danger-400' },
-  { label: 'Send Message',         href: '/messages',     icon: MessageSquare, color: 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' },
+  { label: 'Send Message',         href: '/messages',     icon: MessageSquare, color: 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400' },
   { label: 'Generate QR Code',     href: '/qr',           icon: QrCode,        color: 'bg-neutral-100 dark:bg-neutral-700/50 text-neutral-600 dark:text-neutral-300' },
 ];
 
 // Defined outside Dashboard so the array reference is stable across renders
-const BAR_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626'];
+const BAR_COLORS = [
+  '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2',
+  '#db2777', '#dc2626', '#059669', '#ea580c', '#6d28d9',
+  '#0284c7', '#be185d',
+];
+
+// Static skeleton heights — defined outside component to avoid re-creating on every render
+const TREND_SKELETON_HEIGHTS = [40, 65, 50, 80, 55, 70, 45, 85, 60, 75, 50, 90] as const;
 
 // ── Memoized list-item subcomponents ─────────────────────────────────────────
 // These are extracted so trendTab / other parent state changes don't re-render
@@ -123,7 +134,7 @@ const EventCard = memo(function EventCard({ event }: { event: DashEvent }) {
         {event.startDate && (
           <div className="flex items-center text-neutral-500 dark:text-neutral-400 gap-1.5">
             <Calendar className="w-3.5 h-3.5 shrink-0" />
-            {new Date(event.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+            {new Date(event.startDate.includes('T') ? event.startDate : `${event.startDate}T00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
           </div>
         )}
         {event.location && (
@@ -159,33 +170,43 @@ const ApplicationCard = memo(function ApplicationCard({ app }: { app: DashApplic
         <h3 className="font-medium text-neutral-900 dark:text-neutral-100 truncate text-sm">{name}</h3>
         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${statusStyle.bg} ${statusStyle.text}`}>
           <StatusIcon className="w-3 h-3" />
-          {app.status.charAt(0).toUpperCase() + app.status.slice(1).toLowerCase()}
+          {capitalize(app.status)}
         </span>
       </div>
       <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">{eventName}</p>
       <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
-        {new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+        {app.createdAt ? new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
       </p>
     </div>
   );
 });
 
 const VolunteerCard = memo(function VolunteerCard({ volunteer: v, rank }: { volunteer: DashVolunteer; rank: number }) {
+  const isActive = v.status?.toLowerCase() === 'active';
   return (
     <div className="flex items-center gap-3 p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors">
       <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/40 rounded-full flex items-center justify-center text-sm font-bold text-primary-600 dark:text-primary-400 shrink-0">
         {rank}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{v.firstName} {v.lastName}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{v.firstName} {v.lastName}</p>
+          <span
+            className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-success-500' : 'bg-neutral-300 dark:bg-neutral-600'}`}
+            aria-label={isActive ? 'Active' : 'Inactive'}
+          />
+        </div>
         <p className="text-xs text-neutral-500 dark:text-neutral-400">{fmtNum(v.hoursContributed)} hrs</p>
       </div>
     </div>
   );
 });
 
-const SWR_OPTS = { revalidateOnFocus: false, dedupingInterval: 30_000 } as const;
-const swrFetcher = <T,>(url: string) => api.get<T>(url);
+// Staggered intervals prevent all 5 SWR calls from bursting to the backend simultaneously
+const SWR_STATS   = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 300_000 } as const;
+const SWR_TRENDS  = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 330_000 } as const;
+const SWR_LISTS   = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 270_000 } as const;
+const swrFetcher  = (url: string) => api.get(url);
 
 export default function Dashboard() {
   const [userName, setUserName] = useState('');
@@ -197,11 +218,11 @@ export default function Dashboard() {
     [], // computed once on mount — the date won't change mid-session
   );
 
-  const { data: stats,        isLoading: statsLoading,  error: statsError }  = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_OPTS);
-  const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=UPCOMING,PUBLISHED&sort=start_date_asc&limit=3', swrFetcher, SWR_OPTS);
-  const { data: appsData,     isLoading: appsLoading,   error: appsError }   = useSWR<DashApplication[]>('/applications?limit=4', swrFetcher, SWR_OPTS);
-  const { data: volsData,     isLoading: volsLoading,   error: volsError }   = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_OPTS);
-  const { data: trends,       isLoading: trendsLoading, error: trendsError } = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_OPTS);
+  const { data: stats,        isLoading: statsLoading,  error: statsError }  = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_STATS);
+  const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=UPCOMING,PUBLISHED&sort=start_date_asc&limit=3', swrFetcher, SWR_LISTS);
+  const { data: appsData,     isLoading: appsLoading,   error: appsError }   = useSWR<DashApplication[]>('/applications?limit=4&sort=created_at_desc', swrFetcher, SWR_LISTS);
+  const { data: volsData,     isLoading: volsLoading,   error: volsError }   = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_LISTS);
+  const { data: trends,       isLoading: trendsLoading, error: trendsError } = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_TRENDS);
 
   const events       = eventsData ?? [];
   const applications = appsData ?? [];
@@ -217,62 +238,64 @@ export default function Dashboard() {
     } catch { /* ignore */ }
   }, []);
 
-  const statCards = useMemo(() => {
-    // Compute trend direction from last 2 months of trends data
+  const trendDirections = useMemo((): { vols: TrendDir; hours: TrendDir; signups: TrendDir } => {
     const months = trends?.months ?? [];
     const last = months[months.length - 1];
     const prev = months[months.length - 2];
-    const volsTrend    = last && prev ? (last.newVolunteers >= prev.newVolunteers ? 'up' : 'down') : null;
-    const hoursTrend   = last && prev ? (last.hours >= prev.hours ? 'up' : 'down') : null;
-    const signupsTrend = last && prev ? (last.signups >= prev.signups ? 'up' : 'down') : null;
+    const dir = (a: number, b: number): TrendDir => a !== b ? (a > b ? 'up' : 'down') : null;
+    return {
+      vols:    last && prev ? dir(last.newVolunteers, prev.newVolunteers) : null,
+      hours:   last && prev ? dir(last.hours,         prev.hours)         : null,
+      signups: last && prev ? dir(last.signups,       prev.signups)       : null,
+    };
+  }, [trends]);
 
-    return [
-      {
-        title: 'Total Volunteers',
-        value: statsLoading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
-        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.activeVolunteers)} active` : '…',
-        trend: volsTrend,
-        href: '/people',
-        icon: Users,
-        bgColor: 'bg-primary-100 dark:bg-primary-900/30',
-        iconColor: 'text-primary-600 dark:text-primary-400',
-        subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
-      },
-      {
-        title: 'Active Events',
-        value: statsLoading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
-        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalEvents)} total` : '…',
-        trend: null as 'up' | 'down' | null,
-        href: '/events',
-        icon: Calendar,
-        bgColor: 'bg-success-100 dark:bg-success-900/30',
-        iconColor: 'text-success-600 dark:text-success-400',
-        subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
-      },
-      {
-        title: 'Pending Applications',
-        value: statsLoading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
-        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalApplications)} total` : '…',
-        trend: signupsTrend,
-        href: '/applications?status=pending',
-        icon: FileText,
-        bgColor: 'bg-warning-100 dark:bg-warning-900/30',
-        iconColor: 'text-warning-600 dark:text-warning-400',
-        subColor: statsError ? 'text-danger-500' : 'text-danger-600 dark:text-danger-400',
-      },
-      {
-        title: 'Total Hours',
-        value: statsLoading ? '…' : Math.round(stats?.totalHours ?? 0).toLocaleString(),
-        sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
-        trend: hoursTrend,
-        href: '/hours',
-        icon: Clock,
-        bgColor: 'bg-primary-100 dark:bg-primary-900/30',
-        iconColor: 'text-primary-600 dark:text-primary-400',
-        subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
-      },
-    ];
-  }, [stats, statsLoading, statsError, trends]);
+  const statCards = useMemo(() => [
+    {
+      title: 'Total Volunteers',
+      value: statsLoading ? '…' : fmtNum(stats?.totalVolunteers ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.activeVolunteers)} active` : '…',
+      trend: trendDirections.vols,
+      href: '/people',
+      icon: Users,
+      bgColor: 'bg-primary-100 dark:bg-primary-900/30',
+      iconColor: 'text-primary-600 dark:text-primary-400',
+      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
+    },
+    {
+      title: 'Active Events',
+      value: statsLoading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalEvents)} total` : '…',
+      trend: null as TrendDir,
+      href: '/events',
+      icon: Calendar,
+      bgColor: 'bg-success-100 dark:bg-success-900/30',
+      iconColor: 'text-success-600 dark:text-success-400',
+      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
+    },
+    {
+      title: 'Pending Applications',
+      value: statsLoading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalApplications)} total` : '…',
+      trend: trendDirections.signups,
+      href: '/applications?status=pending',
+      icon: FileText,
+      bgColor: 'bg-warning-100 dark:bg-warning-900/30',
+      iconColor: 'text-warning-600 dark:text-warning-400',
+      subColor: statsError ? 'text-danger-500' : 'text-danger-600 dark:text-danger-400',
+    },
+    {
+      title: 'Total Hours',
+      value: statsLoading ? '…' : Math.round(stats?.totalHours || 0).toLocaleString(),
+      sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
+      trend: trendDirections.hours,
+      href: '/hours',
+      icon: Clock,
+      bgColor: 'bg-primary-100 dark:bg-primary-900/30',
+      iconColor: 'text-primary-600 dark:text-primary-400',
+      subColor: statsError ? 'text-danger-500' : 'text-success-600 dark:text-success-400',
+    },
+  ], [stats, statsLoading, statsError, trendDirections]);
 
   const applicationPieData = useMemo(() => stats
     ? [
@@ -285,13 +308,16 @@ export default function Dashboard() {
   const categoryData = useMemo(() => stats?.eventsByCategory ?? [], [stats]);
 
   const sortedCategories = useMemo(() => {
-    const sorted = [...categoryData].sort((a, b) => b.count - a.count);
-    const total = sorted.reduce((s, d) => s + d.count, 0);
-    const max = sorted[0]?.count ?? 1;
-    return { sorted, total, max };
+    // categoryData arrives pre-sorted (ORDER BY count DESC) from the backend
+    const total = categoryData.reduce((s, d) => s + d.count, 0);
+    const max = categoryData[0]?.count ?? 1;
+    return { sorted: categoryData, total, max };
   }, [categoryData]);
 
+  const sparklineData = useMemo(() => trends?.months.slice(-6) ?? [], [trends]);
+
   return (
+    <ErrorBoundary>
     <Layout>
       <Head>
         <title>Dashboard — VolunteerFlow</title>
@@ -303,9 +329,8 @@ export default function Dashboard() {
         {/* Welcome Header */}
         <div className="flex items-start justify-between">
           <div>
-            {/* suppressHydrationWarning: userName comes from sessionStorage, only readable client-side */}
-            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100" suppressHydrationWarning>
-              Welcome back{userName ? `, ${userName}` : ''}
+            <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">
+              Welcome back{/* suppressHydrationWarning scoped to only the dynamic name fragment */}<span suppressHydrationWarning>{userName ? `, ${userName}` : ''}</span>
             </h1>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
               {todayLabel}
@@ -343,7 +368,7 @@ export default function Dashboard() {
             const Icon = stat.icon;
             const TrendIcon = stat.trend === 'down' ? TrendingDown : TrendingUp;
             return (
-              <Link key={stat.title} href={stat.href} className="block group">
+              <Link key={stat.title} href={stat.href} className="block group" aria-label={`${stat.title}: ${stat.value}`}>
                 <Card className="p-5 hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm transition-all cursor-pointer">
                   <div className="flex items-start justify-between mb-3">
                     <div className={`w-11 h-11 ${stat.bgColor} rounded-xl flex items-center justify-center shrink-0`}>
@@ -379,8 +404,10 @@ export default function Dashboard() {
                 ] as const).map(t => (
                   <button
                     key={t.id}
+                    id={`trend-tab-${t.id}`}
                     role="tab"
                     aria-selected={trendTab === t.id}
+                    aria-controls="trends-panel"
                     onClick={() => setTrendTab(t.id)}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                       trendTab === t.id
@@ -393,21 +420,28 @@ export default function Dashboard() {
                 ))}
               </div>
             </div>
-            {trendsLoading || !trends ? (
-              <div className="h-[220px] flex items-end gap-2 pb-2">
-                {[40, 65, 50, 80, 55, 70, 45, 85, 60, 75, 50, 90].map((h, i) => (
-                  <div key={i} className="flex-1 bg-neutral-100 dark:bg-neutral-700 rounded-t animate-pulse" style={{ height: `${h}%` }} />
-                ))}
-              </div>
-            ) : trendsError ? (
-              <div className="h-[220px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
-                Could not load trend data
-              </div>
-            ) : (
-              <ErrorBoundary fallback={<div className="h-[220px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">Could not render chart</div>}>
-                <TrendsAreaChart data={trends.months} dataKey={trendTab} />
-              </ErrorBoundary>
-            )}
+            <div id="trends-panel" role="tabpanel" aria-labelledby={`trend-tab-${trendTab}`}>
+              {trendsError ? (
+                <div className="h-[220px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+                  Could not load trend data
+                </div>
+              ) : !trends || trendsLoading ? (
+                <div className="h-[220px] flex items-end gap-2 pb-2">
+                  {TREND_SKELETON_HEIGHTS.map((h, i) => (
+                    <div key={i} className="flex-1 bg-neutral-100 dark:bg-neutral-700 rounded-t animate-pulse" style={{ height: `${h}%` }} />
+                  ))}
+                </div>
+              ) : (
+                <ErrorBoundary fallback={(reset) => (
+                  <div className="h-[220px] flex items-center justify-center gap-3 text-sm text-neutral-400 dark:text-neutral-500">
+                    <span>Could not render chart</span>
+                    <button onClick={reset} className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+                  </div>
+                )}>
+                  <TrendsAreaChart data={trends.months} dataKey={trendTab} />
+                </ErrorBoundary>
+              )}
+            </div>
           </Card>
 
           {/* Right column — retention + engagement stacked */}
@@ -415,11 +449,17 @@ export default function Dashboard() {
             {/* Retention Rate */}
             <Card className="p-5 flex-1">
               <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Retention Rate</p>
-              {trendsLoading || !trends ? (
+              {trendsError ? (
+                <div className="h-[88px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+                  Could not load
+                </div>
+              ) : !trends || trendsLoading ? (
                 <div className="space-y-2">
                   <div className="h-10 w-24 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
                   <div className="h-3 w-full bg-neutral-100 dark:bg-neutral-700 rounded-full animate-pulse" />
                 </div>
+              ) : !trends.hasData ? (
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">No volunteer data yet</p>
               ) : (
                 <>
                   <div className="flex items-end gap-2 mb-3">
@@ -451,11 +491,17 @@ export default function Dashboard() {
             {/* Engagement Score */}
             <Card className="p-5 flex-1">
               <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Avg Engagement</p>
-              {trendsLoading || !trends ? (
+              {trendsError ? (
+                <div className="h-[100px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+                  Could not load
+                </div>
+              ) : !trends || trendsLoading ? (
                 <div className="space-y-2">
                   <div className="h-10 w-20 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
                   <div className="h-12 bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" />
                 </div>
+              ) : !trends.hasData ? (
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">No volunteer data yet</p>
               ) : (
                 <>
                   <div className="flex items-end gap-2 mb-1">
@@ -471,12 +517,14 @@ export default function Dashboard() {
                       <TrendingDown className="w-3.5 h-3.5 text-danger-500" />
                     ) : null}
                     <span className={`text-xs font-medium ${trends.engagementTrend > 0 ? 'text-success-600 dark:text-success-400' : trends.engagementTrend < 0 ? 'text-danger-600 dark:text-danger-400' : 'text-neutral-400'}`}>
-                      {trends.engagementTrend > 0 ? '+' : ''}{trends.engagementTrend} vs prior period
+                      {trends.engagementTrend === 0
+                        ? 'No change vs prior period'
+                        : `${trends.engagementTrend > 0 ? '+' : ''}${trends.engagementTrend} vs prior period`}
                     </span>
                   </div>
                   {/* Sparkline */}
                   <ErrorBoundary fallback={<div className="h-[48px]" />}>
-                    <SparklineChart data={trends.months.slice(-6)} />
+                    <SparklineChart data={sparklineData} />
                   </ErrorBoundary>
                 </>
               )}
@@ -508,12 +556,17 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                <ErrorBoundary fallback={<div className="h-[300px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">Could not render chart</div>}>
+                <ErrorBoundary fallback={(reset) => (
+                  <div className="h-[300px] flex items-center justify-center gap-3 text-sm text-neutral-400 dark:text-neutral-500">
+                    <span>Could not render chart</span>
+                    <button onClick={reset} className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+                  </div>
+                )}>
                   <ApplicationPieChart data={applicationPieData} />
                 </ErrorBoundary>
                 <div className="flex justify-center gap-6 mt-4">
-                  {applicationPieData.map((item, i) => (
-                    <div key={i} className="flex items-center gap-2">
+                  {applicationPieData.map((item) => (
+                    <div key={item.name} className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
                       <span className="text-sm text-neutral-600 dark:text-neutral-400">{item.name}: {item.value}</span>
                     </div>
@@ -594,11 +647,11 @@ export default function Dashboard() {
           <Card className="p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Upcoming Events</h2>
-              <Link href="/events" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">View All</Link>
+              <Link href="/events" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline" aria-label="View all events">View All</Link>
             </div>
             {eventsLoading ? (
               <div className="space-y-3">
-                <SkeletonBlock /> <SkeletonBlock /> <SkeletonBlock />
+                <SkeletonBlock h="h-24" /> <SkeletonBlock h="h-24" /> <SkeletonBlock h="h-24" />
               </div>
             ) : eventsError ? (
               <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load events</p>
@@ -618,7 +671,7 @@ export default function Dashboard() {
           <Card className="p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Recent Applications</h2>
-              <Link href="/applications" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">View All</Link>
+              <Link href="/applications" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline" aria-label="View all applications">View All</Link>
             </div>
             {appsLoading ? (
               <div className="space-y-3">
@@ -642,7 +695,7 @@ export default function Dashboard() {
           <Card className="p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Top Volunteers</h2>
-              <Link href="/people" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">View All</Link>
+              <Link href="/people" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline" aria-label="View all volunteers">View All</Link>
             </div>
             {volsLoading ? (
               <div className="space-y-3">
@@ -668,5 +721,6 @@ export default function Dashboard() {
         </div>
       </div>
     </Layout>
+    </ErrorBoundary>
   );
 }

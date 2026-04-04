@@ -10,8 +10,9 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
 
   // GET /api/dashboard/trends
   router.get('/trends', requireAuth, async (req, res) => {
+    const orgId = req.orgId;
+    if (!orgId) return res.status(400).json({ success: false, error: 'Missing org context' });
     try {
-      const orgId = req.orgId;
 
       // Build last-12-month bucket list
       const buckets = [];
@@ -42,6 +43,7 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
             AND created_at >= NOW() - INTERVAL '12 months'
           GROUP BY 1 ORDER BY 1
         `, [orgId]),
+        // Intentionally no date filter: retention = active now / ever registered (all-time)
         pool.query(`
           SELECT
             COUNT(*) AS total,
@@ -70,7 +72,7 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
       const engagementScore = active > 0 ? Math.round((sumH(months.slice(-3)) / active) * 10) / 10 : 0;
       const engagementTrend = active > 0 ? Math.round(((sumH(months.slice(-3)) - sumH(months.slice(-6, -3))) / active) * 10) / 10 : 0;
 
-      res.json({ success: true, data: { months, retentionRate, active, total, engagementScore, engagementTrend } });
+      res.json({ success: true, data: { months, retentionRate, active, total, hasData: total > 0, engagementScore, engagementTrend } });
     } catch (err) {
       console.error('/api/dashboard/trends error:', err.message);
       res.status(500).json({ success: false, error: 'Internal server error' });
@@ -79,6 +81,7 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
 
   // GET /api/dashboard/stats
   router.get('/stats', requireAuth, async (req, res) => {
+    if (!req.orgId) return res.status(400).json({ success: false, error: 'Missing org context' });
     try {
       const [volStats, evStats, appStats, hoursRes, catRes] = await Promise.all([
         pool.query(`SELECT

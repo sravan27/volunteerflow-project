@@ -291,6 +291,15 @@ const writeLimiter = rateLimit({
   message: { success: false, error: 'Too many requests, please try again later.' },
   skip: () => NODE_ENV === 'test',
 });
+// Tighter limiter for dashboard read endpoints (each request runs 5 SQL queries)
+const dashboardLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests, please try again later.' },
+  skip: () => NODE_ENV === 'test',
+});
 // Dedicated brute-force limiter for all login endpoints
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -513,7 +522,7 @@ function mapVolunteer(r) {
     avatar: r.avatar,
     skills: r.skills ?? [],
     tags: r.tags ?? [],
-    hoursContributed: r.hours_contributed,
+    hoursContributed: r.hours_contributed ?? 0,
     status: r.status,
     locationId: r.location_id ?? null,
     isLeader: r.is_leader ?? false,
@@ -857,7 +866,7 @@ app.use('/api/billing',      createBillingRouter({ pool, requireAuth, requirePay
 app.use('/api',              createReportsRouter({ pool, requireAuth, parseIntParam }));
 app.use('/api/applications', createApplicationsRouter({ pool, requireAuth, requirePlan, dispatchJobNotif, fireWebhooks, fireChatNotifications }));
 app.use('/api',              createFilesRouter({ pool, requireAuth, requirePlan, upload, supabase, SUPABASE_BUCKET, storageEnabled }));
-app.use('/api/dashboard',    createDashboardRouter({ pool, requireAuth }));
+app.use('/api/dashboard',    dashboardLimiter, createDashboardRouter({ pool, requireAuth }));
 app.use('/api/messages',     createMessagesRouter({ pool, requireAuth, requirePlan, writeLimiter, dispatchBulk, buildFrom, sendEmail, getOrgSettings, logVolunteerMessages, fireWebhooks, fireChatNotifications, seedOrgMessageTemplates, seedJobNotifRulesForOrg }));
 app.use('/api/tickets',      require('./routes/tickets')({ pool, requireAuth }));
 

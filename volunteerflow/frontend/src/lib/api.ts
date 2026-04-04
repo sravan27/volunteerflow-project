@@ -7,7 +7,15 @@
  *   const created = await api.post('/volunteers', { firstName: 'Jane', ... });
  */
 
-const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+const BASE_URL = (() => {
+  const url = process.env.NEXT_PUBLIC_API_URL;
+  if (!url && process.env.NODE_ENV === 'production') {
+    console.error(
+      '[VolunteerFlow] NEXT_PUBLIC_API_URL is not set. All API calls will target localhost and fail in production.',
+    );
+  }
+  return (url ?? 'http://localhost:3001/api').replace(/\/$/, '');
+})();
 
 
 export class ApiError extends Error {
@@ -60,7 +68,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (response.status === 401 && typeof window !== 'undefined') {
       sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
       sessionStorage.removeItem('vf_user');
-      window.location.href = '/';
+      window.location.href = `/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     }
     const message =
       (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
@@ -111,7 +119,7 @@ export const api = {
       if (response.status === 401 && typeof window !== 'undefined') {
         sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
         sessionStorage.removeItem('vf_user');
-        window.location.href = '/';
+        window.location.href = `/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
       }
       const message = (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
       throw new ApiError(response.status, message, json);

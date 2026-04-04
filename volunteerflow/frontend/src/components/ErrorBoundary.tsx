@@ -1,8 +1,18 @@
 import { Component, ReactNode } from 'react';
 
+// Wire this up to your error tracking service (e.g. Sentry) at app startup:
+//   import { setErrorReporter } from '@/components/ErrorBoundary';
+//   import * as Sentry from '@sentry/nextjs';
+//   setErrorReporter((error, ctx) => Sentry.captureException(error, { extra: ctx }));
+let _reporter: (error: Error, context: { componentStack: string }) => void = () => {};
+export function setErrorReporter(fn: (error: Error, context: { componentStack: string }) => void) {
+  _reporter = fn;
+}
+
 interface Props {
   children: ReactNode;
-  fallback?: ReactNode;
+  /** Pass a ReactNode for a static fallback, or a function to receive a reset callback. */
+  fallback?: ReactNode | ((reset: () => void) => ReactNode);
 }
 
 interface State {
@@ -21,7 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: { componentStack: string }) {
-    // In production this should send to an error reporting service (e.g. Sentry)
+    _reporter(error, info);
     console.error('[ErrorBoundary] Caught error:', error, info.componentStack);
   }
 
@@ -32,7 +42,11 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       if (this.props.fallback) {
-        return this.props.fallback;
+        const { fallback } = this.props;
+        if (typeof fallback === 'function') {
+          return fallback(this.handleReset);
+        }
+        return fallback;
       }
 
       return (

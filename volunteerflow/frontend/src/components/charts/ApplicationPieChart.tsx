@@ -11,6 +11,23 @@ interface Props {
   data: PieEntry[];
 }
 
+const RADIAN = Math.PI / 180;
+
+function renderLabel({ cx, cy, midAngle, innerRadius, outerRadius, percent }: {
+  cx: number; cy: number; midAngle: number;
+  innerRadius: number; outerRadius: number; percent: number;
+}) {
+  if (percent < 0.05) return null; // skip labels on very small slices
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+  const x = cx + radius * Math.cos(-midAngle * RADIAN);
+  const y = cy + radius * Math.sin(-midAngle * RADIAN);
+  return (
+    <text x={x} y={y} fill="#fff" textAnchor="middle" dominantBaseline="central" fontSize={13} fontWeight={600}>
+      {`${(percent * 100).toFixed(0)}%`}
+    </text>
+  );
+}
+
 export default function ApplicationPieChart({ data }: Props) {
   const dark = useIsDark();
   return (
@@ -20,12 +37,11 @@ export default function ApplicationPieChart({ data }: Props) {
           data={data}
           cx="50%"
           cy="50%"
-          labelLine={false}
-          label={({ name, percent }: { name: string; percent: number }) =>
-            `${name} ${(percent * 100).toFixed(0)}%`
-          }
+          innerRadius={60}
           outerRadius={100}
           dataKey="value"
+          labelLine={false}
+          label={renderLabel}
         >
           {data.map((entry, i) => (
             <Cell key={`cell-${i}`} fill={entry.color} />
@@ -41,6 +57,7 @@ export default function ApplicationPieChart({ data }: Props) {
             boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
           }}
           labelStyle={{ fontWeight: 600, marginBottom: 2 }}
+          formatter={(value: number, name: string) => [value, name]}
         />
       </PieChart>
     </ResponsiveContainer>
