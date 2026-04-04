@@ -39,7 +39,7 @@ export default function AboutPage() {
           <em style={{ fontStyle: 'italic', color: '#34d399' }}>do more good</em>
         </h1>
         <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.75, maxWidth: 600, margin: '0 auto 36px' }}>
-          VolunteerFlow started with a simple observation: nonprofits were spending more time managing spreadsheets than managing volunteers. We set out to fix that.
+          VolunteerFlow began with a simple realization: nonprofits were spending more time managing spreadsheets than actually managing their volunteers. After trying multiple existing platforms to solve this problem, we found that many were either missing essential features or weren’t user-friendly. That’s when we decided to create a better solution.
         </p>
         <a href="/signup" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontWeight: 700, fontSize: 15, padding: '12px 28px', borderRadius: 10, textDecoration: 'none', boxShadow: '0 4px 16px rgba(16,185,129,0.35)' }}>
           Start for free <ArrowRight style={{ width: 16, height: 16 }} />
@@ -54,10 +54,10 @@ export default function AboutPage() {
           <div>
             <p style={{ fontSize: 12, fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 16 }}>Our mission</p>
             <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(28px, 3vw, 40px)', fontWeight: 700, lineHeight: 1.25, marginBottom: 20 }}>
-              Every volunteer hour should go toward impact — not admin
+              Every volunteer hour should drive real impact not get lost in admin work
             </h2>
             <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.55)', lineHeight: 1.8 }}>
-              We build software that automates the operational burden of running a volunteer program — scheduling, reminders, communications, tracking — so your team can focus on the work that actually matters.
+              We create powerful software that eliminates the operational burden of running a volunteer program, handling everything from scheduling and reminders to communication and tracking, so your team can focus on what truly matters: making an impact. As a proudly veteran-owned business, we bring discipline, reliability, and mission-driven purpose to everything we build.
             </p>
           </div>
           <div style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(5,150,105,0.04) 100%)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: 20, padding: 40 }}>

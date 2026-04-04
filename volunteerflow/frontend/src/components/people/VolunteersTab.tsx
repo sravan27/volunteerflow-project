@@ -1,6 +1,5 @@
-'use client';
-
 import { useState, useMemo, useEffect } from 'react';
+import toast from 'react-hot-toast';
 import Link from 'next/link';
 import Card from '@/components/Card';
 import { api } from '@/lib/api';
@@ -89,6 +88,7 @@ export function VolunteersTab({
 }) {
   const [volunteers, setVolunteers] = useState<VolunteerRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'pending'>('all');
   const [copied, setCopied] = useState(false);
@@ -96,9 +96,10 @@ export function VolunteersTab({
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    setError(false);
     api.get<ApiVolunteerItem[]>('/volunteers?limit=500')
       .then((data) => setVolunteers(data.map(mapVolunteer)))
-      .catch(() => {})
+      .catch(() => { setError(true); })
       .finally(() => setLoading(false));
   }, []);
 
@@ -109,25 +110,27 @@ export function VolunteersTab({
       setVolunteers((prev) => prev.filter((v) => v.id !== id));
       setConfirmDeleteId(null);
     } catch {
-      // keep confirm open so user can retry
+      toast.error('Failed to remove volunteer. Please try again.');
     } finally {
       setDeleting(false);
     }
   };
 
-  const signupUrl = (() => {
+  const signupUrl = useMemo(() => {
     const base = typeof window !== 'undefined' ? window.location.origin : '';
     const params = new URLSearchParams();
     if (linkedFormId) params.set('form', linkedFormId);
     const qs = params.toString();
     return `${base}/apply${qs ? `?${qs}` : ''}`;
-  })();
+  }, [linkedFormId]);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(signupUrl).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(signupUrl)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => toast.error('Copy failed — check browser permissions'));
   };
 
   const filtered = useMemo(() => {
@@ -211,6 +214,14 @@ export function VolunteersTab({
         </select>
       </div>
 
+      {/* Error banner */}
+      {error && !loading && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 text-sm text-danger-700 dark:text-danger-400">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+          Failed to load volunteers. Please refresh the page.
+        </div>
+      )}
+
       {/* Grid */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -242,17 +253,20 @@ export function VolunteersTab({
             <Card key={v.id} className="p-4 flex flex-col gap-3">
               {/* Avatar + name */}
               <div className="flex items-center gap-3">
-                {v.avatar ? (
-                  <img
-                    src={v.avatar}
-                    alt={v.name}
-                    className="w-11 h-11 rounded-full object-cover flex-shrink-0"
-                  />
-                ) : (
-                  <div className="w-11 h-11 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 flex items-center justify-center text-sm font-bold flex-shrink-0">
-                    {getInitials(v.name)}
+                <div className="relative flex-shrink-0">
+                  {v.avatar && (
+                    <img
+                      src={v.avatar}
+                      alt={v.name}
+                      loading="lazy"
+                      className="w-11 h-11 rounded-full object-cover absolute inset-0"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                    />
+                  )}
+                  <div className="w-11 h-11 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 flex items-center justify-center text-sm font-bold">
+                    {getInitials(v.name) || '?'}
                   </div>
-                )}
+                </div>
                 <div className="min-w-0">
                   <p className="font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                     {v.name}

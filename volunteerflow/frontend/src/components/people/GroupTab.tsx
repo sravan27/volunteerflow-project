@@ -1,5 +1,3 @@
-'use client';
-
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import toast from 'react-hot-toast';
@@ -8,7 +6,7 @@ import Button from '@/components/Button';
 import { api } from '@/lib/api';
 import {
   Search, Plus, Edit2, Trash2, X, Check, Link2,
-  Mail, Phone, Settings2, Users, FileText,
+  Mail, Phone, Settings2, Users, FileText, AlertTriangle,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -91,10 +89,16 @@ function MemberModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="member-modal-title"
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+    >
       <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
-          <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
+          <h2 id="member-modal-title" className="text-base font-bold text-neutral-900 dark:text-neutral-100">
             {isNew ? 'Add Member' : 'Edit Member'}
           </h2>
           <button
@@ -203,10 +207,16 @@ function EditGroupModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-group-modal-title"
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+    >
       <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
-          <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Edit Group</h2>
+          <h2 id="edit-group-modal-title" className="text-base font-bold text-neutral-900 dark:text-neutral-100">Edit Group</h2>
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-400 transition-colors"
@@ -233,6 +243,8 @@ function EditGroupModal({
                 <button
                   key={c}
                   onClick={() => setColor(c)}
+                  aria-label={`Select color ${c}`}
+                  aria-pressed={color === c}
                   className={`w-7 h-7 rounded-full border-2 transition-all ${
                     color === c ? 'border-neutral-900 dark:border-neutral-100 scale-110' : 'border-transparent hover:scale-105'
                   }`}
@@ -271,6 +283,7 @@ export function GroupTab({
   const router = useRouter();
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [showModal, setShowModal] = useState(false);
@@ -278,12 +291,14 @@ export function GroupTab({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [showEditGroup, setShowEditGroup] = useState(false);
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState(false);
 
   useEffect(() => {
     setLoading(true);
+    setError(false);
     api.get<GroupMember[]>(`/people/groups/${group.id}/members`)
       .then(setMembers)
-      .catch(() => {})
+      .catch(() => { setError(true); })
       .finally(() => setLoading(false));
   }, [group.id]);
 
@@ -296,21 +311,22 @@ export function GroupTab({
     });
   }, [members, search, statusFilter]);
 
-  const signupUrl = (() => {
+  const signupUrl = useMemo(() => {
     const base = typeof window !== 'undefined' ? window.location.origin : '';
     const params = new URLSearchParams({ group: group.slug });
     if (group.applicationTemplateId) params.set('form', group.applicationTemplateId);
     return `${base}/apply?${params.toString()}`;
-  })();
+  }, [group.slug, group.applicationTemplateId]);
 
   const handleSaveMember = (saved: GroupMember) => {
+    const isEdit = !!editingMember;
     setMembers((prev) => {
       const idx = prev.findIndex((m) => m.id === saved.id);
       return idx !== -1 ? prev.map((m) => (m.id === saved.id ? saved : m)) : [...prev, saved];
     });
     setShowModal(false);
     setEditingMember(null);
-    toast.success(editingMember ? 'Member updated' : 'Member added');
+    toast.success(isEdit ? 'Member updated' : 'Member added');
   };
 
   const handleDeleteMember = async (id: string) => {
@@ -326,18 +342,21 @@ export function GroupTab({
   };
 
   const handleDeleteGroup = async () => {
+    setDeletingGroup(true);
     try {
       await api.delete(`/people/groups/${group.id}`);
       toast.success(`"${group.name}" group deleted`);
       onDelete();
     } catch {
       toast.error('Failed to delete group');
+    } finally {
+      setDeletingGroup(false);
     }
   };
 
   const statusBadge = (s: string) => {
-    if (s === 'active') return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400';
-    if (s === 'pending') return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400';
+    if (s === 'active') return 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400';
+    if (s === 'pending') return 'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400';
     return 'bg-neutral-100 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400';
   };
 
@@ -358,11 +377,16 @@ export function GroupTab({
             <FileText className="w-3.5 h-3.5 text-neutral-400" />
             <select
               value={group.applicationTemplateId ?? ''}
-              onChange={(e) => {
+              onChange={async (e) => {
                 const formId = e.target.value || null;
                 const updated = { ...group, applicationTemplateId: formId };
                 onUpdate(updated);
-                api.put(`/people/groups/${group.id}`, { name: group.name, color: group.color, applicationTemplateId: formId }).catch(() => {});
+                try {
+                  await api.put(`/people/groups/${group.id}`, { name: group.name, color: group.color, applicationTemplateId: formId });
+                } catch {
+                  onUpdate(group); // rollback
+                  toast.error('Failed to update form link');
+                }
               }}
               className="text-xs border border-neutral-300 dark:border-neutral-600 rounded-lg px-2 py-1.5 bg-white dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300 outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
               style={{ borderColor: group.color + '70' }}
@@ -378,7 +402,10 @@ export function GroupTab({
           <span className="text-xs text-neutral-400 dark:text-neutral-500 flex-shrink-0">No form linked</span>
         )}
         <button
-          onClick={() => navigator.clipboard.writeText(signupUrl).then(() => toast.success('Link copied!'))}
+          onClick={() => navigator.clipboard.writeText(signupUrl)
+            .then(() => toast.success('Link copied!'))
+            .catch(() => toast.error('Copy failed — check browser permissions'))
+          }
           className="px-3 py-1.5 text-xs font-semibold border rounded-lg flex-shrink-0 transition-opacity hover:opacity-70"
           style={{ color: group.color, borderColor: group.color + '70' }}
         >
@@ -416,9 +443,10 @@ export function GroupTab({
             <>
               <Button
                 onClick={handleDeleteGroup}
-                className="bg-red-600 hover:bg-red-700 text-white border-red-600"
+                disabled={deletingGroup}
+                className="bg-red-600 hover:bg-red-700 text-white border-red-600 disabled:opacity-50"
               >
-                Confirm Delete
+                {deletingGroup ? 'Deleting…' : 'Confirm Delete'}
               </Button>
               <Button variant="secondary" onClick={() => setConfirmDeleteGroup(false)}>
                 Cancel
@@ -442,6 +470,12 @@ export function GroupTab({
       </div>
 
       {/* Members grid */}
+      {error && !loading && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 text-sm text-danger-700 dark:text-danger-400">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+          Failed to load members. Please refresh the page.
+        </div>
+      )}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
@@ -478,7 +512,7 @@ export function GroupTab({
                     </span>
                   </div>
                   {/* Actions */}
-                  <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1 flex-shrink-0 items-center">
+                  <div className="flex gap-1 flex-shrink-0 items-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     {pendingDeleteId === m.id ? (
                       <>
                         <button

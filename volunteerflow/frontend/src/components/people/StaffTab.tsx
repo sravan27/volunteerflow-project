@@ -1,10 +1,8 @@
-'use client';
-
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Card from '@/components/Card';
 import { api } from '@/lib/api';
-import { Search, Briefcase, Mail, Calendar, Shield, ChevronRight, X, Clock } from 'lucide-react';
+import { Search, Briefcase, Mail, Calendar, Shield, ChevronRight, Clock, AlertTriangle } from 'lucide-react';
 
 const inputCls =
   'w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500';
@@ -20,7 +18,9 @@ function getInitials(name: string): string {
 
 function timeAgo(dateStr: string | null): string {
   if (!dateStr) return 'Never';
-  const diff = Date.now() - new Date(dateStr).getTime();
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return 'Unknown';
+  const diff = Date.now() - d.getTime();
   const days = Math.floor(diff / 86400000);
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
@@ -30,9 +30,11 @@ function timeAgo(dateStr: string | null): string {
   return `${Math.floor(months / 12)}y ago`;
 }
 
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 interface StaffRow {
@@ -45,110 +47,12 @@ interface StaffRow {
   lastLogin: string | null;
 }
 
-// ─── Profile Drawer ───────────────────────────────────────────────────────────
-
-function ProfileDrawer({ member, onClose }: { member: StaffRow; onClose: () => void }) {
-  const initials = getInitials(member.name);
-
-  return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/30 dark:bg-black/50 z-40 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Panel */}
-      <div className="fixed right-0 top-0 bottom-0 w-full max-w-sm bg-white dark:bg-neutral-900 z-50 shadow-2xl flex flex-col overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700 flex-shrink-0">
-          <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Staff Profile</h2>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Avatar + name */}
-        <div className="flex flex-col items-center px-6 py-8 border-b border-neutral-100 dark:border-neutral-800 flex-shrink-0">
-          <div className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-2xl font-bold mb-4 ring-4 ring-emerald-50 dark:ring-emerald-900/20">
-            {initials}
-          </div>
-          <h3 className="text-lg font-bold text-neutral-900 dark:text-neutral-100 text-center">{member.name}</h3>
-          <p className="text-sm text-neutral-500 dark:text-neutral-400 text-center mt-0.5">{member.email}</p>
-          <div className="flex items-center gap-2 mt-3 flex-wrap justify-center">
-            <span className="px-2.5 py-1 bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs font-semibold rounded-full capitalize">
-              {member.role}
-            </span>
-            {member.isOwner && (
-              <span className="px-2.5 py-1 bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 text-xs font-bold rounded-full">
-                Owner
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Details */}
-        <div className="px-6 py-5 space-y-4 flex-1">
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">Details</h4>
-
-            <div className="flex items-center gap-3 py-2.5 border-b border-neutral-100 dark:border-neutral-800">
-              <Mail className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">Email</p>
-                <p className="text-sm text-neutral-700 dark:text-neutral-300 truncate">{member.email}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 py-2.5 border-b border-neutral-100 dark:border-neutral-800">
-              <Shield className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">Role</p>
-                <p className="text-sm text-neutral-700 dark:text-neutral-300 capitalize">{member.role}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 py-2.5 border-b border-neutral-100 dark:border-neutral-800">
-              <Calendar className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">Joined</p>
-                <p className="text-sm text-neutral-700 dark:text-neutral-300">{formatDate(member.joinedAt)}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 py-2.5">
-              <Clock className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">Last Active</p>
-                <p className="text-sm text-neutral-700 dark:text-neutral-300">{timeAgo(member.lastLogin)}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="px-6 py-4 border-t border-neutral-200 dark:border-neutral-700 flex-shrink-0">
-          <a
-            href={`mailto:${member.email}`}
-            className="flex items-center justify-center gap-2 w-full py-2.5 bg-primary-600 hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600 text-white text-sm font-semibold rounded-lg transition-colors"
-          >
-            <Mail className="w-4 h-4" />
-            Send Email
-          </a>
-        </div>
-      </div>
-    </>
-  );
-}
-
 // ─── Staff Card ───────────────────────────────────────────────────────────────
 
 function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => void }) {
-  const joinedDays = member.joinedAt
-    ? Math.floor((Date.now() - new Date(member.joinedAt).getTime()) / 86400000)
+  const rawMs = member.joinedAt ? Date.now() - new Date(member.joinedAt).getTime() : null;
+  const joinedDays = rawMs !== null && !isNaN(rawMs)
+    ? Math.floor(rawMs / 86400000)
     : null;
   const daysLabel = joinedDays !== null
     ? joinedDays < 30
@@ -159,7 +63,11 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
     : '—';
 
   return (
-    <div onClick={onSelect} className="cursor-pointer">
+    <button
+      onClick={onSelect}
+      className="cursor-pointer w-full text-left"
+      type="button"
+    >
     <Card className="p-4 flex flex-col gap-3 hover:shadow-md transition-shadow">
       {/* Avatar + name */}
       <div className="flex items-center gap-3">
@@ -205,16 +113,13 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
 
       {/* View profile */}
       <div className="pt-1 border-t border-neutral-100 dark:border-neutral-700">
-        <button
-          onClick={(e) => { e.stopPropagation(); onSelect(); }}
-          className="flex items-center gap-1 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors"
-        >
+        <span className="flex items-center gap-1 text-sm font-semibold text-primary-600 dark:text-primary-400 transition-colors">
           View Profile
           <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+        </span>
       </div>
     </Card>
-    </div>
+    </button>
   );
 }
 
@@ -225,11 +130,13 @@ export function StaffTab() {
   const [staff, setStaff]     = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch]   = useState('');
+  const [error, setError]     = useState(false);
 
   useEffect(() => {
+    setError(false);
     api.get<StaffRow[]>('/team')
       .then(setStaff)
-      .catch(() => {})
+      .catch(() => { setError(true); })
       .finally(() => setLoading(false));
   }, []);
 
@@ -256,6 +163,13 @@ export function StaffTab() {
           className={inputCls + ' pl-9'}
         />
       </div>
+
+      {error && !loading && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 text-sm text-danger-700 dark:text-danger-400">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+          Failed to load staff. Please refresh the page.
+        </div>
+      )}
 
       {/* Grid */}
       {loading ? (

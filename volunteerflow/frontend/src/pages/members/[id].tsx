@@ -10,7 +10,7 @@ import {
   ArrowLeft, Edit, Save, X, Mail, Phone, MapPin, Calendar, Clock, Star,
   CheckCircle2, CreditCard, FileText, StickyNote, BadgeCheck, Users,
 } from 'lucide-react';
-import { mockMembers, type Member, type MembershipType, type MemberStatus } from '../people';
+import { mockMembers, type Member, type MembershipType, type MemberStatus } from '@/lib/legacy-people-types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 

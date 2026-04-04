@@ -11,7 +11,7 @@ import {
   Timer, FileText, ExternalLink, CheckCircle2, AlertCircle, AlertTriangle,
   Users, StickyNote,
 } from 'lucide-react';
-import { mockEmployees, type Employee, type EmploymentType, type EmployeeStatus } from '../people';
+import { mockEmployees, type Employee, type EmploymentType, type EmployeeStatus } from '@/lib/legacy-people-types';
 
 // ─── Input class ──────────────────────────────────────────────────────────────
 

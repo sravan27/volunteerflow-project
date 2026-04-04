@@ -20,7 +20,7 @@ import {
   Link2,
   Settings2,
 } from 'lucide-react';
-import { mockMembers, type Member, type MembershipType, type MemberStatus } from '../../pages/people';
+import { mockMembers, type Member, type MembershipType, type MemberStatus } from '@/lib/legacy-people-types';
 import { SignupFormBuilder } from './SignupFormBuilder';
 
 // ─── Local helpers ─────────────────────────────────────────────────────────────

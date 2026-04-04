@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -13,27 +13,6 @@ import toast from 'react-hot-toast';
 
 interface TemplateOption { id: string; name: string; }
 
-// ─── Backward-compat exports (used by MembersTab.tsx / EmployeesTab.tsx) ───────
-// These components are no longer rendered, but still compiled by TypeScript.
-
-export type MembershipType = 'standard' | 'premium' | 'corporate';
-export type MemberStatus   = 'active' | 'expired' | 'pending' | 'suspended';
-export interface Member {
-  id: string; memberId: string; name: string; email: string; phone: string;
-  location: string; joinDate: string; renewalDate: string;
-  membershipType: MembershipType; status: MemberStatus; notes?: string;
-}
-export const mockMembers: Member[] = [];
-
-export type EmploymentType = 'full-time' | 'part-time' | 'contractor';
-export type EmployeeStatus = 'active' | 'inactive' | 'on-leave';
-export interface Employee {
-  id: string; employeeId: string; name: string; email: string; phone: string;
-  department: string; title: string; employmentType: EmploymentType;
-  startDate: string; status: EmployeeStatus; notes?: string;
-}
-export const mockEmployees: Employee[] = [];
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const inputCls =
@@ -44,31 +23,26 @@ const inputCls =
 function NewGroupModal({
   onClose,
   onCreate,
+  templates = [],
 }: {
   onClose: (created?: PeopleGroup) => void;
   onCreate: (name: string, color: string, templateId?: string) => Promise<PeopleGroup>;
+  templates?: TemplateOption[];
 }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(GROUP_COLORS[0]);
   const [templateId, setTemplateId] = useState('');
-  const [templates, setTemplates] = useState<TemplateOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [createdGroup, setCreatedGroup] = useState<PeopleGroup | null>(null);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    api.get<{ id: string; name: string; status: string }[]>('/application-templates')
-      .then((data) => setTemplates(data.filter((t) => t.status === 'active')))
-      .catch(() => {});
-  }, []);
-
-  const signupUrl = createdGroup
-    ? (() => {
-        const params = new URLSearchParams({ group: createdGroup.slug });
-        if (createdGroup.applicationTemplateId) params.set('form', createdGroup.applicationTemplateId);
-        return `${typeof window !== 'undefined' ? window.location.origin : ''}/apply?${params.toString()}`;
-      })()
-    : '';
+  const signupUrl = useMemo(() => {
+    if (!createdGroup) return '';
+    const params = new URLSearchParams({ group: createdGroup.slug });
+    if (createdGroup.applicationTemplateId) params.set('form', createdGroup.applicationTemplateId);
+    const base = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${base}/apply?${params.toString()}`;
+  }, [createdGroup]);
 
   const handleSave = async () => {
     if (!name.trim()) return;
@@ -93,7 +67,13 @@ function NewGroupModal({
   // ── Step 2: Invitation link ───────────────────────────────────────────────
   if (createdGroup) {
     return (
-      <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+      >
         <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-sm">
           <div className="p-6 text-center border-b border-neutral-200 dark:border-neutral-700">
             <div
@@ -102,7 +82,7 @@ function NewGroupModal({
             >
               <Check className="w-6 h-6" style={{ color: createdGroup.color }} />
             </div>
-            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
+            <h2 id="modal-title" className="text-base font-bold text-neutral-900 dark:text-neutral-100">
               "{createdGroup.name}" Created!
             </h2>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
@@ -160,10 +140,16 @@ function NewGroupModal({
 
   // ── Step 1: Form ──────────────────────────────────────────────────────────
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+    >
       <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
-          <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">New Group</h2>
+          <h2 id="modal-title" className="text-base font-bold text-neutral-900 dark:text-neutral-100">New Group</h2>
           <button
             onClick={() => onClose()}
             className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-400 transition-colors"
@@ -194,6 +180,8 @@ function NewGroupModal({
                 <button
                   key={c}
                   onClick={() => setColor(c)}
+                  aria-label={`Select color ${c}`}
+                  aria-pressed={color === c}
                   className={`w-8 h-8 rounded-full border-2 transition-all ${
                     color === c
                       ? 'border-neutral-900 dark:border-neutral-100 scale-110'
@@ -270,7 +258,8 @@ function AddPersonModal({
   const [inviteLink, setInviteLink] = useState('');
   const [copied, setCopied]    = useState(false);
 
-  const canSave = name.trim() && email.trim();
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const canSave = name.trim() && emailValid;
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -301,10 +290,12 @@ function AddPersonModal({
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(inviteLink).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(inviteLink)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => toast.error('Copy failed — check browser permissions'));
   };
 
   // ── Step 2: Invite link ───────────────────────────────────────────────────
@@ -315,13 +306,19 @@ function AddPersonModal({
       : groups.find((g) => g.id === dest)?.name ?? 'the group';
 
     return (
-      <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+      >
         <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-sm">
           <div className="p-6 text-center border-b border-neutral-200 dark:border-neutral-700">
             <div className="w-12 h-12 rounded-full bg-success-100 dark:bg-success-900/30 flex items-center justify-center mx-auto mb-3">
               <Check className="w-6 h-6 text-success-600 dark:text-success-400" />
             </div>
-            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
+            <h2 id="modal-title" className="text-base font-bold text-neutral-900 dark:text-neutral-100">
               {isVolunteer ? 'Application Link Ready' : `${name.trim()} Added!`}
             </h2>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
@@ -368,12 +365,18 @@ function AddPersonModal({
 
   // ── Step 1: Form ──────────────────────────────────────────────────────────
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+    >
       <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
           <div className="flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Add Person</h2>
+            <h2 id="modal-title" className="text-base font-bold text-neutral-900 dark:text-neutral-100">Add Person</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-400 transition-colors">
             <X className="w-4 h-4" />
@@ -391,6 +394,7 @@ function AddPersonModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSave()}
                 placeholder="Jane Smith"
                 className={inputCls}
               />
@@ -411,6 +415,9 @@ function AddPersonModal({
                 className={inputCls + ' pl-8'}
               />
             </div>
+            {email.trim() && !emailValid && (
+              <p className="mt-1 text-xs text-danger-600 dark:text-danger-400">Please enter a valid email address.</p>
+            )}
           </div>
 
           <div>
@@ -467,7 +474,7 @@ function AddPersonModal({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function PeoplePage() {
-  const { can } = usePlan();
+  const { can, planReady } = usePlan();
   const [activeTab, setActiveTab] = useState<string>('volunteers');
   const [groups, setGroups] = useState<PeopleGroup[]>([]);
   const [showNewGroup, setShowNewGroup] = useState(false);
@@ -475,10 +482,8 @@ export default function PeoplePage() {
   const [volunteerFormId, setVolunteerFormId] = useState<string | null>(null);
   const [formTemplates, setFormTemplates] = useState<TemplateOption[]>([]);
 
+  // Fetch plan-independent data once on mount
   useEffect(() => {
-    if (can('group_registration')) {
-      api.get<PeopleGroup[]>('/people/groups').then(setGroups).catch(() => {});
-    }
     api.get<{ volunteerFormId: string | null }>('/settings/volunteer-form')
       .then((d) => setVolunteerFormId(d.volunteerFormId))
       .catch(() => {});
@@ -487,11 +492,23 @@ export default function PeoplePage() {
       .catch(() => {});
   }, []);
 
+  // Fetch groups only after plan is confirmed
+  useEffect(() => {
+    if (!planReady) return;
+    if (can('group_registration')) {
+      api.get<PeopleGroup[]>('/people/groups').then(setGroups).catch(() => {});
+    }
+  }, [planReady, can]);
+
   const handleVolunteerFormLink = (formId: string | null) => {
+    const prev = volunteerFormId;
     setVolunteerFormId(formId);
     api.put('/settings/volunteer-form', { volunteerFormId: formId })
       .then(() => toast.success('Application form saved'))
-      .catch(() => toast.error('Failed to save form link'));
+      .catch(() => {
+        setVolunteerFormId(prev);
+        toast.error('Failed to save form link');
+      });
   };
 
   const handleCreateGroup = async (name: string, color: string, applicationTemplateId?: string): Promise<PeopleGroup> => {
@@ -597,7 +614,8 @@ export default function PeoplePage() {
 
           <button
             onClick={() => setShowNewGroup(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 hover:bg-white dark:hover:bg-neutral-700 transition-all"
+            disabled={!planReady}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 hover:bg-white dark:hover:bg-neutral-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-neutral-600 dark:disabled:hover:text-neutral-400"
           >
             <Plus className="w-3.5 h-3.5" />
             New Group
@@ -658,6 +676,7 @@ export default function PeoplePage() {
             <NewGroupModal
               onClose={handleNewGroupClose}
               onCreate={handleCreateGroup}
+              templates={formTemplates}
             />
           </PlanGate>
         )}

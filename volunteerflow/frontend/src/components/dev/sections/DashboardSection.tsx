@@ -10,7 +10,7 @@ import {
   type LogEntry,
 } from '@/lib/devPortal';
 import { mockVolunteers } from '@/pages/volunteers';
-import { mockMembers, mockEmployees } from '@/pages/people';
+import { mockMembers, mockEmployees } from '@/lib/legacy-people-types';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

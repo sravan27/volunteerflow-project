@@ -21,7 +21,7 @@ import {
   Building2,
   Settings2,
 } from 'lucide-react';
-import { mockEmployees, type Employee, type EmploymentType, type EmployeeStatus } from '../../pages/people';
+import { mockEmployees, type Employee, type EmploymentType, type EmployeeStatus } from '@/lib/legacy-people-types';
 import { SignupFormBuilder } from './SignupFormBuilder';
 
 // ─── Local helpers ─────────────────────────────────────────────────────────────

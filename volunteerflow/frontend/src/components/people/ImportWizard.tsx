@@ -1,6 +1,5 @@
 // src/components/people/ImportWizard.tsx
-import { useState } from 'react';
-import { useRef } from 'react';
+import { useState, useRef } from 'react';
 import Button from '@/components/Button';
 import {
   Upload,
@@ -104,6 +103,11 @@ function ImportUploadStep({ onParsed }: { onParsed: (h: string[], r: ParsedRow[]
   };
   const handleFile = (file: File) => {
     if (!file.name.endsWith('.csv') && !file.name.endsWith('.txt')) { setError('Please upload a .csv file.'); return; }
+    if (file.type && !['text/csv', 'text/plain', 'application/vnd.ms-excel'].includes(file.type)) {
+      setError('Please upload a valid CSV file.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) { setError('File is too large. Maximum size is 5 MB.'); return; }
     const reader = new FileReader();
     reader.onload = (e) => process(e.target?.result as string);
     reader.readAsText(file);
@@ -197,7 +201,10 @@ function ImportPreviewStep({ rows, mapping, onImport, onBack, importing }: { row
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <p className="text-xs text-neutral-500 dark:text-neutral-400">{valid.length} valid · {invalid.length} will be skipped (missing name or email)</p>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          {valid.length} valid · {invalid.length} will be skipped (missing name or email)
+          {mapped.length > 50 && <span className="ml-1 text-warning-600 dark:text-warning-400">(showing first 50 of {mapped.length})</span>}
+        </p>
         {invalid.length > 0 && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400"><AlertCircle className="w-3 h-3" />{invalid.length} skipped</span>}
       </div>
       <div className="overflow-x-auto rounded-xl border border-neutral-100 dark:border-neutral-800 max-h-64 overflow-y-auto">
