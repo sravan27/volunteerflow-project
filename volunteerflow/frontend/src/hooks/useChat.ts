@@ -62,6 +62,24 @@ function jwtRole(token: string): string {
   }
 }
 
+/**
+ * Normalize a raw message row from the REST API.
+ * The DB returns snake_case column names; Socket.IO emits camelCase.
+ * This handles both so history and real-time messages are consistent.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeMessage(m: any): ChatMessage {
+  return {
+    id:         m.id         ?? '',
+    roomId:     m.roomId     ?? m.room_id    ?? '',
+    senderId:   m.senderId   ?? m.sender_id  ?? '',
+    senderName: m.senderName ?? m.sender_name ?? '',
+    senderRole: m.senderRole ?? m.sender_role ?? 'volunteer',
+    content:    m.content    ?? '',
+    createdAt:  m.createdAt  ?? m.created_at ?? '',
+  };
+}
+
 export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
   const socketRef  = useRef<Socket | null>(null);
   const [messages, setMessages]         = useState<ChatMessage[]>([]);
@@ -96,7 +114,7 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
       .then(r => r.ok ? r.json() : null)
       .then(json => {
         if (cancelled) return;
-        const msgs: ChatMessage[] = json?.data?.messages ?? [];
+        const msgs: ChatMessage[] = (json?.data?.messages ?? []).map(normalizeMessage);
         setMessages(msgs);
         setHasMore(json?.data?.hasMore ?? false);
         if (msgs.length > 0) cursorRef.current = msgs[0].createdAt;
@@ -192,7 +210,7 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
       });
       if (!res.ok) return;
       const json = await res.json();
-      const older: ChatMessage[] = json?.data?.messages ?? [];
+      const older: ChatMessage[] = (json?.data?.messages ?? []).map(normalizeMessage);
       setHasMore(json?.data?.hasMore ?? false);
       if (older.length > 0) {
         cursorRef.current = older[0].createdAt;
