@@ -567,6 +567,24 @@ export default function PeoplePage() {
             Staff
           </button>
 
+          {/* Dynamic group tabs */}
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              role="tab"
+              aria-selected={activeTab === g.id}
+              onClick={() => setActiveTab(g.id)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                activeTab === g.id
+                  ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300'
+              }`}
+            >
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
+              {g.name}
+            </button>
+          ))}
+
           <button
             onClick={() => setShowNewGroup(true)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 hover:bg-white dark:hover:bg-neutral-700 transition-all"
