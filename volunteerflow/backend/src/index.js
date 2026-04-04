@@ -11017,8 +11017,26 @@ app.get('/api/analytics/dashboard', requireAuth, requirePlan('grow'), async (req
       pool.query(`SELECT COUNT(*) AS total,
         COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
         FROM events WHERE org_id=$1`, [orgId]),
-      pool.query(`SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6
-        FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
+      pool.query(`
+        SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6 FROM (
+          SELECT
+            org_id,
+            DATE_TRUNC('month', first_active) AS cohort_month,
+            COUNT(DISTINCT volunteer_id)                                            AS cohort_size,
+            COUNT(DISTINCT CASE WHEN months_active >= 1 THEN volunteer_id END)     AS retained_m1,
+            COUNT(DISTINCT CASE WHEN months_active >= 3 THEN volunteer_id END)     AS retained_m3,
+            COUNT(DISTINCT CASE WHEN months_active >= 6 THEN volunteer_id END)     AS retained_m6
+          FROM (
+            SELECT v.id AS volunteer_id, v.org_id,
+              MIN(DATE_TRUNC('month', a.created_at))                               AS first_active,
+              COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                    AS months_active
+            FROM volunteers v
+            JOIN applications a ON a.volunteer_id = v.id
+            GROUP BY v.id, v.org_id
+          ) sub
+          GROUP BY org_id, cohort_month
+        ) rc
+        WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
     ]);
 
     const data = {
@@ -11041,10 +11059,28 @@ app.get('/api/analytics/retention', requireAuth, requirePlan('grow'), async (req
   const cached = cacheGet(cacheKey);
   if (cached) return res.json(cached);
   try {
-    const { rows } = await pool.query(
-      `SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6, retained_m12
-       FROM retention_cohorts WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId],
-    );
+    const { rows } = await pool.query(`
+      SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6,
+             retained_m12 FROM (
+        SELECT
+          org_id,
+          DATE_TRUNC('month', first_active)                                            AS cohort_month,
+          COUNT(DISTINCT volunteer_id)                                                 AS cohort_size,
+          COUNT(DISTINCT CASE WHEN months_active >= 1  THEN volunteer_id END)          AS retained_m1,
+          COUNT(DISTINCT CASE WHEN months_active >= 3  THEN volunteer_id END)          AS retained_m3,
+          COUNT(DISTINCT CASE WHEN months_active >= 6  THEN volunteer_id END)          AS retained_m6,
+          COUNT(DISTINCT CASE WHEN months_active >= 12 THEN volunteer_id END)          AS retained_m12
+        FROM (
+          SELECT v.id AS volunteer_id, v.org_id,
+            MIN(DATE_TRUNC('month', a.created_at))                                     AS first_active,
+            COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                          AS months_active
+          FROM volunteers v
+          JOIN applications a ON a.volunteer_id = v.id
+          GROUP BY v.id, v.org_id
+        ) sub
+        GROUP BY org_id, cohort_month
+      ) rc
+      WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId]);
     cacheSet(cacheKey, rows, 30 * 60 * 1000);
     res.json(rows);
   } catch (err) {
@@ -11087,10 +11123,22 @@ app.get('/api/analytics/burnout', requireAuth, requirePlan('grow'), async (req, 
           ELSE 'low'
         END AS risk_level
       FROM volunteers v
-      JOIN volunteer_metrics vm ON vm.volunteer_id=v.id
+      JOIN (
+        SELECT
+          v2.id AS volunteer_id,
+          COUNT(DISTINCT a.event_id)                                         AS events_attended,
+          COALESCE(SUM(h.hours_logged), 0)                                   AS total_hours,
+          EXTRACT(day FROM NOW() - MAX(a.created_at))                       AS days_since_active,
+          COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                 AS active_months
+        FROM volunteers v2
+        LEFT JOIN applications a ON a.volunteer_id = v2.id AND a.status = 'APPROVED'
+        LEFT JOIN volunteer_hours_log h ON h.volunteer_id = v2.id AND h.status = 'confirmed'
+        WHERE v2.org_id = $1
+        GROUP BY v2.id
+      ) vm ON vm.volunteer_id = v.id
       WHERE v.org_id=$1 AND v.status='ACTIVE'
       ORDER BY vm.days_since_active DESC NULLS LAST
-      LIMIT 50`, [orgId],
+      LIMIT 50`, [orgId, orgId],
     );
     res.json(rows);
   } catch (err) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import toast from 'react-hot-toast';
 import dynamic from 'next/dynamic';
@@ -33,6 +33,134 @@ const QRCodeSVG = dynamic(
   () => import('qrcode.react').then((m) => m.QRCodeSVG),
   { ssr: false, loading: () => <div className="w-full h-full bg-neutral-100 dark:bg-neutral-700 animate-pulse rounded-lg" /> },
 );
+
+// ─── QR download helper ───────────────────────────────────────────────────────
+
+type DownloadFormat = 'png' | 'jpg' | 'svg' | 'pdf';
+
+function downloadQr(svgElementId: string, filename: string, format: DownloadFormat) {
+  const el = document.getElementById(svgElementId) as SVGSVGElement | null;
+  if (!el) return;
+
+  const size = 512;
+  const svgData = new XMLSerializer().serializeToString(el);
+  const svgBlob = new Blob(
+    [`<?xml version="1.0" encoding="UTF-8"?>${svgData}`],
+    { type: 'image/svg+xml;charset=utf-8' },
+  );
+
+  if (format === 'svg') {
+    const url = URL.createObjectURL(svgBlob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `${filename}.svg`; a.click();
+    URL.revokeObjectURL(url);
+    return;
+  }
+
+  // Rasterise via canvas for PNG / JPG / PDF
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, 0, 0, size, size);
+    URL.revokeObjectURL(img.src);
+
+    if (format === 'png' || format === 'jpg') {
+      const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `${filename}.${format}`; a.click();
+        URL.revokeObjectURL(url);
+      }, mime, 0.95);
+      return;
+    }
+
+    if (format === 'pdf') {
+      const imgData = canvas.toDataURL('image/png');
+      // Build a minimal single-page PDF embedding the PNG image
+      const pxToPt = 0.75;
+      const ptSize = size * pxToPt; // 384 pt ≈ 135mm
+      const margin = 36; // 0.5 inch margin
+      const imgPt = ptSize - margin * 2;
+      const pdf = [
+        '%PDF-1.4',
+        '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj',
+        '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+        `3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${ptSize} ${ptSize}]/Contents 4 0 R/Resources<</XObject<</I1 5 0 R>>>>>>endobj`,
+      ];
+      const stream = `q ${imgPt} 0 0 ${imgPt} ${margin} ${margin} cm /I1 Do Q`;
+      pdf.push(`4 0 obj<</Length ${stream.length}>>\nstream\n${stream}\nendstream\nendobj`);
+
+      // Strip the data: prefix and convert base64 PNG to binary
+      const b64 = imgData.replace(/^data:image\/png;base64,/, '');
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      pdf.push(`5 0 obj<</Type/XObject/Subtype/Image/Width ${size}/Height ${size}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Length ${bytes.length}>>`);
+
+      // Build the PDF as a Uint8Array (mix text + binary)
+      const encoder = new TextEncoder();
+      const parts: Uint8Array[] = pdf.map((s) => encoder.encode(s + '\n'));
+      const imgObj = encoder.encode('stream\n');
+      const imgEnd = encoder.encode('\nendstream\nendobj\n');
+
+      const totalLen = parts.reduce((s, p) => s + p.length, 0) + imgObj.length + bytes.length + imgEnd.length;
+      const xrefOffset = totalLen + 30; // approximate
+      const xref = `xref\n0 6\n0000000000 65535 f\n0000000009 00000 n\n0000000058 00000 n\n0000000115 00000 n\n0000000266 00000 n\n0000000${(xrefOffset).toString().padStart(9, '0')} 00000 n\ntrailer<</Size 6/Root 1 0 R>>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+      const blob = new Blob([...parts, imgObj, bytes, imgEnd, encoder.encode(xref)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${filename}.pdf`; a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
+  img.src = URL.createObjectURL(svgBlob);
+}
+
+// ─── Download dropdown ────────────────────────────────────────────────────────
+
+function DownloadMenu({ svgId, filename }: { svgId: string; filename: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
+      >
+        <Download className="w-3.5 h-3.5" /> Download
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full mt-1 z-50 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-lg overflow-hidden min-w-[110px]">
+          {(['png', 'jpg', 'svg', 'pdf'] as DownloadFormat[]).map((fmt) => (
+            <button
+              key={fmt}
+              onClick={() => { downloadQr(svgId, filename, fmt); setOpen(false); }}
+              className="w-full text-left px-4 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 uppercase tracking-wide transition-colors"
+            >
+              {fmt.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ─── Shared constants ─────────────────────────────────────────────────────────
 
@@ -175,14 +303,6 @@ function QrCreator({
     }
   }
 
-  function downloadSvg() {
-    const el = document.getElementById('qr-creator-svg');
-    if (!el) return;
-    const blob = new Blob([el.outerHTML], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `${name || 'qr'}.svg`; a.click();
-    URL.revokeObjectURL(url);
-  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -312,9 +432,9 @@ function QrCreator({
           <Button onClick={handleSave} disabled={!destination.trim() || saving || saved} variant="primary">
             {saved ? <><CheckCircle className="w-4 h-4 mr-1.5" />Saved!</> : saving ? 'Saving…' : 'Save QR Code'}
           </Button>
-          <Button onClick={downloadSvg} variant="outline" disabled={!destination.trim()}>
-            <Download className="w-4 h-4 mr-1.5" /> Preview SVG
-          </Button>
+          {destination.trim() && (
+            <DownloadMenu svgId="qr-creator-svg" filename={name || 'qr-code'} />
+          )}
         </div>
       </div>
 
@@ -468,15 +588,6 @@ function QrCard({ qr, campaigns, canAnalytics, onDelete, onToggle, onAnalytics }
       .then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   }
 
-  function downloadSvg() {
-    const el = document.getElementById(dlId);
-    if (!el) return;
-    const blob = new Blob([el.outerHTML], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `${qr.name.replace(/\s+/g, '-')}.svg`; a.click();
-    URL.revokeObjectURL(url);
-  }
 
   return (
     <Card className="p-4 flex gap-4 hover:shadow-md transition-shadow">
@@ -511,9 +622,7 @@ function QrCard({ qr, campaigns, canAnalytics, onDelete, onToggle, onAnalytics }
           <button onClick={copy} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
             {copied ? <CheckCircle className="w-3.5 h-3.5 text-success-500" /> : <Copy className="w-3.5 h-3.5" />} {copied ? 'Copied' : 'Copy URL'}
           </button>
-          <button onClick={downloadSvg} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
-            <Download className="w-3.5 h-3.5" /> SVG
-          </button>
+          <DownloadMenu svgId={dlId} filename={qr.name.replace(/\s+/g, '-')} />
           <button onClick={onToggle} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
             {qr.status === 'active' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             {qr.status === 'active' ? 'Pause' : 'Activate'}
