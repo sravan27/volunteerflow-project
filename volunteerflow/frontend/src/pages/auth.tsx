@@ -1091,7 +1091,7 @@ export default function AuthPage() {
   }, [router.isReady, router.query.mode]);
 
   const handleAuthSuccess = () => {
-    router.push("/");
+    router.push("/dashboard");
   };
 
   return (

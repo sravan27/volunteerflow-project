@@ -60,7 +60,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (response.status === 401 && typeof window !== 'undefined') {
       sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
       sessionStorage.removeItem('vf_user');
-      window.location.href = '/landing';
+      window.location.href = '/';
     }
     const message =
       (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
@@ -111,7 +111,7 @@ export const api = {
       if (response.status === 401 && typeof window !== 'undefined') {
         sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
         sessionStorage.removeItem('vf_user');
-        window.location.href = '/landing';
+        window.location.href = '/';
       }
       const message = (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
       throw new ApiError(response.status, message, json);

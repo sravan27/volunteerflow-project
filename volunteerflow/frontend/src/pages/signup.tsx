@@ -369,7 +369,7 @@ export default function SignupPage() {
       setWizardError('Setup could not be saved. You can complete it in Settings.');
     } finally {
       setWizardSaving(false);
-      router.push('/');
+      router.push('/dashboard');
     }
   };
 
@@ -389,7 +389,7 @@ export default function SignupPage() {
         <div className="signup-left">
           <div className="signup-left-mesh" />
           <div className="signup-left-grid" />
-          <a href="/landing" className="sp-logo">
+          <a href="/" className="sp-logo">
             <img src="/vf-logo.png" className="w-12 h-12" alt="" aria-hidden="true" />
             <span className="sp-logo-text">VolunteerFlow</span>
           </a>
@@ -446,7 +446,7 @@ export default function SignupPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => router.push('/')}
+                    onClick={() => router.push('/dashboard')}
                     style={{ fontSize: 13, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif' }}
                   >
                     Skip setup →
@@ -610,7 +610,7 @@ export default function SignupPage() {
                       <h1 className="sp-form-title">Start your free trial</h1>
                       <p className="sp-form-sub">30 days free · No credit card required</p>
                     </div>
-                    <a href="/landing?mode=signin" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none', fontWeight: 500 }}>
+                    <a href="/?mode=signin" style={{ fontSize: 13, color: '#64748b', textDecoration: 'none', fontWeight: 500 }}>
                       Sign in →
                     </a>
                   </div>

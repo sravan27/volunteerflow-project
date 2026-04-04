@@ -66,7 +66,7 @@ export default function VerifyEmail() {
               </div>
               <div className="ve-title">Email verified!</div>
               <div className="ve-body">Your email address has been confirmed. You can now sign in to VolunteerFlow.</div>
-              <Link href="/landing" className="ve-btn">Go to sign in</Link>
+              <Link href="/" className="ve-btn">Go to sign in</Link>
             </>
           )}
           {status === 'error' && (
@@ -79,7 +79,7 @@ export default function VerifyEmail() {
               <div style={{ marginBottom: 16 }}>
                 <Link href="/resend-verification" className="ve-btn">Resend verification email</Link>
               </div>
-              <Link href="/landing" className="ve-link">Back to sign in</Link>
+              <Link href="/" className="ve-link">Back to sign in</Link>
             </>
           )}
         </div>

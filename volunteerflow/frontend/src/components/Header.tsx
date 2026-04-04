@@ -48,7 +48,7 @@ export default function Header() {
     sessionStorage.removeItem('vf_user');
     sessionStorage.removeItem('vf_role');
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
-    router.push('/landing');
+    router.push('/');
   };
 
   return (

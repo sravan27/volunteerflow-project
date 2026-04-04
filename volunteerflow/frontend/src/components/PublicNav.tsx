@@ -97,9 +97,9 @@ export default function PublicNav() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
 
-  const isLanding = router.pathname === '/landing';
-  const featuresHref = isLanding ? '#features' : '/landing#features';
-  const howItWorksHref = isLanding ? '#how-it-works' : '/landing#how-it-works';
+  const isLanding = router.pathname === '/';
+  const featuresHref = isLanding ? '#features' : '/#features';
+  const howItWorksHref = isLanding ? '#how-it-works' : '/#how-it-works';
 
   const openSignIn = useCallback(() => { setMobileMenu(false); setSignInOpen(true); }, []);
 
@@ -122,7 +122,7 @@ export default function PublicNav() {
     <>
       <style dangerouslySetInnerHTML={{ __html: navStyles }} />
       <nav className={`lp-nav ${scrolled ? 'scrolled' : ''}`}>
-        <a href="/landing" className="nav-logo">
+        <a href="/" className="nav-logo">
           <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
         </a>
         <div className="nav-links">

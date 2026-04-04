@@ -56,7 +56,7 @@ export function SignInModal({ open, onClose }: Props) {
           orgName: user.orgName ?? '',
         }));
         onClose();
-        router.replace('/');
+        router.replace('/dashboard');
         return;
       }
     } catch { /* network error — fall through to staff */ }

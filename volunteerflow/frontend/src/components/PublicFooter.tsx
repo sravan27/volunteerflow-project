@@ -17,7 +17,7 @@ export default function PublicFooter() {
       <div className="pub-container">
         <div className="pub-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 48, marginBottom: 40 }}>
           <div>
-            <a href="/landing" className="pub-nav-logo" style={{ display: 'inline-flex', marginBottom: 16 }}>
+            <a href="/" className="pub-nav-logo" style={{ display: 'inline-flex', marginBottom: 16 }}>
               <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
             </a>
             <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', lineHeight: 1.7, maxWidth: 260 }}>
@@ -26,7 +26,7 @@ export default function PublicFooter() {
           </div>
           <div>
             <div className="pub-footer-col-title">Product</div>
-            <a href="/landing#features" className="pub-footer-link">Features</a>
+            <a href="/#features" className="pub-footer-link">Features</a>
             <a href="/pricing" className="pub-footer-link">Pricing</a>
           </div>
           <div>

@@ -109,7 +109,7 @@ export function DataTab() {
         // Wipe local state and redirect to auth
         sessionStorage.removeItem('vf_user');
         await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
-        window.location.href = '/landing';
+        window.location.href = '/';
       }
     } catch (err: any) {
       setDangerError(err?.message || 'Action failed. Please try again.');

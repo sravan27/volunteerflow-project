@@ -900,7 +900,7 @@ export default function PricingPage() {
             <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)' }}>Our team responds within a few hours on business days.</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <a href="/landing#features" className="cta-btn-outline" style={{ width: 'auto', padding: '10px 20px', textDecoration: 'none' }}>
+            <a href="/#features" className="cta-btn-outline" style={{ width: 'auto', padding: '10px 20px', textDecoration: 'none' }}>
               View features <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <a href="mailto:support@volunteerflow.com" className="cta-btn-primary" style={{ width: 'auto', padding: '10px 20px', textDecoration: 'none' }}>

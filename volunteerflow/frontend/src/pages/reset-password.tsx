@@ -77,7 +77,7 @@ export default function ResetPassword() {
       `}</style>
       <div className="rp-page">
         <div className="rp-card">
-          <Link href="/landing" className="rp-logo">
+          <Link href="/" className="rp-logo">
             <div className="rp-logo-mark">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
             </div>
@@ -97,7 +97,7 @@ export default function ResetPassword() {
               </div>
               <div className="rp-title">Password updated!</div>
               <p className="rp-sub">Your password has been changed successfully. You can now sign in with your new password.</p>
-              <Link href="/landing" className="rp-btn" style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}>
+              <Link href="/" className="rp-btn" style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}>
                 Go to sign in
               </Link>
             </>
@@ -147,7 +147,7 @@ export default function ResetPassword() {
             </>
           )}
 
-          <Link href="/landing" className="rp-back">
+          <Link href="/" className="rp-back">
             <ArrowLeft size={14} />
             Back to sign in
           </Link>

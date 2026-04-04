@@ -89,6 +89,7 @@ const nextConfig = {
     return [
       { source: '/workflows', destination: '/automations', permanent: true },
       { source: '/workflows/:path*', destination: '/automations/:path*', permanent: true },
+      { source: '/landing', destination: '/', permanent: true },
     ];
   },
   async rewrites() {

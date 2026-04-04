@@ -55,7 +55,7 @@ export default function ForgotPassword() {
       `}</style>
       <div className="fp-page">
         <div className="fp-card">
-          <Link href="/landing" className="fp-logo">
+          <Link href="/" className="fp-logo">
             <div className="fp-logo-mark">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
             </div>
@@ -97,7 +97,7 @@ export default function ForgotPassword() {
             </>
           )}
 
-          <Link href="/landing" className="fp-back">
+          <Link href="/" className="fp-back">
             <ArrowLeft size={14} />
             Back to sign in
           </Link>

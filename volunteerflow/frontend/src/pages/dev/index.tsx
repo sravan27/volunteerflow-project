@@ -34,7 +34,7 @@ function AccessDenied() {
           <span className="text-amber-400 font-semibold">super_admin</span> role to access this portal.
         </p>
         <Link
-          href="/landing"
+          href="/"
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-zinc-800 border border-zinc-700 text-zinc-300 text-sm font-medium rounded-lg hover:bg-zinc-700 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Login

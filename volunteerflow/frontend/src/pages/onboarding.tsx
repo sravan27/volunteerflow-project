@@ -380,11 +380,11 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     // Auth guard — redirect if not logged in (cookie auth; vf_user is the UI signal)
-    if (!sessionStorage.getItem('vf_user')) { router.replace('/landing'); return; }
+    if (!sessionStorage.getItem('vf_user')) { router.replace('/'); return; }
     // If already completed, go to dashboard
     try {
       const user = JSON.parse(sessionStorage.getItem('vf_user') || '{}');
-      if (user.onboardingCompleted === true) { router.replace('/'); return; }
+      if (user.onboardingCompleted === true) { router.replace('/dashboard'); return; }
       if (user.orgName) setOrgName(user.orgName);
     } catch { /* ignore */ }
     setReady(true);

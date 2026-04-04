@@ -37,7 +37,7 @@ export default function Layout({ children }: LayoutProps) {
     sessionStorage.removeItem('vf_user');
     // Clear the httpOnly cookie server-side
     await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
-    window.location.href = '/landing';
+    window.location.href = '/';
   }
 
   const { isWarning, secondsLeft, reset } = useIdleTimer({
@@ -73,7 +73,7 @@ export default function Layout({ children }: LayoutProps) {
       .then(async (res) => {
         if (!res.ok) {
           setAuthState('redirecting');
-          router.replace('/landing');
+          router.replace('/');
           return;
         }
         const json = await res.json();
@@ -94,7 +94,7 @@ export default function Layout({ children }: LayoutProps) {
       })
       .catch(() => {
         setAuthState('redirecting');
-        router.replace('/landing');
+        router.replace('/');
       });
   }, [router]);
 
