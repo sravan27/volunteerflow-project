@@ -246,7 +246,8 @@ if (!process.env.STAFF_JWT_SECRET || process.env.STAFF_JWT_SECRET.length < 32) {
 app.set('trust proxy', 1);
 app.use(helmet({ hsts: { maxAge: 31536000, includeSubDomains: true } }));
 
-// CORS_ORIGIN must be explicitly set in production. In development, default to localhost but warn.
+// CORS_ORIGIN may be a single origin or a comma-separated list of allowed origins.
+// e.g. CORS_ORIGIN=https://volunteerflow.us,http://localhost:3000
 if (!process.env.CORS_ORIGIN) {
   if (NODE_ENV === 'production') {
     console.error('FATAL: CORS_ORIGIN must be set in production.');
@@ -255,8 +256,18 @@ if (!process.env.CORS_ORIGIN) {
     console.warn('WARNING: CORS_ORIGIN not set, defaulting to http://localhost:3000 (development only)');
   }
 }
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || 'http://localhost:3000')
+  .split(',')
+  .map(o => o.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  origin(origin, callback) {
+    // Allow requests with no Origin header (server-to-server, curl, Postman)
+    if (!origin) return callback(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    callback(new Error(`CORS: origin '${origin}' not allowed`));
+  },
   credentials: true,
 }));
 app.use(cookieParser());
