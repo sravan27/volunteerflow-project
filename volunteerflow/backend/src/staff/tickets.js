@@ -16,6 +16,9 @@ const { requireStaffAuth, requirePermission, logStaffAudit } = require('./middle
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
+/** 42P01 = undefined_table — migration hasn't been applied yet */
+function isMissingTable(err) { return err.code === '42P01'; }
+
 /** Touch updated_at on a ticket (non-blocking) */
 function touchTicket(pool, ticketId) {
   pool.query('UPDATE support_tickets SET updated_at = NOW() WHERE id = $1', [ticketId]).catch(() => {});
@@ -96,7 +99,42 @@ module.exports = function staffTicketsRouter(pool) {
           pages: Math.ceil(Number(countResult.rows[0].total) / limit),
         });
       } catch (err) {
+        if (isMissingTable(err)) {
+          return res.json({ tickets: [], total: 0, page: 1, limit: 25, pages: 0 });
+        }
         console.error('[staff/tickets] GET / error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    },
+  );
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // GET /meta/stats  –  summary metrics  (MUST be before /:id)
+  // ──────────────────────────────────────────────────────────────────────────
+  router.get(
+    '/meta/stats',
+    requireStaffAuth(pool),
+    requirePermission('tickets.view', pool),
+    async (req, res) => {
+      try {
+        const result = await pool.query(`
+          SELECT
+            COUNT(*)                                            AS total,
+            COUNT(*) FILTER (WHERE status = 'open')            AS open,
+            COUNT(*) FILTER (WHERE status = 'in_progress')     AS in_progress,
+            COUNT(*) FILTER (WHERE status = 'pending')         AS pending,
+            COUNT(*) FILTER (WHERE status = 'resolved')        AS resolved,
+            COUNT(*) FILTER (WHERE priority = 'urgent')        AS urgent,
+            COUNT(*) FILTER (WHERE assigned_to IS NULL
+                             AND status NOT IN ('resolved','closed')) AS unassigned
+          FROM support_tickets
+        `);
+        res.json({ stats: result.rows[0] });
+      } catch (err) {
+        if (isMissingTable(err)) {
+          return res.json({ stats: { total: 0, open: 0, in_progress: 0, pending: 0, resolved: 0, urgent: 0, unassigned: 0 } });
+        }
+        console.error('[staff/tickets] GET /meta/stats error:', err.message);
         res.status(500).json({ error: 'Internal server error' });
       }
     },
@@ -304,35 +342,6 @@ module.exports = function staffTicketsRouter(pool) {
         res.json({ ok: true, messageId: msgId });
       } catch (err) {
         console.error('[staff/tickets] POST /:id/messages error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
-      }
-    },
-  );
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // GET /stats  –  summary metrics for the dashboard card
-  // ──────────────────────────────────────────────────────────────────────────
-  router.get(
-    '/meta/stats',
-    requireStaffAuth(pool),
-    requirePermission('tickets.view', pool),
-    async (req, res) => {
-      try {
-        const result = await pool.query(`
-          SELECT
-            COUNT(*)                                            AS total,
-            COUNT(*) FILTER (WHERE status = 'open')            AS open,
-            COUNT(*) FILTER (WHERE status = 'in_progress')     AS in_progress,
-            COUNT(*) FILTER (WHERE status = 'pending')         AS pending,
-            COUNT(*) FILTER (WHERE status = 'resolved')        AS resolved,
-            COUNT(*) FILTER (WHERE priority = 'urgent')        AS urgent,
-            COUNT(*) FILTER (WHERE assigned_to IS NULL
-                             AND status NOT IN ('resolved','closed')) AS unassigned
-          FROM support_tickets
-        `);
-        res.json({ stats: result.rows[0] });
-      } catch (err) {
-        console.error('[staff/tickets] GET /meta/stats error:', err.message);
         res.status(500).json({ error: 'Internal server error' });
       }
     },
