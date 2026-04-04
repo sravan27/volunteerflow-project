@@ -19,12 +19,15 @@ module.exports = function staffAuthRouter(pool) {
   const router = express.Router();
 
   router.post('/login', loginLimiter, async (req, res) => {
+    try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
 
     const result = await pool.query(`
       SELECT su.id, su.email, su.full_name, su.role_id, su.is_active,
-             su.password_hash, su.is_system_owner, sr.permissions
+             su.password_hash,
+             COALESCE(su.is_system_owner, false) AS is_system_owner,
+             sr.permissions
       FROM staff_users su
       JOIN staff_roles sr ON sr.id = su.role_id
       WHERE su.email = $1
@@ -79,6 +82,10 @@ module.exports = function staffAuthRouter(pool) {
     });
 
     res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: effectivePerms, isSystemOwner: user.is_system_owner === true, sessionId } });
+    } catch (err) {
+      console.error('[staff/auth] login error:', err.message);
+      res.status(500).json({ error: 'Login failed. Please try again.' });
+    }
   });
 
   router.post('/logout', requireStaffAuth(pool), async (req, res) => {
