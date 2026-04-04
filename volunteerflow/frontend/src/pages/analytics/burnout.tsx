@@ -3,7 +3,8 @@ import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import { PlanGate } from '@/components/PlanGate';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
 import { AlertTriangle } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -40,13 +41,19 @@ export default function BurnoutPage() {
   const [rows, setRows] = useState<BurnoutRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const { can, planReady } = usePlan();
 
   useEffect(() => {
+    if (!planReady) return;
+    if (!can('advanced_analytics')) { setLoading(false); return; }
     api.get<BurnoutRow[]>('/analytics/burnout')
       .then((data) => setRows(data as unknown as BurnoutRow[]))
-      .catch(() => setError('Failed to load burnout risk data.'))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 403) return;
+        setError('Failed to load burnout risk data.');
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [planReady, can]);
 
   const high   = rows.filter(r => r.risk_level === 'high').length;
   const medium = rows.filter(r => r.risk_level === 'medium').length;

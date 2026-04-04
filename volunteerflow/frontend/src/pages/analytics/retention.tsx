@@ -3,7 +3,8 @@ import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import { PlanGate } from '@/components/PlanGate';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
 import { TrendingUp } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -46,13 +47,19 @@ export default function RetentionPage() {
   const [rows, setRows] = useState<RetentionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const { can, planReady } = usePlan();
 
   useEffect(() => {
+    if (!planReady) return;
+    if (!can('advanced_analytics')) { setLoading(false); return; }
     api.get<RetentionRow[]>('/analytics/retention')
       .then((data) => setRows(data as unknown as RetentionRow[]))
-      .catch(() => setError('Failed to load retention data.'))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 403) return;
+        setError('Failed to load retention data.');
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [planReady, can]);
 
   return (
     <Layout>

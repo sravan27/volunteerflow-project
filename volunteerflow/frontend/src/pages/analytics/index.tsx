@@ -3,7 +3,8 @@ import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import { PlanGate } from '@/components/PlanGate';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
 import { BarChart2, Users, Clock, Calendar, TrendingUp } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -85,8 +86,13 @@ export default function AnalyticsDashboard() {
   const [programs, setPrograms] = useState<ProgramRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const { can, planReady } = usePlan();
 
   useEffect(() => {
+    if (!planReady) return;
+    // Skip API calls when the user doesn't have the feature — PlanGate handles the UX
+    if (!can('advanced_analytics')) { setLoading(false); return; }
+
     Promise.all([
       api.get<DashboardData>('/analytics/dashboard'),
       api.get<ProgramRow[]>('/analytics/programs'),
@@ -95,9 +101,12 @@ export default function AnalyticsDashboard() {
         setDash(d as DashboardData);
         setPrograms((p as unknown as { data?: ProgramRow[] })?.data ?? (p as unknown as ProgramRow[]) ?? []);
       })
-      .catch(() => setError('Failed to load analytics data.'))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 403) return; // plan gate — PlanGate handles it
+        setError('Failed to load analytics data.');
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [planReady, can]);
 
   return (
     <Layout>
