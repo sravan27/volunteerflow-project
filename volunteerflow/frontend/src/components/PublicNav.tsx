@@ -30,6 +30,7 @@ const navStyles = `
     transition: color 0.15s;
   }
   .nav-link:hover { color: white; }
+  .nav-link.active { color: white; font-weight: 600; }
   .nav-cta { display: flex; align-items: center; gap: 10px; }
   .btn-nav-secondary {
     padding: 8px 18px;
@@ -97,9 +98,7 @@ export default function PublicNav() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
 
-  const isLanding = router.pathname === '/';
-  const featuresHref = isLanding ? '#features' : '/#features';
-  const howItWorksHref = isLanding ? '#how-it-works' : '/#how-it-works';
+  const isActive = (href: string) => router.pathname === href;
 
   const openSignIn = useCallback(() => { setMobileMenu(false); setSignInOpen(true); }, []);
 
@@ -126,9 +125,11 @@ export default function PublicNav() {
           <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
         </a>
         <div className="nav-links">
-          <a href={featuresHref} className="nav-link">Features</a>
-          <a href={howItWorksHref} className="nav-link">How it works</a>
-          <a href="/pricing" className="nav-link">Pricing</a>
+          <a href="/" className={`nav-link ${isActive('/') ? 'active' : ''}`}>Home</a>
+          <a href="/features" className={`nav-link ${isActive('/features') ? 'active' : ''}`}>Features</a>
+          <a href="/how-it-works" className={`nav-link ${isActive('/how-it-works') ? 'active' : ''}`}>How it works</a>
+          <a href="/pricing" className={`nav-link ${isActive('/pricing') ? 'active' : ''}`}>Pricing</a>
+          <a href="/about" className={`nav-link ${isActive('/about') ? 'active' : ''}`}>About</a>
         </div>
         <div className="nav-cta">
           <button type="button" className="btn-nav-secondary" onClick={openSignIn}>Sign in</button>
@@ -143,9 +144,11 @@ export default function PublicNav() {
 
       {mobileMenu && (
         <div className="mobile-menu">
-          <a href={featuresHref} className="mobile-menu-link" onClick={() => setMobileMenu(false)}>Features</a>
-          <a href={howItWorksHref} className="mobile-menu-link" onClick={() => setMobileMenu(false)}>How it works</a>
+          <a href="/" className="mobile-menu-link" onClick={() => setMobileMenu(false)}>Home</a>
+          <a href="/features" className="mobile-menu-link" onClick={() => setMobileMenu(false)}>Features</a>
+          <a href="/how-it-works" className="mobile-menu-link" onClick={() => setMobileMenu(false)}>How it works</a>
           <a href="/pricing" className="mobile-menu-link" onClick={() => setMobileMenu(false)}>Pricing</a>
+          <a href="/about" className="mobile-menu-link" onClick={() => setMobileMenu(false)}>About</a>
           <div className="mobile-menu-cta">
             <button type="button" className="btn-nav-secondary" onClick={openSignIn}>Sign in</button>
             <a href="/signup" className="btn-nav-primary">

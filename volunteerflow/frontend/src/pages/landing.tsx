@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
 import {
   Users, Calendar, Bell, BarChart2, CheckCircle, ArrowRight,
   Star, Zap, Clock, Heart, Shield,
-  FileText, MessageSquare, TrendingUp, Settings,
+  FileText, MessageSquare, TrendingUp,
 } from 'lucide-react';
 
 const styles = `
@@ -630,46 +631,46 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Features */}
-      <section className="section" id="features" style={{ background: 'white' }}>
+      {/* Features teaser */}
+      <section className="section" style={{ background: 'white' }}>
         <div className="container">
-          <div className="lp-grid-2-start">
-            <div className="lp-feat-sticky" style={{ position: 'sticky', top: 100 }}>
-              <div className="section-eyebrow">
-                <Settings className="w-3 h-3" /> Platform features
-              </div>
-              <h2 className="section-h2">Everything your team <em>actually needs</em></h2>
-              <p className="section-sub" style={{ marginBottom: 32 }}>
-                No bloated feature lists. Just the tools that matter for running a volunteer program effectively.
-              </p>
-              <a href="/signup" className="btn-primary">
-                Explore all features <ArrowRight className="w-4 h-4" />
-              </a>
+          <div style={{ textAlign: 'center', marginBottom: 56 }}>
+            <div className="section-eyebrow">
+              <Zap className="w-3 h-3" /> Platform features
             </div>
-            <div>
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <div key={f.title} className="feature-item">
-                    <div className="feature-icon-wrap" style={{ background: f.color }}>
-                      <Icon className="w-5 h-5" style={{ color: f.iconColor }} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>{f.title}</div>
-                      <div style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65 }}>{f.desc}</div>
-                    </div>
+            <h2 className="section-h2">Everything your team <em>actually needs</em></h2>
+            <p className="section-sub" style={{ margin: '0 auto' }}>
+              No bloated feature lists. Just the tools that matter for running a volunteer program at any scale.
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 20, marginBottom: 48 }}>
+            {FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div key={f.title} style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '20px 22px', background: '#f8fafc', border: '1.5px solid #f1f5f9', borderRadius: 16 }}>
+                  <div style={{ width: 40, height: 40, borderRadius: 10, background: f.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Icon className="w-4 h-4" style={{ color: f.iconColor }} aria-hidden="true" />
                   </div>
-                );
-              })}
-            </div>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{f.title}</div>
+                    <div style={{ fontSize: 13, color: '#64748b', lineHeight: 1.55 }}>{f.desc}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <Link href="/features" className="btn-primary">
+              Explore all features <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* How it works */}
-      <section className="section" id="how-it-works" style={{ background: '#f8fafc' }}>
+      {/* How it works teaser */}
+      <section className="section" style={{ background: '#f8fafc' }}>
         <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 64 }}>
+          <div style={{ textAlign: 'center', marginBottom: 56 }}>
             <div className="section-eyebrow">
               <Zap className="w-3 h-3" /> Get started in minutes
             </div>
@@ -691,12 +692,15 @@ export default function LandingPage() {
               </div>
             ))}
           </div>
-          <div style={{ textAlign: 'center', marginTop: 56 }}>
-            <a href="/signup" className="btn-primary" style={{ fontSize: 16 }}>
-              Start your free trial <ArrowRight className="w-4 h-4" />
+          <div style={{ textAlign: 'center', marginTop: 56, display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <Link href="/how-it-works" className="btn-primary">
+              See how it works <ArrowRight className="w-4 h-4" />
+            </Link>
+            <a href="/signup" style={{ padding: '14px 28px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 15, fontWeight: 600, color: '#475569', background: 'white', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif', transition: 'all 0.18s', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
+              Start free trial
             </a>
-            <p style={{ marginTop: 12, fontSize: 13, color: '#94a3b8' }}>No credit card required · Set up in 15 minutes</p>
           </div>
+          <p style={{ textAlign: 'center', marginTop: 14, fontSize: 13, color: '#94a3b8' }}>No credit card required · Set up in 15 minutes</p>
         </div>
       </section>
 
