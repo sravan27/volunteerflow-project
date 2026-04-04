@@ -25,9 +25,7 @@ module.exports = function staffAuthRouter(pool) {
 
     const result = await pool.query(`
       SELECT su.id, su.email, su.full_name, su.role_id, su.is_active,
-             su.password_hash,
-             COALESCE(su.is_system_owner, false) AS is_system_owner,
-             sr.permissions
+             su.password_hash, sr.permissions
       FROM staff_users su
       JOIN staff_roles sr ON sr.id = su.role_id
       WHERE su.email = $1
@@ -42,6 +40,19 @@ module.exports = function staffAuthRouter(pool) {
     if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
     if (!user.is_active) return res.status(403).json({ error: 'Account disabled' });
 
+    // is_system_owner column is added by schema_v2 migration.
+    // If the migration hasn't run yet the column won't exist — default to false
+    // so login still works on pre-migration databases (error code 42703 = undefined column).
+    let isSystemOwner = false;
+    try {
+      const ownerRes = await pool.query(
+        'SELECT is_system_owner FROM staff_users WHERE id = $1', [user.id],
+      );
+      isSystemOwner = ownerRes.rows[0]?.is_system_owner === true;
+    } catch (e) {
+      if (e.code !== '42703') throw e; // rethrow anything other than "column does not exist"
+    }
+
     const perms = Object.keys(user.permissions || {}).filter(k => user.permissions[k]);
     const sessionId = `ss_${randomBytes(16).toString('hex')}`;
     const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
@@ -55,7 +66,7 @@ module.exports = function staffAuthRouter(pool) {
     const STAFF_JWT_SECRET = process.env.STAFF_JWT_SECRET;
     // System owner gets all permissions implicitly; flag is embedded in JWT
     // so downstream middleware can bypass per-perm checks efficiently.
-    const effectivePerms = user.is_system_owner
+    const effectivePerms = isSystemOwner
       ? [...new Set([...perms, 'orgs.manage_trial', 'orgs.manage_lifetime', 'tickets.view', 'tickets.manage', 'tickets.assign'])]
       : perms;
 
