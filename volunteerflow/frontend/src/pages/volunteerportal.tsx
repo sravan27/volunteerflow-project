@@ -319,6 +319,8 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
         setMode('setup');
       } else if (msg.includes('profile not found')) {
         setLoginError('No volunteer account found for this email. Contact your organization.');
+      } else if (msg.includes('organization account')) {
+        setLoginError(msg);
       } else {
         setLoginError('Invalid email or password.');
       }
