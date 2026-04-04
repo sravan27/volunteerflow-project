@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Hide scrollbars globally while keeping scroll functionality ─────────── */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+
 /* Inter is loaded via next/font in _app.tsx — no external CDN call needed. */
 
 /* ── Primary color CSS variables (RGB channels — blue by default) ─────────── */
