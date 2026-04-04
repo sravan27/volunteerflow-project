@@ -26,11 +26,11 @@ function buildWhereClause(query) {
   }
   if (query.from) {
     params.push(query.from);
-    conditions.push(`sal.created_at >= $${params.length}`);
+    conditions.push(`sal.timestamp >= $${params.length}`);
   }
   if (query.to) {
     params.push(query.to);
-    conditions.push(`sal.created_at <= $${params.length}`);
+    conditions.push(`sal.timestamp <= $${params.length}`);
   }
   if (query.q) {
     params.push(`%${query.q}%`);
@@ -42,14 +42,14 @@ function buildWhereClause(query) {
 
 const BASE_SELECT = `
   SELECT
-    sal.id, sal.created_at, sal.staff_user_id, sal.category, sal.action,
+    sal.id, sal.timestamp AS created_at, sal.staff_user_id, sal.category, sal.action,
     sal.target_org_id, sal.target_org_name, sal.resource_type, sal.resource_id,
     sal.outcome, sal.reason, sal.field_changes, sal.metadata,
     su.email as staff_email, su.full_name as staff_name,
     sr.name as staff_role
   FROM staff_audit_logs sal
-  JOIN staff_users su ON sal.staff_user_id = su.id
-  JOIN staff_roles sr ON su.role_id = sr.id
+  LEFT JOIN staff_users su ON sal.staff_user_id = su.id
+  LEFT JOIN staff_roles sr ON su.role_id = sr.id
 `;
 
 function staffAuditRouter(pool) {
@@ -68,7 +68,7 @@ function staffAuditRouter(pool) {
       const dataQuery = `
         ${BASE_SELECT}
         WHERE ${where}
-        ORDER BY sal.created_at DESC
+        ORDER BY sal.timestamp DESC
         LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
       `;
 
@@ -109,7 +109,7 @@ function staffAuditRouter(pool) {
       const dataQuery = `
         ${BASE_SELECT}
         WHERE ${where}
-        ORDER BY sal.created_at DESC
+        ORDER BY sal.timestamp DESC
         LIMIT 50000
       `;
 
