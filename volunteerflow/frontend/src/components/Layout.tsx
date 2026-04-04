@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { ReactNode, useEffect, useState, useCallback } from 'react';
+import { ReactNode, useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 import Header from './Header';
@@ -98,6 +98,19 @@ export default function Layout({ children }: LayoutProps) {
       });
   }, [router]);
 
+  const refreshTokenRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Refresh only the WS token (room ID doesn't change)
+  const refreshChatToken = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/chat/token`, { credentials: 'include' });
+      if (!res.ok) return;
+      const json = await res.json();
+      const newToken = json?.data?.token ?? null;
+      if (newToken) setChatToken(newToken);
+    } catch { /* non-fatal */ }
+  }, []);
+
   // Load org chat room + WS token when authed
   const loadOrgChat = useCallback(async () => {
     try {
@@ -119,13 +132,20 @@ export default function Layout({ children }: LayoutProps) {
         setChatArchived(roomJson?.data?.room?.is_active === false);
         setChatToken(tokenJson?.data?.token ?? null);
       }
+
+      // Refresh token every 90 min (tokens expire in 2h)
+      if (refreshTokenRef.current) clearInterval(refreshTokenRef.current);
+      refreshTokenRef.current = setInterval(refreshChatToken, 90 * 60 * 1000);
     } catch { /* non-fatal */ }
-  }, []);
+  }, [refreshChatToken]);
 
   // Fetch the org's billing plan as soon as auth is confirmed.
   // Runs whenever authState flips to 'authed' and the plan hasn't been loaded yet.
   useEffect(() => {
     if (authState === 'authed') loadOrgChat();
+    return () => {
+      if (refreshTokenRef.current) clearInterval(refreshTokenRef.current);
+    };
   }, [authState, loadOrgChat]);
 
   useEffect(() => {
@@ -171,8 +191,8 @@ export default function Layout({ children }: LayoutProps) {
         </main>
       </div>
 
-      {/* ── Floating org chat ─────────────────────────────────────────────── */}
-      {chatEnabled && (
+      {/* ── Floating org chat (hidden on /chat page which has its own full UI) ── */}
+      {chatEnabled && router.pathname !== '/chat' && (
         <>
           {/* Expand/collapse button */}
           <button
@@ -183,15 +203,16 @@ export default function Layout({ children }: LayoutProps) {
             {chatOpen ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
           </button>
 
-          {/* Chat panel */}
+          {/* Chat panel — fixed height so the message list doesn't overflow */}
           {chatOpen && (
-            <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 shadow-2xl rounded-xl overflow-hidden">
+            <div className="fixed bottom-20 right-6 z-50 w-80 sm:w-96 h-[480px] shadow-2xl rounded-xl overflow-hidden flex flex-col">
               <ChatWindow
                 roomId={chatRoomId}
                 token={chatToken}
                 roomName="Organization Chat"
                 isArchived={chatArchived}
                 isAdmin
+                className="h-full"
               />
             </div>
           )}

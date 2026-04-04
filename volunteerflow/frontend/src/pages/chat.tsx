@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import Layout from '@/components/Layout';
 import { api } from '@/lib/api';
-import { MessageCircle, Calendar, Archive } from 'lucide-react';
+import { MessageCircle, Calendar, Archive, RefreshCw } from 'lucide-react';
 
 const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: false });
 
@@ -29,6 +29,14 @@ export default function ChatPage() {
   const [eventRooms,   setEventRooms]   = useState<EventChatRoom[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [loading,      setLoading]      = useState(true);
+  const refreshRef     = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const refreshToken = useCallback(async () => {
+    try {
+      const data = await api.get<{ token: string }>('/chat/token');
+      if (data?.token) setToken(data.token);
+    } catch { /* non-fatal */ }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,6 +47,10 @@ export default function ChatPage() {
         const tokenData = await api.get<{ token: string }>('/chat/token');
         if (cancelled) return;
         setToken(tokenData.token ?? null);
+
+        // Refresh token every 90 min before the 2h expiry
+        if (refreshRef.current) clearInterval(refreshRef.current);
+        refreshRef.current = setInterval(refreshToken, 90 * 60 * 1000);
 
         // Org chat room (may 403 if disabled)
         const featuresData = await api.get<{ chatEnabled: boolean }>('/settings/features');
@@ -77,8 +89,11 @@ export default function ChatPage() {
     }
 
     load();
-    return () => { cancelled = true; };
-  }, []);
+    return () => {
+      cancelled = true;
+      if (refreshRef.current) clearInterval(refreshRef.current);
+    };
+  }, [refreshToken]);
 
   const activeRoom = activeRoomId === orgRoom?.id
     ? orgRoom
@@ -163,7 +178,7 @@ export default function ChatPage() {
         </div>
 
         {/* ── Chat panel ───────────────────────────────────────────────────── */}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 flex flex-col">
           {activeRoom && token ? (
             <ChatWindow
               roomId={activeRoom.id}
@@ -171,14 +186,22 @@ export default function ChatPage() {
               roomName={activeRoomName}
               isArchived={!activeRoom.is_active}
               isAdmin
-              className="h-full"
+              className="flex-1 min-h-0"
             />
           ) : (
-            <div className="h-full flex flex-col items-center justify-center gap-3 text-neutral-400 dark:text-neutral-500">
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-neutral-400 dark:text-neutral-500">
               <MessageCircle className="w-10 h-10 opacity-30" />
               <p className="text-sm">
                 {loading ? 'Loading…' : 'Select a chat from the list'}
               </p>
+              {!loading && !token && (
+                <button
+                  onClick={refreshToken}
+                  className="flex items-center gap-1.5 text-xs text-primary-600 dark:text-primary-400 hover:underline mt-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Reconnect
+                </button>
+              )}
             </div>
           )}
         </div>
