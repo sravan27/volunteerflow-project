@@ -2,10 +2,10 @@ import React from 'react';
 import type { CertStatus } from '../../hooks/useCertifications';
 
 const CONFIG: Record<CertStatus, { label: string; className: string; dot: string }> = {
-  active:        { label: 'Active',         className: 'bg-green-100 text-green-700',   dot: 'bg-green-500' },
-  expiring_soon: { label: 'Expiring soon',  className: 'bg-yellow-100 text-yellow-700', dot: 'bg-yellow-500' },
-  expired:       { label: 'Expired',        className: 'bg-red-100 text-red-700',       dot: 'bg-red-500' },
-  no_expiry:     { label: 'No expiry',      className: 'bg-gray-100 text-gray-600',     dot: 'bg-gray-400' },
+  active:        { label: 'Active',        className: 'bg-success-100 dark:bg-success-900/30 text-success-700 dark:text-success-400',   dot: 'bg-success-500' },
+  expiring_soon: { label: 'Expiring soon', className: 'bg-warning-100 dark:bg-warning-900/30 text-warning-700 dark:text-warning-400',   dot: 'bg-warning-500' },
+  expired:       { label: 'Expired',       className: 'bg-danger-100 dark:bg-danger-900/30 text-danger-700 dark:text-danger-400',       dot: 'bg-danger-500' },
+  no_expiry:     { label: 'No expiry',     className: 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400',      dot: 'bg-neutral-400 dark:bg-neutral-500' },
 };
 
 interface Props {
