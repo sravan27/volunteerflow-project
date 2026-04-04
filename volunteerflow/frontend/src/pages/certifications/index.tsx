@@ -406,7 +406,7 @@ export default function CertificationsPage() {
                                 <InfinityIcon className="h-3 w-3" /> No expiry
                               </span>
                             )}
-                            <span>Alerts at: {ct.alertDays.join(', ')} days</span>
+                            <span>Alerts at: {(ct.alertDays ?? []).join(', ')} days</span>
                           </div>
                           {ct.description && (
                             <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{ct.description}</p>

@@ -166,8 +166,8 @@ export function useCertifications(filters?: {
     if (filters?.limit)       params.set('limit',       String(filters.limit));
     if (filters?.offset)      params.set('offset',      String(filters.offset));
     const qs = params.toString();
-    api.get<{ data: VolunteerCertification[]; total: number }>(`/certifications${qs ? `?${qs}` : ''}`)
-      .then((r) => { if (!cancelled) { setData(r.data); setTotal(r.total); setLoading(false); } })
+    api.get<VolunteerCertification[]>(`/certifications${qs ? `?${qs}` : ''}`)
+      .then((d) => { if (!cancelled) { setData(d ?? []); setLoading(false); } })
       .catch(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
