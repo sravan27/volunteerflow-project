@@ -2090,7 +2090,9 @@ function MyEventsTab({
   const [eventChatOpen,   setEventChatOpen]   = useState<string | null>(null);
   const [eventChatRoomId, setEventChatRoomId] = useState<string | undefined>();
   const [eventChatArchived, setEventChatArchived] = useState(false);
-  const vpToken = typeof window !== 'undefined' ? sessionStorage.getItem('vp_token') : null;
+  const [vpToken] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? sessionStorage.getItem(VP_TOKEN_KEY) : null
+  );
 
   const openEventChat = async (eventId: string) => {
     if (eventChatOpen === eventId) { setEventChatOpen(null); return; }
@@ -2234,7 +2236,7 @@ function MyEventsTab({
             const first = group[0];
             const { month, day } = parseEventDate(first.start_date);
             const time = formatEventTime(first.start_date, first.end_date);
-            const allApproved = group.every(s => s.status === 'APPROVED');
+            const hasActiveSignup = group.some(s => !['CANCELLED', 'REJECTED'].includes((s.status ?? '').toUpperCase()));
             const chatEnabled = first.chat_enabled;
             return (
               <div key={eventId} className="bg-white dark:bg-neutral-800 border border-success-200 dark:border-success-800 rounded-xl p-5 mb-3 shadow-sm relative overflow-hidden">
@@ -2308,8 +2310,8 @@ function MyEventsTab({
                   ))}
                 </div>
 
-                {/* Event-level chat button (one per event, shown if any signup is APPROVED) */}
-                {chatEnabled && allApproved && (
+                {/* Event-level chat button (one per event, shown if signed up) */}
+                {chatEnabled && hasActiveSignup && (
                   <div className="border-t border-neutral-100 dark:border-neutral-700 pt-3 mt-1">
                     <button
                       onClick={() => openEventChat(eventId)}
@@ -3607,8 +3609,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
   const [chatEnabled,  setChatEnabled]  = useState(false);
   const [chatRoomId,   setChatRoomId]   = useState<string | undefined>();
   const [chatArchived, setChatArchived] = useState(false);
-  // volunteers use their vp_token directly for socket auth
-  const chatToken = typeof window !== 'undefined' ? sessionStorage.getItem('vp_token') : null;
+  const [chatToken,    setChatToken]    = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -3630,6 +3631,9 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
       if (trainingResult.status === 'fulfilled') setCourses(trainingResult.value ?? []);
       if (waiverResult.status === 'fulfilled') setWaivers(waiverResult.value ?? []);
     }).finally(() => { if (!cancelled) setLoading(false); });
+
+    // Capture vp_token for socket auth (must be done client-side)
+    setChatToken(sessionStorage.getItem(VP_TOKEN_KEY));
 
     // Load org chat room (non-blocking — chat is optional)
     portalApi.get<{ room: { id: string; is_active: boolean } }>('/portal/chat/org')
@@ -3732,30 +3736,36 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: portalColors.bg }}>
       <TopBar profile={profile} onLogout={onLogout} portalColors={portalColors} />
-      <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
-        {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} portalName={portalName} />}
-        {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} availability={profile?.availability} />}
-        {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} portalColors={portalColors} />}
-        {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
-        {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
-        {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
-        {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
-        {tab === 'chat'     && (
-          chatToken && chatRoomId ? (
+
+      {/* Chat tab gets full-height treatment — no side padding or max-width */}
+      {tab === 'chat' ? (
+        <div className="flex-1 min-h-0 flex flex-col pb-16">
+          {chatToken && chatRoomId ? (
             <ChatWindow
               roomId={chatRoomId}
               token={chatToken}
               roomName="Community Chat"
               isArchived={chatArchived}
-              className="h-[calc(100vh-200px)]"
+              className="flex-1 min-h-0 rounded-none border-x-0 border-b-0"
             />
           ) : (
-            <div className="flex items-center justify-center h-40 text-sm text-neutral-400 dark:text-neutral-500">
-              {chatToken ? 'Loading chat…' : 'Chat not available'}
+            <div className="flex-1 flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
+              {chatEnabled && !chatRoomId ? 'Loading chat…' : 'Chat is not enabled for your organization.'}
             </div>
-          )
-        )}
-      </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
+          {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} portalName={portalName} />}
+          {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} availability={profile?.availability} />}
+          {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} portalColors={portalColors} />}
+          {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
+          {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
+          {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
+          {tab === 'profile'  && <ProfileTab profile={profile} onProfileUpdate={setProfile} showToast={showToast} publicProfilesEnabled={publicProfilesEnabled} />}
+        </div>
+      )}
+
       <BottomNav tab={tab} setTab={setTab} myCount={upcomingSignupCount} trainingCount={trainingCount} waiverCount={pendingWaiverCount} chatEnabled={chatEnabled} />
       {showPoweredBy && (
         <div className="pb-20 pt-2 text-center text-[11px] text-neutral-400 dark:text-neutral-600">
