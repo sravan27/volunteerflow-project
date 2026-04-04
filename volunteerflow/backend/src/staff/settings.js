@@ -13,7 +13,8 @@ function staffSettingsRouter(pool) {
       const result = await pool.query('SELECT key, value FROM system_settings ORDER BY key');
       const data = {};
       for (const row of result.rows) {
-        data[row.key] = row.value;
+        try { data[row.key] = JSON.parse(row.value); }
+        catch { data[row.key] = row.value; }
       }
       res.json({ success: true, data });
     } catch (err) {
