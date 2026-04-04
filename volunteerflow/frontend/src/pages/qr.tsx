@@ -103,17 +103,23 @@ function downloadQr(svgElementId: string, filename: string, format: DownloadForm
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       pdf.push(`5 0 obj<</Type/XObject/Subtype/Image/Width ${size}/Height ${size}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/FlateDecode/Length ${bytes.length}>>`);
 
-      // Build the PDF as a Uint8Array (mix text + binary)
+      // Build the PDF as a single Uint8Array (avoids mixed-type Blob issues)
       const encoder = new TextEncoder();
       const parts: Uint8Array[] = pdf.map((s) => encoder.encode(s + '\n'));
       const imgObj = encoder.encode('stream\n');
       const imgEnd = encoder.encode('\nendstream\nendobj\n');
 
       const totalLen = parts.reduce((s, p) => s + p.length, 0) + imgObj.length + bytes.length + imgEnd.length;
-      const xrefOffset = totalLen + 30; // approximate
+      const xrefOffset = totalLen + 30;
       const xref = `xref\n0 6\n0000000000 65535 f\n0000000009 00000 n\n0000000058 00000 n\n0000000115 00000 n\n0000000266 00000 n\n0000000${(xrefOffset).toString().padStart(9, '0')} 00000 n\ntrailer<</Size 6/Root 1 0 R>>\nstartxref\n${xrefOffset}\n%%EOF`;
+      const xrefBytes = encoder.encode(xref);
 
-      const blob = new Blob([...parts, imgObj, bytes, imgEnd, encoder.encode(xref)], { type: 'application/pdf' });
+      const allChunks: Uint8Array[] = [...parts, imgObj, bytes, imgEnd, xrefBytes];
+      const combined = new Uint8Array(allChunks.reduce((s, c) => s + c.length, 0));
+      let off = 0;
+      for (const chunk of allChunks) { combined.set(chunk, off); off += chunk.length; }
+
+      const blob = new Blob([combined], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = `${filename}.pdf`; a.click();
