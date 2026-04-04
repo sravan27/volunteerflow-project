@@ -175,7 +175,7 @@ export default function Layout({ children }: LayoutProps) {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-900 flex transition-colors">
+    <div className="h-screen bg-neutral-50 dark:bg-neutral-900 flex transition-colors overflow-hidden">
       <IdleWarningModal
         variant="org"
         isWarning={isWarning}
@@ -184,9 +184,9 @@ export default function Layout({ children }: LayoutProps) {
         onLogout={orgLogout}
       />
       <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <Header />
-        <main className="flex-1 p-6 overflow-auto">
+        <main className="flex-1 p-6 overflow-y-auto min-h-0">
           {children}
         </main>
       </div>

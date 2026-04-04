@@ -33,8 +33,6 @@ import {
   Layers,
   Sparkles,
   BadgeCheck,
-  PanelLeftClose,
-  PanelLeftOpen,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -116,22 +114,6 @@ export default function Sidebar() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<{ id: string; name: string } | null>(null);
   const [locOpen, setLocOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try { return localStorage.getItem('vf_sidebar_collapsed') === '1'; } catch { return false; }
-  });
-  const [hovered, setHovered] = useState(false);
-
-  // Sidebar is visually expanded when: not collapsed, OR collapsed but mouse is over it
-  const expanded = !collapsed || hovered;
-
-  const toggleCollapsed = () => {
-    setCollapsed((c) => {
-      const next = !c;
-      try { localStorage.setItem('vf_sidebar_collapsed', next ? '1' : '0'); } catch { /* ignore */ }
-      return next;
-    });
-  };
 
   useEffect(() => {
     setShowDev(isDevUser());
@@ -150,13 +132,11 @@ export default function Sidebar() {
 
   return (
     <aside
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setLocOpen(false); }}
-      className={`${expanded ? 'w-64' : 'w-16'} bg-white dark:bg-neutral-900 flex flex-col shrink-0 transition-all duration-200 overflow-hidden`}
+      className="w-64 bg-white dark:bg-neutral-900 flex flex-col shrink-0 transition-colors"
       style={{ boxShadow: '2px 0 12px rgba(0,0,0,0.06)' }}
     >
       {/* Logo */}
-      <div className="px-5 pt-5 pb-3 flex items-center justify-between">
+      <div className="px-5 pt-5 pb-3">
         <Image
           src="/vf-logo-full.png"
           alt="VolunteerFlow"
@@ -165,22 +145,10 @@ export default function Sidebar() {
           className="w-full h-auto"
           priority
         />
-        {expanded && (
-          <button
-            onClick={toggleCollapsed}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="ml-2 shrink-0 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
-          >
-            {collapsed
-              ? <PanelLeftOpen className="w-4 h-4" />
-              : <PanelLeftClose className="w-4 h-4" />
-            }
-          </button>
-        )}
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Main navigation" className={`flex-1 py-2 space-y-0.5 overflow-y-auto ${expanded ? 'px-3' : 'px-2'}`}>
+      <nav aria-label="Main navigation" className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
         {navigation.map((item) => {
           const isActive = router.pathname === item.href;
           const Icon = item.icon;
@@ -189,12 +157,12 @@ export default function Sidebar() {
             return (
               <div
                 key={item.name}
-                title={expanded ? 'Upgrade to Enterprise to unlock this feature' : item.name}
-                className={`flex items-center rounded-2xl text-neutral-300 dark:text-neutral-600 cursor-not-allowed select-none ${expanded ? 'gap-3 px-3 py-2.5' : 'justify-center px-2 py-2.5'}`}
+                title="Upgrade to Enterprise to unlock this feature"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-neutral-300 dark:text-neutral-600 cursor-not-allowed select-none"
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-                {expanded && <span className="text-sm font-medium">{item.name}</span>}
-                {expanded && <Lock className="w-3 h-3 ml-auto shrink-0" />}
+                <span className="text-sm font-medium">{item.name}</span>
+                <Lock className="w-3 h-3 ml-auto shrink-0" />
               </div>
             );
           }
@@ -203,19 +171,16 @@ export default function Sidebar() {
               key={item.name}
               href={item.href}
               aria-current={isActive ? 'page' : undefined}
-              title={expanded ? undefined : item.name}
-              className={`group flex items-center rounded-2xl transition-all duration-150 ${expanded ? 'gap-3 px-3 py-2.5' : 'justify-center px-2 py-2.5'} ${
+              className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
                 isActive
                   ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
                   : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-800 dark:hover:text-neutral-100'
               }`}
             >
               <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-              {expanded && (
-                <span className={`text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}>
-                  {item.name}
-                </span>
-              )}
+              <span className={`text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}>
+                {item.name}
+              </span>
             </Link>
           );
         })}
@@ -230,20 +195,17 @@ export default function Sidebar() {
                   key={item.name}
                   href={item.href}
                   aria-current={isActive ? 'page' : undefined}
-                  title={expanded ? undefined : item.name}
-                  className={`flex items-center rounded-2xl transition-all duration-150 ${expanded ? 'gap-3 px-3 py-2.5' : 'justify-center px-2 py-2.5'} ${
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
                     isActive
                       ? 'bg-amber-500 text-white shadow-sm'
                       : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-700 dark:hover:text-neutral-200'
                   }`}
                 >
                   <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-                  {expanded && <span className="text-sm font-medium">{item.name}</span>}
-                  {expanded && (
-                    <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-                      Dev
-                    </span>
-                  )}
+                  <span className="text-sm font-medium">{item.name}</span>
+                  <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 uppercase tracking-wide">
+                    Dev
+                  </span>
                 </Link>
               );
             })}
@@ -253,23 +215,18 @@ export default function Sidebar() {
 
       {/* Location switcher — only shown when org has locations */}
       {locations.length > 0 && (
-        <div className={`pb-2 relative ${expanded ? 'px-3' : 'px-2'}`}>
+        <div className="px-3 pb-2 relative">
           <button
-            onClick={() => expanded && setLocOpen((o) => !o)}
-            title={!expanded ? (selectedLoc ? selectedLoc.name : 'All Locations') : undefined}
-            className={`w-full flex items-center gap-2 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 border border-neutral-200 dark:border-neutral-700 transition-colors ${expanded ? 'px-3' : 'justify-center px-2'}`}
+            onClick={() => setLocOpen((o) => !o)}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 border border-neutral-200 dark:border-neutral-700 transition-colors"
           >
             <MapPin className="w-3.5 h-3.5 shrink-0 text-neutral-400" />
-            {expanded && (
-              <>
-                <span className="flex-1 text-xs font-medium text-neutral-700 dark:text-neutral-300 text-left truncate">
-                  {selectedLoc ? selectedLoc.name : 'All Locations'}
-                </span>
-                <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${locOpen ? 'rotate-180' : ''}`} />
-              </>
-            )}
+            <span className="flex-1 text-xs font-medium text-neutral-700 dark:text-neutral-300 text-left truncate">
+              {selectedLoc ? selectedLoc.name : 'All Locations'}
+            </span>
+            <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${locOpen ? 'rotate-180' : ''}`} />
           </button>
-          {locOpen && expanded && (
+          {locOpen && (
             <div className="absolute bottom-full left-3 right-3 mb-1 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-lg overflow-hidden z-50">
               <button
                 onClick={() => selectLocation(null)}
@@ -297,11 +254,10 @@ export default function Sidebar() {
       <div className="px-3 py-3">
         <Link
           href="/help"
-          title={!expanded ? 'Help & Documentation' : undefined}
-          className={`flex items-center rounded-2xl text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-all text-xs font-medium ${expanded ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-2 py-2.5'}`}
+          className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-all text-xs font-medium"
         >
           <HelpCircle className="w-4 h-4 shrink-0" />
-          {expanded && 'Help & Documentation'}
+          Help & Documentation
         </Link>
       </div>
     </aside>
