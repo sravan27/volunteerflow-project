@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useMemo, memo } from 'react';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import dynamic from 'next/dynamic';
 import useSWR from 'swr';
 import { api } from '@/lib/api';
@@ -39,6 +40,7 @@ interface ApiStats {
   totalApplications: number;
   pendingApplications: number;
   approvedApplications: number;
+  rejectedApplications: number;
   eventsByCategory: { category: string; count: number }[];
 }
 
@@ -240,7 +242,7 @@ export default function Dashboard() {
         title: 'Active Events',
         value: statsLoading ? '…' : fmtNum(stats?.upcomingEvents ?? 0),
         sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalEvents)} total` : '…',
-        trend: null as string | null,
+        trend: null as 'up' | 'down' | null,
         href: '/events',
         icon: Calendar,
         bgColor: 'bg-success-100 dark:bg-success-900/30',
@@ -260,7 +262,7 @@ export default function Dashboard() {
       },
       {
         title: 'Total Hours',
-        value: statsLoading ? '…' : fmtNum(stats?.totalHours ?? 0),
+        value: statsLoading ? '…' : Math.round(stats?.totalHours ?? 0).toLocaleString(),
         sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
         trend: hoursTrend,
         href: '/hours',
@@ -274,9 +276,9 @@ export default function Dashboard() {
 
   const applicationPieData = useMemo(() => stats
     ? [
-        { name: 'Approved', value: stats.approvedApplications, color: '#22c55e' },
-        { name: 'Pending',  value: stats.pendingApplications,  color: '#f59e0b' },
-        { name: 'Rejected', value: Math.max(0, stats.totalApplications - stats.approvedApplications - stats.pendingApplications), color: '#ef4444' },
+        { name: 'Approved', value: stats.approvedApplications,  color: '#22c55e' },
+        { name: 'Pending',  value: stats.pendingApplications,   color: '#f59e0b' },
+        { name: 'Rejected', value: stats.rejectedApplications,  color: '#ef4444' },
       ].filter((d) => d.value > 0)
     : [], [stats]);
 
@@ -294,6 +296,7 @@ export default function Dashboard() {
       <Head>
         <title>Dashboard — VolunteerFlow</title>
         <meta name="description" content="VolunteerFlow management dashboard" />
+        <meta name="robots" content="noindex, nofollow" />
       </Head>
       <div className="max-w-7xl mx-auto space-y-4">
 
@@ -323,7 +326,7 @@ export default function Dashboard() {
                   className="flex flex-col items-center gap-2 p-4 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm transition-all group"
                 >
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${action.color}`}>
-                    <Icon className="w-5 h-5" />
+                    <Icon className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300 text-center leading-tight group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
                     {action.label}
@@ -336,11 +339,11 @@ export default function Dashboard() {
 
         {/* Stat Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {statCards.map((stat, index) => {
+          {statCards.map((stat) => {
             const Icon = stat.icon;
             const TrendIcon = stat.trend === 'down' ? TrendingDown : TrendingUp;
             return (
-              <Link key={index} href={stat.href} className="block group">
+              <Link key={stat.title} href={stat.href} className="block group">
                 <Card className="p-5 hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm transition-all cursor-pointer">
                   <div className="flex items-start justify-between mb-3">
                     <div className={`w-11 h-11 ${stat.bgColor} rounded-xl flex items-center justify-center shrink-0`}>
@@ -368,7 +371,7 @@ export default function Dashboard() {
                 <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Trends</h2>
                 <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">Last 12 months</p>
               </div>
-              <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/60 rounded-lg p-1">
+              <div role="tablist" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/60 rounded-lg p-1">
                 {([
                   { id: 'newVolunteers', label: 'Growth' },
                   { id: 'hours',         label: 'Hours' },
@@ -376,6 +379,8 @@ export default function Dashboard() {
                 ] as const).map(t => (
                   <button
                     key={t.id}
+                    role="tab"
+                    aria-selected={trendTab === t.id}
                     onClick={() => setTrendTab(t.id)}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                       trendTab === t.id
@@ -399,7 +404,9 @@ export default function Dashboard() {
                 Could not load trend data
               </div>
             ) : (
-              <TrendsAreaChart data={trends.months} dataKey={trendTab} />
+              <ErrorBoundary fallback={<div className="h-[220px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">Could not render chart</div>}>
+                <TrendsAreaChart data={trends.months} dataKey={trendTab} />
+              </ErrorBoundary>
             )}
           </Card>
 
@@ -428,13 +435,14 @@ export default function Dashboard() {
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
-                        width: `${trends.retentionRate}%`,
+                        width: `${Math.min(100, trends.retentionRate)}%`,
                         background: trends.retentionRate >= 70 ? '#22c55e' : trends.retentionRate >= 40 ? '#f59e0b' : '#ef4444',
                       }}
                     />
                   </div>
-                  <p className={`text-xs font-medium mt-2 ${trends.retentionRate >= 70 ? 'text-success-600 dark:text-success-400' : trends.retentionRate >= 40 ? 'text-warning-600 dark:text-warning-400' : 'text-danger-600 dark:text-danger-400'}`}>
-                    {trends.retentionRate >= 70 ? '● Healthy' : trends.retentionRate >= 40 ? '● Moderate' : '● Needs attention'}
+                  <p className={`text-xs font-medium mt-2 flex items-center gap-1.5 ${trends.retentionRate >= 70 ? 'text-success-600 dark:text-success-400' : trends.retentionRate >= 40 ? 'text-warning-600 dark:text-warning-400' : 'text-danger-600 dark:text-danger-400'}`}>
+                    <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${trends.retentionRate >= 70 ? 'bg-success-500' : trends.retentionRate >= 40 ? 'bg-warning-500' : 'bg-danger-500'}`} aria-hidden="true" />
+                    {trends.retentionRate >= 70 ? 'Healthy' : trends.retentionRate >= 40 ? 'Moderate' : 'Needs attention'}
                   </p>
                 </>
               )}
@@ -467,7 +475,9 @@ export default function Dashboard() {
                     </span>
                   </div>
                   {/* Sparkline */}
-                  <SparklineChart data={trends.months.slice(-6)} />
+                  <ErrorBoundary fallback={<div className="h-[48px]" />}>
+                    <SparklineChart data={trends.months.slice(-6)} />
+                  </ErrorBoundary>
                 </>
               )}
             </Card>
@@ -498,7 +508,9 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                <ApplicationPieChart data={applicationPieData} />
+                <ErrorBoundary fallback={<div className="h-[300px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">Could not render chart</div>}>
+                  <ApplicationPieChart data={applicationPieData} />
+                </ErrorBoundary>
                 <div className="flex justify-center gap-6 mt-4">
                   {applicationPieData.map((item, i) => (
                     <div key={i} className="flex items-center gap-2">

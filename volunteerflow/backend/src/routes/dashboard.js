@@ -38,7 +38,7 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
         `, [orgId]),
         pool.query(`
           SELECT DATE_TRUNC('month', created_at) AS month, COUNT(*) AS count
-          FROM applications WHERE org_id = $1 AND status = 'APPROVED'
+          FROM applications WHERE org_id = $1
             AND created_at >= NOW() - INTERVAL '12 months'
           GROUP BY 1 ORDER BY 1
         `, [orgId]),
@@ -67,11 +67,8 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
 
       // Engagement = avg hours per active volunteer, last 3 vs prior 3 months
       const sumH = (arr) => arr.reduce((s, m) => s + m.hours, 0);
-      const base = active || 1;
-      const engRecent = sumH(months.slice(-3)) / base;
-      const engPrev   = sumH(months.slice(-6, -3)) / base;
-      const engagementScore = Math.round(engRecent * 10) / 10;
-      const engagementTrend = Math.round((engRecent - engPrev) * 10) / 10;
+      const engagementScore = active > 0 ? Math.round((sumH(months.slice(-3)) / active) * 10) / 10 : 0;
+      const engagementTrend = active > 0 ? Math.round(((sumH(months.slice(-3)) - sumH(months.slice(-6, -3))) / active) * 10) / 10 : 0;
 
       res.json({ success: true, data: { months, retentionRate, active, total, engagementScore, engagementTrend } });
     } catch (err) {
@@ -95,7 +92,8 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
         pool.query(`SELECT
           COUNT(*) AS total,
           COUNT(*) FILTER (WHERE status = 'PENDING') AS pending,
-          COUNT(*) FILTER (WHERE status = 'APPROVED') AS approved
+          COUNT(*) FILTER (WHERE status = 'APPROVED') AS approved,
+          COUNT(*) FILTER (WHERE status = 'REJECTED') AS rejected
           FROM applications WHERE org_id = $1`, [req.orgId]),
         pool.query('SELECT COALESCE(SUM(hours_contributed), 0) AS total FROM volunteers WHERE org_id = $1', [req.orgId]),
         pool.query(`SELECT category, COUNT(*) AS count FROM events WHERE org_id = $1 GROUP BY category ORDER BY count DESC`, [req.orgId]),
@@ -106,12 +104,13 @@ module.exports = function createDashboardRouter({ pool, requireAuth }) {
         data: {
           totalVolunteers: parseInt(volStats.rows[0].total, 10),
           activeVolunteers: parseInt(volStats.rows[0].active, 10),
-          totalHours: parseInt(hoursRes.rows[0].total, 10),
+          totalHours: parseFloat(hoursRes.rows[0].total),
           totalEvents: parseInt(evStats.rows[0].total, 10),
           upcomingEvents: parseInt(evStats.rows[0].upcoming, 10),
           totalApplications: parseInt(appStats.rows[0].total, 10),
           pendingApplications: parseInt(appStats.rows[0].pending, 10),
           approvedApplications: parseInt(appStats.rows[0].approved, 10),
+          rejectedApplications: parseInt(appStats.rows[0].rejected, 10),
           eventsByCategory: catRes.rows.map((r) => ({ category: r.category, count: parseInt(r.count, 10) })),
         },
       });

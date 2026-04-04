@@ -1,5 +1,5 @@
 // frontend/src/pages/events.tsx
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import { api, ApiError } from '@/lib/api';
@@ -286,9 +286,6 @@ const MOCK_EVENTS: VolunteerEvent[] = [];
 
 type PageView = 'list' | 'builder' | 'detail';
 
-// ─── React import for useRef in AddToCalendarMenu ────────────────────────────
-import React from 'react';
-
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
 export default function Events() {
@@ -302,6 +299,7 @@ export default function Events() {
   const [activeEvent, setActiveEvent] = useState<VolunteerEvent | null>(null);
   const [checkinEvent, setCheckinEvent] = useState<{ id: string; title: string } | null>(null);
   const [seriesDeleteTarget, setSeriesDeleteTarget] = useState<VolunteerEvent | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [openShiftId, setOpenShiftId] = useState<string | null>(null);
   const [shiftSignups, setShiftSignups] = useState<Record<string, { loading: boolean; data: ShiftSignupEntry[] }>>({});
 
@@ -471,7 +469,7 @@ export default function Events() {
     if (ev?.recurrenceSeriesId) {
       setSeriesDeleteTarget(ev);
     } else {
-      confirmDeleteEvent(id, 'this');
+      setDeleteConfirmId(id);
     }
   };
 
@@ -545,6 +543,7 @@ export default function Events() {
   const paginatedEvents = filtered.slice((eventSafePage - 1) * EVENT_PAGE_SIZE, eventSafePage * EVENT_PAGE_SIZE);
 
   useEffect(() => { setPage(1); }, [searchTerm, filterStatus, filterCategory]);
+  useEffect(() => { if (view !== 'detail') setCheckinEvent(null); }, [view]);
 
   const totalVolunteers = (ev: VolunteerEvent) => ev.shifts.reduce((sum, s) => sum + s.signedUp, 0);
   const totalCapacity = (ev: VolunteerEvent) => ev.shifts.reduce((sum, s) => sum + s.capacity, 0);
@@ -864,6 +863,38 @@ export default function Events() {
 
       </div>
       {checkinEvent && <CheckinPanel event={checkinEvent} onClose={() => setCheckinEvent(null)} />}
+
+      {/* Single event delete confirmation */}
+      {deleteConfirmId && (() => {
+        const ev = events.find((e) => e.id === deleteConfirmId);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+            <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl w-full max-w-sm p-6">
+              <div className="w-12 h-12 rounded-full bg-danger-100 dark:bg-danger-900/30 flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-6 h-6 text-danger-500" />
+              </div>
+              <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100 text-center mb-1">Delete event?</h3>
+              <p className="text-sm text-neutral-500 dark:text-neutral-400 text-center mb-6">
+                &ldquo;{ev?.title || 'This event'}&rdquo; will be permanently deleted.
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDeleteConfirmId(null)}
+                  className="flex-1 px-4 py-2.5 border border-neutral-300 dark:border-neutral-600 text-sm font-semibold text-neutral-700 dark:text-neutral-300 rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => { confirmDeleteEvent(deleteConfirmId, 'this'); setDeleteConfirmId(null); }}
+                  className="flex-1 px-4 py-2.5 bg-danger-600 hover:bg-danger-700 text-sm font-semibold text-white rounded-xl transition-colors"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Series delete modal */}
       {seriesDeleteTarget && (

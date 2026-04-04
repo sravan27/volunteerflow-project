@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import {
   AreaChart,
   Area,
@@ -7,6 +8,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
+import { usePrimaryColor, useIsDark } from '@/lib/chartUtils';
 
 interface TrendsMonth {
   month: string;
@@ -21,6 +23,10 @@ interface Props {
 }
 
 export default function TrendsAreaChart({ data, dataKey }: Props) {
+  const gradId = useId();
+  const color = usePrimaryColor();
+  const dark = useIsDark();
+
   const name =
     dataKey === 'newVolunteers' ? 'New Volunteers' :
     dataKey === 'hours'         ? 'Hours Logged'   : 'Event Signups';
@@ -29,9 +35,9 @@ export default function TrendsAreaChart({ data, dataKey }: Props) {
     <ResponsiveContainer width="100%" height={220}>
       <AreaChart data={data} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
         <defs>
-          <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2563eb" stopOpacity={0.18} />
-            <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid
@@ -55,18 +61,25 @@ export default function TrendsAreaChart({ data, dataKey }: Props) {
           allowDecimals={false}
         />
         <Tooltip
-          contentStyle={{ backgroundColor: 'var(--tooltip-bg, #fff)', border: '1px solid #e5e7eb', borderRadius: '10px', fontSize: '13px', boxShadow: '0 4px 16px rgba(0,0,0,0.08)' }}
+          contentStyle={{
+            backgroundColor: dark ? '#262626' : '#fff',
+            border: `1px solid ${dark ? '#404040' : '#e5e7eb'}`,
+            borderRadius: '10px',
+            fontSize: '13px',
+            color: dark ? '#f5f5f5' : '#171717',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
+          }}
           labelStyle={{ fontWeight: 600, marginBottom: 2 }}
-          cursor={{ stroke: '#2563eb', strokeWidth: 1, strokeDasharray: '4 2' }}
+          cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: '4 2' }}
         />
         <Area
           type="monotone"
           dataKey={dataKey}
-          stroke="#2563eb"
+          stroke={color}
           strokeWidth={2.5}
-          fill="url(#trendGrad)"
+          fill={`url(#${gradId})`}
           dot={false}
-          activeDot={{ r: 4, strokeWidth: 0, fill: '#2563eb' }}
+          activeDot={{ r: 4, strokeWidth: 0, fill: color }}
           name={name}
         />
       </AreaChart>

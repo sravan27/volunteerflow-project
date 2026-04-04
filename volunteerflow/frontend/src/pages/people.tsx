@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import Layout from '@/components/Layout';
 import { Users, Briefcase, Plus, X, Check, Link2, Copy, ArrowRight, FileText, UserPlus, Mail, Phone, Zap } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -308,7 +309,8 @@ function AddPersonModal({
 
   // ── Step 2: Invite link ───────────────────────────────────────────────────
   if (inviteLink) {
-    const destLabel = dest === 'volunteers'
+    const isVolunteer = dest === 'volunteers';
+    const destLabel = isVolunteer
       ? 'Volunteers'
       : groups.find((g) => g.id === dest)?.name ?? 'the group';
 
@@ -319,9 +321,13 @@ function AddPersonModal({
             <div className="w-12 h-12 rounded-full bg-success-100 dark:bg-success-900/30 flex items-center justify-center mx-auto mb-3">
               <Check className="w-6 h-6 text-success-600 dark:text-success-400" />
             </div>
-            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">{name.trim()} Added!</h2>
+            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
+              {isVolunteer ? 'Application Link Ready' : `${name.trim()} Added!`}
+            </h2>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-              Added to <span className="font-semibold">{destLabel}</span>. Share this link — they just need to set a password to activate their account.
+              {isVolunteer
+                ? `Share this link with ${name.trim()} — they'll complete the volunteer application form to join.`
+                : `Added to ${destLabel}. Share this link — they just need to set a password to activate their account.`}
             </p>
           </div>
 
@@ -470,7 +476,9 @@ export default function PeoplePage() {
   const [formTemplates, setFormTemplates] = useState<TemplateOption[]>([]);
 
   useEffect(() => {
-    api.get<PeopleGroup[]>('/people/groups').then(setGroups).catch(() => {});
+    if (can('group_registration')) {
+      api.get<PeopleGroup[]>('/people/groups').then(setGroups).catch(() => {});
+    }
     api.get<{ volunteerFormId: string | null }>('/settings/volunteer-form')
       .then((d) => setVolunteerFormId(d.volunteerFormId))
       .catch(() => {});
@@ -481,7 +489,9 @@ export default function PeoplePage() {
 
   const handleVolunteerFormLink = (formId: string | null) => {
     setVolunteerFormId(formId);
-    api.put('/settings/volunteer-form', { volunteerFormId: formId }).catch(() => {});
+    api.put('/settings/volunteer-form', { volunteerFormId: formId })
+      .then(() => toast.success('Application form saved'))
+      .catch(() => toast.error('Failed to save form link'));
   };
 
   const handleCreateGroup = async (name: string, color: string, applicationTemplateId?: string): Promise<PeopleGroup> => {
@@ -634,12 +644,12 @@ export default function PeoplePage() {
                     >
                       Cancel
                     </button>
-                    <button
-                      onClick={() => { window.location.href = '/pricing'; }}
+                    <Link
+                      href="/pricing"
                       className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold rounded-xl transition-colors"
                     >
                       View plans <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    </Link>
                   </div>
                 </div>
               </div>

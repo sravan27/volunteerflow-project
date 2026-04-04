@@ -1096,7 +1096,7 @@ app.get('/api/volunteers/tags', requireAuth, async (req, res) => {
 app.get('/api/volunteers', requireAuth, async (req, res) => {
   try {
     const page = parseIntParam(req.query.page, 1, 1);
-    const limit = parseIntParam(req.query.limit, 10, 1, 100);
+    const limit = parseIntParam(req.query.limit, 10, 1, 500);
     const { search, status, sort } = req.query;
 
     const conditions = [`org_id = $1`];
@@ -2568,7 +2568,7 @@ const EVENTS_LIST_SQL = `
 app.get('/api/events', requireAuth, async (req, res) => {
   try {
     const page = parseIntParam(req.query.page, 1, 1);
-    const limit = parseIntParam(req.query.limit, 10, 1, 100);
+    const limit = parseIntParam(req.query.limit, 10, 1, 500);
     const { status, category } = req.query;
 
     const conditions = [`e.org_id = $1`];
