@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
@@ -33,6 +33,8 @@ import {
   Layers,
   Sparkles,
   BadgeCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -120,6 +122,7 @@ export default function Sidebar() {
   });
   const [hovered, setHovered] = useState(false);
 
+  // Sidebar is visually expanded when: not collapsed, OR collapsed but mouse is over it
   const expanded = !collapsed || hovered;
 
   const toggleCollapsed = () => {
@@ -152,47 +155,32 @@ export default function Sidebar() {
       className={`${expanded ? 'w-64' : 'w-16'} bg-white dark:bg-neutral-900 flex flex-col shrink-0 transition-all duration-200 overflow-hidden`}
       style={{ boxShadow: '2px 0 12px rgba(0,0,0,0.06)' }}
     >
-      {/* Logo + collapse toggle */}
-      <div className={`flex items-center pt-4 pb-1 ${expanded ? 'px-5 justify-between' : 'px-0 justify-center'}`}>
-        {expanded ? (
-          <Image
-            src="/vf-logo-full.png"
-            alt="VolunteerFlow"
-            width={150}
-            height={36}
-            className="h-auto"
-            priority
-          />
-        ) : (
-          <Image
-            src="/vf-logo-icon.png"
-            alt="VF"
-            width={28}
-            height={28}
-            className="h-auto"
-            priority
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-          />
-        )}
+      {/* Logo */}
+      <div className="px-5 pt-5 pb-3 flex items-center justify-between">
+        <Image
+          src="/vf-logo-full.png"
+          alt="VolunteerFlow"
+          width={180}
+          height={40}
+          className="w-full h-auto"
+          priority
+        />
         {expanded && (
           <button
             onClick={toggleCollapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="ml-2 p-1 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors shrink-0"
+            className="ml-2 shrink-0 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
-              {collapsed ? (
-                <path d="M5 2l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              ) : (
-                <path d="M9 2L4 7l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              )}
-            </svg>
+            {collapsed
+              ? <PanelLeftOpen className="w-4 h-4" />
+              : <PanelLeftClose className="w-4 h-4" />
+            }
           </button>
         )}
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Main navigation" className={`flex-1 py-1 space-y-0.5 overflow-y-auto ${expanded ? 'px-3' : 'px-2'}`}>
+      <nav aria-label="Main navigation" className={`flex-1 py-2 space-y-0.5 overflow-y-auto ${expanded ? 'px-3' : 'px-2'}`}>
         {navigation.map((item) => {
           const isActive = router.pathname === item.href;
           const Icon = item.icon;
@@ -306,7 +294,7 @@ export default function Sidebar() {
       )}
 
       {/* Footer */}
-      <div className={`py-3 ${expanded ? 'px-3' : 'px-2'}`}>
+      <div className="px-3 py-3">
         <Link
           href="/help"
           title={!expanded ? 'Help & Documentation' : undefined}
