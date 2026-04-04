@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -66,7 +66,7 @@ function setStoredLocation(loc: Location | null) {
 }
 
 const navigation: { name: string; href: string; icon: typeof LayoutDashboard; featureKey?: FeatureKey }[] = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'People', href: '/people', icon: Users },
   { name: 'Events', href: '/events', icon: Calendar },
   { name: 'Applications', href: '/applications', icon: FileText },
@@ -107,6 +107,8 @@ function isDevUser(): boolean {
   }
 }
 
+const NAV_SCROLL_KEY = 'vf_sidebar_scroll';
+
 export default function Sidebar() {
   const router = useRouter();
   const { can } = usePlan();
@@ -114,6 +116,7 @@ export default function Sidebar() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<{ id: string; name: string } | null>(null);
   const [locOpen, setLocOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setShowDev(isDevUser());
@@ -122,6 +125,21 @@ export default function Sidebar() {
       .then((r) => { if (r.data?.length) setLocations(r.data); })
       .catch(() => {});
   }, []);
+
+  // Restore scroll position on mount
+  useEffect(() => {
+    const saved = sessionStorage.getItem(NAV_SCROLL_KEY);
+    if (saved && navRef.current) {
+      navRef.current.scrollTop = parseInt(saved, 10);
+    }
+  }, []);
+
+  // Save scroll position on every scroll event
+  function handleNavScroll() {
+    if (navRef.current) {
+      sessionStorage.setItem(NAV_SCROLL_KEY, String(navRef.current.scrollTop));
+    }
+  }
 
   const selectLocation = (loc: Location | null) => {
     const stored = loc ? { id: loc.id, name: loc.name } : null;
@@ -148,7 +166,7 @@ export default function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Main navigation" className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
+      <nav ref={navRef} onScroll={handleNavScroll} aria-label="Main navigation" className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
         {navigation.map((item) => {
           const isActive = router.pathname === item.href;
           const Icon = item.icon;
