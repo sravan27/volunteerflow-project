@@ -2591,8 +2591,14 @@ app.get('/api/events', requireAuth, async (req, res) => {
     }
 
     if (status && typeof status === 'string') {
-      conditions.push(`e.status = $${idx++}`);
-      params.push(status);
+      const statuses = status.split(',').map(s => s.trim()).filter(Boolean);
+      if (statuses.length === 1) {
+        conditions.push(`e.status = $${idx++}`);
+        params.push(statuses[0]);
+      } else if (statuses.length > 1) {
+        conditions.push(`e.status = ANY($${idx++}::text[])`);
+        params.push(statuses);
+      }
     }
     if (category && typeof category === 'string') {
       conditions.push(`e.category = $${idx++}`);
@@ -2603,8 +2609,15 @@ app.get('/api/events', requireAuth, async (req, res) => {
     const countRes = await pool.query(`SELECT COUNT(*) FROM events e ${where}`, params);
     const total = parseInt(countRes.rows[0].count, 10);
 
+    const sortParam = req.query.sort;
+    const orderBy = sortParam === 'start_date_asc'
+      ? 'e.start_date ASC NULLS LAST'
+      : sortParam === 'start_date_desc'
+      ? 'e.start_date DESC NULLS LAST'
+      : 'e.created_at DESC';
+
     const dataRes = await pool.query(
-      `${EVENTS_LIST_SQL} ${where} ORDER BY e.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      `${EVENTS_LIST_SQL} ${where} ORDER BY ${orderBy} LIMIT $${idx} OFFSET $${idx + 1}`,
       [...params, limit, (page - 1) * limit]
     );
 

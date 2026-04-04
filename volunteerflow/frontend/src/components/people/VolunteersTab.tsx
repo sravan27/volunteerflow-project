@@ -8,8 +8,6 @@ import {
   Search,
   Users,
   Clock,
-  Calendar,
-  Star,
   ChevronRight,
   Link2,
   Copy,
@@ -40,12 +38,11 @@ function getInitials(name: string): string {
 interface VolunteerRow {
   id: string;
   name: string;
+  email: string;
   volunteerId: string;
   avatar: string;
   status: 'active' | 'inactive' | 'pending';
   hoursContributed: number;
-  eventsCompleted: number;
-  rating: number;
   skills: string[];
 }
 
@@ -53,9 +50,11 @@ interface ApiVolunteerItem {
   id: string;
   firstName: string;
   lastName: string;
+  email?: string;
   avatar?: string;
   skills?: string[];
   hoursContributed?: number;
+  joinDate?: string;
   status: string;
 }
 
@@ -66,12 +65,11 @@ function mapVolunteer(v: ApiVolunteerItem): VolunteerRow {
   return {
     id: v.id,
     name: `${v.firstName} ${v.lastName}`.trim(),
-    volunteerId: `VOL-${v.id}`,
+    volunteerId: `VOL-${v.id.slice(-6).toUpperCase()}`,
     avatar: v.avatar ?? '',
     status,
+    email: v.email ?? '',
     hoursContributed: v.hoursContributed ?? 0,
-    eventsCompleted: 0,
-    rating: 0,
     skills: v.skills ?? [],
   };
 }
@@ -98,7 +96,7 @@ export function VolunteersTab({
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    api.get<ApiVolunteerItem[]>('/volunteers?limit=100')
+    api.get<ApiVolunteerItem[]>('/volunteers?limit=500')
       .then((data) => setVolunteers(data.map(mapVolunteer)))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -138,6 +136,7 @@ export function VolunteersTab({
       const matchesSearch =
         !q ||
         v.name.toLowerCase().includes(q) ||
+        v.email.toLowerCase().includes(q) ||
         v.skills.some((s) => s.toLowerCase().includes(q));
       const matchesStatus = statusFilter === 'all' || v.status === statusFilter;
       return matchesSearch && matchesStatus;
@@ -155,9 +154,8 @@ export function VolunteersTab({
   return (
     <div className="space-y-4">
       {/* Volunteer Application link banner */}
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl border"
-           style={{ background: '#6366f110', borderColor: '#6366f140' }}>
-        <Link2 className="w-4 h-4 flex-shrink-0" style={{ color: '#6366f1' }} />
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl border bg-primary-50 dark:bg-primary-900/20 border-primary-200 dark:border-primary-800">
+        <Link2 className="w-4 h-4 flex-shrink-0 text-primary-600 dark:text-primary-400" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">Volunteer Application Link</p>
         </div>
@@ -179,10 +177,11 @@ export function VolunteersTab({
         )}
         <button
           onClick={handleCopy}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-lg flex-shrink-0 transition-colors"
-          style={copied
-            ? { background: '#6366f120', color: '#6366f1', borderColor: '#6366f140' }
-            : { color: '#6366f1', borderColor: '#6366f170', background: 'transparent' }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-lg flex-shrink-0 transition-colors ${
+            copied
+              ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 border-primary-300 dark:border-primary-700'
+              : 'text-primary-600 dark:text-primary-400 border-primary-300 dark:border-primary-700 hover:bg-primary-50 dark:hover:bg-primary-900/20'
+          }`}
         >
           {copied ? <><Check className="w-3.5 h-3.5" />Copied!</> : <><Copy className="w-3.5 h-3.5" />Copy</>}
         </button>
@@ -270,28 +269,15 @@ export function VolunteersTab({
               </div>
 
               {/* Stats */}
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg py-2 px-1">
-                  <Clock className="w-3.5 h-3.5 mx-auto mb-1 text-neutral-400" />
-                  <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-                    {v.hoursContributed}
-                  </p>
-                  <p className="text-xs text-neutral-400 leading-tight">Hours</p>
-                </div>
-                <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg py-2 px-1">
-                  <Calendar className="w-3.5 h-3.5 mx-auto mb-1 text-neutral-400" />
-                  <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-                    {v.eventsCompleted}
-                  </p>
-                  <p className="text-xs text-neutral-400 leading-tight">Events</p>
-                </div>
-                <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg py-2 px-1">
-                  <Star className="w-3.5 h-3.5 mx-auto mb-1 text-neutral-400" />
-                  <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-                    {v.rating.toFixed(1)}
-                  </p>
-                  <p className="text-xs text-neutral-400 leading-tight">Rating</p>
-                </div>
+              <div className="flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span><span className="font-semibold text-neutral-800 dark:text-neutral-200">{v.hoursContributed.toLocaleString()}</span> hrs</span>
+                {v.email && (
+                  <>
+                    <span className="mx-1 text-neutral-300 dark:text-neutral-600">·</span>
+                    <span className="truncate">{v.email}</span>
+                  </>
+                )}
               </div>
 
               {/* Skills */}

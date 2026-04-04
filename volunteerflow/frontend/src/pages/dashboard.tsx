@@ -196,7 +196,7 @@ export default function Dashboard() {
   );
 
   const { data: stats,        isLoading: statsLoading,  error: statsError }  = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_OPTS);
-  const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=PUBLISHED&limit=3', swrFetcher, SWR_OPTS);
+  const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=UPCOMING,PUBLISHED&sort=start_date_asc&limit=3', swrFetcher, SWR_OPTS);
   const { data: appsData,     isLoading: appsLoading,   error: appsError }   = useSWR<DashApplication[]>('/applications?limit=4', swrFetcher, SWR_OPTS);
   const { data: volsData,     isLoading: volsLoading,   error: volsError }   = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_OPTS);
   const { data: trends,       isLoading: trendsLoading, error: trendsError } = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_OPTS);
@@ -263,7 +263,7 @@ export default function Dashboard() {
         value: statsLoading ? '…' : fmtNum(stats?.totalHours ?? 0),
         sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.approvedApplications)} approved apps` : '…',
         trend: hoursTrend,
-        href: '/people?sort=hours_desc',
+        href: '/hours',
         icon: Clock,
         bgColor: 'bg-primary-100 dark:bg-primary-900/30',
         iconColor: 'text-primary-600 dark:text-primary-400',
