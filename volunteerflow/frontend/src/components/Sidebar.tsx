@@ -32,7 +32,6 @@ import {
   AlertTriangle,
   Layers,
   Sparkles,
-  Workflow,
   BadgeCheck,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -92,8 +91,6 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Settings', href: '/settings', icon: Settings },
   // ── AI & Automation (Enterprise) ──
   { name: 'AI Hub', href: '/ai', icon: Sparkles, featureKey: 'ai_matching' },
-  { name: 'AI Scheduling', href: '/scheduling', icon: Sparkles, featureKey: 'workflow_automation' },
-  { name: 'Automations', href: '/automations', icon: Workflow, featureKey: 'workflow_automation' },
 ];
 
 const devNavigation = [
