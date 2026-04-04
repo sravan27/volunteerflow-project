@@ -264,10 +264,11 @@ function createPortalChatRouter({ pool, requireAuth }) {
       const volId = req.user.sub;
       const { eventId } = req.params;
 
-      // Confirm volunteer is registered (APPROVED application)
+      // Confirm volunteer is registered (any non-cancelled/rejected application)
       const appCheck = await pool.query(
         `SELECT id FROM applications
-         WHERE volunteer_id = $1 AND event_id = $2 AND org_id = $3 AND status = 'APPROVED'
+         WHERE volunteer_id = $1 AND event_id = $2 AND org_id = $3
+           AND UPPER(status) NOT IN ('CANCELLED', 'REJECTED')
          LIMIT 1`,
         [volId, eventId, req.orgId],
       );
@@ -317,10 +318,11 @@ function createPortalChatRouter({ pool, requireAuth }) {
       const room = roomCheck.rows[0];
       if (!room) return res.status(404).json({ success: false, error: 'Room not found' });
 
-      // For EVENT rooms, re-verify registration
+      // For EVENT rooms, re-verify registration (any non-cancelled/rejected application)
       if (room.type === 'EVENT' && room.event_id) {
         const appCheck = await pool.query(
-          `SELECT id FROM applications WHERE volunteer_id = $1 AND event_id = $2 AND status = 'APPROVED' LIMIT 1`,
+          `SELECT id FROM applications WHERE volunteer_id = $1 AND event_id = $2
+           AND UPPER(status) NOT IN ('CANCELLED', 'REJECTED') LIMIT 1`,
           [volId, room.event_id],
         );
         if (!appCheck.rows[0]) {
@@ -526,7 +528,8 @@ async function canAccessRoom(socket, roomId, pool) {
   if (socket.role === 'volunteer') {
     const appCheck = await pool.query(
       `SELECT id FROM applications
-       WHERE volunteer_id = $1 AND event_id = $2 AND status = 'APPROVED' LIMIT 1`,
+       WHERE volunteer_id = $1 AND event_id = $2
+         AND UPPER(status) NOT IN ('CANCELLED', 'REJECTED') LIMIT 1`,
       [socket.userId, room.event_id],
     );
     return appCheck.rows.length > 0;
