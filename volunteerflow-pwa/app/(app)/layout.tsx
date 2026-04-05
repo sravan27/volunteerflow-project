@@ -6,6 +6,14 @@ import { useStore } from '@/store';
 import BottomNav from '@/components/BottomNav';
 import InstallPrompt from '@/components/InstallPrompt';
 
+function Spinner() {
+  return (
+    <div className="flex h-screen items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+    </div>
+  );
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const user = useStore((s) => s.user);
   const isHydrated = useStore((s) => s.isHydrated);
@@ -17,16 +25,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [isHydrated, user, router]);
 
-  // Show nothing while hydrating to avoid flash
-  if (!isHydrated) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
-      </div>
-    );
-  }
+  // Show spinner while Zustand is hydrating from localStorage
+  if (!isHydrated) return <Spinner />;
 
-  if (!user) return null;
+  // Show spinner while redirect is in-flight (prevents blank screen)
+  if (!user) return <Spinner />;
 
   return (
     <div className="flex min-h-screen flex-col">
