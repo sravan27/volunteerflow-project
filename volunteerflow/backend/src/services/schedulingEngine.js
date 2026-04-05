@@ -531,7 +531,7 @@ async function getSchedulingStats(pool, orgId) {
      LEFT JOIN ai_schedule_suggestions s ON s.event_id = e.id AND s.org_id = e.org_id
      WHERE e.org_id = $1
        AND e.status NOT IN ('cancelled','CANCELLED')
-       AND (e.start_date IS NULL OR e.start_date >= CURRENT_DATE - INTERVAL '1 day')
+       AND (e.start_date IS NULL OR e.start_date::date >= CURRENT_DATE - INTERVAL '1 day')
      GROUP BY e.id, e.title, e.start_date, e.shifts
      ORDER BY e.start_date ASC NULLS LAST
      LIMIT 50`,
