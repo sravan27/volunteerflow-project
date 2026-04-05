@@ -147,11 +147,13 @@ function createMiddleware(pool) {
     // Idempotent — skip if a prior middleware already authenticated this request.
     if (req.user) return next();
 
-    // Prefer httpOnly cookie; fall back to Authorization header (for API keys and legacy clients)
+    // Prefer explicit Authorization header (Bearer token / API key) over cookie.
+    // This lets the volunteer portal send its own JWT even when the org admin
+    // vf_token cookie is also present in the browser.
     const cookieToken = req.cookies?.vf_token;
     const h           = req.headers.authorization;
     const bearerToken = h?.startsWith('Bearer ') ? h.slice(7) : null;
-    const token       = cookieToken || bearerToken;
+    const token       = bearerToken || cookieToken;
 
     if (!token) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
