@@ -179,7 +179,10 @@ function initQueue() {
       },
     });
   } catch (err) {
-    console.warn('[workflow] BullMQ init failed, using synchronous fallback:', err.message);
+    // Only warn if REDIS_URL was set — a missing module with no Redis configured is expected
+    if (process.env.REDIS_URL) {
+      console.warn('[workflow] BullMQ init failed, using synchronous fallback:', err.message);
+    }
   }
 }
 
