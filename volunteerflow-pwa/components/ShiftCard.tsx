@@ -1,6 +1,6 @@
 'use client';
 
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 import { MapPin, Clock, CheckCircle } from 'lucide-react';
 import { useCancelSignup } from '@/hooks/useEvents';
 import type { MySignup } from '@/hooks/useEvents';
@@ -14,6 +14,16 @@ interface Props {
 export default function ShiftCard({ signup, showCancel }: Props) {
   const { mutate: cancel, isPending } = useCancelSignup();
 
+  const shiftDate = signup.date ? parseISO(signup.date) : null;
+  const validDate = shiftDate && isValid(shiftDate);
+
+  const startTime =
+    signup.shiftStart ? new Date(signup.shiftStart) : null;
+  const endTime =
+    signup.shiftEnd ? new Date(signup.shiftEnd) : null;
+  const validTimes =
+    startTime && endTime && isValid(startTime) && isValid(endTime);
+
   return (
     <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-100">
       <div className={clsx('h-1.5', signup.checkedIn ? 'bg-green-400' : 'bg-blue-500')} />
@@ -24,12 +34,11 @@ export default function ShiftCard({ signup, showCancel }: Props) {
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
               <span className="flex items-center gap-1">
                 <Clock className="h-3 w-3 shrink-0" />
-                {format(parseISO(signup.date), 'EEE, MMM d')}
-                {signup.shiftStart && (
+                {validDate ? format(shiftDate, 'EEE, MMM d') : 'Date TBD'}
+                {validTimes && (
                   <>
                     {' · '}
-                    {format(new Date(signup.shiftStart), 'h:mm a')}–
-                    {format(new Date(signup.shiftEnd!), 'h:mm a')}
+                    {format(startTime, 'h:mm a')}–{format(endTime, 'h:mm a')}
                   </>
                 )}
               </span>
