@@ -49,8 +49,8 @@ interface UseChatReturn {
 
 import { apiBase } from '@/lib/apiBase';
 
-// Derive the base WebSocket URL from the API URL env var
-const SOCKET_URL = apiBase.replace(/\/api\/?$/, '');
+// WebSockets can't go through the Next.js rewrite proxy — connect directly to the backend origin.
+const SOCKET_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/api\/?$/, '').replace(/\/$/, '');
 
 const API_BASE = apiBase;
 
