@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
+import { apiBase } from '@/lib/apiBase';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Plus, Bell, Download, Edit2, Users, CheckCircle2, AlertTriangle, XCircle, Clock } from 'lucide-react';
 import Layout from '@/components/Layout';
@@ -97,7 +98,7 @@ export default function CertTypeDetailPage() {
   }
 
   function handleExport() {
-    const base  = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+    const base  = apiBase;
     fetch(`${base}/certifications/export?certTypeId=${typeId}`, {
       credentials: 'include',
     })

@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { Eye, EyeOff, Check, ArrowRight, Camera, X as XIcon } from 'lucide-react';
 import { getFormConfig, type FormField } from '@/lib/signupForms';
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+import { apiBase as API_BASE } from '@/lib/apiBase';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

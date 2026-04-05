@@ -1,4 +1,5 @@
 ﻿import { useState, useRef, useEffect, useCallback } from 'react';
+import { apiBase } from '@/lib/apiBase';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import Head from 'next/head';
@@ -677,7 +678,7 @@ export default function PortalDesignerPage() {
 
   // Load platform theme catalog from system_settings
   useEffect(() => {
-    const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+    const base = apiBase;
     fetch(`${base}/portal/themes`)
       .then(r => r.ok ? r.json() : null)
       .then((data: unknown) => {

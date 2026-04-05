@@ -304,7 +304,8 @@ export default function SignupPage() {
     setLoading(true);
     setApiError('');
     try {
-      const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+      const { apiBase } = await import('@/lib/apiBase');
+      const base = apiBase;
       const res = await fetch(`${base}/auth/register`, {
         method: 'POST',
         credentials: 'include', // receive httpOnly vf_token cookie
@@ -346,7 +347,8 @@ export default function SignupPage() {
     setWizardSaving(true);
     setWizardError('');
     try {
-      const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+      const { apiBase } = await import('@/lib/apiBase');
+      const base = apiBase;
       await fetch(`${base}/settings`, {
         method: 'PUT',
         credentials: 'include',

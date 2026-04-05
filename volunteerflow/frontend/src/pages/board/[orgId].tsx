@@ -3,7 +3,7 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { Search, MapPin, List, Map, Calendar, Users, X, ChevronRight, ExternalLink } from 'lucide-react';
 
-const API = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+import { apiBase as API } from '@/lib/apiBase';
 
 interface OppConfig {
   orgName: string;

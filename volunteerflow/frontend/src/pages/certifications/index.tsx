@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
+import { apiBase } from '@/lib/apiBase';
 import toast from 'react-hot-toast';
 import {
   Shield, Plus, Download, Bell, ChevronRight,
@@ -153,7 +154,7 @@ export default function CertificationsPage() {
   }
 
   function handleExport() {
-    const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+    const base = apiBase;
     fetch(`${base}/certifications/export`, { credentials: 'include' })
       .then((r) => r.blob())
       .then((blob) => {

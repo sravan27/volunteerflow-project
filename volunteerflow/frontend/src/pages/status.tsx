@@ -104,7 +104,7 @@ function OverallBanner({ data, loading }: { data: StatusData | null; loading: bo
   );
 }
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+import { apiBase as API_BASE } from '@/lib/apiBase';
 
 export default function StatusPage() {
   const [data, setData] = useState<StatusData | null>(null);

@@ -7,7 +7,8 @@ interface Props {
   onClose: () => void;
 }
 
-const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+// Use the Next.js rewrite proxy so cookies are same-origin (not third-party)
+const BASE_URL = typeof window !== 'undefined' ? '/api' : (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
 
 export function SignInModal({ open, onClose }: Props) {
   const router = useRouter();

@@ -1,6 +1,7 @@
 ﻿import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import { useStaffAuth } from '@/context/StaffAuthContext';
+import { apiBase } from '@/lib/apiBase';
 
 export default function StaffLogin() {
   const [email, setEmail] = useState('');
@@ -14,8 +15,7 @@ export default function StaffLogin() {
     e.preventDefault();
     setLoading(true); setError('');
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const raw = await fetch(`${baseUrl}/staff/auth/login`, {
+      const raw = await fetch(`${apiBase}/staff/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include', // receives httpOnly vf_staff_token cookie

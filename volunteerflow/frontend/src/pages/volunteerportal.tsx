@@ -6,7 +6,7 @@ const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: 
 
 // ─── Portal API client (uses separate vp_token to avoid conflicts with staff auth) ──
 
-const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+import { apiBase as BASE_URL } from '@/lib/apiBase';
 const VP_TOKEN_KEY = 'vp_token';
 
 async function portalFetch<T>(method: string, path: string, body?: unknown): Promise<T> {

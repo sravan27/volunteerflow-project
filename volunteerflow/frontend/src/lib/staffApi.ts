@@ -1,4 +1,6 @@
-﻿const BASE = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'}/staff`;
+﻿import { apiBase } from '@/lib/apiBase';
+
+const BASE = `${apiBase}/staff`;
 
 export class StaffApiError extends Error {
   status: number;

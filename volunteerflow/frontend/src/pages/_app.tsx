@@ -6,6 +6,7 @@ import { Inter, Playfair_Display, DM_Sans } from 'next/font/google';
 import { useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { registerSW } from '@/lib/pwa';
+import { apiBase } from '@/lib/apiBase';
 import { Toaster } from 'react-hot-toast';
 import { useIsDark } from '@/lib/chartUtils';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -95,7 +96,7 @@ function PlanLoader() {
     // No sessionStorage guard: if the user has a valid cookie this resolves
     // immediately; if not, the 401 is ignored. Layout.tsx re-triggers this
     // via _loadFromServer after auth is confirmed, so no plan is missed.
-    const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+    const base = apiBase;
     fetch(`${base}/billing/plan`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
       .then(json => {

@@ -5,6 +5,7 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { CheckCircle, ChevronLeft, Camera, X as XIcon } from 'lucide-react';
 import { getFormConfig, type FormField } from '@/lib/signupForms';
+import { apiBase } from '@/lib/apiBase';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -192,7 +193,6 @@ export default function ApplyPage() {
   const [referredBy, setReferredBy] = useState('');
 
   useEffect(() => {
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
     fetch(`${apiBase}/portal/settings/volunteer`)
       .then(r => r.ok ? r.json() : null)
       .then((d) => {
@@ -240,7 +240,6 @@ export default function ApplyPage() {
     setSubmitting(true);
 
     const templateId = router.isReady ? (router.query.form as string | undefined) : undefined;
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
 
     try {
       await fetch(`${apiBase}/form-submissions/public`, {

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { apiBase } from '@/lib/apiBase';
 import {
   Check, AlertTriangle, Upload,
 } from 'lucide-react';
@@ -54,7 +55,7 @@ export function DataTab() {
     setExportingType(type);
     setExportError('');
     try {
-      const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api').replace(/\/$/, '');
+      const base = apiBase;
       const res = await fetch(`${base}/data/export?type=${type}`, {
         credentials: 'include',
       });

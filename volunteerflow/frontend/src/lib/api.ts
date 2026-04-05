@@ -7,11 +7,19 @@
  *   const created = await api.post('/volunteers', { firstName: 'Jane', ... });
  */
 
+// Always use the Next.js rewrite proxy (/api → backend) so cookies are same-origin.
+// Direct calls to the backend domain set third-party cookies that browsers block.
+// NEXT_PUBLIC_API_URL is only kept for server-side rendering and local dev without the proxy.
 const BASE_URL = (() => {
+  if (typeof window !== 'undefined') {
+    // Browser: always go through the Next.js rewrite proxy (same origin, cookies work)
+    return '/api';
+  }
+  // SSR / local dev: use the configured backend URL
   const url = process.env.NEXT_PUBLIC_API_URL;
   if (!url && process.env.NODE_ENV === 'production') {
     console.error(
-      '[VolunteerFlow] NEXT_PUBLIC_API_URL is not set. All API calls will target localhost and fail in production.',
+      '[VolunteerFlow] NEXT_PUBLIC_API_URL is not set. SSR API calls will fail in production.',
     );
   }
   return (url ?? 'http://localhost:3001/api').replace(/\/$/, '');

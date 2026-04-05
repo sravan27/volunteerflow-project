@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { apiBase } from '@/lib/apiBase';
 import { useState, useMemo, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -218,7 +219,7 @@ export default function EventSchedulingPage() {
   }
 
   function handleExport() {
-    const base  = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+    const base  = apiBase;
     fetch(`${base}/scheduling/${eventId}/export`, {
       credentials: 'include',
     })

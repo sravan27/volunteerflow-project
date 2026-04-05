@@ -106,7 +106,7 @@ export interface EventDetailProps {
   onToggleShift: (eventId: string, shiftId: string) => void;
 }
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+import { apiBase as API_BASE } from '@/lib/apiBase';
 
 export function EventDetail({
   activeEvent,

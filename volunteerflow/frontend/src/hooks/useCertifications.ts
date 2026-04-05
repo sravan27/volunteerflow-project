@@ -294,7 +294,7 @@ export function useUploadCertDocument(certId: string) {
     try {
       const form = new FormData();
       form.append('file', file);
-      const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+      const { apiBase: BASE_URL } = await import('@/lib/apiBase');
       const res = await fetch(`${BASE_URL}/certifications/${certId}/document`, {
         method: 'POST',
         credentials: 'include',

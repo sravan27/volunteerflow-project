@@ -47,11 +47,12 @@ interface UseChatReturn {
   loadingMore:    boolean;
 }
 
-// Derive the base WebSocket URL from the API URL env var
-const SOCKET_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api')
-  .replace(/\/api\/?$/, '');
+import { apiBase } from '@/lib/apiBase';
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api').replace(/\/$/, '');
+// Derive the base WebSocket URL from the API URL env var
+const SOCKET_URL = apiBase.replace(/\/api\/?$/, '');
+
+const API_BASE = apiBase;
 
 /** Decode JWT payload (no verification — client side only). */
 function jwtRole(token: string): string {

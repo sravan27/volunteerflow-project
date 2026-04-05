@@ -2,8 +2,9 @@
 import { StaffLayout } from '@/components/staff/StaffLayout';
 import { PermissionGate } from '@/components/staff/PermissionGate';
 import { staffApi } from '@/lib/staffApi';
+import { apiBase } from '@/lib/apiBase';
 
-const STAFF_API_BASE = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'}/staff`;
+const STAFF_API_BASE = `${apiBase}/staff`;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
