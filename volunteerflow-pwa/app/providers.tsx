@@ -4,9 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { useEffect, useRef } from 'react';
 import { useStore } from '@/store';
-import { getStoredUser } from '@/lib/api';
 import { useFlushOfflineQueue } from '@/hooks/useCheckin';
-import type { PortalUser } from '@/store';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -36,31 +34,19 @@ function getQueryClient() {
   return browserQueryClient;
 }
 
-// Hydrate auth from localStorage on first render
-function AuthHydrator() {
-  const setUser = useStore((s) => s.setUser);
-  const setHydrated = useStore((s) => s.setHydrated);
-  const done = useRef(false);
-
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    const raw = getStoredUser();
-    if (raw) setUser(raw as unknown as PortalUser);
-    setHydrated();
-  }, [setUser, setHydrated]);
-
-  return null;
-}
-
-// Flush offline check-in queue when back online
+// Flush offline check-in queue when back online.
+// flush reference is stable via useRef to avoid re-registering the listener.
 function OfflineQueueFlusher() {
   const flush = useFlushOfflineQueue();
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+
   useEffect(() => {
-    const handler = () => flush();
+    const handler = () => flushRef.current();
     window.addEventListener('online', handler);
     return () => window.removeEventListener('online', handler);
-  }, [flush]);
+  }, []); // empty dep array — handler always calls the latest flush via ref
+
   return null;
 }
 
@@ -80,7 +66,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const qc = getQueryClient();
   return (
     <QueryClientProvider client={qc}>
-      <AuthHydrator />
       <OfflineQueueFlusher />
       <ServiceWorkerRegistrar />
       {children}
