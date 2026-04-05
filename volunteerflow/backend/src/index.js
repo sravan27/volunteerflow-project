@@ -274,6 +274,9 @@ const ORIGIN_PATTERNS = _rawOrigins
   .filter(o => o.includes('*'))
   // Escape regex special chars except *, then replace * with .+ (matches any subdomain/path segment)
   .map(o => new RegExp('^' + o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.+') + '$'));
+// CORS_ALLOW_VERCEL_PREVIEW=true allows all *.vercel.app origins without editing CORS_ORIGIN
+const ALLOW_VERCEL_PREVIEW = process.env.CORS_ALLOW_VERCEL_PREVIEW === 'true';
+console.log(`[CORS] Allowed origins: ${EXACT_ORIGINS.join(', ')||'(none)'}${ORIGIN_PATTERNS.length ? ` + ${ORIGIN_PATTERNS.length} pattern(s)` : ''}${ALLOW_VERCEL_PREVIEW ? ' + *.vercel.app (CORS_ALLOW_VERCEL_PREVIEW)' : ''}`);
 
 app.use(cors({
   origin(origin, callback) {
@@ -281,6 +284,7 @@ app.use(cors({
     if (!origin) return callback(null, true);
     if (EXACT_ORIGINS.includes(origin)) return callback(null, true);
     if (ORIGIN_PATTERNS.some(p => p.test(origin))) return callback(null, true);
+    if (ALLOW_VERCEL_PREVIEW && origin.endsWith('.vercel.app')) return callback(null, true);
     callback(new Error(`CORS: origin '${origin}' not allowed`));
   },
   credentials: true,
