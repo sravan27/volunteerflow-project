@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import { useStore } from '@/store';
 import { useMySignups } from '@/hooks/useEvents';
 import { useProfile, useBadges } from '@/hooks/useProfile';
@@ -8,22 +9,33 @@ import ShiftCard from '@/components/ShiftCard';
 import { Skeleton } from '@/components/Skeleton';
 import NotificationCenter from '@/components/NotificationCenter';
 import { safeFormatDistance } from '@/lib/dateUtils';
-import { Bell, Calendar, Clock, Star } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, Calendar, Clock, Star, AlertCircle } from 'lucide-react';
+import Link from 'next/link';
 
 export default function DashboardPage() {
   const user = useStore((s) => s.user);
-  const { data: profile, isLoading: profileLoading } = useProfile();
+  const { data: profile, isLoading: profileLoading, isError: profileError } = useProfile();
   const { data: badges } = useBadges();
-  const { data: signups, isLoading: signupsLoading } = useMySignups();
+  const { data: signups, isLoading: signupsLoading, isError: signupsError } = useMySignups();
   const { data: announcements } = useAnnouncements();
   const [showNotifs, setShowNotifs] = useState(false);
 
-  const upcomingShifts = (signups ?? [])
-    .filter((s) => !s.checkedIn && new Date(s.date) >= new Date())
-    .slice(0, 3);
+  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  const unreadCount = (announcements ?? []).filter((a) => !a.isRead).length;
+  const allUpcomingShifts = useMemo(
+    () =>
+      (signups ?? []).filter(
+        (s) => !s.checkedIn && s.date >= today,
+      ),
+    [signups, today],
+  );
+
+  const upcomingShifts = useMemo(() => allUpcomingShifts.slice(0, 3), [allUpcomingShifts]);
+
+  const unreadCount = useMemo(
+    () => (announcements ?? []).filter((a) => !a.isRead).length,
+    [announcements],
+  );
 
   return (
     <div className="min-h-full px-4 py-6">
@@ -57,6 +69,11 @@ export default function DashboardPage() {
             <Skeleton className="h-20 rounded-2xl" />
             <Skeleton className="h-20 rounded-2xl" />
           </>
+        ) : profileError ? (
+          <div className="col-span-3 flex items-center gap-2 rounded-2xl bg-red-50 p-3 text-xs text-red-600 ring-1 ring-red-100">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            Could not load your stats — pull to refresh.
+          </div>
         ) : (
           <>
             <StatCard
@@ -72,7 +89,7 @@ export default function DashboardPage() {
             <StatCard
               icon={<Calendar className="h-4 w-4 text-green-600" />}
               label="Upcoming"
-              value={upcomingShifts.length}
+              value={allUpcomingShifts.length}
             />
           </>
         )}
@@ -87,6 +104,12 @@ export default function DashboardPage() {
           <div className="space-y-3">
             <Skeleton className="h-24 rounded-2xl" />
             <Skeleton className="h-24 rounded-2xl" />
+            <Skeleton className="h-24 rounded-2xl" />
+          </div>
+        ) : signupsError ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-red-50 p-4 text-sm text-red-600 ring-1 ring-red-100">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            Could not load your shifts — check your connection.
           </div>
         ) : upcomingShifts.length === 0 ? (
           <div className="rounded-2xl bg-white p-5 text-center text-sm text-gray-400 shadow-sm ring-1 ring-gray-100">
@@ -104,9 +127,19 @@ export default function DashboardPage() {
       {/* Recent announcements */}
       {announcements && announcements.length > 0 && (
         <section>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
-            Recent updates
-          </h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+              Recent updates
+            </h2>
+            {announcements.length > 2 && (
+              <Link
+                href="/messages"
+                className="text-xs font-medium text-blue-600 hover:underline"
+              >
+                View all
+              </Link>
+            )}
+          </div>
           <div className="space-y-2">
             {announcements.slice(0, 2).map((a) => (
               <div
