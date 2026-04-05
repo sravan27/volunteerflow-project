@@ -1,16 +1,21 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useStore } from '@/store';
 import { useMySignups } from '@/hooks/useEvents';
 import { useProfile, useBadges } from '@/hooks/useProfile';
 import { useAnnouncements } from '@/hooks/useMessages';
 import ShiftCard from '@/components/ShiftCard';
 import { Skeleton } from '@/components/Skeleton';
-import NotificationCenter from '@/components/NotificationCenter';
 import { safeFormatDistance } from '@/lib/dateUtils';
 import { Bell, Calendar, Clock, Star, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
+
+const NotificationCenter = dynamic(
+  () => import('@/components/NotificationCenter'),
+  { ssr: false },
+);
 
 export default function DashboardPage() {
   const user = useStore((s) => s.user);
