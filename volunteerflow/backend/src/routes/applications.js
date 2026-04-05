@@ -33,7 +33,7 @@ module.exports = function createApplicationsRouter({
     try {
       const page = parseIntParam(req.query.page, 1, 1);
       const limit = parseIntParam(req.query.limit, 10, 1, 100);
-      const { status, eventId, volunteerId } = req.query;
+      const { status, eventId, volunteerId, sort } = req.query;
 
       const conditions = [`a.org_id = $1`];
       const params = [req.orgId];
@@ -62,8 +62,9 @@ module.exports = function createApplicationsRouter({
       const countRes = await pool.query(`SELECT COUNT(*) FROM applications a ${where}`, params);
       const total = parseInt(countRes.rows[0].count, 10);
 
+      const orderBy = sort === 'created_at_asc' ? 'a.created_at ASC' : 'a.created_at DESC';
       const dataRes = await pool.query(
-        `${APPS_JOIN_SQL} ${where} ORDER BY a.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+        `${APPS_JOIN_SQL} ${where} ORDER BY ${orderBy} LIMIT $${idx} OFFSET $${idx + 1}`,
         [...params, limit, (page - 1) * limit]
       );
 

@@ -1,4 +1,4 @@
-import { LineChart, Line, ResponsiveContainer, Tooltip } from 'recharts';
+import { LineChart, Line, XAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import { usePrimaryColor, useIsDark } from '@/lib/chartUtils';
 
 interface Props {
@@ -9,8 +9,11 @@ export default function SparklineChart({ data }: Props) {
   const color = usePrimaryColor();
   const dark = useIsDark();
   return (
+    <div role="img" aria-label="Volunteer hours trend over the last 6 months">
     <ResponsiveContainer width="100%" height={48}>
       <LineChart data={data} margin={{ top: 2, right: 0, left: 0, bottom: 2 }}>
+        {/* Hidden XAxis makes the Tooltip label show the month name instead of the array index */}
+        <XAxis dataKey="month" hide />
         <Line type="monotone" dataKey="hours" stroke={color} strokeWidth={2} dot={false} />
         <Tooltip
           contentStyle={{
@@ -27,5 +30,6 @@ export default function SparklineChart({ data }: Props) {
         />
       </LineChart>
     </ResponsiveContainer>
+    </div>
   );
 }

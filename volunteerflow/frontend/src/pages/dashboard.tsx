@@ -3,6 +3,8 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import dynamic from 'next/dynamic';
 import useSWR from 'swr';
 import { api } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
+import type { GetServerSideProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -85,8 +87,19 @@ type TrendDir = 'up' | 'down' | null;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const fmtNum = (n: number) => n.toLocaleString();
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+const fmtNum = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString();
+const capitalize = (s: string) =>
+  s.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+
+function timeAgo(date: Date): string {
+  const mins = Math.floor((Date.now() - date.getTime()) / 60_000);
+  if (mins < 1)  return 'just now';
+  if (mins < 60) return mins === 1 ? '1 min ago' : `${mins} mins ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs === 1 ? '1 hour ago' : `${hrs} hours ago`;
+  const days = Math.floor(hrs / 24);
+  return days === 1 ? '1 day ago' : `${days} days ago`;
+}
 
 function getStatusStyles(status: string) {
   switch (status.toLowerCase()) {
@@ -106,7 +119,7 @@ function SkeletonBlock({ h }: { h: string }) {
 const QUICK_ACTIONS = [
   { label: 'Add Volunteer',        href: '/people',       icon: UserPlus,      color: 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400' },
   { label: 'Create Event',         href: '/events',       icon: CalendarPlus,  color: 'bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400' },
-  { label: 'Review Applications',  href: '/applications?status=pending', icon: FileText,      color: 'bg-warning-50 dark:bg-warning-900/20 text-warning-600 dark:text-warning-400' },
+  { label: 'Review Applications',  href: '/applications?status=PENDING', icon: FileText,      color: 'bg-warning-50 dark:bg-warning-900/20 text-warning-600 dark:text-warning-400' },
   { label: 'Vetting Queue',        href: '/vetting',      icon: ShieldCheck,   color: 'bg-danger-50 dark:bg-danger-900/20 text-danger-600 dark:text-danger-400' },
   { label: 'Send Message',         href: '/messages',     icon: MessageSquare, color: 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400' },
   { label: 'Generate QR Code',     href: '/qr',           icon: QrCode,        color: 'bg-neutral-100 dark:bg-neutral-700/50 text-neutral-600 dark:text-neutral-300' },
@@ -144,13 +157,19 @@ const EventCard = memo(function EventCard({ event }: { event: DashEvent }) {
           </div>
         )}
         <div className="flex items-center justify-between pt-1">
-          <span className="text-neutral-500 dark:text-neutral-400 text-xs">{event.participantCount}/{event.spotsAvailable} spots</span>
-          <div className="w-20 bg-neutral-200 dark:bg-neutral-600 rounded-full h-1.5">
-            <div
-              className="bg-primary-500 h-1.5 rounded-full"
-              style={{ width: `${Math.min(100, (event.participantCount / Math.max(1, event.spotsAvailable)) * 100)}%` }}
-            />
-          </div>
+          <span className="text-neutral-500 dark:text-neutral-400 text-xs">
+            {event.spotsAvailable > 0
+              ? `${event.participantCount}/${event.spotsAvailable} spots`
+              : `${event.participantCount} registered`}
+          </span>
+          {event.spotsAvailable > 0 && (
+            <div className="w-20 bg-neutral-200 dark:bg-neutral-600 rounded-full h-1.5">
+              <div
+                className="bg-primary-500 h-1.5 rounded-full"
+                style={{ width: `${Math.min(100, (event.participantCount / event.spotsAvailable) * 100)}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -202,31 +221,56 @@ const VolunteerCard = memo(function VolunteerCard({ volunteer: v, rank }: { volu
   );
 });
 
-// Staggered intervals prevent all 5 SWR calls from bursting to the backend simultaneously
-const SWR_STATS   = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 300_000 } as const;
-const SWR_TRENDS  = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 330_000 } as const;
-const SWR_LISTS   = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 270_000 } as const;
-const swrFetcher  = (url: string) => api.get(url);
+// Staggered intervals prevent all 5 SWR calls from bursting to the backend simultaneously.
+// errorRetryCount caps retries during outages to avoid amplifying traffic on 500 errors.
+const SWR_STATS   = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 300_000, errorRetryCount: 3 } as const;
+const SWR_TRENDS  = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 330_000, errorRetryCount: 3 } as const;
+const SWR_LISTS   = { revalidateOnFocus: true, dedupingInterval: 30_000, refreshInterval: 270_000, errorRetryCount: 3 } as const;
+const swrFetcher = <T,>(url: string): Promise<T> => api.get<T>(url);
+
+export const getServerSideProps: GetServerSideProps = async (ctx) => {
+  const cookie = ctx.req.headers.cookie ?? '';
+  if (!cookie.includes('vf_token=')) {
+    return { redirect: { destination: `/?next=${encodeURIComponent('/dashboard')}`, permanent: false } };
+  }
+  return { props: {} };
+};
 
 export default function Dashboard() {
   const [userName, setUserName] = useState('');
   const [trendTab, setTrendTab] = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
+  const { currentPlan, planReady } = usePlan();
+  const canSeeApps   = planReady && currentPlan !== 'discover';
+  const showAppsUpgrade = planReady && currentPlan === 'discover';
 
   // Memoized so it doesn't change on re-renders caused by trendTab/data updates
-  const todayLabel = useMemo(
-    () => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
-    [], // computed once on mount — the date won't change mid-session
-  );
+  const [todayLabel, setTodayLabel] = useState('');
+  useEffect(() => {
+    const fmt = () => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    setTodayLabel(fmt());
+    const now = new Date();
+    const msUntilMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+    const t = setTimeout(() => setTodayLabel(fmt()), msUntilMidnight);
+    return () => clearTimeout(t);
+  }, []);
 
-  const { data: stats,        isLoading: statsLoading,  error: statsError }  = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_STATS);
-  const { data: eventsData,   isLoading: eventsLoading, error: eventsError } = useSWR<DashEvent[]>('/events?status=UPCOMING,PUBLISHED&sort=start_date_asc&limit=3', swrFetcher, SWR_LISTS);
-  const { data: appsData,     isLoading: appsLoading,   error: appsError }   = useSWR<DashApplication[]>('/applications?limit=4&sort=created_at_desc', swrFetcher, SWR_LISTS);
-  const { data: volsData,     isLoading: volsLoading,   error: volsError }   = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_LISTS);
-  const { data: trends,       isLoading: trendsLoading, error: trendsError } = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_TRENDS);
+  const { data: stats,        isLoading: statsLoading,  error: statsError,  mutate: mutateStats,  isValidating: statsValidating  } = useSWR<ApiStats>('/dashboard/stats', swrFetcher, SWR_STATS);
+  const { data: eventsData,   isLoading: eventsLoading, error: eventsError, mutate: mutateEvents, isValidating: eventsValidating  } = useSWR<DashEvent[]>('/events?status=UPCOMING,PUBLISHED&sort=start_date_asc&limit=3', swrFetcher, SWR_LISTS);
+  const { data: appsData,     isLoading: appsLoading,   error: appsError,   mutate: mutateApps,   isValidating: appsValidating    } = useSWR<DashApplication[]>(canSeeApps ? '/applications?limit=4&sort=created_at_desc' : null, swrFetcher, SWR_LISTS);
+  const { data: volsData,     isLoading: volsLoading,   error: volsError,   mutate: mutateVols,   isValidating: volsValidating    } = useSWR<DashVolunteer[]>('/volunteers?limit=5&sort=hours_desc', swrFetcher, SWR_LISTS);
+  const { data: trends,       isLoading: trendsLoading, error: trendsError, mutate: mutateTrends, isValidating: trendsValidating } = useSWR<TrendsData>('/dashboard/trends', swrFetcher, SWR_TRENDS);
 
   const events       = eventsData ?? [];
   const applications = appsData ?? [];
   const volunteers   = volsData ?? [];
+
+  const isAnyValidating = statsValidating || trendsValidating || eventsValidating || appsValidating || volsValidating;
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  useEffect(() => {
+    if (!isAnyValidating && (stats || statsError || eventsData !== undefined || eventsError || volsData !== undefined || volsError)) {
+      setLastUpdated(new Date());
+    }
+  }, [isAnyValidating, stats, statsError, eventsData, eventsError, volsData, volsError]);
 
   useEffect(() => {
     try {
@@ -278,7 +322,7 @@ export default function Dashboard() {
       value: statsLoading ? '…' : fmtNum(stats?.pendingApplications ?? 0),
       sub: statsError ? 'Could not load' : stats ? `${fmtNum(stats.totalApplications)} total` : '…',
       trend: trendDirections.signups,
-      href: '/applications?status=pending',
+      href: '/applications?status=PENDING',
       icon: FileText,
       bgColor: 'bg-warning-100 dark:bg-warning-900/30',
       iconColor: 'text-warning-600 dark:text-warning-400',
@@ -332,9 +376,15 @@ export default function Dashboard() {
             <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">
               Welcome back{/* suppressHydrationWarning scoped to only the dynamic name fragment */}<span suppressHydrationWarning>{userName ? `, ${userName}` : ''}</span>
             </h1>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5" suppressHydrationWarning>
               {todayLabel}
             </p>
+          </div>
+          <div className="flex items-center gap-1.5 mt-1" suppressHydrationWarning aria-live="polite" aria-atomic="true">
+            {isAnyValidating && <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary-400 animate-pulse shrink-0" aria-hidden="true" />}
+            <span className="text-xs text-neutral-400 dark:text-neutral-500">
+              {isAnyValidating ? 'Refreshing…' : lastUpdated ? `Updated ${timeAgo(lastUpdated)}` : null}
+            </span>
           </div>
         </div>
 
@@ -346,7 +396,7 @@ export default function Dashboard() {
               const Icon = action.icon;
               return (
                 <Link
-                  key={action.href}
+                  key={action.label}
                   href={action.href}
                   className="flex flex-col items-center gap-2 p-4 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm transition-all group"
                 >
@@ -372,10 +422,13 @@ export default function Dashboard() {
                 <Card className="p-5 hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-sm transition-all cursor-pointer">
                   <div className="flex items-start justify-between mb-3">
                     <div className={`w-11 h-11 ${stat.bgColor} rounded-xl flex items-center justify-center shrink-0`}>
-                      <Icon className={`w-5 h-5 ${stat.iconColor}`} />
+                      <Icon className={`w-5 h-5 ${stat.iconColor}`} aria-hidden="true" />
                     </div>
                     {!statsLoading && !statsError && stat.trend && (
-                      <TrendIcon className={`w-4 h-4 ${stat.subColor} mt-1`} />
+                      <>
+                        <TrendIcon className={`w-4 h-4 ${stat.subColor} mt-1`} aria-hidden="true" />
+                        <span className="sr-only">{stat.trend === 'up' ? 'Trending up' : 'Trending down'}</span>
+                      </>
                     )}
                   </div>
                   <p className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums">{stat.value}</p>
@@ -396,7 +449,17 @@ export default function Dashboard() {
                 <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Trends</h2>
                 <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">Last 12 months</p>
               </div>
-              <div role="tablist" className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/60 rounded-lg p-1">
+              <div
+                role="tablist"
+                aria-label="Trend metric"
+                className="flex gap-1 bg-neutral-100 dark:bg-neutral-700/60 rounded-lg p-1"
+                onKeyDown={(e) => {
+                  const tabs = ['newVolunteers', 'hours', 'signups'] as const;
+                  const idx = tabs.indexOf(trendTab);
+                  if (e.key === 'ArrowRight') { e.preventDefault(); setTrendTab(tabs[(idx + 1) % tabs.length]); }
+                  if (e.key === 'ArrowLeft')  { e.preventDefault(); setTrendTab(tabs[(idx + tabs.length - 1) % tabs.length]); }
+                }}
+              >
                 {([
                   { id: 'newVolunteers', label: 'Growth' },
                   { id: 'hours',         label: 'Hours' },
@@ -408,6 +471,7 @@ export default function Dashboard() {
                     role="tab"
                     aria-selected={trendTab === t.id}
                     aria-controls="trends-panel"
+                    tabIndex={trendTab === t.id ? 0 : -1}
                     onClick={() => setTrendTab(t.id)}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                       trendTab === t.id
@@ -435,7 +499,7 @@ export default function Dashboard() {
                 <ErrorBoundary fallback={(reset) => (
                   <div className="h-[220px] flex items-center justify-center gap-3 text-sm text-neutral-400 dark:text-neutral-500">
                     <span>Could not render chart</span>
-                    <button onClick={reset} className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+                    <button onClick={() => { mutateTrends().then(() => reset()).catch(() => {}); }} className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
                   </div>
                 )}>
                   <TrendsAreaChart data={trends.months} dataKey={trendTab} />
@@ -448,7 +512,7 @@ export default function Dashboard() {
           <div className="flex flex-col gap-4">
             {/* Retention Rate */}
             <Card className="p-5 flex-1">
-              <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Retention Rate</p>
+              <h3 className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Retention Rate</h3>
               {trendsError ? (
                 <div className="h-[88px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
                   Could not load
@@ -490,7 +554,7 @@ export default function Dashboard() {
 
             {/* Engagement Score */}
             <Card className="p-5 flex-1">
-              <p className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Avg Engagement</p>
+              <h3 className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">Avg Engagement</h3>
               {trendsError ? (
                 <div className="h-[100px] flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500">
                   Could not load
@@ -508,7 +572,7 @@ export default function Dashboard() {
                     <span className="text-4xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums leading-none">
                       {trends.engagementScore}
                     </span>
-                    <span className="text-sm text-neutral-400 dark:text-neutral-500 mb-1">hrs / volunteer</span>
+                    <span className="text-sm text-neutral-400 dark:text-neutral-500 mb-1">avg hrs/vol/mo</span>
                   </div>
                   <div className="flex items-center gap-1 mb-2">
                     {trends.engagementTrend > 0 ? (
@@ -518,8 +582,8 @@ export default function Dashboard() {
                     ) : null}
                     <span className={`text-xs font-medium ${trends.engagementTrend > 0 ? 'text-success-600 dark:text-success-400' : trends.engagementTrend < 0 ? 'text-danger-600 dark:text-danger-400' : 'text-neutral-400'}`}>
                       {trends.engagementTrend === 0
-                        ? 'No change vs prior period'
-                        : `${trends.engagementTrend > 0 ? '+' : ''}${trends.engagementTrend} vs prior period`}
+                        ? 'No change vs prior 3 mo'
+                        : `${trends.engagementTrend > 0 ? '+' : ''}${trends.engagementTrend} hrs vs prior 3 mo`}
                     </span>
                   </div>
                   {/* Sparkline */}
@@ -559,7 +623,7 @@ export default function Dashboard() {
                 <ErrorBoundary fallback={(reset) => (
                   <div className="h-[300px] flex items-center justify-center gap-3 text-sm text-neutral-400 dark:text-neutral-500">
                     <span>Could not render chart</span>
-                    <button onClick={reset} className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+                    <button onClick={() => { mutateStats().then(() => reset()).catch(() => {}); }} className="text-xs text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
                   </div>
                 )}>
                   <ApplicationPieChart data={applicationPieData} />
@@ -604,7 +668,7 @@ export default function Dashboard() {
             ) : (
                 <div className="space-y-2.5">
                   {sortedCategories.sorted.map((item, i) => {
-                    const pct = Math.max(4, (item.count / sortedCategories.max) * 100);
+                    const pct = Math.max(2, (item.count / sortedCategories.max) * 100);
                     const sharePct = sortedCategories.total > 0 ? Math.round((item.count / sortedCategories.total) * 100) : 0;
                     const color = BAR_COLORS[i % BAR_COLORS.length];
                     return (
@@ -641,7 +705,7 @@ export default function Dashboard() {
         </div>
 
         {/* Bottom Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 
           {/* Upcoming Events */}
           <Card className="p-4">
@@ -651,10 +715,13 @@ export default function Dashboard() {
             </div>
             {eventsLoading ? (
               <div className="space-y-3">
-                <SkeletonBlock h="h-24" /> <SkeletonBlock h="h-24" /> <SkeletonBlock h="h-24" />
+                {Array.from({ length: 3 }, (_, i) => <SkeletonBlock key={i} h="h-24" />)}
               </div>
             ) : eventsError ? (
-              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load events</p>
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">Could not load events</p>
+                <button onClick={() => mutateEvents()} className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+              </div>
             ) : events.length === 0 ? (
               <div className="py-8 text-center space-y-2">
                 <p className="text-sm text-neutral-400 dark:text-neutral-500">No upcoming events</p>
@@ -673,12 +740,25 @@ export default function Dashboard() {
               <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Recent Applications</h2>
               <Link href="/applications" className="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline" aria-label="View all applications">View All</Link>
             </div>
-            {appsLoading ? (
+            {!planReady ? (
               <div className="space-y-3">
-                <SkeletonBlock h="h-16" /> <SkeletonBlock h="h-16" /> <SkeletonBlock h="h-16" /> <SkeletonBlock h="h-16" />
+                {Array.from({ length: 4 }, (_, i) => <SkeletonBlock key={i} h="h-16" />)}
+              </div>
+            ) : showAppsUpgrade ? (
+              <div className="py-8 text-center space-y-2">
+                <FileText className="w-8 h-8 opacity-30 mx-auto text-neutral-400 dark:text-neutral-500" />
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">Applications require the Grow plan</p>
+                <Link href="/settings?tab=billing" className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Upgrade to Grow →</Link>
+              </div>
+            ) : appsLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 4 }, (_, i) => <SkeletonBlock key={i} h="h-16" />)}
               </div>
             ) : appsError ? (
-              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load applications</p>
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">Could not load applications</p>
+                <button onClick={() => mutateApps()} className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+              </div>
             ) : applications.length === 0 ? (
               <div className="py-8 text-center space-y-2">
                 <p className="text-sm text-neutral-400 dark:text-neutral-500">No applications yet</p>
@@ -699,11 +779,13 @@ export default function Dashboard() {
             </div>
             {volsLoading ? (
               <div className="space-y-3">
-                <SkeletonBlock h="h-14" /> <SkeletonBlock h="h-14" /> <SkeletonBlock h="h-14" />
-                <SkeletonBlock h="h-14" /> <SkeletonBlock h="h-14" />
+                {Array.from({ length: 5 }, (_, i) => <SkeletonBlock key={i} h="h-14" />)}
               </div>
             ) : volsError ? (
-              <p className="text-sm text-neutral-400 dark:text-neutral-500 py-8 text-center">Could not load volunteers</p>
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm text-neutral-400 dark:text-neutral-500">Could not load volunteers</p>
+                <button onClick={() => mutateVols()} className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">Retry</button>
+              </div>
             ) : volunteers.length === 0 ? (
               <div className="py-8 text-center space-y-2">
                 <p className="text-sm text-neutral-400 dark:text-neutral-500">No volunteers yet</p>

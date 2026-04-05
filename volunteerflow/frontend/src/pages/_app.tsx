@@ -4,16 +4,25 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
 import { Inter } from 'next/font/google';
 import { useEffect } from 'react';
+import * as Sentry from '@sentry/nextjs';
 import { registerSW } from '@/lib/pwa';
 import { Toaster } from 'react-hot-toast';
+import { useIsDark } from '@/lib/chartUtils';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { PlanProvider } from '@/context/usePlan';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { ErrorBoundary, setErrorReporter } from '@/components/ErrorBoundary';
 import { StaffAuthProvider } from '@/context/StaffAuthContext';
 import { SupportViewProvider } from '@/context/SupportViewContext';
 import { SupportBanner } from '@/components/staff/SupportBanner';
 import { PlanId, PlanFeatures } from '@/lib/pricing.config';
 import { usePlan } from '@/context/usePlan';
+
+// Forward React render errors caught by ErrorBoundary to Sentry.
+// sentry.client.config.ts initialises Sentry only when NEXT_PUBLIC_SENTRY_DSN is set,
+// so captureException is a safe no-op in environments without the DSN configured.
+setErrorReporter((error, { componentStack }) => {
+  Sentry.captureException(error, { extra: { componentStack } });
+});
 
 // Self-hosted via Next.js — no external CDN call, no privacy leak
 const inter = Inter({
@@ -39,6 +48,25 @@ const ACCENT_PALETTES: Record<string, Record<string, string>> = {
   rose:     { '50':'255 241 244','100':'255 215 223','200':'255 182 200','300':'252 145 172','400':'244 106 146','500':'230 68 114','600':'208 45 91',  '700':'176 31 72',  '800':'145 24 57',  '900':'116 18 44'  },
   midnight: { '50':'245 244 255','100':'230 228 252','200':'206 203 245','300':'172 168 236','400':'134 128 218','500':'100 96 198','600':'80 74 178',  '700':'63 56 152',  '800':'48 40 126',  '900':'36 28 100'  },
 };
+
+function ThemedToaster() {
+  const dark = useIsDark();
+  return (
+    <Toaster
+      position="top-right"
+      toastOptions={{
+        duration: 4000,
+        style: {
+          background: dark ? '#262626' : '#fff',
+          color: dark ? '#f5f5f5' : '#171717',
+          border: `1px solid ${dark ? '#404040' : '#e5e5e5'}`,
+          borderRadius: '8px',
+          fontSize: '14px',
+        },
+      }}
+    />
+  );
+}
 
 function PlanLoader() {
   const { _loadFromServer, planReady } = usePlan();
@@ -100,19 +128,7 @@ export default function App({ Component, pageProps }: AppProps) {
                 <Component {...pageProps} />
                 <SpeedInsights />
                 <Analytics />
-                <Toaster
-                  position="top-right"
-                  toastOptions={{
-                    duration: 4000,
-                    style: {
-                      background: '#fff',
-                      color: '#171717',
-                      border: '1px solid #e5e5e5',
-                      borderRadius: '8px',
-                      fontSize: '14px',
-                    },
-                  }}
-                />
+                <ThemedToaster />
               </ErrorBoundary>
             </PlanProvider>
           </ThemeProvider>

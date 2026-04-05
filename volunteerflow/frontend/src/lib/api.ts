@@ -33,6 +33,9 @@ type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
 };
 
+// Guard against multiple concurrent 401 redirects (e.g. when all SWR calls expire at once)
+let _redirecting = false;
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, headers, ...rest } = options;
 
@@ -65,7 +68,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (!response.ok) {
     // 401: session expired — clear UI state and redirect to login
-    if (response.status === 401 && typeof window !== 'undefined') {
+    if (response.status === 401 && typeof window !== 'undefined' && !_redirecting) {
+      _redirecting = true;
+      // Reset on back-navigation (bfcache restore) so re-login works without a full reload
+      window.addEventListener('pageshow', () => { _redirecting = false; }, { once: true });
       sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
       sessionStorage.removeItem('vf_user');
       window.location.href = `/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
@@ -116,7 +122,9 @@ export const api = {
     }
 
     if (!response.ok) {
-      if (response.status === 401 && typeof window !== 'undefined') {
+      if (response.status === 401 && typeof window !== 'undefined' && !_redirecting) {
+        _redirecting = true;
+        window.addEventListener('pageshow', () => { _redirecting = false; }, { once: true });
         sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
         sessionStorage.removeItem('vf_user');
         window.location.href = `/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;

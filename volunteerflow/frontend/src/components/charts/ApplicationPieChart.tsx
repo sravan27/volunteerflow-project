@@ -30,7 +30,10 @@ function renderLabel({ cx, cy, midAngle, innerRadius, outerRadius, percent }: {
 
 export default function ApplicationPieChart({ data }: Props) {
   const dark = useIsDark();
+  const total = data.reduce((s, d) => s + d.value, 0);
+  const summary = data.map(d => `${d.name}: ${d.value}`).join(', ');
   return (
+    <div role="img" aria-label={`Application status distribution — ${summary} (${total} total)`}>
     <ResponsiveContainer width="100%" height={300}>
       <PieChart>
         <Pie
@@ -44,7 +47,7 @@ export default function ApplicationPieChart({ data }: Props) {
           label={renderLabel}
         >
           {data.map((entry, i) => (
-            <Cell key={`cell-${i}`} fill={entry.color} />
+            <Cell key={`cell-${entry.name}`} fill={entry.color} />
           ))}
         </Pie>
         <Tooltip
@@ -61,5 +64,6 @@ export default function ApplicationPieChart({ data }: Props) {
         />
       </PieChart>
     </ResponsiveContainer>
+    </div>
   );
 }
