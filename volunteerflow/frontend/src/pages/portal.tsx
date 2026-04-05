@@ -696,7 +696,7 @@ export default function PortalDesignerPage() {
     loadedRef.current = true;
     try {
       const data = await api.get<{ themeId: string; customHtml: string; useCustom: boolean; showVolunteerCount: boolean; welcomeMessage: string; portalName: string }>(
-        `/portal/settings`
+        `/portal/settings/volunteer`
       );
       setSettings({
         selectedThemeId:    data.themeId || DEFAULT_SETTINGS.selectedThemeId,
@@ -797,7 +797,7 @@ export default function PortalDesignerPage() {
   async function handleSave() {
     setSaving(true);
     try {
-      await api.put(`/portal/settings`, {
+      await api.put(`/portal/settings/volunteer`, {
         themeId: selectedThemeId,
         customHtml,
         useCustom,

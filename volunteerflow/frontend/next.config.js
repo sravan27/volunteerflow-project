@@ -31,7 +31,7 @@ const cspDirectives = [
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
   `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io`,
   // iframes: Stripe payment elements + PayPal checkout
-  "frame-src https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
+  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
   // Never allow plugins
   "object-src 'none'",
   // Prevent base tag hijacking
