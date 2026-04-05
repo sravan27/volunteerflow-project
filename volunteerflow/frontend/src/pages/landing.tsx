@@ -513,7 +513,7 @@ export default function LandingPage() {
 
 
       {/* Social proof — stats bar */}
-      <section style={{ background: '#f8fafc', borderBottom: '1px solid #f1f5f9', padding: '48px 0' }}>
+      {/* <section style={{ background: '#f8fafc', borderBottom: '1px solid #f1f5f9', padding: '48px 0' }}>
         <div className="container">
           <p style={{ textAlign: 'center', fontSize: 12, fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '1.5px', marginBottom: 36 }}>
             Trusted by organizations making a difference
@@ -535,7 +535,7 @@ export default function LandingPage() {
             ))}
           </div>
         </div>
-      </section>
+      </section>*/}
 
       {/* Benefits */}
       <section className="section" style={{ background: 'white' }}>
