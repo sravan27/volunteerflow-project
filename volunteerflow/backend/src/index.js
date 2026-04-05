@@ -10667,6 +10667,229 @@ app.post('/api/internal/cron/scheduled-reports', requireInternalSecret, async (r
   }
 });
 
+// ─── Analytics routes ─────────────────────────────────────────────────────────
+const analyticsCache = new Map(); // simple in-memory TTL cache
+
+function cacheGet(key) {
+  const entry = analyticsCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.exp) { analyticsCache.delete(key); return null; }
+  return entry.data;
+}
+function cacheSet(key, data, ttlMs) {
+  analyticsCache.set(key, { data, exp: Date.now() + ttlMs });
+}
+
+app.get('/api/analytics/dashboard', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.orgId;
+  const cacheKey = `dash:${orgId}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return res.json(cached);
+
+  try {
+    const [volunteers, hours, events, retention] = await Promise.all([
+      pool.query(`SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
+        FROM volunteers WHERE org_id=$1 AND status='ACTIVE'`, [orgId]),
+      pool.query(`SELECT COALESCE(SUM(hours_logged),0) AS total,
+        COALESCE(SUM(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN hours_logged END),0) AS this_month
+        FROM volunteer_hours_log WHERE org_id=$1 AND status='confirmed'`, [orgId]),
+      pool.query(`SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
+        FROM events WHERE org_id=$1`, [orgId]),
+      pool.query(`
+        SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6 FROM (
+          SELECT
+            org_id,
+            DATE_TRUNC('month', first_active) AS cohort_month,
+            COUNT(DISTINCT volunteer_id)                                            AS cohort_size,
+            COUNT(DISTINCT CASE WHEN months_active >= 1 THEN volunteer_id END)     AS retained_m1,
+            COUNT(DISTINCT CASE WHEN months_active >= 3 THEN volunteer_id END)     AS retained_m3,
+            COUNT(DISTINCT CASE WHEN months_active >= 6 THEN volunteer_id END)     AS retained_m6
+          FROM (
+            SELECT v.id AS volunteer_id, v.org_id,
+              MIN(DATE_TRUNC('month', a.created_at))                               AS first_active,
+              COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                    AS months_active
+            FROM volunteers v
+            JOIN applications a ON a.volunteer_id = v.id
+            GROUP BY v.id, v.org_id
+          ) sub
+          GROUP BY org_id, cohort_month
+        ) rc
+        WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
+    ]);
+
+    const data = {
+      volunteers: volunteers.rows[0],
+      hours: hours.rows[0],
+      events: events.rows[0],
+      retentionCohorts: retention.rows,
+    };
+    cacheSet(cacheKey, data, 15 * 60 * 1000);
+    res.json(data);
+  } catch (err) {
+    console.error('GET /api/analytics/dashboard error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch dashboard analytics' });
+  }
+});
+
+app.get('/api/analytics/retention', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.orgId;
+  const cacheKey = `ret:${orgId}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return res.json(cached);
+  try {
+    const { rows } = await pool.query(`
+      SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6,
+             retained_m12 FROM (
+        SELECT
+          org_id,
+          DATE_TRUNC('month', first_active)                                            AS cohort_month,
+          COUNT(DISTINCT volunteer_id)                                                 AS cohort_size,
+          COUNT(DISTINCT CASE WHEN months_active >= 1  THEN volunteer_id END)          AS retained_m1,
+          COUNT(DISTINCT CASE WHEN months_active >= 3  THEN volunteer_id END)          AS retained_m3,
+          COUNT(DISTINCT CASE WHEN months_active >= 6  THEN volunteer_id END)          AS retained_m6,
+          COUNT(DISTINCT CASE WHEN months_active >= 12 THEN volunteer_id END)          AS retained_m12
+        FROM (
+          SELECT v.id AS volunteer_id, v.org_id,
+            MIN(DATE_TRUNC('month', a.created_at))                                     AS first_active,
+            COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                          AS months_active
+          FROM volunteers v
+          JOIN applications a ON a.volunteer_id = v.id
+          GROUP BY v.id, v.org_id
+        ) sub
+        GROUP BY org_id, cohort_month
+      ) rc
+      WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId]);
+    cacheSet(cacheKey, rows, 30 * 60 * 1000);
+    res.json(rows);
+  } catch (err) {
+    console.error('GET /api/analytics/retention error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch retention data' });
+  }
+});
+
+app.get('/api/analytics/funnel', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.orgId;
+  try {
+    const { rows } = await pool.query(`
+      SELECT
+        COUNT(*) AS applied,
+        COUNT(CASE WHEN status != 'PENDING' THEN 1 END) AS approved,
+        COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM applications WHERE org_id=$1) THEN 1 END) AS signed_up,
+        COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM applications WHERE org_id=$1 AND status='APPROVED') THEN 1 END) AS attended,
+        COUNT(CASE WHEN id IN (
+          SELECT volunteer_id FROM applications WHERE org_id=$1 AND status='APPROVED'
+          GROUP BY volunteer_id HAVING COUNT(*)>=3
+        ) THEN 1 END) AS retained
+      FROM volunteers WHERE org_id=$1`, [orgId, orgId, orgId, orgId, orgId],
+    );
+    res.json(rows[0]);
+  } catch (err) {
+    console.error('GET /api/analytics/funnel error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch funnel data' });
+  }
+});
+
+app.get('/api/analytics/burnout', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.orgId;
+  try {
+    const { rows } = await pool.query(`
+      SELECT v.id, v.first_name, v.last_name,
+        vm.total_hours, vm.events_attended, vm.days_since_active, vm.active_months,
+        CASE
+          WHEN vm.days_since_active > 60 AND vm.total_hours > 50 THEN 'high'
+          WHEN vm.days_since_active > 30 AND vm.total_hours > 20 THEN 'medium'
+          ELSE 'low'
+        END AS risk_level
+      FROM volunteers v
+      JOIN (
+        SELECT
+          v2.id AS volunteer_id,
+          COUNT(DISTINCT a.event_id)                                         AS events_attended,
+          COALESCE(SUM(h.hours_logged), 0)                                   AS total_hours,
+          EXTRACT(day FROM NOW() - MAX(a.created_at))                       AS days_since_active,
+          COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                 AS active_months
+        FROM volunteers v2
+        LEFT JOIN applications a ON a.volunteer_id = v2.id AND a.status = 'APPROVED'
+        LEFT JOIN volunteer_hours_log h ON h.volunteer_id = v2.id AND h.status = 'confirmed'
+        WHERE v2.org_id = $1
+        GROUP BY v2.id
+      ) vm ON vm.volunteer_id = v.id
+      WHERE v.org_id=$1 AND v.status='ACTIVE'
+      ORDER BY vm.days_since_active DESC NULLS LAST
+      LIMIT 50`, [orgId, orgId],
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('GET /api/analytics/burnout error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch burnout data' });
+  }
+});
+
+app.get('/api/analytics/programs', requireAuth, requirePlan('grow'), async (req, res) => {
+  const orgId = req.orgId;
+  try {
+    const { rows } = await pool.query(`
+      SELECT p.id, p.name,
+        COUNT(DISTINCT a.volunteer_id) AS volunteer_count,
+        COALESCE(SUM(h.hours_logged),0) AS total_hours,
+        COUNT(DISTINCT e.id) AS event_count
+      FROM programs p
+      LEFT JOIN events e ON e.program_id=p.id AND e.org_id=$1
+      LEFT JOIN volunteer_hours_log h ON h.org_id=$1 AND (h.program_id=p.id OR h.event_id=e.id)
+      LEFT JOIN applications a ON a.event_id=e.id AND a.org_id=$1 AND a.status='APPROVED'
+      WHERE p.org_id=$1
+      GROUP BY p.id, p.name
+      ORDER BY total_hours DESC`, [orgId],
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('GET /api/analytics/programs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch program analytics' });
+  }
+});
+
+// ─── Push notification routes ─────────────────────────────────────────────────
+app.post('/api/push/subscribe', requireAuth, async (req, res) => {
+  try {
+    const { endpoint, keys } = req.body;
+    const p256dh = keys?.p256dh;
+    const auth   = keys?.auth;
+    if (!endpoint || !p256dh || !auth) {
+      return res.status(400).json({ success: false, error: 'endpoint, keys.p256dh, and keys.auth are required' });
+    }
+    const subscriberId = req.user.volunteer_id || req.user.sub;
+    const orgId        = req.orgId;
+    await pool.query(
+      `INSERT INTO push_subscriptions (volunteer_id, org_id, endpoint, p256dh, auth)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (endpoint) DO UPDATE SET p256dh=$4, auth=$5`,
+      [subscriberId, orgId, endpoint, p256dh, auth],
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/push/subscribe error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to save push subscription' });
+  }
+});
+
+app.delete('/api/push/unsubscribe', requireAuth, async (req, res) => {
+  try {
+    const { endpoint } = req.body;
+    if (!endpoint) return res.status(400).json({ success: false, error: 'endpoint is required' });
+    await pool.query('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/push/unsubscribe error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to remove push subscription' });
+  }
+});
+
+app.get('/api/push/vapid-public-key', (req, res) => {
+  res.json({ key: process.env.VAPID_PUBLIC_KEY || '' });
+});
+
 // ===== 404 HANDLER =====
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'Route not found' });
@@ -11027,230 +11250,6 @@ async function processScheduledReports() {
     console.error('[ScheduledReport] Error:', err.message);
   }
 }
-
-// ─── Analytics routes ─────────────────────────────────────────────────────────
-const analyticsCache = new Map(); // simple in-memory TTL cache
-
-function cacheGet(key) {
-  const entry = analyticsCache.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.exp) { analyticsCache.delete(key); return null; }
-  return entry.data;
-}
-function cacheSet(key, data, ttlMs) {
-  analyticsCache.set(key, { data, exp: Date.now() + ttlMs });
-}
-
-app.get('/api/analytics/dashboard', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.orgId;
-  const cacheKey = `dash:${orgId}`;
-  const cached = cacheGet(cacheKey);
-  if (cached) return res.json(cached);
-
-  try {
-    const [volunteers, hours, events, retention] = await Promise.all([
-      pool.query(`SELECT COUNT(*) AS total,
-        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
-        FROM volunteers WHERE org_id=$1 AND status='ACTIVE'`, [orgId]),
-      pool.query(`SELECT COALESCE(SUM(hours_logged),0) AS total,
-        COALESCE(SUM(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN hours_logged END),0) AS this_month
-        FROM volunteer_hours_log WHERE org_id=$1 AND status='confirmed'`, [orgId]),
-      pool.query(`SELECT COUNT(*) AS total,
-        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
-        FROM events WHERE org_id=$1`, [orgId]),
-      pool.query(`
-        SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6 FROM (
-          SELECT
-            org_id,
-            DATE_TRUNC('month', first_active) AS cohort_month,
-            COUNT(DISTINCT volunteer_id)                                            AS cohort_size,
-            COUNT(DISTINCT CASE WHEN months_active >= 1 THEN volunteer_id END)     AS retained_m1,
-            COUNT(DISTINCT CASE WHEN months_active >= 3 THEN volunteer_id END)     AS retained_m3,
-            COUNT(DISTINCT CASE WHEN months_active >= 6 THEN volunteer_id END)     AS retained_m6
-          FROM (
-            SELECT v.id AS volunteer_id, v.org_id,
-              MIN(DATE_TRUNC('month', a.created_at))                               AS first_active,
-              COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                    AS months_active
-            FROM volunteers v
-            JOIN applications a ON a.volunteer_id = v.id
-            GROUP BY v.id, v.org_id
-          ) sub
-          GROUP BY org_id, cohort_month
-        ) rc
-        WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 6`, [orgId]),
-    ]);
-
-    const data = {
-      volunteers: volunteers.rows[0],
-      hours: hours.rows[0],
-      events: events.rows[0],
-      retentionCohorts: retention.rows,
-    };
-    cacheSet(cacheKey, data, 15 * 60 * 1000);
-    res.json(data);
-  } catch (err) {
-    console.error('GET /api/analytics/dashboard error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch dashboard analytics' });
-  }
-});
-
-app.get('/api/analytics/retention', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.orgId;
-  const cacheKey = `ret:${orgId}`;
-  const cached = cacheGet(cacheKey);
-  if (cached) return res.json(cached);
-  try {
-    const { rows } = await pool.query(`
-      SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6,
-             retained_m12 FROM (
-        SELECT
-          org_id,
-          DATE_TRUNC('month', first_active)                                            AS cohort_month,
-          COUNT(DISTINCT volunteer_id)                                                 AS cohort_size,
-          COUNT(DISTINCT CASE WHEN months_active >= 1  THEN volunteer_id END)          AS retained_m1,
-          COUNT(DISTINCT CASE WHEN months_active >= 3  THEN volunteer_id END)          AS retained_m3,
-          COUNT(DISTINCT CASE WHEN months_active >= 6  THEN volunteer_id END)          AS retained_m6,
-          COUNT(DISTINCT CASE WHEN months_active >= 12 THEN volunteer_id END)          AS retained_m12
-        FROM (
-          SELECT v.id AS volunteer_id, v.org_id,
-            MIN(DATE_TRUNC('month', a.created_at))                                     AS first_active,
-            COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                          AS months_active
-          FROM volunteers v
-          JOIN applications a ON a.volunteer_id = v.id
-          GROUP BY v.id, v.org_id
-        ) sub
-        GROUP BY org_id, cohort_month
-      ) rc
-      WHERE org_id=$1 ORDER BY cohort_month DESC LIMIT 12`, [orgId]);
-    cacheSet(cacheKey, rows, 30 * 60 * 1000);
-    res.json(rows);
-  } catch (err) {
-    console.error('GET /api/analytics/retention error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch retention data' });
-  }
-});
-
-app.get('/api/analytics/funnel', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.orgId;
-  try {
-    const { rows } = await pool.query(`
-      SELECT
-        COUNT(*) AS applied,
-        COUNT(CASE WHEN status != 'PENDING' THEN 1 END) AS approved,
-        COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM applications WHERE org_id=$1) THEN 1 END) AS signed_up,
-        COUNT(CASE WHEN id IN (SELECT DISTINCT volunteer_id FROM applications WHERE org_id=$1 AND status='APPROVED') THEN 1 END) AS attended,
-        COUNT(CASE WHEN id IN (
-          SELECT volunteer_id FROM applications WHERE org_id=$1 AND status='APPROVED'
-          GROUP BY volunteer_id HAVING COUNT(*)>=3
-        ) THEN 1 END) AS retained
-      FROM volunteers WHERE org_id=$1`, [orgId, orgId, orgId, orgId, orgId],
-    );
-    res.json(rows[0]);
-  } catch (err) {
-    console.error('GET /api/analytics/funnel error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch funnel data' });
-  }
-});
-
-app.get('/api/analytics/burnout', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.orgId;
-  try {
-    const { rows } = await pool.query(`
-      SELECT v.id, v.first_name, v.last_name,
-        vm.total_hours, vm.events_attended, vm.days_since_active, vm.active_months,
-        CASE
-          WHEN vm.days_since_active > 60 AND vm.total_hours > 50 THEN 'high'
-          WHEN vm.days_since_active > 30 AND vm.total_hours > 20 THEN 'medium'
-          ELSE 'low'
-        END AS risk_level
-      FROM volunteers v
-      JOIN (
-        SELECT
-          v2.id AS volunteer_id,
-          COUNT(DISTINCT a.event_id)                                         AS events_attended,
-          COALESCE(SUM(h.hours_logged), 0)                                   AS total_hours,
-          EXTRACT(day FROM NOW() - MAX(a.created_at))                       AS days_since_active,
-          COUNT(DISTINCT DATE_TRUNC('month', a.created_at))                 AS active_months
-        FROM volunteers v2
-        LEFT JOIN applications a ON a.volunteer_id = v2.id AND a.status = 'APPROVED'
-        LEFT JOIN volunteer_hours_log h ON h.volunteer_id = v2.id AND h.status = 'confirmed'
-        WHERE v2.org_id = $1
-        GROUP BY v2.id
-      ) vm ON vm.volunteer_id = v.id
-      WHERE v.org_id=$1 AND v.status='ACTIVE'
-      ORDER BY vm.days_since_active DESC NULLS LAST
-      LIMIT 50`, [orgId, orgId],
-    );
-    res.json(rows);
-  } catch (err) {
-    console.error('GET /api/analytics/burnout error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch burnout data' });
-  }
-});
-
-app.get('/api/analytics/programs', requireAuth, requirePlan('grow'), async (req, res) => {
-  const orgId = req.orgId;
-  try {
-    const { rows } = await pool.query(`
-      SELECT p.id, p.name,
-        COUNT(DISTINCT a.volunteer_id) AS volunteer_count,
-        COALESCE(SUM(h.hours_logged),0) AS total_hours,
-        COUNT(DISTINCT e.id) AS event_count
-      FROM programs p
-      LEFT JOIN events e ON e.program_id=p.id AND e.org_id=$1
-      LEFT JOIN volunteer_hours_log h ON h.org_id=$1 AND (h.program_id=p.id OR h.event_id=e.id)
-      LEFT JOIN applications a ON a.event_id=e.id AND a.org_id=$1 AND a.status='APPROVED'
-      WHERE p.org_id=$1
-      GROUP BY p.id, p.name
-      ORDER BY total_hours DESC`, [orgId],
-    );
-    res.json(rows);
-  } catch (err) {
-    console.error('GET /api/analytics/programs error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to fetch program analytics' });
-  }
-});
-
-// ─── Push notification routes ─────────────────────────────────────────────────
-app.post('/api/push/subscribe', requireAuth, async (req, res) => {
-  try {
-    const { endpoint, keys } = req.body;
-    const p256dh = keys?.p256dh;
-    const auth   = keys?.auth;
-    if (!endpoint || !p256dh || !auth) {
-      return res.status(400).json({ success: false, error: 'endpoint, keys.p256dh, and keys.auth are required' });
-    }
-    // Works for both volunteer portal (volunteer_id in JWT) and admin users (sub = user id)
-    const subscriberId = req.user.volunteer_id || req.user.sub;
-    const orgId        = req.orgId;
-    await pool.query(
-      `INSERT INTO push_subscriptions (volunteer_id, org_id, endpoint, p256dh, auth)
-       VALUES ($1,$2,$3,$4,$5)
-       ON CONFLICT (endpoint) DO UPDATE SET p256dh=$4, auth=$5`,
-      [subscriberId, orgId, endpoint, p256dh, auth],
-    );
-    res.json({ success: true });
-  } catch (err) {
-    console.error('POST /api/push/subscribe error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to save push subscription' });
-  }
-});
-
-app.delete('/api/push/unsubscribe', requireAuth, async (req, res) => {
-  try {
-    const { endpoint } = req.body;
-    if (!endpoint) return res.status(400).json({ success: false, error: 'endpoint is required' });
-    await pool.query('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
-    res.json({ success: true });
-  } catch (err) {
-    console.error('DELETE /api/push/unsubscribe error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to remove push subscription' });
-  }
-});
-
-app.get('/api/push/vapid-public-key', (req, res) => {
-  res.json({ key: process.env.VAPID_PUBLIC_KEY || '' });
-});
 
 // ===== GLOBAL ERROR HANDLER =====
 // Catches any error passed via next(err) and prevents stack traces leaking to clients.
