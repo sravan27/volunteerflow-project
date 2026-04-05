@@ -92,10 +92,9 @@ export function useUpdateProfile() {
     },
     onSuccess: (updated) => {
       qc.setQueryData(['profile'], updated);
-      // Use the store action instead of reaching into useStore.setState directly
-      if (currentUser) {
-        setUser({ ...currentUser, name: updated.name });
-      }
+      // Read store state at callback time (not at hook-call time) to avoid stale closure
+      const live = useStore.getState().user;
+      if (live) setUser({ ...live, name: updated.name });
     },
   });
 }
