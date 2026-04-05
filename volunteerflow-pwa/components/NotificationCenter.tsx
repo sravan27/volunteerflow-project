@@ -3,7 +3,7 @@
 import { useAnnouncements, useMarkRead } from '@/hooks/useMessages';
 import { safeFormatDistance } from '@/lib/dateUtils';
 import { X, Bell } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 interface Props {
   onClose: () => void;
@@ -12,11 +12,26 @@ interface Props {
 export default function NotificationCenter({ onClose }: Props) {
   const { data: announcements } = useAnnouncements();
   const { mutate: markRead } = useMarkRead();
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   // Trap scroll
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
+  }, []);
+
+  // Close on Escape
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [onClose]);
+
+  // Move focus into the panel when it opens
+  useEffect(() => {
+    closeRef.current?.focus();
   }, []);
 
   const unread = (announcements ?? []).filter((a) => !a.isRead);
@@ -27,10 +42,15 @@ export default function NotificationCenter({ onClose }: Props) {
       <div
         className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm"
         onClick={onClose}
-        aria-hidden
+        aria-hidden="true"
       />
       {/* Sheet */}
-      <div className="fixed bottom-0 left-0 right-0 z-50 max-h-[80vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Notifications"
+        className="fixed bottom-0 left-0 right-0 z-50 max-h-[80vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl"
+      >
         {/* Handle */}
         <div className="flex justify-center pt-3 pb-1">
           <div className="h-1 w-10 rounded-full bg-gray-200" />
@@ -50,9 +70,10 @@ export default function NotificationCenter({ onClose }: Props) {
             )}
           </div>
           <button
+            ref={closeRef}
             onClick={onClose}
             className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100"
-            aria-label="Close"
+            aria-label="Close notifications"
           >
             <X className="h-4 w-4" />
           </button>
@@ -76,7 +97,7 @@ export default function NotificationCenter({ onClose }: Props) {
                 >
                   <div className="flex items-start gap-3">
                     {!a.isRead && (
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" />
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-hidden="true" />
                     )}
                     <div className={!a.isRead ? '' : 'pl-5'}>
                       <p className="text-sm font-medium text-gray-900">
