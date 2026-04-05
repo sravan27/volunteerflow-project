@@ -73,8 +73,7 @@ async function runCertificationAlerts(pool) {
         v.email          AS volunteer_email,
         v.phone          AS volunteer_phone,
         COALESCE(v.first_name || ' ' || v.last_name, v.email) AS volunteer_name,
-        os.org_name,
-        os.sms_enabled
+        os.org_name
       FROM volunteer_certifications vc
       JOIN certification_types ct ON ct.id = vc.cert_type_id
       JOIN volunteers v            ON v.id  = vc.volunteer_id
@@ -133,8 +132,8 @@ async function runCertificationAlerts(pool) {
           alertsFired++;
         }
 
-        // --- SMS alert ---
-        if (cert.sms_enabled && cert.volunteer_phone) {
+        // --- SMS alert (only when Twilio is configured) ---
+        if (process.env.TWILIO_ACCOUNT_SID && cert.volunteer_phone) {
           const { rowCount: smsNew } = await client.query(
             `INSERT INTO certification_alerts_sent (id, cert_id, alert_days, channel)
              VALUES (gen_random_uuid()::TEXT, $1, $2, 'sms')
