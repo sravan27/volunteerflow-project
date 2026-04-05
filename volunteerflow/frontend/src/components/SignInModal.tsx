@@ -16,6 +16,7 @@ export function SignInModal({ open, onClose }: Props) {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [unverified, setUnverified] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
 
   // Focus email on open; Esc closes
@@ -37,6 +38,7 @@ export function SignInModal({ open, onClose }: Props) {
     }
     setLoading(true);
     setError('');
+    setUnverified(false);
 
     // 1. Try org login
     try {
@@ -59,6 +61,13 @@ export function SignInModal({ open, onClose }: Props) {
         router.replace('/dashboard');
         return;
       }
+      // Email not verified — show specific message; do not fall through to staff login
+      if (data?.error === 'email_not_verified') {
+        setUnverified(true);
+        setLoading(false);
+        return;
+      }
+      // Other org errors (wrong password, account not found) — fall through to try staff login
     } catch { /* network error — fall through to staff */ }
 
     // 2. Try staff login
@@ -161,6 +170,22 @@ export function SignInModal({ open, onClose }: Props) {
               </div>
             </div>
 
+            {unverified && (
+              <div className="text-sm bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-amber-800">
+                Please verify your email before signing in.{' '}
+                <button
+                  type="button"
+                  className="font-semibold underline hover:no-underline"
+                  onClick={() => fetch(`${BASE_URL}/auth/resend-verification`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email }),
+                  }).then(() => setError('Verification email resent — check your inbox.')).catch(() => {})}
+                >
+                  Resend verification email
+                </button>
+              </div>
+            )}
             {error && (
               <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                 {error}
