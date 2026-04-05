@@ -759,7 +759,7 @@ export default function LandingPage() {
             <em style={{ color: '#10b981' }}>volunteer program?</em>
           </h2>
           <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 500, margin: '0 auto 40px' }}>
-            Join 1,200+ organizations already running better programs with VolunteerFlow. Start free — set up in 15 minutes.
+            Join Other organizations already running better programs with VolunteerFlow. Start free — set up in 15 minutes.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 32 }}>
             <a href="/signup" className="btn-hero-primary" style={{ fontSize: 16 }}>
