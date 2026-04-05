@@ -1,6 +1,8 @@
 node_modules/
 .env
 .env.local
+# Allow frontend .env — contains only public (NEXT_PUBLIC_*) values, no secrets
+!frontend/.env
 .env.*.local
 dist/
 .next/
