@@ -120,7 +120,7 @@ async function getOrgIpAllowlist(pool, orgId) {
   if (cached && Date.now() < cached.expiry) return cached;
   try {
     const { rows: settings } = await pool.query(
-      'SELECT ip_allowlist_enabled FROM security_settings WHERE org_id = $1', [orgId]
+      'SELECT ip_allowlist_enabled FROM org_security_policy WHERE org_id = $1', [orgId]
     );
     const enabled = settings[0]?.ip_allowlist_enabled ?? false;
     let cidrs = [];
