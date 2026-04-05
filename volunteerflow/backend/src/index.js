@@ -214,7 +214,14 @@ const app        = express();
 const httpServer = http.createServer(app);
 const io         = new SocketIOServer(httpServer, {
   cors: {
-    origin:      process.env.CORS_ORIGIN || 'http://localhost:3000',
+    // EXACT_ORIGINS and ORIGIN_PATTERNS are defined below at startup;
+    // by the time any connection arrives all sync init has completed.
+    origin(origin, cb) {
+      if (!origin) return cb(null, true);
+      if (EXACT_ORIGINS.includes(origin)) return cb(null, true);
+      if (ORIGIN_PATTERNS.some(p => p.test(origin))) return cb(null, true);
+      cb(new Error(`CORS: origin '${origin}' not allowed`));
+    },
     credentials: true,
   },
   // Prefer WebSocket; fall back to long-polling only if needed
