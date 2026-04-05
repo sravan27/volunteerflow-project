@@ -82,7 +82,6 @@ export function useProfile() {
 export function useUpdateProfile() {
   const qc = useQueryClient();
   const setUser = useStore((s) => s.setUser);
-  const currentUser = useStore((s) => s.user);
 
   return useMutation<ProfileData, Error, ProfileUpdatePayload>({
     mutationFn: async (data) => {
