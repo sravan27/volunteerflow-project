@@ -82,6 +82,8 @@ export function useProfile() {
 export function useUpdateProfile() {
   const qc = useQueryClient();
   const setUser = useStore((s) => s.setUser);
+  const currentUser = useStore((s) => s.user);
+
   return useMutation<ProfileData, Error, ProfileUpdatePayload>({
     mutationFn: async (data) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,9 +92,10 @@ export function useUpdateProfile() {
     },
     onSuccess: (updated) => {
       qc.setQueryData(['profile'], updated);
-      useStore.setState((s) => ({
-        user: s.user ? { ...s.user, name: updated.name } : s.user,
-      }));
+      // Use the store action instead of reaching into useStore.setState directly
+      if (currentUser) {
+        setUser({ ...currentUser, name: updated.name });
+      }
     },
   });
 }
