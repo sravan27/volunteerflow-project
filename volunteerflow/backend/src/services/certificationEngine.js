@@ -78,7 +78,7 @@ async function runCertificationAlerts(pool) {
       FROM volunteer_certifications vc
       JOIN certification_types ct ON ct.id = vc.cert_type_id
       JOIN volunteers v            ON v.id  = vc.volunteer_id
-      JOIN org_settings os         ON os.org_id = vc.org_id
+      JOIN org_settings os         ON os.id = vc.org_id
       WHERE vc.expiry_date IS NOT NULL
         AND vc.expiry_date >= CURRENT_DATE
     `);

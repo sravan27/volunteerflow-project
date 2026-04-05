@@ -247,7 +247,8 @@ app.set('trust proxy', 1);
 app.use(helmet({ hsts: { maxAge: 31536000, includeSubDomains: true } }));
 
 // CORS_ORIGIN may be a single origin or a comma-separated list of allowed origins.
-// e.g. CORS_ORIGIN=https://volunteerflow.us,http://localhost:3000
+// Entries may include a leading '*' wildcard for subdomain matching.
+// e.g. CORS_ORIGIN=https://volunteerflow.us,https://*.vercel.app,http://localhost:3000
 if (!process.env.CORS_ORIGIN) {
   if (NODE_ENV === 'production') {
     console.error('FATAL: CORS_ORIGIN must be set in production.');
@@ -256,16 +257,23 @@ if (!process.env.CORS_ORIGIN) {
     console.warn('WARNING: CORS_ORIGIN not set, defaulting to http://localhost:3000 (development only)');
   }
 }
-const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || 'http://localhost:3000')
+const _rawOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
   .split(',')
   .map(o => o.trim())
   .filter(Boolean);
+// Split into exact origins and wildcard patterns (entries containing *)
+const EXACT_ORIGINS = _rawOrigins.filter(o => !o.includes('*'));
+const ORIGIN_PATTERNS = _rawOrigins
+  .filter(o => o.includes('*'))
+  // Escape regex special chars except *, then replace * with .+ (matches any subdomain/path segment)
+  .map(o => new RegExp('^' + o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.+') + '$'));
 
 app.use(cors({
   origin(origin, callback) {
     // Allow requests with no Origin header (server-to-server, curl, Postman)
     if (!origin) return callback(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    if (EXACT_ORIGINS.includes(origin)) return callback(null, true);
+    if (ORIGIN_PATTERNS.some(p => p.test(origin))) return callback(null, true);
     callback(new Error(`CORS: origin '${origin}' not allowed`));
   },
   credentials: true,
