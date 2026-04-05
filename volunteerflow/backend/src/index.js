@@ -10689,13 +10689,13 @@ app.get('/api/analytics/dashboard', requireAuth, requirePlan('grow'), async (req
   try {
     const [volunteers, hours, events, retention] = await Promise.all([
       pool.query(`SELECT COUNT(*) AS total,
-        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
+        COUNT(CASE WHEN created_at::timestamptz > NOW() - INTERVAL '30 days' THEN 1 END) AS new_this_month
         FROM volunteers WHERE org_id=$1 AND status='ACTIVE'`, [orgId]),
       pool.query(`SELECT COALESCE(SUM(hours_logged),0) AS total,
-        COALESCE(SUM(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN hours_logged END),0) AS this_month
+        COALESCE(SUM(CASE WHEN created_at::timestamptz > NOW() - INTERVAL '30 days' THEN hours_logged END),0) AS this_month
         FROM volunteer_hours_log WHERE org_id=$1 AND status='confirmed'`, [orgId]),
       pool.query(`SELECT COUNT(*) AS total,
-        COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
+        COUNT(CASE WHEN created_at::timestamptz > NOW() - INTERVAL '30 days' THEN 1 END) AS this_month
         FROM events WHERE org_id=$1`, [orgId]),
       pool.query(`
         SELECT cohort_month, cohort_size, retained_m1, retained_m3, retained_m6 FROM (
