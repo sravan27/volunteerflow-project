@@ -711,8 +711,8 @@ function FillBar({ assigned, capacity, pct }: { assigned:number; capacity:number
   const barColor = pct>=80?'bg-green-500':pct>=40?'bg-yellow-400':'bg-red-400';
   return (
     <div className="flex items-center gap-2">
-      <div className="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden"><div className={`h-1.5 rounded-full transition-all ${barColor}`} style={{width:`${pct}%`}}/></div>
-      <span className="text-xs text-gray-500 tabular-nums w-16 text-right">{assigned} / {capacity}</span>
+      <div className="flex-1 bg-gray-200 dark:bg-neutral-600 rounded-full h-2.5 overflow-hidden"><div className={`h-2.5 rounded-full transition-all ${barColor}`} style={{width:`${pct}%`}}/></div>
+      <span className="text-xs font-medium text-gray-600 dark:text-neutral-300 tabular-nums w-16 text-right">{assigned} / {capacity}</span>
     </div>
   );
 }
@@ -787,14 +787,14 @@ function SchedulingSection() {
               const dateLabel=event.startDate&&isValid(parseISO(event.startDate))?format(parseISO(event.startDate),'EEE, MMM d, yyyy'):event.startDate||'—';
               return (
                 <div key={event.eventId} onClick={()=>router.push(`/scheduling/${event.eventId}`)}
-                  className="flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-700 hover:border-blue-300 hover:bg-blue-50/20 cursor-pointer transition-all group">
+                  className="flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-700 hover:border-blue-400 hover:bg-blue-50/30 dark:hover:bg-blue-900/10 cursor-pointer transition-all group shadow-sm hover:shadow">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className="font-semibold text-gray-900 dark:text-neutral-100 text-sm truncate">{event.title}</span>
+                    <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                      <span className="font-semibold text-gray-900 dark:text-neutral-100 text-sm">{event.title}</span>
                       <FillPill pct={event.fillRate}/>
-                      {event.pendingSuggestions>0&&<span className="text-[10px] font-semibold text-purple-700 bg-purple-100 border border-purple-200 px-1.5 py-0.5 rounded-full">{event.pendingSuggestions} AI pending</span>}
+                      {event.pendingSuggestions>0&&<span className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/40 border border-purple-200 dark:border-purple-700 px-1.5 py-0.5 rounded-full">{event.pendingSuggestions} AI pending</span>}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-gray-400 dark:text-neutral-500 mb-2">
+                    <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-neutral-400 mb-2.5">
                       <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5"/>{dateLabel}</span>
                       <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5"/>{event.shiftCount} shift{event.shiftCount!==1?'s':''}</span>
                     </div>

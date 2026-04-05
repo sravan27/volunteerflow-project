@@ -70,16 +70,16 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
 
             {/* AI reasoning */}
             {s.reasoning && (
-              <p className="mt-2 text-xs text-gray-500 flex items-start gap-1.5">
-                <Sparkles className="h-3 w-3 text-blue-400 mt-0.5 shrink-0" />
-                <span className="italic">{s.reasoning}</span>
-              </p>
+              <div className="mt-2 flex items-start gap-1.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800 rounded-lg px-2.5 py-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-blue-500 mt-0.5 shrink-0" />
+                <p className="text-xs text-blue-800 dark:text-blue-200 leading-relaxed">{s.reasoning}</p>
+              </div>
             )}
 
             {/* Volunteer meta */}
-            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-400">
+            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 dark:text-neutral-400">
               {s.email && <span>{s.email}</span>}
-              <span>{s.hoursContributed ?? 0} hrs total</span>
+              <span className="font-medium">{s.hoursContributed ?? 0} hrs total</span>
             </div>
           </div>
 
@@ -106,9 +106,10 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
                 onClick={() => setShowFeedback((v) => !v)}
                 disabled={isBusy}
                 title="Reject suggestion"
-                className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition disabled:opacity-50"
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-600 border border-red-200 bg-red-50 rounded-lg hover:bg-red-100 transition disabled:opacity-50"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
+                Reject
               </button>
             </div>
           )}
@@ -174,20 +175,20 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
         </button>
 
         {expanded && (
-          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+          <div className="mt-3 pt-3 border-t border-gray-100 dark:border-neutral-700 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
             {Object.entries(s.scoreBreakdown || {}).map(([key, val]) => {
               const maxes: Record<string, number> = { skill: 30, availability: 20, certification: 20, history: 15, hoursBalance: 10, tag: 5 };
               const max = maxes[key] || 30;
               const pct = Math.round(((val as number) / max) * 100);
               return (
                 <div key={key} className="flex items-center gap-2">
-                  <span className="text-gray-500 capitalize w-24 shrink-0">
+                  <span className="text-gray-600 dark:text-neutral-400 capitalize w-24 shrink-0">
                     {key.replace(/([A-Z])/g, ' $1').toLowerCase()}
                   </span>
-                  <div className="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                    <div className="h-1.5 bg-blue-400 rounded-full" style={{ width: `${pct}%` }} />
+                  <div className="flex-1 bg-gray-200 dark:bg-neutral-600 rounded-full h-2 overflow-hidden">
+                    <div className="h-2 bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
                   </div>
-                  <span className="text-gray-500 tabular-nums w-10 text-right">{val as number}/{max}</span>
+                  <span className="text-gray-600 dark:text-neutral-300 tabular-nums font-medium w-10 text-right">{val as number}/{max}</span>
                 </div>
               );
             })}

@@ -44,10 +44,10 @@ export default function ShiftPanel({ shift, assignments, suggestions, selected, 
   return (
     <div
       onClick={() => onSelect(shift.id)}
-      className={`rounded-xl border transition-all cursor-pointer ${
+      className={`rounded-xl border-2 transition-all cursor-pointer ${
         selected
-          ? 'border-blue-500 shadow-md bg-blue-50/40 ring-1 ring-blue-300'
-          : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
+          ? 'border-blue-500 shadow-lg bg-blue-50/50 dark:bg-blue-900/20'
+          : 'border-gray-200 dark:border-neutral-700 hover:border-blue-300 hover:bg-gray-50 dark:hover:bg-neutral-800'
       }`}
     >
       {/* Header */}
@@ -67,12 +67,12 @@ export default function ShiftPanel({ shift, assignments, suggestions, selected, 
             )}
           </div>
 
-          <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
+          <div className="flex items-center gap-3 mt-1 text-xs text-gray-600 dark:text-neutral-400">
             <span className="flex items-center gap-1">
               <Clock className="h-3.5 w-3.5" />
               {shift.date} {shift.startTime && `· ${shift.startTime}–${shift.endTime}`}
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1 font-medium">
               <Users className="h-3.5 w-3.5" />
               {assigned}/{capacity}
             </span>
@@ -80,13 +80,13 @@ export default function ShiftPanel({ shift, assignments, suggestions, selected, 
 
           {/* Fill bar */}
           <div className="mt-2 flex items-center gap-2">
-            <div className="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden">
+            <div className="flex-1 bg-gray-200 dark:bg-neutral-600 rounded-full h-2.5 overflow-hidden">
               <div
-                className={`h-1.5 rounded-full transition-all ${fillColor(assigned, capacity)}`}
+                className={`h-2.5 rounded-full transition-all ${fillColor(assigned, capacity)}`}
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <span className="text-[10px] tabular-nums text-gray-400">{pct}%</span>
+            <span className="text-xs tabular-nums font-medium text-gray-600 dark:text-neutral-300 w-9 text-right">{pct}%</span>
           </div>
         </div>
 

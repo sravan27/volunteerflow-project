@@ -21,19 +21,24 @@ function labelForScore(score: number): string {
 export default function ConfidenceBar({ confidence, size = 'md', showLabel = true }: Props) {
   const pct   = Math.min(100, Math.max(0, confidence));
   const color = colorForScore(pct);
-  const h     = size === 'sm' ? 'h-1.5' : 'h-2';
+  const h     = size === 'sm' ? 'h-2' : 'h-2.5';
+  const label = labelForScore(pct);
+  const textColor =
+    label === 'Strong'   ? 'text-green-700 dark:text-green-400' :
+    label === 'Moderate' ? 'text-yellow-700 dark:text-yellow-400' :
+                           'text-red-600 dark:text-red-400';
 
   return (
     <div className="flex items-center gap-2">
-      <div className={`flex-1 bg-gray-100 rounded-full ${h} overflow-hidden`}>
+      <div className={`flex-1 bg-gray-200 dark:bg-neutral-600 rounded-full ${h} overflow-hidden`}>
         <div
           className={`${h} rounded-full transition-all ${color}`}
           style={{ width: `${pct}%` }}
         />
       </div>
       {showLabel && (
-        <span className="text-xs font-semibold text-gray-600 tabular-nums w-[52px] text-right shrink-0">
-          {pct.toFixed(0)}/100
+        <span className={`text-xs font-semibold tabular-nums shrink-0 ${textColor}`}>
+          {label} · {pct.toFixed(0)}
         </span>
       )}
     </div>

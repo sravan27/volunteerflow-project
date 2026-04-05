@@ -347,7 +347,7 @@ export default function EventSchedulingPage() {
           )}
 
           {/* Generate options */}
-          <div className="flex flex-wrap items-center gap-4 p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm">
+          <div className="flex flex-wrap items-center gap-4 p-4 bg-white dark:bg-neutral-800 border border-gray-300 dark:border-neutral-600 rounded-xl text-sm shadow-sm">
             <label className="flex items-center gap-2">
               <span className="text-gray-600 font-medium">Suggestions per shift:</span>
               <select
@@ -415,11 +415,11 @@ export default function EventSchedulingPage() {
             {/* ── Right: suggestions panel ── */}
             <div className="lg:col-span-3">
               {!selectedShift ? (
-                <div className="h-full flex items-center justify-center border-2 border-dashed border-gray-200 rounded-xl py-20">
-                  <div className="text-center text-gray-400">
-                    <Sparkles className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                    <p className="font-medium text-gray-500">Select a shift to see suggestions</p>
-                    <p className="text-sm mt-1">
+                <div className="h-full flex items-center justify-center border-2 border-dashed border-gray-300 dark:border-neutral-600 rounded-xl py-20 bg-gray-50/50 dark:bg-neutral-800/50">
+                  <div className="text-center">
+                    <Sparkles className="h-10 w-10 mx-auto mb-3 text-purple-300 dark:text-purple-600" />
+                    <p className="font-semibold text-gray-700 dark:text-neutral-200">Select a shift to see suggestions</p>
+                    <p className="text-sm mt-1.5 text-gray-500 dark:text-neutral-400">
                       {pendingCount === 0
                         ? 'Click "Generate AI suggestions" to get started'
                         : `${pendingCount} suggestion${pendingCount !== 1 ? 's' : ''} ready to review`}
@@ -457,21 +457,22 @@ export default function EventSchedulingPage() {
 
                   {/* Manual search */}
                   <div>
-                    <p className="text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Manual assignment</p>
+                    <p className="text-sm font-semibold text-gray-700 dark:text-neutral-200 mb-2">Assign manually</p>
                     <VolunteerSearch onSelect={handleManualAssign} shiftId={selectedShift} />
                   </div>
 
                   {/* AI suggestions */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                    <div className="flex items-center justify-between mb-2.5">
+                      <p className="text-sm font-semibold text-gray-700 dark:text-neutral-200 flex items-center gap-1.5">
+                        <Sparkles className="h-4 w-4 text-purple-500" />
                         AI suggestions
                         {currentShiftSuggestions.length > 0 && (
-                          <span className="ml-1.5 text-purple-600">({currentShiftSuggestions.length})</span>
+                          <span className="ml-0.5 text-xs font-medium text-white bg-purple-500 px-1.5 py-0.5 rounded-full">{currentShiftSuggestions.length}</span>
                         )}
                       </p>
                       {acceptedByShift.length > 0 && (
-                        <span className="text-xs text-green-600 font-medium">
+                        <span className="text-xs text-green-700 font-semibold bg-green-100 px-2 py-0.5 rounded-full">
                           {acceptedByShift.length} accepted
                         </span>
                       )}
