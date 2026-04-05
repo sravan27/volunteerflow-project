@@ -259,7 +259,9 @@ function createMiddleware(pool) {
     }));
     return async (req, res, next) => {
       try {
-        const { rows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.user.sub]);
+        // Look up plan on the org owner row (req.orgId), not the sub-user row (req.user.sub).
+        // Sub-users have org_id pointing to the owner; req.user.sub is the sub-user's own id.
+        const { rows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.orgId]);
         const userPlan  = rows[0]?.plan ?? 'discover';
         const userLevel = PLAN_ORDER.indexOf(userPlan);
         if (userLevel >= minLevel) return next();
