@@ -1,4 +1,10 @@
 {
+  "app\\(app)\\dashboard\\page.tsx -> @/components/NotificationCenter": {
+    "id": 9232,
+    "files": [
+      "static/chunks/232.8e75e9c82725f5e2.js"
+    ]
+  },
   "node_modules\\@tanstack\\query-devtools\\build\\index.js -> ./DevtoolsComponent/LYM7QWDH.js": {
     "id": null,
     "files": []
