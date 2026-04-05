@@ -3817,7 +3817,7 @@ export default function VolunteerPortal() {
         })
         .catch(() => {});
     } else {
-      fetch(`${BASE_URL}/portal/settings`, { cache: 'no-store' })
+      fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store' })
         .then(r => r.json())
         .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean; useCustom?: boolean; customHtml?: string; publicProfilesEnabled?: boolean }) => {
           const name = settings.portalName || '';
