@@ -7,7 +7,7 @@ import { useAnnouncements } from '@/hooks/useMessages';
 import ShiftCard from '@/components/ShiftCard';
 import { Skeleton } from '@/components/Skeleton';
 import NotificationCenter from '@/components/NotificationCenter';
-import { formatDistanceToNow } from 'date-fns';
+import { safeFormatDistance } from '@/lib/dateUtils';
 import { Bell, Calendar, Clock, Star } from 'lucide-react';
 import { useState } from 'react';
 
@@ -120,9 +120,7 @@ export default function DashboardPage() {
                   <div className={!a.isRead ? '' : 'pl-5'}>
                     <p className="text-sm font-medium text-gray-900">{a.title}</p>
                     <p className="mt-0.5 text-xs text-gray-500">
-                      {formatDistanceToNow(new Date(a.postedAt), {
-                        addSuffix: true,
-                      })}
+                      {safeFormatDistance(a.postedAt)}
                     </p>
                   </div>
                 </div>

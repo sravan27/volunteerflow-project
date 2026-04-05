@@ -1,7 +1,7 @@
 'use client';
 
 import { useAnnouncements, useMarkRead } from '@/hooks/useMessages';
-import { formatDistanceToNow, parseISO } from 'date-fns';
+import { safeFormatDistance } from '@/lib/dateUtils';
 import { X, Bell } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -86,9 +86,7 @@ export default function NotificationCenter({ onClose }: Props) {
                         {a.body}
                       </p>
                       <p className="mt-1 text-[11px] text-gray-400">
-                        {formatDistanceToNow(parseISO(a.postedAt), {
-                          addSuffix: true,
-                        })}
+                        {safeFormatDistance(a.postedAt)}
                       </p>
                     </div>
                   </div>
