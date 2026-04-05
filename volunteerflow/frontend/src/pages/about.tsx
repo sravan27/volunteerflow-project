@@ -4,8 +4,7 @@ import PublicFooter from '@/components/PublicFooter';
 import { ArrowRight, Heart, Users, Zap, Globe } from 'lucide-react';
 
 const pageStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:wght@300;400;500;600&display=swap');
-  .about-page { background: #0a0f1e; min-height: 100vh; font-family: 'DM Sans', sans-serif; color: white; }
+  .about-page { background: #0a0f1e; min-height: 100vh; font-family: var(--font-dm-sans), sans-serif; color: white; }
   .about-hero { padding: 140px 24px 80px; text-align: center; max-width: 780px; margin: 0 auto; }
   .about-section { max-width: 1040px; margin: 0 auto; padding: 64px 24px; }
   .about-divider { border: none; border-top: 1px solid rgba(255,255,255,0.07); margin: 0; }
@@ -34,7 +33,7 @@ export default function AboutPage() {
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 999, padding: '6px 16px', fontSize: 13, fontWeight: 600, color: '#34d399', marginBottom: 28 }}>
           Our story
         </div>
-        <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(36px, 5vw, 58px)', fontWeight: 700, lineHeight: 1.15, marginBottom: 24 }}>
+        <h1 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(36px, 5vw, 58px)', fontWeight: 700, lineHeight: 1.15, marginBottom: 24 }}>
           Built to help organizations<br />
           <em style={{ fontStyle: 'italic', color: '#34d399' }}>do more good</em>
         </h1>
@@ -53,7 +52,7 @@ export default function AboutPage() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 64, alignItems: 'center' }}>
           <div>
             <p style={{ fontSize: 12, fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 16 }}>Our mission</p>
-            <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(28px, 3vw, 40px)', fontWeight: 700, lineHeight: 1.25, marginBottom: 20 }}>
+            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(28px, 3vw, 40px)', fontWeight: 700, lineHeight: 1.25, marginBottom: 20 }}>
               Every volunteer hour should drive real impact not get lost in admin work
             </h2>
             <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.55)', lineHeight: 1.8 }}>
@@ -67,7 +66,7 @@ export default function AboutPage() {
               { stat: '24/7', label: 'Support for every plan' },
             ].map(({ stat, label }, i, arr) => (
               <div key={stat} style={{ marginBottom: i < arr.length - 1 ? 32 : 0, paddingBottom: i < arr.length - 1 ? 32 : 0, borderBottom: i < arr.length - 1 ? '1px solid rgba(255,255,255,0.07)' : 'none' }}>
-                <div style={{ fontSize: 40, fontWeight: 700, color: '#34d399', fontFamily: 'Playfair Display, serif' }}>{stat}</div>
+                <div style={{ fontSize: 40, fontWeight: 700, color: '#34d399', fontFamily: 'var(--font-playfair), serif' }}>{stat}</div>
                 <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>{label}</div>
               </div>
             ))}
@@ -81,7 +80,7 @@ export default function AboutPage() {
       <div className="about-section">
         <div style={{ textAlign: 'center', marginBottom: 56 }}>
           <p style={{ fontSize: 12, fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 16 }}>What drives us</p>
-          <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(26px, 3vw, 38px)', fontWeight: 700 }}>Our values</h2>
+          <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(26px, 3vw, 38px)', fontWeight: 700 }}>Our values</h2>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
           {VALUES.map(({ icon: Icon, title, body }) => (
@@ -100,7 +99,7 @@ export default function AboutPage() {
 
       {/* CTA */}
       <div style={{ textAlign: 'center', padding: '80px 24px' }}>
-        <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(26px, 3vw, 38px)', fontWeight: 700, marginBottom: 16 }}>
+        <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(26px, 3vw, 38px)', fontWeight: 700, marginBottom: 16 }}>
           Ready to make a bigger impact?
         </h2>
         <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.45)', marginBottom: 36 }}>Start free and see what VolunteerFlow can do for your team.</p>

@@ -34,8 +34,7 @@ export default function ForgotPassword() {
         <title>Forgot Password — VolunteerFlow</title>
       </Head>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap');
-        .fp-page { font-family: 'DM Sans', sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f8fafc; padding: 24px; }
+        .fp-page { font-family: var(--font-dm-sans), sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f8fafc; padding: 24px; }
         .fp-card { background: white; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); padding: 48px 40px; max-width: 420px; width: 100%; }
         .fp-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; margin-bottom: 36px; }
         .fp-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg,#10b981,#059669); border-radius: 8px; display: flex; align-items: center; justify-content: center; }

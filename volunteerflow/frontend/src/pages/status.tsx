@@ -5,8 +5,7 @@ import PublicFooter from '@/components/PublicFooter';
 import { CheckCircle, Clock, AlertTriangle, XCircle, RefreshCw } from 'lucide-react';
 
 const pageStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:wght@300;400;500;600&display=swap');
-  .status-page { background: #0a0f1e; min-height: 100vh; font-family: 'DM Sans', sans-serif; color: white; }
+  .status-page { background: #0a0f1e; min-height: 100vh; font-family: var(--font-dm-sans), sans-serif; color: white; }
   .status-section { max-width: 760px; margin: 0 auto; padding: 100px 24px 80px; }
   .status-row { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; margin-bottom: 10px; }
   .badge-ok    { display:inline-flex;align-items:center;gap:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.25);color:#34d399;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px; }
@@ -146,7 +145,7 @@ export default function StatusPage() {
 
       <div className="status-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 32 }}>
-          <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 700, margin: 0 }}>System Status</h1>
+          <h1 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 700, margin: 0 }}>System Status</h1>
           <button
             onClick={fetchStatus}
             disabled={loading}

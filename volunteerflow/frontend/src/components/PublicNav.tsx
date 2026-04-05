@@ -4,7 +4,6 @@ import { Menu, X, ArrowRight } from 'lucide-react';
 import { SignInModal } from '@/components/SignInModal';
 
 const navStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
 
   .lp-nav {
     position: fixed; top: 0; left: 0; right: 0; z-index: 100;
@@ -40,7 +39,7 @@ const navStyles = `
     color: rgba(255,255,255,0.8);
     background: transparent;
     cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     text-decoration: none;
     display: inline-flex; align-items: center;
@@ -53,7 +52,7 @@ const navStyles = `
     color: white;
     background: linear-gradient(135deg, #10b981, #059669);
     cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     text-decoration: none;
     display: inline-flex; align-items: center; gap: 6px;

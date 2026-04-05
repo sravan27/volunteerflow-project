@@ -8,10 +8,9 @@ import {
 } from 'lucide-react';
 
 const styles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
 
-  .fp { font-family: 'DM Sans', sans-serif; color: #0f172a; }
-  .fp-display { font-family: 'Playfair Display', serif; }
+  .fp { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
+  .fp-display { font-family: var(--font-playfair), serif; }
 
   .fp-hero {
     background: #0a0f1e;
@@ -46,7 +45,7 @@ const styles = `
   }
 
   .fp-h1 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(38px, 5vw, 62px);
     font-weight: 600; color: white;
     line-height: 1.1; letter-spacing: -1px;
@@ -73,7 +72,7 @@ const styles = `
     margin-bottom: 16px;
   }
   .fp-section-h2 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 42px);
     font-weight: 600; color: #0f172a;
     letter-spacing: -0.6px; line-height: 1.15;

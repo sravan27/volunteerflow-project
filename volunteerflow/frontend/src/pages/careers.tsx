@@ -4,8 +4,7 @@ import PublicFooter from '@/components/PublicFooter';
 import { ArrowRight } from 'lucide-react';
 
 const pageStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:wght@300;400;500;600&display=swap');
-  .careers-page { background: #0a0f1e; min-height: 100vh; font-family: 'DM Sans', sans-serif; color: white; }
+  .careers-page { background: #0a0f1e; min-height: 100vh; font-family: var(--font-dm-sans), sans-serif; color: white; }
 `;
 
 export default function CareersPage() {
@@ -22,7 +21,7 @@ export default function CareersPage() {
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 999, padding: '6px 16px', fontSize: 13, fontWeight: 600, color: '#34d399', marginBottom: 32 }}>
           We're hiring
         </div>
-        <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(36px, 5vw, 64px)', fontWeight: 700, lineHeight: 1.15, marginBottom: 24, maxWidth: 700 }}>
+        <h1 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(36px, 5vw, 64px)', fontWeight: 700, lineHeight: 1.15, marginBottom: 24, maxWidth: 700 }}>
           Come build something<br />
           <em style={{ fontStyle: 'italic', color: '#34d399' }}>that matters</em>
         </h1>

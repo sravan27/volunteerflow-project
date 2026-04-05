@@ -2,7 +2,7 @@
 import type { AppProps } from 'next/app';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
-import { Inter } from 'next/font/google';
+import { Inter, Playfair_Display, DM_Sans } from 'next/font/google';
 import { useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { registerSW } from '@/lib/pwa';
@@ -30,6 +30,25 @@ const inter = Inter({
   variable: '--font-inter',
   display: 'swap',
 });
+
+// Public marketing pages and auth UI use these two typefaces.
+// Loaded here (app level) so every page gets the @font-face declarations
+// without reaching out to fonts.googleapis.com (blocked by CSP).
+const playfair = Playfair_Display({
+  subsets: ['latin'],
+  variable: '--font-playfair',
+  display: 'swap',
+  weight: ['400', '500', '600', '700'],
+  style: ['normal', 'italic'],
+});
+
+const dmSans = DM_Sans({
+  subsets: ['latin'],
+  variable: '--font-dm-sans',
+  display: 'swap',
+  weight: ['300', '400', '500', '600'],
+});
+
 
 // RGB channel palettes — must match ACCENT_PALETTES in settings.tsx
 const ACCENT_PALETTES: Record<string, Record<string, string>> = {
@@ -116,7 +135,7 @@ function AppearanceInit() {
 export default function App({ Component, pageProps }: AppProps) {
   useEffect(() => { registerSW(); }, []);
   return (
-    <div className={`${inter.variable} font-sans`} style={{ display: 'contents' }}>
+    <div className={`${inter.variable} ${playfair.variable} ${dmSans.variable} font-sans`} style={{ display: 'contents' }}>
       <StaffAuthProvider>
         <SupportViewProvider>
           <ThemeProvider>

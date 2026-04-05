@@ -1,5 +1,5 @@
 const footerStyles = `
-  .pub-footer { background: #0f172a; font-family: 'DM Sans', sans-serif; }
+  .pub-footer { background: #0f172a; font-family: var(--font-dm-sans), sans-serif; }
   .pub-footer-link { font-size: 14px; color: rgba(255,255,255,0.45); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 10px; }
   .pub-footer-link:hover { color: rgba(255,255,255,0.8); }
   .pub-footer-col-title { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 16px; }

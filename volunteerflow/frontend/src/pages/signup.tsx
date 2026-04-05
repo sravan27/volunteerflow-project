@@ -8,10 +8,9 @@ import {
 import { PLANS as PRICING_PLANS, getYearlySavings } from '@/lib/pricing.config';
 
 const styles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500;600;700&display=swap');
 
-  .signup-page { font-family: 'DM Sans', sans-serif; }
-  .sp-display { font-family: 'Playfair Display', serif; }
+  .signup-page { font-family: var(--font-dm-sans), sans-serif; }
+  .sp-display { font-family: var(--font-playfair), serif; }
 
   .signup-shell {
     min-height: 100vh;
@@ -45,10 +44,10 @@ const styles = `
     border-radius: 10px; display: flex; align-items: center; justify-content: center;
     box-shadow: 0 4px 12px rgba(16,185,129,0.3);
   }
-  .sp-logo-text { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 600; color: white; }
+  .sp-logo-text { font-family: var(--font-playfair), serif; font-size: 18px; font-weight: 600; color: white; }
 
   .sp-left-headline {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: 38px; font-weight: 600; color: white;
     line-height: 1.15; letter-spacing: -0.8px;
     margin-bottom: 16px;
@@ -96,7 +95,7 @@ const styles = `
   .signup-form-wrap { width: 100%; max-width: 440px; }
 
   .sp-form-header { margin-bottom: 36px; }
-  .sp-form-title { font-family: 'Playfair Display', serif; font-size: 32px; font-weight: 600; color: #0f172a; letter-spacing: -0.5px; margin-bottom: 8px; }
+  .sp-form-title { font-family: var(--font-playfair), serif; font-size: 32px; font-weight: 600; color: #0f172a; letter-spacing: -0.5px; margin-bottom: 8px; }
   .sp-form-sub { font-size: 15px; color: #64748b; line-height: 1.55; }
 
   /* Trial badge */
@@ -116,7 +115,7 @@ const styles = `
   .sp-input {
     width: 100%; padding: 12px 16px;
     border: 1.5px solid #e2e8f0; border-radius: 10px;
-    font-size: 14.5px; font-family: 'DM Sans', sans-serif;
+    font-size: 14.5px; font-family: var(--font-dm-sans), sans-serif;
     color: #0f172a; background: white;
     outline: none; transition: border-color 0.18s, box-shadow 0.18s;
     appearance: none;
@@ -140,7 +139,7 @@ const styles = `
     padding: 14px 16px; border: 1.5px solid #e2e8f0;
     border-radius: 10px; cursor: pointer; margin-bottom: 8px;
     transition: all 0.18s; background: white;
-    text-align: left; width: 100%; font-family: 'DM Sans', sans-serif;
+    text-align: left; width: 100%; font-family: var(--font-dm-sans), sans-serif;
   }
   .plan-opt.selected { border-color: #10b981; background: #f0fdf4; }
   .plan-opt-radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #d1d5db; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.18s; }
@@ -153,7 +152,7 @@ const styles = `
 
   /* Billing toggle */
   .billing-toggle { display: flex; align-items: center; gap: 0; background: #f1f5f9; border-radius: 8px; padding: 3px; margin-bottom: 14px; }
-  .billing-toggle-btn { flex: 1; padding: 7px 0; font-size: 12px; font-weight: 600; border: none; border-radius: 6px; cursor: pointer; transition: all 0.18s; background: transparent; color: #64748b; font-family: 'DM Sans', sans-serif; }
+  .billing-toggle-btn { flex: 1; padding: 7px 0; font-size: 12px; font-weight: 600; border: none; border-radius: 6px; cursor: pointer; transition: all 0.18s; background: transparent; color: #64748b; font-family: var(--font-dm-sans), sans-serif; }
   .billing-toggle-btn.active { background: white; color: #0f172a; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
   .billing-toggle-save { font-size: 10px; font-weight: 700; color: #059669; margin-left: 4px; }
 
@@ -163,7 +162,7 @@ const styles = `
     border: none; border-radius: 10px;
     font-size: 15px; font-weight: 700; color: white;
     background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.2s;
     display: flex; align-items: center; justify-content: center; gap: 8px;
     box-shadow: 0 4px 16px rgba(16,185,129,0.3);
@@ -182,7 +181,7 @@ const styles = `
     width: 100%; padding: 13px 24px;
     border: 1.5px solid #e2e8f0; border-radius: 10px;
     font-size: 14px; font-weight: 600; color: #374151;
-    background: white; cursor: pointer; font-family: 'DM Sans', sans-serif;
+    background: white; cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     display: flex; align-items: center; justify-content: center; gap: 10px;
   }
@@ -447,7 +446,7 @@ export default function SignupPage() {
                   <button
                     type="button"
                     onClick={() => router.push('/dashboard')}
-                    style={{ fontSize: 13, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif' }}
+                    style={{ fontSize: 13, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-dm-sans), sans-serif' }}
                   >
                     Skip setup →
                   </button>
@@ -577,7 +576,7 @@ export default function SignupPage() {
                       <button
                         type="button"
                         onClick={() => setWizardStep((s) => (s - 1) as 1 | 2 | 3)}
-                        style={{ fontSize: 14, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif', padding: '10px 0' }}
+                        style={{ fontSize: 14, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-dm-sans), sans-serif', padding: '10px 0' }}
                       >
                         ← Back
                       </button>

@@ -8,10 +8,9 @@ import {
 } from 'lucide-react';
 
 const styles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
 
-  .hiw { font-family: 'DM Sans', sans-serif; color: #0f172a; }
-  .hiw-display { font-family: 'Playfair Display', serif; }
+  .hiw { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
+  .hiw-display { font-family: var(--font-playfair), serif; }
 
   .hiw-hero {
     background: #0a0f1e;
@@ -55,7 +54,7 @@ const styles = `
   }
 
   .hiw-h1 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(38px, 5vw, 62px);
     font-weight: 600; color: white;
     line-height: 1.1; letter-spacing: -1px;
@@ -71,7 +70,7 @@ const styles = `
   .hiw-section-alt { background: #f8fafc; }
 
   .hiw-h2 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 42px);
     font-weight: 600; color: #0f172a;
     letter-spacing: -0.6px; line-height: 1.15;
@@ -92,7 +91,7 @@ const styles = `
   .hiw-step-num {
     width: 56px; height: 56px; border-radius: 50%;
     background: #0f172a; color: white;
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: 22px; font-weight: 600;
     display: flex; align-items: center; justify-content: center;
     flex-shrink: 0; z-index: 1;
@@ -117,7 +116,7 @@ const styles = `
     margin-bottom: 8px; margin-top: 14px;
   }
   .hiw-step-title {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: 24px; font-weight: 600; color: #0f172a;
     line-height: 1.2; margin-bottom: 12px;
   }
@@ -139,7 +138,7 @@ const styles = `
     border-radius: 10px; padding: 12px;
     text-align: center;
   }
-  .hiw-mini-stat-val { font-size: 20px; font-weight: 700; color: #0f172a; font-family: 'Playfair Display', serif; }
+  .hiw-mini-stat-val { font-size: 20px; font-weight: 700; color: #0f172a; font-family: var(--font-playfair), serif; }
   .hiw-mini-stat-label { font-size: 10px; color: #94a3b8; margin-top: 2px; font-weight: 500; }
   .hiw-mini-row {
     display: flex; align-items: center; gap: 10px;

@@ -10,10 +10,9 @@ import {
 } from 'lucide-react';
 
 const styles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
 
-  .lp { font-family: 'DM Sans', sans-serif; color: #0f172a; }
-  .lp-display { font-family: 'Playfair Display', serif; }
+  .lp { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
+  .lp-display { font-family: var(--font-playfair), serif; }
 
   /* Hero */
   .hero-bg {
@@ -51,7 +50,7 @@ const styles = `
   @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
   .hero-h1 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(42px, 6vw, 76px);
     font-weight: 600;
     color: white;
@@ -77,7 +76,7 @@ const styles = `
     font-size: 16px; font-weight: 700;
     color: white;
     background: linear-gradient(135deg, #10b981, #059669);
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.2s;
     display: inline-flex; align-items: center; gap: 8px;
     box-shadow: 0 8px 24px rgba(16,185,129,0.35);
@@ -91,7 +90,7 @@ const styles = `
     font-size: 16px; font-weight: 600;
     color: rgba(255,255,255,0.75);
     background: transparent;
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.2s;
     display: inline-flex; align-items: center; gap: 8px;
     text-decoration: none;
@@ -131,7 +130,7 @@ const styles = `
     border: 1px solid rgba(255,255,255,0.06);
     border-radius: 10px; padding: 14px;
   }
-  .mockup-stat-val { font-size: 22px; font-weight: 700; color: white; font-family: 'Playfair Display', serif; }
+  .mockup-stat-val { font-size: 22px; font-weight: 700; color: white; font-family: var(--font-playfair), serif; }
   .mockup-stat-label { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 3px; font-weight: 500; }
   .mockup-stat-trend { font-size: 11px; color: #10b981; font-weight: 600; margin-top: 4px; }
   .mockup-list { background: #1e293b; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 14px; }
@@ -155,7 +154,7 @@ const styles = `
     margin-bottom: 16px;
   }
   .section-h2 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(32px, 4vw, 48px);
     font-weight: 600; color: #0f172a;
     letter-spacing: -0.8px; line-height: 1.15;
@@ -200,7 +199,7 @@ const styles = `
     font-size: 14px; font-weight: 600;
     cursor: pointer; border: 1.5px solid #e2e8f0;
     background: white; color: #64748b;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
   }
   .usecase-tab.active { background: #0f172a; color: white; border-color: #0f172a; }
@@ -224,7 +223,7 @@ const styles = `
   .step-num {
     width: 48px; height: 48px; border-radius: 50%;
     background: #0f172a; color: white;
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: 20px; font-weight: 600;
     display: flex; align-items: center; justify-content: center;
     flex-shrink: 0;
@@ -279,7 +278,7 @@ const styles = `
     padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
     font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);
     background: transparent;
-    cursor: pointer; font-family: 'DM Sans', sans-serif;
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     display: inline-flex; align-items: center; gap: 8px;
     text-decoration: none;
@@ -685,7 +684,7 @@ export default function LandingPage() {
             <Link href="/how-it-works" className="btn-primary">
               See how it works <ArrowRight className="w-4 h-4" />
             </Link>
-            <a href="/signup" style={{ padding: '14px 28px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 15, fontWeight: 600, color: '#475569', background: 'white', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif', transition: 'all 0.18s', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
+            <a href="/signup" style={{ padding: '14px 28px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 15, fontWeight: 600, color: '#475569', background: 'white', cursor: 'pointer', fontFamily: 'var(--font-dm-sans), sans-serif', transition: 'all 0.18s', display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
               Start free trial
             </a>
           </div>

@@ -43,14 +43,13 @@ const PLAN_BORDER: Record<PlanId, string> = {
 };
 
 const pageStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap');
 
   .pricing-page {
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     color: #0f172a;
   }
 
-  .pricing-display { font-family: 'Playfair Display', serif; }
+  .pricing-display { font-family: var(--font-playfair), serif; }
 
   /* ── Hero background — matches landing hero-bg exactly ─────────────────── */
   .pricing-hero-bg {
@@ -118,7 +117,7 @@ const pageStyles = `
 
   /* Hero H1 — matches landing .hero-h1 */
   .pricing-h1 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(42px, 6vw, 68px);
     font-weight: 600;
     color: white;
@@ -130,7 +129,7 @@ const pageStyles = `
 
   /* Section H2 — matches landing .section-h2 for dark backgrounds */
   .pricing-h2 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-playfair), serif;
     font-size: clamp(32px, 4vw, 48px);
     font-weight: 600;
     color: white;
@@ -231,7 +230,7 @@ const pageStyles = `
     border: none;
     background: transparent;
     color: rgba(255,255,255,0.45);
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
   }
   .billing-opt.is-active {
     background: rgba(255,255,255,0.12);
@@ -264,7 +263,7 @@ const pageStyles = `
     color: rgba(255,255,255,0.8);
     background: rgba(255,255,255,0.06);
     cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     width: 100%;
     display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -280,7 +279,7 @@ const pageStyles = `
     color: white;
     background: linear-gradient(135deg, #10b981, #0d9488);
     cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     width: 100%;
     display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -298,7 +297,7 @@ const pageStyles = `
     color: white;
     background: linear-gradient(135deg, #1e293b, #0f172a);
     cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     width: 100%;
     display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -657,14 +656,14 @@ function FAQ() {
             onClick={() => setOpen(open === i ? null : i)}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', gap: 16 }}
           >
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', fontFamily: "'DM Sans', sans-serif" }}>{item.q}</span>
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.q}</span>
             {open === i
               ? <ChevronUp style={{ width: 16, height: 16, color: '#10b981', flexShrink: 0 }} />
               : <ChevronDown style={{ width: 16, height: 16, color: '#94a3b8', flexShrink: 0 }} />}
           </button>
           {open === i && (
             <div style={{ padding: '0 20px 16px' }}>
-              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, fontFamily: "'DM Sans', sans-serif" }}>{item.a}</p>
+              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.a}</p>
             </div>
           )}
         </div>
@@ -802,7 +801,7 @@ export default function PricingPage() {
               <Plus style={{ width: 12, height: 12 }} />
               Add-ons
             </div>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 16 }}>
+            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 16 }}>
               Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
             </h2>
             <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
@@ -884,7 +883,7 @@ export default function PricingPage() {
               <Info style={{ width: 12, height: 12 }} />
               FAQ
             </div>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
+            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
               Frequently asked <em style={{ color: '#10b981', fontStyle: 'italic' }}>questions</em>
             </h2>
           </div>

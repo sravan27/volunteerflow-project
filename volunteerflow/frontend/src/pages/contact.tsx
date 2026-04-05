@@ -4,11 +4,10 @@ import PublicFooter from '@/components/PublicFooter';
 import { Mail, MapPin, MessageSquare } from 'lucide-react';
 
 const pageStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:wght@300;400;500;600&display=swap');
-  .contact-page { background: #0a0f1e; min-height: 100vh; font-family: 'DM Sans', sans-serif; color: white; }
+  .contact-page { background: #0a0f1e; min-height: 100vh; font-family: var(--font-dm-sans), sans-serif; color: white; }
   .contact-section { max-width: 1040px; margin: 0 auto; padding: 100px 24px 80px; }
   .contact-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; }
-  .contact-input { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 16px; font-size: 15px; color: white; font-family: 'DM Sans', sans-serif; outline: none; box-sizing: border-box; transition: border-color 0.15s; }
+  .contact-input { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px 16px; font-size: 15px; color: white; font-family: var(--font-dm-sans), sans-serif; outline: none; box-sizing: border-box; transition: border-color 0.15s; }
   .contact-input::placeholder { color: rgba(255,255,255,0.3); }
   .contact-input:focus { border-color: rgba(16,185,129,0.5); }
   .contact-label { display: block; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.6); margin-bottom: 8px; }
@@ -29,7 +28,7 @@ export default function ContactPage() {
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 999, padding: '6px 16px', fontSize: 13, fontWeight: 600, color: '#34d399', marginBottom: 24 }}>
             Get in touch
           </div>
-          <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: 'clamp(32px, 4vw, 52px)', fontWeight: 700, lineHeight: 1.2, marginBottom: 16 }}>
+          <h1 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 52px)', fontWeight: 700, lineHeight: 1.2, marginBottom: 16 }}>
             We'd love to hear<br />
             <em style={{ fontStyle: 'italic', color: '#34d399' }}>from you</em>
           </h1>
