@@ -7,9 +7,9 @@ interface Props {
 }
 
 function colorForScore(score: number): string {
-  if (score >= 70) return 'bg-green-500';
-  if (score >= 45) return 'bg-yellow-400';
-  return 'bg-red-400';
+  if (score >= 70) return 'bg-success-500';
+  if (score >= 45) return 'bg-warning-400';
+  return 'bg-danger-400';
 }
 
 function labelForScore(score: number): string {
@@ -24,13 +24,13 @@ export default function ConfidenceBar({ confidence, size = 'md', showLabel = tru
   const h     = size === 'sm' ? 'h-2' : 'h-2.5';
   const label = labelForScore(pct);
   const textColor =
-    label === 'Strong'   ? 'text-green-700 dark:text-green-400' :
-    label === 'Moderate' ? 'text-yellow-700 dark:text-yellow-400' :
-                           'text-red-600 dark:text-red-400';
+    label === 'Strong'   ? 'text-success-700 dark:text-success-400' :
+    label === 'Moderate' ? 'text-warning-700 dark:text-warning-400' :
+                           'text-danger-600 dark:text-danger-400';
 
   return (
     <div className="flex items-center gap-2">
-      <div className={`flex-1 bg-gray-200 dark:bg-neutral-600 rounded-full ${h} overflow-hidden`}>
+      <div className={`flex-1 bg-neutral-200 dark:bg-neutral-600 rounded-full ${h} overflow-hidden`}>
         <div
           className={`${h} rounded-full transition-all ${color}`}
           style={{ width: `${pct}%` }}
