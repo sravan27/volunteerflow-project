@@ -55,9 +55,10 @@ describe('createVolunteersApi', () => {
     const f = mockFetcher();
     f.get.mockResolvedValue([]);
     await createVolunteersApi(f).list({ status: 'active', search: 'jane' });
-    expect(f.get).toHaveBeenCalledWith(
-      expect.stringMatching(/\/volunteers\?.*status=active/),
-    );
+    const calledUrl = (f.get.mock.calls[0][0] as string);
+    expect(calledUrl).toContain('/volunteers?');
+    expect(calledUrl).toContain('status=active');
+    expect(calledUrl).toContain('search=jane');
   });
 
   it('getById calls GET /volunteers/:id', async () => {
