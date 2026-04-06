@@ -903,7 +903,7 @@ function SchedulingSection() {
                     {event.fillRate>=100&&<CheckCircle2 className="h-5 w-5 text-success-500"/>}
                     <ChevronRight className="h-4 w-4 text-neutral-300 group-hover:text-primary-500 transition"/>
                   </div>
-                </Card>
+                </div>
               );
             })}
           </div>
