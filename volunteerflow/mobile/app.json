@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "VolunteerFlow",
+    "slug": "volunteerflow",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "volunteerflow",
+    "userInterfaceStyle": "automatic",
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.volunteerflow.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0284c7"
+      },
+      "package": "com.volunteerflow.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ]
+  }
+}
