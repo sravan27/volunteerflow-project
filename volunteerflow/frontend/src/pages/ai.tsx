@@ -782,7 +782,7 @@ function SchedulingSection() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
           { label:'Events', value:totalEvents, icon:<CalendarDays className="w-5 h-5 text-primary-600 dark:text-primary-400"/>, bg:'bg-primary-100 dark:bg-primary-900/40' },
-          { label:'Pending AI', value:pendingAI, icon:<Sparkles className="w-5 h-5 text-violet-600 dark:text-violet-400"/>, bg:'bg-violet-100 dark:bg-violet-900/40', sub:'Ready to review' },
+          { label:'Pending AI', value:pendingAI, icon:<Sparkles className="w-5 h-5 text-primary-600 dark:text-primary-400"/>, bg:'bg-primary-100 dark:bg-primary-900/40', sub:'Ready to review' },
           { label:'Understaffed', value:understaffed, icon:<AlertTriangle className="w-5 h-5 text-warning-600 dark:text-warning-400"/>, bg:'bg-warning-100 dark:bg-warning-900/40', sub:'Below 50% fill' },
           { label:'Fully staffed', value:stats.filter(e=>e.fillRate>=100).length, icon:<CheckCircle2 className="w-5 h-5 text-success-600 dark:text-success-400"/>, bg:'bg-success-100 dark:bg-success-900/40' },
         ].map(({label,value,icon,bg,sub})=>(
@@ -877,7 +877,7 @@ function SchedulingSection() {
                       <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{event.title}</p>
                       <FillPill pct={event.fillRate}/>
                       {event.pendingSuggestions>0&&(
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-400">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-400">
                           <Sparkles className="w-3 h-3 inline mr-0.5"/>{event.pendingSuggestions} AI
                         </span>
                       )}
