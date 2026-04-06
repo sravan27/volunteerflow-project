@@ -146,6 +146,7 @@ export function SignInModal({ open, onClose }: Props) {
                 <label className="block text-sm font-medium text-gray-700">Password</label>
                 <button
                   type="button"
+                  onClick={() => { onClose(); router.push('/forgot-password'); }}
                   className="text-xs text-emerald-600 hover:text-emerald-700 font-medium transition-colors"
                 >
                   Forgot password?
