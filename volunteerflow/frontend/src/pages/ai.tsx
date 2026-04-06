@@ -703,29 +703,22 @@ function ReportsSection() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function FillPill({ pct }: { pct: number }) {
-  const color = pct>=80?'bg-green-100 text-green-700':pct>=40?'bg-yellow-100 text-yellow-700':'bg-red-100 text-red-700';
-  return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${color}`}>{pct}% filled</span>;
+  const color = pct>=80
+    ? 'bg-success-100 dark:bg-success-900/40 text-success-700 dark:text-success-400'
+    : pct>=40
+    ? 'bg-warning-100 dark:bg-warning-900/40 text-warning-700 dark:text-warning-400'
+    : 'bg-danger-100 dark:bg-danger-900/40 text-danger-700 dark:text-danger-400';
+  return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${color}`}>{pct}% filled</span>;
 }
 
 function FillBar({ assigned, capacity, pct }: { assigned:number; capacity:number; pct:number }) {
-  const barColor = pct>=80?'bg-green-500':pct>=40?'bg-yellow-400':'bg-red-400';
+  const barColor = pct>=80?'bg-success-500':pct>=40?'bg-warning-400':'bg-danger-400';
   return (
     <div className="flex items-center gap-2">
-      <div className="flex-1 bg-gray-200 dark:bg-neutral-600 rounded-full h-2.5 overflow-hidden"><div className={`h-2.5 rounded-full transition-all ${barColor}`} style={{width:`${pct}%`}}/></div>
-      <span className="text-xs font-medium text-gray-600 dark:text-neutral-300 tabular-nums w-16 text-right">{assigned} / {capacity}</span>
-    </div>
-  );
-}
-
-function SchedStatCard({ label, value, icon, color, sub }: { label:string; value:string|number; icon:React.ReactNode; color:string; sub?:string }) {
-  return (
-    <div className="bg-white dark:bg-neutral-800 rounded-xl border border-gray-200 dark:border-neutral-700 p-4 flex items-center gap-4">
-      <div className={`p-2.5 rounded-lg ${color}`}>{icon}</div>
-      <div>
-        <p className="text-2xl font-bold text-gray-900 dark:text-neutral-100">{value}</p>
-        <p className="text-xs text-gray-500 dark:text-neutral-400">{label}</p>
-        {sub&&<p className="text-[10px] text-gray-400 dark:text-neutral-500 mt-0.5">{sub}</p>}
+      <div className="flex-1 bg-neutral-200 dark:bg-neutral-600 rounded-full h-2 overflow-hidden">
+        <div className={`h-2 rounded-full transition-all ${barColor}`} style={{width:`${pct}%`}}/>
       </div>
+      <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tabular-nums w-14 text-right shrink-0">{assigned}/{capacity}</span>
     </div>
   );
 }
@@ -748,91 +741,191 @@ function SchedulingSection() {
   const pendingAI=stats.reduce((s,e)=>s+e.pendingSuggestions,0);
   const understaffed=stats.filter(e=>e.fillRate<50).length;
 
-  const FILTERS: {value:FilterMode;label:string}[] = [
-    {value:'all',label:'All events'},{value:'understaffed',label:'Understaffed'},{value:'full',label:'Well staffed'},
+  const FILTERS: {value:FilterMode;label:string;icon:React.ReactNode}[] = [
+    {value:'all',        label:'All events',   icon:<CalendarDays className="w-3.5 h-3.5"/>},
+    {value:'understaffed',label:'Understaffed', icon:<AlertTriangle className="w-3.5 h-3.5"/>},
+    {value:'full',       label:'Well staffed',  icon:<CheckCircle2 className="w-3.5 h-3.5"/>},
   ];
 
   return (
     <PlanGate feature="workflow_automation">
-      <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-4">Automatically assign volunteers to shifts using AI-powered recommendations.</p>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <SchedStatCard label="Events scheduled" value={totalEvents} icon={<Calendar className="h-5 w-5 text-blue-600"/>} color="bg-blue-50"/>
-        <SchedStatCard label="Overall fill rate" value={`${overallFill}%`} icon={<TrendingUp className="h-5 w-5 text-green-600"/>} color="bg-green-50" sub={`${totalAssigned} / ${totalCapacity} slots`}/>
-        <SchedStatCard label="Pending AI suggestions" value={pendingAI} icon={<Sparkles className="h-5 w-5 text-purple-600"/>} color="bg-purple-50" sub="Ready to review"/>
-        <SchedStatCard label="Under-staffed events" value={understaffed} icon={<AlertTriangle className="h-5 w-5 text-red-500"/>} color="bg-red-50" sub="Below 50% fill rate"/>
+      {/* ── Header ── */}
+      <div className="flex items-start justify-between gap-4 mb-6">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <Sparkles className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+            <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">AI Scheduling</h2>
+          </div>
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
+            Automatically match volunteers to shifts using AI-powered recommendations.
+          </p>
+        </div>
+        {/* Overall fill rate widget */}
+        {!isLoading && totalEvents > 0 && (
+          <div className="flex-shrink-0 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl px-4 py-3 text-right min-w-[148px]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mb-1">Overall fill</p>
+            <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100">
+              {overallFill}%
+              <span className="ml-1 text-xs font-normal text-neutral-400">{totalAssigned}/{totalCapacity}</span>
+            </p>
+            <div className="mt-1.5 h-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${overallFill>=80?'bg-success-500':overallFill>=40?'bg-warning-400':'bg-danger-400'}`}
+                style={{width:`${overallFill}%`}}
+              />
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* ── Stat cards ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {[
+          { label:'Events', value:totalEvents, icon:<CalendarDays className="w-5 h-5 text-primary-600 dark:text-primary-400"/>, bg:'bg-primary-100 dark:bg-primary-900/40' },
+          { label:'Pending AI', value:pendingAI, icon:<Sparkles className="w-5 h-5 text-violet-600 dark:text-violet-400"/>, bg:'bg-violet-100 dark:bg-violet-900/40', sub:'Ready to review' },
+          { label:'Understaffed', value:understaffed, icon:<AlertTriangle className="w-5 h-5 text-warning-600 dark:text-warning-400"/>, bg:'bg-warning-100 dark:bg-warning-900/40', sub:'Below 50% fill' },
+          { label:'Fully staffed', value:stats.filter(e=>e.fillRate>=100).length, icon:<CheckCircle2 className="w-5 h-5 text-success-600 dark:text-success-400"/>, bg:'bg-success-100 dark:bg-success-900/40' },
+        ].map(({label,value,icon,bg,sub})=>(
+          <div key={label} className="bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 p-4 flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${bg}`}>{icon}</div>
+            <div className="min-w-0">
+              <p className="text-xl font-bold text-neutral-900 dark:text-neutral-100 leading-none">{value}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{label}</p>
+              {sub&&<p className="text-[10px] text-neutral-400 dark:text-neutral-500">{sub}</p>}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Event list card ── */}
       <Card>
+        {/* Card header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <h2 className="text-base font-semibold text-gray-900 dark:text-neutral-100">
+          <h3 className="text-base font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
             Upcoming events
-            {!isLoading&&<span className="ml-2 text-xs font-medium text-gray-400 bg-gray-100 dark:bg-neutral-700 px-2 py-0.5 rounded-full">{filtered.length}</span>}
-          </h2>
-          <div className="flex rounded-lg border border-gray-300 dark:border-neutral-600 overflow-hidden">
+            {!isLoading&&(
+              <span className="text-[10px] font-bold bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 px-1.5 py-0.5 rounded-full">{filtered.length}</span>
+            )}
+          </h3>
+          {/* Pill-style filter tabs — matches messages page tab style */}
+          <div role="tablist" className="flex gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl w-fit">
             {FILTERS.map(f=>(
-              <button key={f.value} onClick={()=>setFilter(f.value)} className={`px-3 py-1.5 text-sm font-medium transition ${filter===f.value?'bg-blue-600 text-white':'bg-white dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-50 dark:hover:bg-neutral-700'}`}>{f.label}</button>
+              <button
+                key={f.value}
+                role="tab"
+                aria-selected={filter===f.value}
+                onClick={()=>setFilter(f.value)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                  filter===f.value
+                    ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
+                }`}
+              >
+                {f.icon}{f.label}
+              </button>
             ))}
           </div>
         </div>
-        {isLoading?(
-          <div className="space-y-3">{[...Array(4)].map((_,i)=><div key={i} className="h-20 bg-gray-100 dark:bg-neutral-700 rounded-xl animate-pulse"/>)}</div>
-        ):filtered.length===0?(
-          <div className="text-center py-14 text-gray-400 dark:text-neutral-500">
-            <Calendar className="h-12 w-12 mx-auto mb-3 opacity-30"/>
-            <p className="font-medium text-gray-500 dark:text-neutral-400">No events found</p>
-            <p className="text-sm mt-1">{filter!=='all'?'Try switching to "All events"':'Create events with shifts to start scheduling'}</p>
+
+        {/* List */}
+        {isLoading ? (
+          <div className="space-y-3">
+            {[...Array(4)].map((_,i)=>(
+              <div key={i} className="flex items-center gap-4 p-4 rounded-xl border border-neutral-200 dark:border-neutral-700 animate-pulse">
+                <div className="w-10 h-10 rounded-xl bg-neutral-200 dark:bg-neutral-700 shrink-0"/>
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 bg-neutral-200 dark:bg-neutral-700 rounded w-48"/>
+                  <div className="h-2 bg-neutral-200 dark:bg-neutral-700 rounded w-full"/>
+                </div>
+              </div>
+            ))}
           </div>
-        ):(
+        ) : filtered.length===0 ? (
+          <div className="text-center py-16 text-neutral-400 dark:text-neutral-500">
+            <CalendarDays className="w-10 h-10 mx-auto mb-3 opacity-30"/>
+            <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400">No events found</p>
+            <p className="text-xs mt-1">{filter!=='all'?'Try switching to "All events"':'Create events with shifts to start scheduling'}</p>
+          </div>
+        ) : (
           <div className="space-y-2">
             {filtered.map(event=>{
-              const dateLabel=event.startDate&&isValid(parseISO(event.startDate))?format(parseISO(event.startDate),'EEE, MMM d, yyyy'):event.startDate||'—';
+              const dateLabel=event.startDate&&isValid(parseISO(event.startDate))?format(parseISO(event.startDate),'EEE, MMM d'):event.startDate||'—';
+              const iconBg = event.fillRate>=100
+                ? 'bg-success-100 dark:bg-success-900/40'
+                : event.fillRate>=50
+                ? 'bg-primary-100 dark:bg-primary-900/40'
+                : 'bg-warning-100 dark:bg-warning-900/40';
+              const iconEl = event.fillRate>=100
+                ? <CheckCircle2 className="w-5 h-5 text-success-600 dark:text-success-400"/>
+                : event.pendingSuggestions>0
+                ? <Sparkles className="w-5 h-5 text-primary-600 dark:text-primary-400"/>
+                : <CalendarDays className="w-5 h-5 text-warning-600 dark:text-warning-400"/>;
               return (
-                <div key={event.eventId} onClick={()=>router.push(`/scheduling/${event.eventId}`)}
-                  className="flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-neutral-700 hover:border-blue-400 hover:bg-blue-50/30 dark:hover:bg-blue-900/10 cursor-pointer transition-all group shadow-sm hover:shadow">
+                <Card
+                  key={event.eventId}
+                  className="p-4 flex items-center gap-4 cursor-pointer hover:border-primary-300 dark:hover:border-primary-600 transition-all group"
+                  onClick={()=>router.push(`/scheduling/${event.eventId}`)}
+                >
+                  {/* Icon box — matches messages history row style */}
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                    {iconEl}
+                  </div>
+
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                      <span className="font-semibold text-gray-900 dark:text-neutral-100 text-sm">{event.title}</span>
+                    {/* Title + badges */}
+                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                      <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{event.title}</p>
                       <FillPill pct={event.fillRate}/>
-                      {event.pendingSuggestions>0&&<span className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/40 border border-purple-200 dark:border-purple-700 px-1.5 py-0.5 rounded-full">{event.pendingSuggestions} AI pending</span>}
+                      {event.pendingSuggestions>0&&(
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-400">
+                          <Sparkles className="w-3 h-3 inline mr-0.5"/>{event.pendingSuggestions} AI
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-neutral-400 mb-2.5">
-                      <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5"/>{dateLabel}</span>
-                      <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5"/>{event.shiftCount} shift{event.shiftCount!==1?'s':''}</span>
-                    </div>
+                    {/* Meta row */}
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">
+                      <Calendar className="w-3 h-3 inline mr-1"/>{dateLabel}
+                      <span className="mx-1.5">·</span>
+                      <Users className="w-3 h-3 inline mr-1"/>{event.shiftCount} shift{event.shiftCount!==1?'s':''}
+                    </p>
                     <FillBar assigned={event.assigned} capacity={event.totalCapacity} pct={event.fillRate}/>
                   </div>
+
                   <div className="flex items-center gap-2 shrink-0">
                     {event.fillRate<100&&(
-                      <Button onClick={(e:React.MouseEvent)=>{e.stopPropagation();router.push(`/scheduling/${event.eventId}`);}} className="text-xs py-1.5 px-3">
+                      <Button
+                        onClick={(e:React.MouseEvent)=>{e.stopPropagation();router.push(`/scheduling/${event.eventId}`);}}
+                        className="text-xs py-1.5 px-3"
+                      >
                         <Sparkles className="h-3.5 w-3.5 mr-1"/>Schedule
                       </Button>
                     )}
-                    {event.fillRate>=100&&<CheckCircle2 className="h-5 w-5 text-green-500"/>}
-                    <ChevronRight className="h-4 w-4 text-gray-300 group-hover:text-blue-500 transition"/>
+                    {event.fillRate>=100&&<CheckCircle2 className="h-5 w-5 text-success-500"/>}
+                    <ChevronRight className="h-4 w-4 text-neutral-300 group-hover:text-primary-500 transition"/>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
         )}
       </Card>
-      <Card className="mt-4">
-        <h2 className="text-base font-semibold text-gray-900 dark:text-neutral-100 mb-4">How AI scheduling works</h2>
-        <div className="grid sm:grid-cols-3 gap-4 text-sm">
-          {[
-            {step:'1',icon:<BarChart2 className="h-5 w-5 text-blue-500"/>,title:'Scores every volunteer',desc:'The engine scores each active volunteer against each shift — considering skills, availability, certifications, history, and fairness.'},
-            {step:'2',icon:<Sparkles className="h-5 w-5 text-purple-500"/>,title:'AI explains the top picks',desc:'When an AI key is configured, the top suggestion per shift gets a plain-English reasoning note from Claude or GPT.'},
-            {step:'3',icon:<CheckCircle2 className="h-5 w-5 text-green-500"/>,title:'You review and confirm',desc:'Accept to auto-assign and notify the volunteer, or reject with feedback to improve future suggestions.'},
-          ].map(({step,icon,title,desc})=>(
-            <div key={step} className="flex gap-3">
-              <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-neutral-700 flex items-center justify-center font-bold text-gray-600 dark:text-neutral-300 text-sm shrink-0">{step}</div>
-              <div>
-                <div className="flex items-center gap-1.5 mb-1">{icon}<span className="font-semibold text-gray-900 dark:text-neutral-100">{title}</span></div>
-                <p className="text-gray-500 dark:text-neutral-400 text-xs leading-relaxed">{desc}</p>
-              </div>
+
+      {/* ── How it works — compact footer strip ── */}
+      <div className="mt-4 grid sm:grid-cols-3 gap-3">
+        {[
+          {icon:<BarChart2 className="w-4 h-4 text-primary-500"/>,title:'Scores volunteers',desc:'Skills, history, availability, certifications, and fairness weighting.'},
+          {icon:<Sparkles className="w-4 h-4 text-violet-500"/>,title:'AI explains picks',desc:'Top suggestion per shift gets a plain-English reasoning note.'},
+          {icon:<CheckCircle2 className="w-4 h-4 text-success-500"/>,title:'You confirm',desc:'Accept to assign and notify, or reject with feedback.'},
+        ].map(({icon,title,desc})=>(
+          <div key={title} className="flex items-start gap-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl p-3">
+            <div className="w-7 h-7 rounded-lg bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center shrink-0">{icon}</div>
+            <div>
+              <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">{title}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">{desc}</p>
             </div>
-          ))}
-        </div>
-      </Card>
+          </div>
+        ))}
+      </div>
     </PlanGate>
   );
 }
