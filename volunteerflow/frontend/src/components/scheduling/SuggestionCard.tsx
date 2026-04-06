@@ -2,26 +2,30 @@ import React, { useState } from 'react';
 import type { SchedulingSuggestion } from '../../hooks/useScheduling';
 import ConfidenceBar, { labelForScore } from './ConfidenceBar';
 import ConflictBadge from './ConflictBadge';
-import { Check, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { Check, X, ChevronDown, ChevronUp, Sparkles, Mail } from 'lucide-react';
 
 interface Props {
   suggestion:   SchedulingSuggestion;
   onAccept:     (id: string) => void;
   onReject:     (id: string, feedback?: string) => void;
+  onInvite:     (id: string) => void;
   accepting?:   boolean;
   rejecting?:   boolean;
+  inviting?:    boolean;
 }
 
-export default function SuggestionCard({ suggestion: s, onAccept, onReject, accepting, rejecting }: Props) {
+export default function SuggestionCard({ suggestion: s, onAccept, onReject, onInvite, accepting, rejecting, inviting }: Props) {
   const [expanded,      setExpanded]      = useState(false);
   const [showFeedback,  setShowFeedback]  = useState(false);
   const [feedbackText,  setFeedbackText]  = useState('');
 
   const isPending    = s.status === 'pending';
+  const isInvited    = s.status === 'invited';
   const isAccepted   = s.status === 'accepted';
   const isRejected   = s.status === 'rejected';
   const hasConflict  = s.conflicts?.some((c) => c.type === 'double_booking');
-  const isBusy       = accepting || rejecting;
+  const isBusy       = accepting || rejecting || inviting;
+  const isActionable = isPending || isInvited;
 
   const label = labelForScore(s.confidence);
   const labelColor =
@@ -34,6 +38,7 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
       className={`rounded-xl border transition-all ${
         isAccepted ? 'border-success-300 dark:border-success-700 bg-success-50/40 dark:bg-success-900/10' :
         isRejected ? 'border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50 opacity-60' :
+        isInvited  ? 'border-primary-300 dark:border-primary-700 bg-primary-50/30 dark:bg-primary-900/10' :
         hasConflict? 'border-danger-200 dark:border-danger-800 bg-danger-50/20 dark:bg-danger-900/10' :
                      'border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:border-primary-200 dark:hover:border-primary-700 hover:shadow-sm'
       }`}
@@ -57,6 +62,11 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
               {isAccepted && (
                 <span className="text-[10px] font-semibold text-success-700 dark:text-success-400 bg-success-100 dark:bg-success-900/30 px-1.5 py-0.5 rounded-full">
                   ✓ Assigned
+                </span>
+              )}
+              {isInvited && (
+                <span className="text-[10px] font-semibold text-primary-700 dark:text-primary-400 bg-primary-100 dark:bg-primary-900/30 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+                  <Mail className="h-2.5 w-2.5" /> Invited
                 </span>
               )}
               {hasConflict && (
@@ -84,12 +94,12 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
           </div>
 
           {/* Actions */}
-          {isPending && (
-            <div className="flex items-center gap-1.5 shrink-0 ml-2">
+          {isActionable && (
+            <div className="flex flex-col gap-1.5 shrink-0 ml-2">
               <button
                 onClick={() => onAccept(s.id)}
                 disabled={isBusy}
-                title="Accept suggestion"
+                title="Assign volunteer directly"
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-success-600 hover:bg-success-700 text-white rounded-lg disabled:opacity-50 transition"
               >
                 {accepting ? (
@@ -102,6 +112,24 @@ export default function SuggestionCard({ suggestion: s, onAccept, onReject, acce
                 )}
                 Assign
               </button>
+              {isPending && (
+                <button
+                  onClick={() => onInvite(s.id)}
+                  disabled={isBusy}
+                  title="Send invitation email to volunteer"
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20 rounded-lg hover:bg-primary-100 dark:hover:bg-primary-900/40 transition disabled:opacity-50"
+                >
+                  {inviting ? (
+                    <svg className="animate-spin h-3.5 w-3.5" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                    </svg>
+                  ) : (
+                    <Mail className="h-3.5 w-3.5" />
+                  )}
+                  Invite
+                </button>
+              )}
               <button
                 onClick={() => setShowFeedback((v) => !v)}
                 disabled={isBusy}

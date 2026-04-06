@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type SuggestionStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
+export type SuggestionStatus = 'pending' | 'invited' | 'accepted' | 'rejected' | 'expired';
 
 export interface ScoreBreakdown {
   skill:         number;
@@ -221,6 +221,22 @@ export function useRejectSuggestion(eventId: string) {
   return {
     ...m,
     mutate: useCallback((arg: { id: string; feedback?: string }, opts?: MutationCallOpts<void>) => {
+      m.mutate(arg, {
+        ...opts,
+        onSuccess: (d) => { invalidate(`suggestions:${eventId}`); opts?.onSuccess?.(d); },
+      });
+    }, [m.mutate, eventId]),
+  };
+}
+
+export function useInviteSuggestion(eventId: string) {
+  const m = useMutationFn(
+    ({ id }: { id: string }) =>
+      api.post<void>(`/scheduling/suggestions/${id}/invite`, {}),
+  );
+  return {
+    ...m,
+    mutate: useCallback((arg: { id: string }, opts?: MutationCallOpts<void>) => {
       m.mutate(arg, {
         ...opts,
         onSuccess: (d) => { invalidate(`suggestions:${eventId}`); opts?.onSuccess?.(d); },

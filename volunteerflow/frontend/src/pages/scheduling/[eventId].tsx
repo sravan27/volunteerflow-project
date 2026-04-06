@@ -19,6 +19,7 @@ import {
   useGenerateSuggestions,
   useAcceptSuggestion,
   useRejectSuggestion,
+  useInviteSuggestion,
   useManualAssign,
   useUnassign,
   type SchedulingSuggestion,
@@ -125,6 +126,7 @@ export default function EventSchedulingPage() {
   const [maxPerShift,    setMaxPerShift]   = useState(5);
   const [acceptingId,    setAcceptingId]   = useState<string | null>(null);
   const [rejectingId,    setRejectingId]   = useState<string | null>(null);
+  const [invitingId,     setInvitingId]    = useState<string | null>(null);
 
   useEffect(() => {
     if (!eventId) return;
@@ -139,6 +141,7 @@ export default function EventSchedulingPage() {
   const { mutateAsync: generateSuggestions, isPending: generating } = useGenerateSuggestions(eventId ?? '');
   const { mutate: acceptSuggestion }  = useAcceptSuggestion(eventId ?? '');
   const { mutate: rejectSuggestion }  = useRejectSuggestion(eventId ?? '');
+  const { mutate: inviteSuggestion }  = useInviteSuggestion(eventId ?? '');
   const { mutate: manualAssign }      = useManualAssign(eventId ?? '');
   const { mutate: unassign }          = useUnassign(eventId ?? '');
 
@@ -163,7 +166,7 @@ export default function EventSchedulingPage() {
   }, [assignments]);
 
   const currentShiftSuggestions = selectedShift
-    ? (suggestionsByShift[selectedShift] ?? []).filter((s) => s.status === 'pending')
+    ? (suggestionsByShift[selectedShift] ?? []).filter((s) => s.status === 'pending' || s.status === 'invited')
     : [];
 
   const acceptedByShift = selectedShift
@@ -200,6 +203,14 @@ export default function EventSchedulingPage() {
     rejectSuggestion({ id, feedback }, {
       onSuccess: () => { setRejectingId(null); },
       onError:   () => { setRejectingId(null); toast.error('Failed to reject'); },
+    });
+  }
+
+  function handleInvite(id: string) {
+    setInvitingId(id);
+    inviteSuggestion({ id }, {
+      onSuccess: () => { setInvitingId(null); toast.success('Invitation sent'); },
+      onError:   () => { setInvitingId(null); toast.error('Failed to send invitation'); },
     });
   }
 
@@ -497,8 +508,10 @@ export default function EventSchedulingPage() {
                           suggestion={s}
                           onAccept={handleAccept}
                           onReject={handleReject}
+                          onInvite={handleInvite}
                           accepting={acceptingId === s.id}
                           rejecting={rejectingId === s.id}
+                          inviting={invitingId === s.id}
                         />
                       ))}
 

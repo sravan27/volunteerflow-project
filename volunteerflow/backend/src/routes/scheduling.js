@@ -168,6 +168,68 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
     }
   });
 
+  // ── POST /api/scheduling/suggestions/:id/invite ──────────────────────────
+  // Invite (not assign) — emails the volunteer asking if they'd like to sign up
+  router.post('/suggestions/:id/invite', requireAuth, requirePlan('grow'), async (req, res) => {
+    try {
+      const { rows: [sug] } = await pool.query(
+        `SELECT s.*, v.email, v.first_name || ' ' || v.last_name AS vol_name,
+                e.title AS event_title,
+                sh_info.shift_date, sh_info.shift_start, sh_info.shift_name
+         FROM ai_schedule_suggestions s
+         JOIN volunteers v ON v.id = s.volunteer_id
+         JOIN events e     ON e.id = s.event_id
+         LEFT JOIN LATERAL (
+           SELECT sh->>'date'      AS shift_date,
+                  sh->>'startTime' AS shift_start,
+                  sh->>'name'      AS shift_name
+           FROM jsonb_array_elements(COALESCE(e.shifts,'[]'::jsonb)) sh
+           WHERE sh->>'id' = s.shift_id
+           LIMIT 1
+         ) sh_info ON true
+         WHERE s.id = $1 AND s.org_id = $2`,
+        [req.params.id, req.orgId],
+      );
+
+      if (!sug) return res.status(404).json({ success: false, error: 'Suggestion not found' });
+      if (sug.status === 'accepted') return res.status(400).json({ success: false, error: 'Volunteer already assigned' });
+
+      // Mark as invited
+      await pool.query(
+        `UPDATE ai_schedule_suggestions SET status='invited', acted_on_at=NOW(), acted_on_by=$1 WHERE id=$2 AND org_id=$3`,
+        [req.user.id, req.params.id, req.orgId],
+      );
+
+      // Send invitation email
+      if (sug.email) {
+        const { rows: [settings] } = await pool.query(
+          `SELECT * FROM org_settings WHERE org_id = $1`, [req.orgId],
+        );
+        const from = buildFrom(settings);
+        const subject = `You're invited to volunteer at ${sug.event_title}`;
+        const body = [
+          `Hi ${sug.vol_name},`,
+          '',
+          `You've been personally invited to volunteer at the following event:`,
+          `  Event:  ${sug.event_title}`,
+          sug.shift_name  ? `  Shift:  ${sug.shift_name}`  : '',
+          sug.shift_date  ? `  Date:   ${sug.shift_date}`  : '',
+          sug.shift_start ? `  Time:   ${sug.shift_start}` : '',
+          '',
+          'Please log in to your volunteer portal to confirm your spot.',
+          '',
+          "If you're unable to attend, no action is needed — we'll follow up shortly.",
+        ].filter(Boolean).join('\n');
+        await sendEmail(sug.email, subject, body, from).catch(() => {});
+      }
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error('[Scheduling] POST invite error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to send invitation' });
+    }
+  });
+
   // ── POST /api/scheduling/suggestions/:id/feedback ─────────────────────────
   router.post('/suggestions/:id/feedback', requireAuth, requirePlan('grow'), async (req, res) => {
     try {
