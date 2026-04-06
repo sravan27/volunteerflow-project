@@ -365,6 +365,9 @@ export function createMobileFetcher(baseUrl: string): Fetcher {
     delete: (path)       => req('DELETE', path),
   };
 }
+
+// Singleton used throughout the mobile app
+export const mobileFetcher = createMobileFetcher(process.env.EXPO_PUBLIC_API_URL!);
 ```
 
 ### 5.7 React Query hooks pattern

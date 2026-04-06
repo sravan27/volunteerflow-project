@@ -2094,6 +2094,9 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     // volunteers: account lockout for portal login
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS login_attempts         INTEGER NOT NULL DEFAULT 0`);
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS locked_until           TIMESTAMPTZ`);
+    // volunteers: password reset
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS password_reset_token   TEXT`);
+    await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS password_reset_expires TIMESTAMPTZ`);
     // users: email verification
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified              BOOLEAN NOT NULL DEFAULT false`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verification_token    TEXT`);

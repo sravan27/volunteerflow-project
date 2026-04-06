@@ -4684,6 +4684,68 @@ app.post('/api/portal/setup-password', writeLimiter, async (req, res) => {
   }
 });
 
+// POST /api/portal/forgot-password
+app.post('/api/portal/forgot-password', loginLimiter, async (req, res) => {
+  try {
+    const { email } = req.body || {};
+    if (!email) return res.status(400).json({ success: false, error: 'Email is required' });
+    const { rows } = await pool.query(
+      'SELECT id, first_name, last_name FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
+      [email.trim().toLowerCase()]
+    );
+    const vol = rows[0];
+    // Always return success to avoid email enumeration
+    if (vol) {
+      const resetToken   = crypto.randomBytes(32).toString('hex');
+      const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+      await pool.query(
+        'UPDATE volunteers SET password_reset_token = $1, password_reset_expires = $2 WHERE id = $3',
+        [resetToken, resetExpires, vol.id]
+      );
+      const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const resetUrl = `${frontendUrl}/portal-reset-password?token=${resetToken}`;
+      const fullName = `${vol.first_name} ${vol.last_name}`.trim();
+      sendEmail(
+        email.trim().toLowerCase(),
+        'Reset your volunteer portal password',
+        `Hi ${fullName},\n\nWe received a request to reset your volunteer portal password. Click the link below to set a new password:\n\n${resetUrl}\n\nThis link expires in 1 hour. If you did not request a password reset, you can ignore this email.\n\n— The VolunteerFlow Team`,
+        undefined
+      ).catch((err) => console.error('Portal password reset email error:', err.message));
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/portal/forgot-password error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to process request' });
+  }
+});
+
+// POST /api/portal/reset-password
+app.post('/api/portal/reset-password', writeLimiter, async (req, res) => {
+  try {
+    const { token, password } = req.body || {};
+    if (!token || !password) return res.status(400).json({ success: false, error: 'Token and password are required' });
+    if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+    const { rows } = await pool.query(
+      'SELECT id, password_reset_expires FROM volunteers WHERE password_reset_token = $1 LIMIT 1',
+      [token]
+    );
+    const vol = rows[0];
+    if (!vol) return res.status(400).json({ success: false, error: 'Invalid or expired reset link.' });
+    if (!vol.password_reset_expires || new Date(vol.password_reset_expires) < new Date()) {
+      return res.status(400).json({ success: false, error: 'This reset link has expired. Please request a new one.' });
+    }
+    const newHash = await bcrypt.hash(password, 12);
+    await pool.query(
+      'UPDATE volunteers SET password_hash = $1, password_reset_token = NULL, password_reset_expires = NULL, login_attempts = 0, locked_until = NULL WHERE id = $2',
+      [newHash, vol.id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/portal/reset-password error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to reset password' });
+  }
+});
+
 // Public — returns the platform-wide theme catalog from system_settings
 app.get('/api/portal/themes', async (req, res) => {
   try {

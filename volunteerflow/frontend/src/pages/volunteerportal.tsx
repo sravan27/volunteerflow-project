@@ -285,7 +285,7 @@ function applyPrimaryPalette(accentHex: string) {
 // ─── Login Page ───────────────────────────────────────────────────────────────
 
 function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: VolunteerProfile) => void; portalColors: PortalColors; portalName: string }) {
-  const [mode, setMode]         = useState<'login' | 'setup'>('login');
+  const [mode, setMode]         = useState<'login' | 'setup' | 'forgot'>('login');
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm]   = useState('');
@@ -294,6 +294,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
   const [loading, setLoading]   = useState(false);
   const [loginError, setLoginError] = useState('');
   const [setupDone, setSetupDone]   = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
 
   const submitLogin = async () => {
     const e: Record<string, string> = {};
@@ -348,6 +349,26 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
       setConfirm('');
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Failed to set password');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitForgot = async () => {
+    const e: Record<string, string> = {};
+    if (!email) e.email = 'Email is required';
+    else if (!/\S+@\S+\.\S+/.test(email)) e.email = 'Enter a valid email';
+    setErrors(e);
+    if (Object.keys(e).length) return;
+
+    setLoading(true);
+    setLoginError('');
+    try {
+      await portalFetch('POST', '/portal/forgot-password', { email: email.trim().toLowerCase() });
+      setForgotSent(true);
+    } catch {
+      // Always show success to avoid enumeration
+      setForgotSent(true);
     } finally {
       setLoading(false);
     }
@@ -430,6 +451,56 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
     );
   }
 
+  if (mode === 'forgot') {
+    return (
+      <div className="min-h-screen flex bg-neutral-50 dark:bg-neutral-950">
+        {leftPanel}
+        <div className="flex-1 flex items-center justify-center p-8">
+          <div className="w-full max-w-[420px]">
+            <div className="mb-10">
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-8 w-auto" />
+            </div>
+            {forgotSent ? (
+              <>
+                <div className="w-14 h-14 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mb-5">
+                  <svg className="w-7 h-7 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                </div>
+                <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Check your inbox</h2>
+                <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">
+                  If an account exists for <strong>{email}</strong>, we've sent a password reset link. Check your email and follow the instructions.
+                </p>
+                <p className="text-xs text-neutral-400 dark:text-neutral-500 mb-6">Didn't receive it? Check your spam folder or try again.</p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Reset your password</h2>
+                <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">Enter your email address and we'll send you a link to reset your password.</p>
+                {loginError && (
+                  <div className="mb-4 p-3 rounded-lg bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 text-danger-700 dark:text-danger-300 text-sm">{loginError}</div>
+                )}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Email Address</label>
+                  <input type="email" placeholder="you@example.com" value={email}
+                    onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && submitForgot()}
+                    className={`${inputCls}${errors.email ? ' !border-danger-500 !ring-danger-500/30' : ''}`} />
+                  {errors.email && <p className="mt-1 text-xs text-danger-500 dark:text-danger-400">{errors.email}</p>}
+                </div>
+                <button type="button" onClick={submitForgot} disabled={loading}
+                  className="w-full py-2.5 px-4 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors mb-3">
+                  {loading ? 'Sending…' : 'Send reset link'}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => { setMode('login'); setLoginError(''); setErrors({}); setForgotSent(false); }}
+              className="w-full text-sm text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-300 text-center">
+              Back to sign in
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-neutral-50 dark:bg-neutral-950">
       {leftPanel}
@@ -464,7 +535,13 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
           </div>
 
           <div className="mb-6">
-            <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Password</label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Password</label>
+              <button type="button" onClick={() => { setMode('forgot'); setLoginError(''); setErrors({}); }}
+                className="text-xs text-primary-600 dark:text-primary-400 font-medium hover:underline">
+                Forgot password?
+              </button>
+            </div>
             <div className="relative">
               <input type={showPw ? 'text' : 'password'} placeholder="Enter your password" value={password}
                 onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && submitLogin()}
