@@ -9449,7 +9449,7 @@ app.post('/api/portal/swap-requests/:id/accept', requireAuth, writeLimiter, asyn
   }
 });
 
-// DELETE /api/portal/swap-requests/:id — volunteer cancels their own open request
+// DELETE /api/portal/swap-requests/:id — volunteer cancels their own open request!
 app.delete('/api/portal/swap-requests/:id', requireAuth, async (req, res) => {
   try {
     const { rows: volRows } = await pool.query(
