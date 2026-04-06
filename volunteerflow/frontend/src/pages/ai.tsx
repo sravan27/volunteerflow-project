@@ -861,10 +861,10 @@ function SchedulingSection() {
                 ? <Sparkles className="w-5 h-5 text-primary-600 dark:text-primary-400"/>
                 : <CalendarDays className="w-5 h-5 text-warning-600 dark:text-warning-400"/>;
               return (
-                <Card
+                <div
                   key={event.eventId}
-                  className="p-4 flex items-center gap-4 cursor-pointer hover:border-primary-300 dark:hover:border-primary-600 transition-all group"
                   onClick={()=>router.push(`/scheduling/${event.eventId}`)}
+                  className="p-4 flex items-center gap-4 cursor-pointer bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-primary-300 dark:hover:border-primary-600 shadow-sm transition-all group"
                 >
                   {/* Icon box — matches messages history row style */}
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
