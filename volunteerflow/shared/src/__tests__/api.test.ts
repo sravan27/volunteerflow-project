@@ -3,6 +3,7 @@ import { createVolunteersApi } from '../api/volunteers';
 import { createDashboardApi } from '../api/dashboard';
 import { createEventsApi } from '../api/events';
 import { createHoursApi } from '../api/hours';
+import { createSchedulingApi } from '../api/scheduling';
 import type { Fetcher } from '../types/fetcher';
 
 function mockFetcher(): jest.Mocked<Fetcher> {
@@ -117,5 +118,35 @@ describe('createHoursApi', () => {
     f.put.mockResolvedValue({});
     await createHoursApi(f).reject('789');
     expect(f.put).toHaveBeenCalledWith('/hours/789/reject', {});
+  });
+});
+
+describe('createSchedulingApi', () => {
+  it('getShiftAssignments calls GET /events/:eventId/shifts/:shiftId/assignments', async () => {
+    const f = mockFetcher();
+    f.get.mockResolvedValue([]);
+    await createSchedulingApi(f).getShiftAssignments('e1', 's1');
+    expect(f.get).toHaveBeenCalledWith('/events/e1/shifts/s1/assignments');
+  });
+
+  it('assign calls POST with volunteerId body', async () => {
+    const f = mockFetcher();
+    f.post.mockResolvedValue({});
+    await createSchedulingApi(f).assign('e1', 's1', 'v1');
+    expect(f.post).toHaveBeenCalledWith('/events/e1/shifts/s1/assignments', { volunteerId: 'v1' });
+  });
+
+  it('portalSignup calls POST /portal/shifts/:shiftId/signup', async () => {
+    const f = mockFetcher();
+    f.post.mockResolvedValue(undefined);
+    await createSchedulingApi(f).portalSignup('s1');
+    expect(f.post).toHaveBeenCalledWith('/portal/shifts/s1/signup', {});
+  });
+
+  it('portalWithdraw calls DELETE /portal/shifts/:shiftId/signup', async () => {
+    const f = mockFetcher();
+    f.delete.mockResolvedValue(undefined);
+    await createSchedulingApi(f).portalWithdraw('s1');
+    expect(f.delete).toHaveBeenCalledWith('/portal/shifts/s1/signup');
   });
 });
