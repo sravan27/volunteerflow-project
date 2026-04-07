@@ -352,6 +352,16 @@ describe('POST /api/onboarding/testimonial', () => {
     expect(res.status).toBe(400);
   });
 
+  it('rejects missing message', async () => {
+    if (!app) return;
+    const token = mintUserToken(orgId);
+    const res = await request(app)
+      .post('/api/onboarding/testimonial')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ rating: 4 });
+    expect(res.status).toBe(400);
+  });
+
   it('creates testimonial and marks feedback_request completed', async () => {
     if (!app) return;
     const token = mintUserToken(orgId);
@@ -373,5 +383,10 @@ describe('POST /api/onboarding/testimonial', () => {
       `SELECT status FROM feedback_requests WHERE org_id = $1`, [orgId],
     );
     expect(frRows[0]?.status).toBe('completed');
+
+    const { rows: userRows } = await pool.query(
+      `SELECT onboarding_status FROM users WHERE id = $1`, [orgId],
+    );
+    expect(userRows[0]?.onboarding_status).toBe('testimonial_submitted');
   });
 });

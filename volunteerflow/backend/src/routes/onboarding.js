@@ -150,7 +150,8 @@ module.exports = function createOnboardingRouter({ pool, requireAuth }) {
     if (!orgId) return res.status(400).json({ success: false, error: 'Missing org context' });
 
     const { rating, message } = req.body;
-    if (!rating || rating < 1 || rating > 5) {
+    const ratingInt = parseInt(rating, 10);
+    if (!Number.isInteger(ratingInt) || ratingInt < 1 || ratingInt > 5) {
       return res.status(400).json({ success: false, error: 'rating must be 1–5' });
     }
     if (!message || typeof message !== 'string' || !message.trim()) {
@@ -166,7 +167,7 @@ module.exports = function createOnboardingRouter({ pool, requireAuth }) {
       await pool.query(
         `INSERT INTO testimonials (org_id, org_name, rating, message)
          VALUES ($1, $2, $3, $4)`,
-        [orgId, orgName, parseInt(rating, 10), message.trim()],
+        [orgId, orgName, ratingInt, message.trim()],
       );
 
       await pool.query(
