@@ -13,5 +13,7 @@ module.exports = function createStaffRouter(pool) {
   router.use('/help', require('./help')(pool));
   router.use('/settings', require('./settings')(pool));
   router.use('/tickets',  require('./tickets')(pool));
+  router.use('/onboarding', require('./onboarding')(pool));
+  router.use('/email-templates', require('./templates')(pool));
   return router;
 };
