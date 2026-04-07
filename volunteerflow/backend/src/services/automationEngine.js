@@ -137,8 +137,8 @@ async function hydrateContext(pool, orgId, triggerData) {
   ctx.org = orgRows[0] || {};
 
   // Org admin user row (for org-level triggers)
-  if (triggerData.orgAdminId || orgId) {
-    const adminId = triggerData.orgAdminId || orgId;
+  if (triggerData.orgAdminId) {
+    const adminId = triggerData.orgAdminId;
     const { rows: adminRows } = await pool.query(
       `SELECT id, full_name, email, org_name, created_at FROM users WHERE id = $1 LIMIT 1`,
       [adminId],
