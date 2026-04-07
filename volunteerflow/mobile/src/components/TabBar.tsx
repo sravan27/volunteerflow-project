@@ -4,6 +4,7 @@ import { View, ScrollView, TouchableOpacity, Text, StyleSheet } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { colors, spacing, fontSize } from '@vf/shared/design/tokens';
+import { useBrandColors } from '@/context/BrandingContext';
 
 interface TabItemProps {
   route: { key: string; name: string };
@@ -14,6 +15,7 @@ interface TabItemProps {
 }
 
 function TabItem({ route, index, state, descriptors, navigation }: TabItemProps) {
+  const brand = useBrandColors();
   const { options } = descriptors[route.key];
   const label = typeof options.tabBarLabel === 'string'
     ? options.tabBarLabel
@@ -21,6 +23,8 @@ function TabItem({ route, index, state, descriptors, navigation }: TabItemProps)
   const isFocused = state.index === index;
   const Icon = options.tabBarIcon;
   const badgeCount = (options as { tabBarBadgeCount?: number }).tabBarBadgeCount ?? 0;
+  const activeColor = brand.accent;
+  const inactiveColor = colors.neutral[400];
 
   const onPress = useCallback(() => {
     const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -35,14 +39,14 @@ function TabItem({ route, index, state, descriptors, navigation }: TabItemProps)
       accessibilityState={isFocused ? { selected: true } : {}}
     >
       <View style={styles.iconWrap}>
-        {Icon?.({ color: isFocused ? colors.primary[600] : colors.neutral[400], size: 22, focused: isFocused })}
+        {Icon?.({ color: isFocused ? activeColor : inactiveColor, size: 22, focused: isFocused })}
         {badgeCount > 0 && (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{badgeCount > 9 ? '9+' : badgeCount}</Text>
           </View>
         )}
       </View>
-      <Text style={[styles.label, { color: isFocused ? colors.primary[600] : colors.neutral[400] }]}>
+      <Text style={[styles.label, { color: isFocused ? activeColor : inactiveColor }]}>
         {label}
       </Text>
     </TouchableOpacity>

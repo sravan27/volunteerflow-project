@@ -12,6 +12,7 @@ import { useWaivers } from '@/hooks/useWaivers';
 import { useAuthStore } from '@/store/auth';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
 import { formatName } from '@vf/shared/utils/format';
+import { useBrandColors } from '@/context/BrandingContext';
 
 function isUpcoming(dateStr: string | null): boolean {
   if (!dateStr) return true;
@@ -28,6 +29,7 @@ const PERIOD_LABELS: Record<string, string> = {
 };
 
 export default function HomeScreen() {
+  const brand = useBrandColors();
   const user = useAuthStore((s) => s.user);
   const { data: signups, refetch: refetchSignups, isRefetching: r1 } = useMySignups();
   const { data: announcements, refetch: refetchAnn, isRefetching: r2 } = useAnnouncements();
@@ -71,9 +73,9 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
     >
       {/* Greeting hero */}
-      <View style={styles.hero}>
-        <Text style={styles.heroGreeting}>{greeting}, {firstName}</Text>
-        <Text style={styles.heroSub}>{upcomingCount} upcoming shift{upcomingCount !== 1 ? 's' : ''}</Text>
+      <View style={[styles.hero, { backgroundColor: brand.header }]}>
+        <Text style={[styles.heroGreeting, { color: brand.headerText }]}>{greeting}, {firstName}</Text>
+        <Text style={[styles.heroSub, { color: brand.headerText + 'cc' }]}>{upcomingCount} upcoming shift{upcomingCount !== 1 ? 's' : ''}</Text>
       </View>
 
       {/* Action cards for pending items */}
@@ -92,11 +94,11 @@ export default function HomeScreen() {
           )}
           {pendingTraining > 0 && (
             <TouchableOpacity
-              style={[styles.actionCard, { backgroundColor: colors.primary[50] }]}
+              style={[styles.actionCard, { backgroundColor: brand.primary['50'] }]}
               onPress={() => router.push('/(volunteer)/training')}
             >
-              <Text style={[styles.actionCount, { color: colors.primary[700] }]}>{pendingTraining}</Text>
-              <Text style={[styles.actionLabel, { color: colors.primary[600] }]}>
+              <Text style={[styles.actionCount, { color: brand.primary['700'] }]}>{pendingTraining}</Text>
+              <Text style={[styles.actionLabel, { color: brand.primary['600'] }]}>
                 Course{pendingTraining !== 1 ? 's' : ''} to complete
               </Text>
             </TouchableOpacity>
@@ -141,7 +143,7 @@ export default function HomeScreen() {
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <View style={styles.row}>
-                <Target size={16} color={colors.primary[600]} />
+                <Target size={16} color={brand.primary['600']} />
                 <Text style={styles.goalLabel}>My goal</Text>
               </View>
               <TouchableOpacity
@@ -150,7 +152,7 @@ export default function HomeScreen() {
                   setGoalInput(goals.personalGoal !== null ? String(goals.personalGoal) : '');
                 }}
               >
-                <Text style={styles.editLink}>{editingGoal ? 'Cancel' : 'Edit'}</Text>
+                <Text style={[styles.editLink, { color: brand.primary['600'] }]}>{editingGoal ? 'Cancel' : 'Edit'}</Text>
               </TouchableOpacity>
             </View>
 
@@ -165,7 +167,7 @@ export default function HomeScreen() {
                   placeholderTextColor={colors.neutral[400]}
                 />
                 <TouchableOpacity
-                  style={[styles.saveBtn, setPersonalGoal.isPending && styles.btnDisabled]}
+                  style={[styles.saveBtn, { backgroundColor: brand.primary['600'] }, setPersonalGoal.isPending && styles.btnDisabled]}
                   onPress={handleSaveGoal}
                   disabled={setPersonalGoal.isPending}
                 >
@@ -173,7 +175,7 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               </View>
             ) : (
-              <Text style={styles.goalValue}>
+              <Text style={[styles.goalValue, { color: brand.primary['600'] }]}>
                 {goals.myHours}h {goals.personalGoal ? `/ ${goals.personalGoal}h` : 'logged'}
               </Text>
             )}
@@ -183,7 +185,7 @@ export default function HomeScreen() {
                 <View
                   style={[
                     styles.progressFill,
-                    { width: `${Math.min(100, Math.round((goals.myHours / goals.personalGoal!) * 100))}%` },
+                    { width: `${Math.min(100, Math.round((goals.myHours / goals.personalGoal!) * 100))}%`, backgroundColor: brand.primary['500'] },
                   ]}
                 />
               </View>
@@ -221,14 +223,14 @@ export default function HomeScreen() {
             <Text style={styles.sectionTitle}>Leaderboard</Text>
           </View>
           {leaderboard.entries.map(entry => (
-            <View key={entry.id} style={[styles.lbRow, entry.isYou && styles.lbRowYou]}>
+            <View key={entry.id} style={[styles.lbRow, entry.isYou && { backgroundColor: brand.primary['50'] }]}>
               <Text style={styles.lbRank}>#{entry.rank}</Text>
-              <View style={styles.lbAvatar}>
-                <Text style={styles.lbAvatarText}>
+              <View style={[styles.lbAvatar, { backgroundColor: brand.primary['100'] }]}>
+                <Text style={[styles.lbAvatarText, { color: brand.primary['700'] }]}>
                   {(entry.name ?? '').split(' ').filter(Boolean).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || '?'}
                 </Text>
               </View>
-              <Text style={[styles.lbName, entry.isYou && styles.lbNameYou]} numberOfLines={1}>
+              <Text style={[styles.lbName, entry.isYou && { fontWeight: fontWeight.semibold, color: brand.primary['700'] }]} numberOfLines={1}>
                 {entry.isYou ? 'You' : entry.name}
               </Text>
               <Text style={styles.lbHours}>{entry.hours}h</Text>

@@ -5,6 +5,7 @@ import { CheckCircle, FileText } from 'lucide-react-native';
 import { useWaivers, useSignWaiver } from '@/hooks/useWaivers';
 import { SignaturePad } from '@/components/SignaturePad';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
+import { useBrandColors } from '@/context/BrandingContext';
 import type { PortalWaiver } from '@/hooks/useWaivers';
 
 interface WaiverRowProps {
@@ -29,6 +30,7 @@ const WaiverRow = React.memo(function WaiverRow({ item, onPress }: WaiverRowProp
 });
 
 export default function WaiversScreen() {
+  const brand = useBrandColors();
   const { data: waivers, isLoading, refetch, isRefetching } = useWaivers();
   const signWaiver = useSignWaiver();
 
@@ -69,7 +71,7 @@ export default function WaiversScreen() {
   return (
     <View style={styles.container}>
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.primary[600]} />
+        <ActivityIndicator style={{ marginTop: spacing.xl }} color={brand.primary['600']} />
       ) : (
         <FlatList
           data={sorted}
@@ -89,7 +91,7 @@ export default function WaiversScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{selected.name}</Text>
               <TouchableOpacity onPress={() => setSelected(null)}>
-                <Text style={styles.closeLink}>Close</Text>
+                <Text style={[styles.closeLink, { color: brand.primary['600'] }]}>Close</Text>
               </TouchableOpacity>
             </View>
             <ScrollView style={styles.waiverContent} contentContainerStyle={{ padding: spacing.md }}>
@@ -98,7 +100,7 @@ export default function WaiversScreen() {
             {!selected.signed && (
               <View style={styles.signingSection}>
                 {selected.requireSignature && <SignaturePad onChange={setSignatureData} />}
-                <TouchableOpacity style={[styles.signBtn, signWaiver.isPending && styles.btnDisabled]} onPress={handleSign} disabled={signWaiver.isPending}>
+                <TouchableOpacity style={[styles.signBtn, { backgroundColor: brand.primary['600'] }, signWaiver.isPending && styles.btnDisabled]} onPress={handleSign} disabled={signWaiver.isPending}>
                   <Text style={styles.signBtnText}>{signWaiver.isPending ? 'Signing\u2026' : 'I Agree & Sign'}</Text>
                 </TouchableOpacity>
               </View>

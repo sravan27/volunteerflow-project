@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/auth';
 import { useProfile, useUpdateProfile } from '@/hooks/useProfile';
 import { useBadges } from '@/hooks/useBadges';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
+import { useBrandColors } from '@/context/BrandingContext';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TIMES = ['Morning', 'Afternoon', 'Evening'];
@@ -20,10 +21,11 @@ const ChipButton = React.memo(function ChipButton({
   active: boolean;
   onToggle: (label: string) => void;
 }) {
+  const brand = useBrandColors();
   const handlePress = useCallback(() => onToggle(label), [label, onToggle]);
   return (
     <TouchableOpacity
-      style={[styles.chip, active && styles.chipActive]}
+      style={[styles.chip, active && { backgroundColor: brand.primary['600'], borderColor: brand.primary['600'] }]}
       onPress={handlePress}
     >
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
@@ -36,6 +38,7 @@ function getInitials(firstName: string, lastName: string) {
 }
 
 export default function ProfileScreen() {
+  const brand = useBrandColors();
   const { clearAuth } = useAuthStore();
   const { data: profile, isLoading } = useProfile();
   const { data: badges } = useBadges();
@@ -106,14 +109,14 @@ export default function ProfileScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Avatar + header */}
       <View style={styles.header}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{getInitials(profile.firstName, profile.lastName)}</Text>
+        <View style={[styles.avatar, { backgroundColor: brand.primary['100'] }]}>
+          <Text style={[styles.avatarText, { color: brand.primary['700'] }]}>{getInitials(profile.firstName, profile.lastName)}</Text>
         </View>
         <Text style={styles.name}>{profile.firstName} {profile.lastName}</Text>
         <Text style={styles.role}>{profile.status}</Text>
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{profile.hoursContributed}</Text>
+            <Text style={[styles.statValue, { color: brand.primary['600'] }]}>{profile.hoursContributed}</Text>
             <Text style={styles.statLabel}>Hours</Text>
           </View>
           <View style={styles.statDivider} />
@@ -217,7 +220,7 @@ export default function ProfileScreen() {
 
       {/* Save button — only shown when dirty */}
       {dirty && (
-        <TouchableOpacity style={[styles.saveBtn, updateProfile.isPending && styles.btnDisabled]} onPress={handleSave} disabled={updateProfile.isPending}>
+        <TouchableOpacity style={[styles.saveBtn, { backgroundColor: brand.primary['600'] }, updateProfile.isPending && styles.btnDisabled]} onPress={handleSave} disabled={updateProfile.isPending}>
           <Text style={styles.saveBtnText}>{updateProfile.isPending ? 'Saving…' : 'Save Changes'}</Text>
         </TouchableOpacity>
       )}

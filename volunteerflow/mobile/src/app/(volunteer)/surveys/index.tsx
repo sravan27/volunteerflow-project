@@ -1,4 +1,4 @@
-// src/app/(volunteer)/surveys.tsx
+// src/app/(volunteer)/surveys/index.tsx
 import React, { useCallback } from 'react';
 import { View, FlatList, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';

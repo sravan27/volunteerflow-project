@@ -5,7 +5,8 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { TabBar } from '@/components/TabBar';
 import { useWaivers } from '@/hooks/useWaivers';
 import { useSurveys } from '@/hooks/useSurveys';
-import { colors } from '@vf/shared/design/tokens';
+import { useBranding } from '@/hooks/useBranding';
+import { BrandingProvider } from '@/context/BrandingContext';
 
 const renderTabBar = (props: BottomTabBarProps) => <TabBar {...props} />;
 
@@ -19,13 +20,16 @@ function usePendingCounts() {
 
 export default function VolunteerLayout() {
   const { pendingWaivers, pendingSurveys } = usePendingCounts();
+  const { data: branding } = useBranding();
+  const theme = branding?.themeColors;
 
   return (
+    <BrandingProvider colors={theme}>
     <Tabs
       tabBar={renderTabBar}
       screenOptions={{
-        headerStyle: { backgroundColor: '#fff' },
-        headerTintColor: colors.neutral[900],
+        headerStyle: { backgroundColor: theme?.header ?? '#2563eb' },
+        headerTintColor: theme?.headerText ?? '#ffffff',
         headerShadowVisible: false,
       }}
     >
@@ -40,5 +44,6 @@ export default function VolunteerLayout() {
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color, size }) => <User size={size} color={color} /> }} />
       <Tabs.Screen name="shifts" options={{ href: null }} />
     </Tabs>
+    </BrandingProvider>
   );
 }

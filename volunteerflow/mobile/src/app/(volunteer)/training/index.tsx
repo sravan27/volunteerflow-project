@@ -1,13 +1,14 @@
-// src/app/(volunteer)/training.tsx
-// NOTE: expo-router uses training.tsx as the tab entry; sub-screens go in training/[id].tsx
+// src/app/(volunteer)/training/index.tsx
 import React, { useCallback } from 'react';
 import { View, FlatList, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useTraining } from '@/hooks/useTraining';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
+import { useBrandColors } from '@/context/BrandingContext';
 import type { PortalCourse } from '@/hooks/useTraining';
 
 const CourseCard = React.memo(function CourseCard({ course, onPress }: { course: PortalCourse; onPress: () => void }) {
+  const brand = useBrandColors();
   const total = course.sections.length;
   const done = course.completedSections.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -34,7 +35,7 @@ const CourseCard = React.memo(function CourseCard({ course, onPress }: { course:
         {total > 0 && (
           <>
             <View style={styles.progressBar}>
-              <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: course.completed ? colors.success[500] : colors.primary[500] }]} />
+              <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: course.completed ? colors.success[500] : brand.primary['500'] }]} />
             </View>
             <Text style={styles.progressLabel}>
               {course.completed ? 'Completed' : done === 0 ? `${total} section${total !== 1 ? 's' : ''}` : `${done} / ${total} sections`}
@@ -47,13 +48,14 @@ const CourseCard = React.memo(function CourseCard({ course, onPress }: { course:
 });
 
 export default function TrainingScreen() {
+  const brand = useBrandColors();
   const { data: courses, isLoading, refetch, isRefetching } = useTraining();
 
   const renderItem = useCallback(({ item }: { item: PortalCourse }) => (
     <CourseCard course={item} onPress={() => router.push({ pathname: '/(volunteer)/training/[id]', params: { id: item.id } })} />
   ), []);
 
-  if (isLoading) return <ActivityIndicator style={{ flex: 1 }} color={colors.primary[600]} />;
+  if (isLoading) return <ActivityIndicator style={{ flex: 1 }} color={brand.primary['600']} />;
 
   return (
     <FlatList

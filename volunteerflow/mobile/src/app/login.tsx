@@ -37,18 +37,9 @@ export default function LoginScreen() {
     setError(null);
 
     try {
-      let result;
-      try {
-        // Attempt admin/staff login first
-        result = await authApi.login(email, password);
-      } catch {
-        // Fall back to volunteer portal login
-        result = await authApi.portalLogin(email, password);
-      }
+      const result = await authApi.portalLogin(email, password);
       await setAuth(result.token, result.user);
-      router.replace(
-        result.user.role === 'volunteer' ? '/(volunteer)/dashboard' : '/(admin)/dashboard',
-      );
+      router.replace('/(volunteer)/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid email or password.');
     } finally {

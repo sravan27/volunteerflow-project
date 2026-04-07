@@ -14,7 +14,7 @@ export default function IndexScreen() {
     } else {
       router.replace('/(volunteer)/dashboard');
     }
-  }, [hydrated, token, role]);
+  }, [hydrated, token]);
 
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.neutral[50] }}>

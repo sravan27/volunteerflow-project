@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Calendar, MapPin, Clock, X } from 'lucide-react-native';
 import { useMySignups, useCancelSignup, useRequestSwap } from '@/hooks/useMySignups';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
+import { useBrandColors } from '@/context/BrandingContext';
 import type { PortalSignup } from '@/hooks/useMySignups';
 
 function isUpcoming(dateStr: string | null): boolean {
@@ -21,6 +22,7 @@ function formatDate(dateStr: string | null): string {
 }
 
 const SignupCard = React.memo(function SignupCard({ signup, onCancel, onSwap }: { signup: PortalSignup; onCancel: () => void; onSwap: () => void }) {
+  const brand = useBrandColors();
   const upcoming = isUpcoming(signup.start_date);
   const statusColor = signup.status === 'WAITLISTED' ? colors.warning[600] : colors.success[600];
   const statusBg = signup.status === 'WAITLISTED' ? colors.warning[50] : colors.success[50];
@@ -52,9 +54,9 @@ const SignupCard = React.memo(function SignupCard({ signup, onCancel, onSwap }: 
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           {signup.shift_id && (
-            <TouchableOpacity style={styles.swapBtn} onPress={onSwap}>
-              <Clock size={14} color={colors.primary[600]} />
-              <Text style={styles.swapText}>Request Swap</Text>
+            <TouchableOpacity style={[styles.swapBtn, { backgroundColor: brand.primary['50'] }]} onPress={onSwap}>
+              <Clock size={14} color={brand.primary['600']} />
+              <Text style={[styles.swapText, { color: brand.primary['600'] }]}>Request Swap</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -64,6 +66,7 @@ const SignupCard = React.memo(function SignupCard({ signup, onCancel, onSwap }: 
 });
 
 export default function MyEventsScreen() {
+  const brand = useBrandColors();
   const { data: signups, isLoading, refetch, isRefetching } = useMySignups();
   const cancelSignup = useCancelSignup();
   const requestSwap = useRequestSwap();
@@ -115,8 +118,8 @@ export default function MyEventsScreen() {
       {/* Sub-tab toggle */}
       <View style={styles.subTabRow}>
         {(['upcoming', 'past'] as const).map(t => (
-          <TouchableOpacity key={t} style={[styles.subTab, subTab === t && styles.subTabActive]} onPress={() => setSubTab(t)}>
-            <Text style={[styles.subTabText, subTab === t && styles.subTabTextActive]}>
+          <TouchableOpacity key={t} style={[styles.subTab, subTab === t && { borderBottomWidth: 2, borderBottomColor: brand.primary['600'] }]} onPress={() => setSubTab(t)}>
+            <Text style={[styles.subTabText, subTab === t && { color: brand.primary['600'], fontWeight: fontWeight.semibold }]}>
               {t === 'upcoming' ? `Upcoming (${upcoming.length})` : `Past (${past.length})`}
             </Text>
           </TouchableOpacity>
@@ -124,7 +127,7 @@ export default function MyEventsScreen() {
       </View>
 
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.primary[600]} />
+        <ActivityIndicator style={{ marginTop: spacing.xl }} color={brand.primary['600']} />
       ) : (
         <FlatList
           data={list}
@@ -159,7 +162,7 @@ export default function MyEventsScreen() {
             numberOfLines={3}
             placeholderTextColor={colors.neutral[400]}
           />
-          <TouchableOpacity style={[styles.submitBtn, requestSwap.isPending && styles.btnDisabled]} onPress={handleSwapSubmit} disabled={requestSwap.isPending}>
+          <TouchableOpacity style={[styles.submitBtn, { backgroundColor: brand.primary['600'] }, requestSwap.isPending && styles.btnDisabled]} onPress={handleSwapSubmit} disabled={requestSwap.isPending}>
             <Text style={styles.submitBtnText}>{requestSwap.isPending ? 'Posting…' : 'Post Request'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.closeBtn} onPress={() => setSwapTarget(null)}>
