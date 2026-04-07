@@ -1,6 +1,6 @@
 // src/app/(volunteer)/my-events.tsx
 import { View, FlatList, Text, StyleSheet, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator } from 'react-native';
-import { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Calendar, MapPin, Clock, X } from 'lucide-react-native';
 import { useMySignups, useCancelSignup, useRequestSwap } from '@/hooks/useMySignups';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
@@ -20,7 +20,7 @@ function formatDate(dateStr: string | null): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function SignupCard({ signup, onCancel, onSwap }: { signup: PortalSignup; onCancel: () => void; onSwap: () => void }) {
+const SignupCard = React.memo(function SignupCard({ signup, onCancel, onSwap }: { signup: PortalSignup; onCancel: () => void; onSwap: () => void }) {
   const upcoming = isUpcoming(signup.start_date);
   const statusColor = signup.status === 'WAITLISTED' ? colors.warning[600] : colors.success[600];
   const statusBg = signup.status === 'WAITLISTED' ? colors.warning[50] : colors.success[50];
@@ -61,7 +61,7 @@ function SignupCard({ signup, onCancel, onSwap }: { signup: PortalSignup; onCanc
       )}
     </View>
   );
-}
+});
 
 export default function MyEventsScreen() {
   const { data: signups, isLoading, refetch, isRefetching } = useMySignups();
@@ -73,18 +73,25 @@ export default function MyEventsScreen() {
   const [swapReason, setSwapReason] = useState('');
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2500);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const upcoming = (signups ?? []).filter(s => isUpcoming(s.start_date));
   const past = (signups ?? []).filter(s => !isUpcoming(s.start_date));
   const list = subTab === 'upcoming' ? upcoming : past;
 
-  const handleCancel = (signup: PortalSignup) => {
+  const handleCancel = useCallback((signup: PortalSignup) => {
     Alert.alert('Cancel signup?', `Remove yourself from "${signup.title}"?`, [
       { text: 'Keep', style: 'cancel' },
       {
         text: 'Cancel signup', style: 'destructive',
         onPress: async () => {
+          if (cancelSignup.isPending) return;
           try {
             await cancelSignup.mutateAsync({ eventId: signup.event_id, shiftId: signup.shift_id ?? undefined });
             showToast('Signup cancelled');
@@ -92,7 +99,7 @@ export default function MyEventsScreen() {
         },
       },
     ]);
-  };
+  }, [cancelSignup]);
 
   const handleSwapSubmit = async () => {
     if (!swapTarget?.shift_id) return;
