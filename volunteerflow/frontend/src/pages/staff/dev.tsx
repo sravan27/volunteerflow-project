@@ -115,8 +115,7 @@ export default function StaffDevConsolePage() {
     setLoading(true);
     setError('');
     try {
-      const res = await staffApi.get('/settings') as { data: Record<string, unknown> };
-      const data: Settings = res.data ?? {};
+      const data: Settings = ((await staffApi.get('/settings')) as Settings) ?? {};
       setSettings(data);
       // Sync textarea values from fresh data
       setSignupMsg(typeof data.signup_closed_message === 'string' ? data.signup_closed_message : '');
