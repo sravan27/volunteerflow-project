@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+// src/hooks/useWaivers.ts
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { mobileFetcher } from '@/lib/fetcher';
 
 export interface PortalWaiver {
@@ -18,5 +19,14 @@ export function useWaivers() {
   return useQuery({
     queryKey: ['portal-waivers'],
     queryFn: () => mobileFetcher.get<PortalWaiver[]>('/portal/waivers'),
+  });
+}
+
+export function useSignWaiver() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, signatureData }: { id: string; signatureData: string }) =>
+      mobileFetcher.post(`/portal/waivers/${id}/sign`, { signatureData }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portal-waivers'] }),
   });
 }
