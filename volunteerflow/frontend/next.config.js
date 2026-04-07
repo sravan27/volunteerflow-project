@@ -72,13 +72,10 @@ const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
   experimental: {
-    outputFileTracingRoot: path.join(__dirname),
-    outputFileTracingIncludes: {
-      // styled-jsx is hoisted to the workspace root by npm workspaces.
-      // The file tracer misses it (dynamic require inside Next.js runtime).
-      // Force-include it so the serverless bundle can find it at runtime.
-      '/**': ['../node_modules/styled-jsx/**'],
-    },
+    // Workspace root — npm workspaces hoists next, styled-jsx, etc. to
+    // volunteerflow/node_modules/. The tracer must be rooted there so it
+    // can follow those packages' own dependencies into the bundle.
+    outputFileTracingRoot: path.join(__dirname, '..'),
     outputFileTracingExcludes: {
       '*': [
         'node_modules/@swc/core-linux-x64-gnu/**',
