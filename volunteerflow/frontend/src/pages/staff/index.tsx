@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { StaffLayout } from '@/components/staff/StaffLayout';
 import { useStaffAuth } from '@/context/StaffAuthContext';
@@ -172,6 +172,7 @@ export default function StaffHomePage() {
   const [testimonialDays, setTestimonialDays] = useState(14);
   const [savingDays, setSavingDays] = useState(false);
   const [daysSaved, setDaysSaved] = useState(false);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setRecentOrgs(loadRecentOrgs());
@@ -193,12 +194,19 @@ export default function StaffHomePage() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
   async function saveTestimonialDays() {
     setSavingDays(true);
     try {
       await staffApi.patch('/onboarding/settings', { testimonialRequestDays: testimonialDays });
       setDaysSaved(true);
-      setTimeout(() => setDaysSaved(false), 3000);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setDaysSaved(false), 3000);
     } catch { /* non-critical */ } finally {
       setSavingDays(false);
     }
@@ -309,22 +317,24 @@ export default function StaffHomePage() {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-4">
                   Where orgs get stuck
                 </h3>
-                {Object.entries(analytics.dropOffByStep).map(([step, count]) => {
+                {(() => {
                   const max = Math.max(...Object.values(analytics.dropOffByStep), 1);
-                  const pct = Math.round((count / max) * 100);
-                  return (
-                    <div key={step} className="flex items-center gap-3 mb-2">
-                      <span className="text-xs text-gray-400 w-24 capitalize shrink-0">{step}</span>
-                      <div className="flex-1 h-2 bg-gray-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-amber-500 rounded-full transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
+                  return Object.entries(analytics.dropOffByStep).map(([step, count]) => {
+                    const pct = Math.round((count / max) * 100);
+                    return (
+                      <div key={step} className="flex items-center gap-3 mb-2">
+                        <span className="text-xs text-gray-400 w-24 capitalize shrink-0">{step}</span>
+                        <div className="flex-1 h-2 bg-gray-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs text-gray-400 w-6 text-right">{count}</span>
                       </div>
-                      <span className="text-xs text-gray-400 w-6 text-right">{count}</span>
-                    </div>
-                  );
-                })}
+                    );
+                  });
+                })()}
               </div>
             </>
           )}
