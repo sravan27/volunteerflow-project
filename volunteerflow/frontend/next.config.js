@@ -68,6 +68,7 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  transpilePackages: ['@vf/shared'],
   reactStrictMode: true,
   swcMinify: true,
   experimental: {

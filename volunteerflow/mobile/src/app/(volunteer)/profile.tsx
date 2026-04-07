@@ -1,0 +1,274 @@
+// src/app/(volunteer)/profile.tsx
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { LogOut } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { useAuthStore } from '@/store/auth';
+import { useProfile, useUpdateProfile } from '@/hooks/useProfile';
+import { useBadges } from '@/hooks/useBadges';
+import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const TIMES = ['Morning', 'Afternoon', 'Evening'];
+
+const ChipButton = React.memo(function ChipButton({
+  label,
+  active,
+  onToggle,
+}: {
+  label: string;
+  active: boolean;
+  onToggle: (label: string) => void;
+}) {
+  const handlePress = useCallback(() => onToggle(label), [label, onToggle]);
+  return (
+    <TouchableOpacity
+      style={[styles.chip, active && styles.chipActive]}
+      onPress={handlePress}
+    >
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+});
+
+function getInitials(firstName: string, lastName: string) {
+  return `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase();
+}
+
+export default function ProfileScreen() {
+  const { clearAuth } = useAuthStore();
+  const { data: profile, isLoading } = useProfile();
+  const { data: badges } = useBadges();
+  const updateProfile = useUpdateProfile();
+
+  const [phone, setPhone] = useState('');
+  const [ecName, setEcName] = useState('');
+  const [ecPhone, setEcPhone] = useState('');
+  const [ecRelationship, setEcRelationship] = useState('');
+  const [availDays, setAvailDays] = useState<string[]>([]);
+  const [availTimes, setAvailTimes] = useState<string[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setPhone(profile.phone ?? '');
+    setEcName(profile.emergencyContactName ?? '');
+    setEcPhone(profile.emergencyContactPhone ?? '');
+    setEcRelationship(profile.emergencyContactRelationship ?? '');
+    setAvailDays(profile.availability?.days ?? []);
+    setAvailTimes(profile.availability?.times ?? []);
+  }, [profile]);
+
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const showToast = useCallback((msg: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = setTimeout(() => setToast(null), 2500);
+  }, []);
+
+  const handleSave = async () => {
+    if (updateProfile.isPending) return;
+    try {
+      await updateProfile.mutateAsync({
+        phone,
+        emergencyContactName: ecName,
+        emergencyContactPhone: ecPhone,
+        emergencyContactRelationship: ecRelationship,
+        availability: { days: availDays, times: availTimes },
+      });
+      setDirty(false);
+      showToast('Profile saved');
+    } catch { showToast('Could not save — try again'); }
+  };
+
+  const handleLogout = useCallback(async () => {
+    await clearAuth();
+    router.replace('/login');
+  }, [clearAuth]);
+
+  const toggleDay = useCallback((day: string) => {
+    setDirty(true);
+    setAvailDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
+  }, []);
+
+  const toggleTime = useCallback((time: string) => {
+    setDirty(true);
+    setAvailTimes(prev => prev.includes(time) ? prev.filter(t => t !== time) : [...prev, time]);
+  }, []);
+
+  if (isLoading) return <ActivityIndicator style={{ flex: 1 }} color={colors.primary[600]} />;
+  if (!profile) return <View style={styles.center}><Text style={styles.notFound}>Could not load profile.</Text></View>;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Avatar + header */}
+      <View style={styles.header}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{getInitials(profile.firstName, profile.lastName)}</Text>
+        </View>
+        <Text style={styles.name}>{profile.firstName} {profile.lastName}</Text>
+        <Text style={styles.role}>{profile.status}</Text>
+        <View style={styles.statsRow}>
+          <View style={styles.stat}>
+            <Text style={styles.statValue}>{profile.hoursContributed}</Text>
+            <Text style={styles.statLabel}>Hours</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.stat}>
+            <Text style={styles.statValue}>{new Date(profile.joinDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</Text>
+            <Text style={styles.statLabel}>Joined</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Contact info */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Contact</Text>
+        <View style={styles.card}>
+          <Text style={styles.fieldLabel}>Email</Text>
+          <Text style={styles.fieldValue}>{profile.email}</Text>
+          <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Phone</Text>
+          <TextInput
+            style={styles.input}
+            value={phone}
+            onChangeText={v => { setPhone(v); setDirty(true); }}
+            placeholder="+1 (555) 000-0000"
+            placeholderTextColor={colors.neutral[400]}
+            keyboardType="phone-pad"
+          />
+        </View>
+      </View>
+
+      {/* Emergency contact */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Emergency Contact</Text>
+        <View style={styles.card}>
+          <View style={{ marginBottom: spacing.md }}>
+            <Text style={styles.fieldLabel}>Name</Text>
+            <TextInput
+              style={styles.input}
+              value={ecName}
+              onChangeText={v => { setEcName(v); setDirty(true); }}
+              placeholder="Full name"
+              placeholderTextColor={colors.neutral[400]}
+            />
+          </View>
+          <View style={{ marginBottom: spacing.md }}>
+            <Text style={styles.fieldLabel}>Phone</Text>
+            <TextInput
+              style={styles.input}
+              value={ecPhone}
+              onChangeText={v => { setEcPhone(v); setDirty(true); }}
+              placeholder="+1 (555) 000-0000"
+              placeholderTextColor={colors.neutral[400]}
+              keyboardType="phone-pad"
+            />
+          </View>
+          <View style={{ marginBottom: spacing.md }}>
+            <Text style={styles.fieldLabel}>Relationship</Text>
+            <TextInput
+              style={styles.input}
+              value={ecRelationship}
+              onChangeText={v => { setEcRelationship(v); setDirty(true); }}
+              placeholder="e.g. Parent, Spouse"
+              placeholderTextColor={colors.neutral[400]}
+            />
+          </View>
+        </View>
+      </View>
+
+      {/* Availability */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Availability</Text>
+        <View style={styles.card}>
+          <Text style={styles.fieldLabel}>Days</Text>
+          <View style={styles.chipRow}>
+            {DAYS.map(day => (
+              <ChipButton key={day} label={day} active={availDays.includes(day)} onToggle={toggleDay} />
+            ))}
+          </View>
+          <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Times</Text>
+          <View style={styles.chipRow}>
+            {TIMES.map(time => (
+              <ChipButton key={time} label={time} active={availTimes.includes(time)} onToggle={toggleTime} />
+            ))}
+          </View>
+        </View>
+      </View>
+
+      {/* Badges */}
+      {(badges ?? []).length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Badges</Text>
+          <View style={styles.badgeGrid}>
+            {(badges ?? []).map(badge => (
+              <View key={badge.id} style={[styles.badgeCard, { borderColor: badge.color }]}>
+                <Text style={styles.badgeIcon}>{badge.icon}</Text>
+                <Text style={styles.badgeName} numberOfLines={2}>{badge.name}</Text>
+                <Text style={styles.badgeDate}>{new Date(badge.issuedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Save button — only shown when dirty */}
+      {dirty && (
+        <TouchableOpacity style={[styles.saveBtn, updateProfile.isPending && styles.btnDisabled]} onPress={handleSave} disabled={updateProfile.isPending}>
+          <Text style={styles.saveBtnText}>{updateProfile.isPending ? 'Saving…' : 'Save Changes'}</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Logout */}
+      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} accessibilityRole="button">
+        <LogOut size={18} color={colors.danger[600]} />
+        <Text style={styles.logoutText}>Sign Out</Text>
+      </TouchableOpacity>
+
+      {toast && <View style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container:      { flex: 1, backgroundColor: colors.neutral[100] },
+  content:        { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xl * 2 },
+  center:         { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  notFound:       { color: colors.neutral[400] },
+  header:         { alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.xl, padding: spacing.lg },
+  avatar:         { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary[100], justifyContent: 'center', alignItems: 'center', marginBottom: spacing.sm },
+  avatarText:     { fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.primary[700] },
+  name:           { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.neutral[900] },
+  role:           { fontSize: fontSize.sm, color: colors.neutral[500], textTransform: 'capitalize', marginTop: 4 },
+  statsRow:       { flexDirection: 'row', marginTop: spacing.md, gap: spacing.xl },
+  stat:           { alignItems: 'center' },
+  statValue:      { fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.primary[600] },
+  statLabel:      { fontSize: fontSize.xs, color: colors.neutral[400], marginTop: 2 },
+  statDivider:    { width: 1, backgroundColor: colors.neutral[200] },
+  section:        { gap: spacing.sm },
+  sectionTitle:   { fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.neutral[900] },
+  card:           { backgroundColor: '#fff', borderRadius: radius.lg, padding: spacing.md },
+  fieldLabel:     { fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.neutral[500], textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  fieldValue:     { fontSize: fontSize.base, color: colors.neutral[700] },
+  input:          { borderWidth: 1, borderColor: colors.neutral[300], borderRadius: radius.md, padding: spacing.md, fontSize: fontSize.base, color: colors.neutral[900] },
+  chipRow:        { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: 4 },
+  chip:           { borderWidth: 1.5, borderColor: colors.neutral[300], borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  chipActive:     { backgroundColor: colors.primary[600], borderColor: colors.primary[600] },
+  chipText:       { fontSize: fontSize.sm, color: colors.neutral[600] },
+  chipTextActive: { color: '#fff', fontWeight: fontWeight.semibold },
+  badgeGrid:      { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  badgeCard:      { width: '30%', borderWidth: 2, borderRadius: radius.lg, padding: spacing.sm, alignItems: 'center', backgroundColor: '#fff', gap: 4 },
+  badgeIcon:      { fontSize: 28 },
+  badgeName:      { fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.neutral[800], textAlign: 'center' },
+  badgeDate:      { fontSize: 10, color: colors.neutral[400] },
+  saveBtn:        { backgroundColor: colors.primary[600], borderRadius: radius.md, padding: spacing.md, alignItems: 'center' },
+  btnDisabled:    { opacity: 0.6 },
+  saveBtnText:    { color: '#fff', fontWeight: fontWeight.semibold, fontSize: fontSize.base },
+  logoutBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.danger[50] },
+  logoutText:     { color: colors.danger[600], fontWeight: fontWeight.semibold },
+  toast:          { position: 'absolute', bottom: spacing.xl, left: spacing.xl, right: spacing.xl, backgroundColor: colors.neutral[900], borderRadius: radius.lg, padding: spacing.md, alignItems: 'center' },
+  toastText:      { color: '#fff', fontSize: fontSize.sm },
+});
