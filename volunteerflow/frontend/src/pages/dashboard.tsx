@@ -31,6 +31,8 @@ const TrendsAreaChart    = dynamic(() => import('@/components/charts/TrendsAreaC
 const SparklineChart     = dynamic(() => import('@/components/charts/SparklineChart'),     { ssr: false, loading: () => <div className="h-[48px] bg-neutral-100 dark:bg-neutral-700 rounded animate-pulse" /> });
 const ApplicationPieChart = dynamic(() => import('@/components/charts/ApplicationPieChart'), { ssr: false, loading: () => <div className="h-[300px] flex items-center justify-center"><div className="w-40 h-40 rounded-full bg-neutral-100 dark:bg-neutral-700 animate-pulse" /></div> });
 
+import OnboardingChecklist from '@/components/OnboardingChecklist';
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface ApiStats {
@@ -369,6 +371,8 @@ export default function Dashboard() {
         <meta name="robots" content="noindex, nofollow" />
       </Head>
       <div className="max-w-7xl mx-auto space-y-4">
+
+        <OnboardingChecklist />
 
         {/* Welcome Header */}
         <div className="flex items-start justify-between">
