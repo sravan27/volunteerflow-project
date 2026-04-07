@@ -1,6 +1,6 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": ".next",
-  "installCommand": "cd .. && npm ci",
+  "installCommand": "npm ci",
   "framework": "nextjs"
 }
