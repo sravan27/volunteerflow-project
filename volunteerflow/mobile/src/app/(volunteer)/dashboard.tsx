@@ -20,6 +20,13 @@ function isUpcoming(dateStr: string | null): boolean {
   return dateStr.slice(0, 10) >= todayStr;
 }
 
+const PERIOD_LABELS: Record<string, string> = {
+  this_month: 'this month',
+  this_quarter: 'this quarter',
+  this_year: 'this year',
+  all_time: 'all time',
+};
+
 export default function HomeScreen() {
   const user = useAuthStore((s) => s.user);
   const { data: signups, refetch: refetchSignups, isRefetching: r1 } = useMySignups();
@@ -48,14 +55,7 @@ export default function HomeScreen() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const firstName = user ? formatName(user.firstName, user.lastName).split(' ')[0] : '';
-
-  const PERIOD_LABELS: Record<string, string> = {
-    this_month: 'this month',
-    this_quarter: 'this quarter',
-    this_year: 'this year',
-    all_time: 'all time',
-  };
+  const firstName = user ? (formatName(user.firstName, user.lastName) ?? '').split(' ')[0] ?? '' : '';
 
   const handleSaveGoal = useCallback(async () => {
     const val = goalInput === '' ? null : parseInt(goalInput, 10);
@@ -178,12 +178,12 @@ export default function HomeScreen() {
               </Text>
             )}
 
-            {goals.personalGoal && goals.personalGoal > 0 && !editingGoal && (
+            {(goals.personalGoal ?? 0) > 0 && !editingGoal && (
               <View style={styles.progressBar}>
                 <View
                   style={[
                     styles.progressFill,
-                    { width: `${Math.min(100, Math.round((goals.myHours / goals.personalGoal) * 100))}%` },
+                    { width: `${Math.min(100, Math.round((goals.myHours / goals.personalGoal!) * 100))}%` },
                   ]}
                 />
               </View>
@@ -203,10 +203,7 @@ export default function HomeScreen() {
                 </Text>
                 <View style={styles.progressBar}>
                   <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${pct}%`, backgroundColor: colors.success[500] },
-                    ]}
+                    style={[styles.progressFillSuccess, { width: `${pct}%` }]}
                   />
                 </View>
                 <Text style={styles.goalPct}>{pct}%</Text>
@@ -228,7 +225,7 @@ export default function HomeScreen() {
               <Text style={styles.lbRank}>#{entry.rank}</Text>
               <View style={styles.lbAvatar}>
                 <Text style={styles.lbAvatarText}>
-                  {entry.name.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+                  {(entry.name ?? '').split(' ').filter(Boolean).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || '?'}
                 </Text>
               </View>
               <Text style={[styles.lbName, entry.isYou && styles.lbNameYou]} numberOfLines={1}>
@@ -275,6 +272,7 @@ const styles = StyleSheet.create({
   btnDisabled:  { opacity: 0.6 },
   progressBar:  { height: 6, backgroundColor: colors.neutral[200], borderRadius: radius.full, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: colors.primary[500], borderRadius: radius.full },
+  progressFillSuccess: { height: '100%', backgroundColor: colors.success[500], borderRadius: radius.full },
   lbRow:        { backgroundColor: '#fff', borderRadius: radius.md, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   lbRowYou:     { backgroundColor: colors.primary[50] },
   lbRank:       { fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.neutral[400], width: 28 },
