@@ -72,7 +72,7 @@ const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
   experimental: {
-    outputFileTracingRoot: path.join(__dirname),
+    outputFileTracingRoot: path.join(__dirname, '..'),
     outputFileTracingExcludes: {
       '*': [
         'node_modules/@swc/core-linux-x64-gnu/**',
