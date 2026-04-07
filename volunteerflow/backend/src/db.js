@@ -2472,6 +2472,22 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     `);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cert_alert_dedup ON certification_alerts_sent(cert_id, alert_days, channel)`);
 
+    // ── Onboarding checklist progress ────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS org_onboarding_progress (
+        org_id       TEXT        NOT NULL,
+        step_id      TEXT        NOT NULL,
+        completed    BOOLEAN     NOT NULL DEFAULT FALSE,
+        completed_at TIMESTAMPTZ,
+        PRIMARY KEY (org_id, step_id)
+      )
+    `);
+
+    await client.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS onboarding_dismissed BOOLEAN NOT NULL DEFAULT FALSE
+    `);
+
     await runMigrations(client);
     console.log('[DB] Schema ready.');
   } finally {
