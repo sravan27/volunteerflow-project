@@ -12,6 +12,7 @@ import { useBrandColors } from '@/context/BrandingContext';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TIMES = ['Morning', 'Afternoon', 'Evening'];
+const AVATAR_SIZE = 72;
 
 const ChipButton = React.memo(function ChipButton({
   label,
@@ -142,7 +143,7 @@ export default function ProfileScreen() {
           {profile.avatarUrl ? (
             <Image
               source={{ uri: profile.avatarUrl }}
-              style={[styles.avatar, { borderRadius: 9999 }]}
+              style={styles.avatar}
             />
           ) : (
             <View style={[styles.avatar, { backgroundColor: brand.primary['100'] }]}>
@@ -289,8 +290,8 @@ const styles = StyleSheet.create({
   notFound:       { color: colors.neutral[400] },
   header:         { alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.xl, padding: spacing.lg },
   avatarContainer:      { position: 'relative', marginBottom: spacing.sm },
-  avatar:         { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary[100], justifyContent: 'center', alignItems: 'center' },
-  avatarLoadingOverlay: { position: 'absolute', top: 0, left: 0, width: 72, height: 72, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
+  avatar:         { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: colors.primary[100], justifyContent: 'center', alignItems: 'center' },
+  avatarLoadingOverlay: { position: 'absolute', top: 0, left: 0, width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
   cameraIconBadge:      { position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
   avatarText:     { fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.primary[700] },
   name:           { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.neutral[900] },
