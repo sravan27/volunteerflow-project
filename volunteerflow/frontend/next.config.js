@@ -12,7 +12,7 @@ const { withSentryConfig } = require('@sentry/nextjs');
 const workspaceRoot = path.join(__dirname, '..');
 const nextHoistedAtRoot = fs.existsSync(path.join(workspaceRoot, 'node_modules', 'next'));
 const tracingRoot = nextHoistedAtRoot ? workspaceRoot : __dirname;
-const nmPrefix = nextHoistedAtRoot ? '../node_modules' : 'node_modules';
+const nmPrefix = 'node_modules';
 
 // Strip any trailing /api path so the rewrite destination becomes
 // ${BACKEND_URL}/api/:path* without doubling the /api segment.
