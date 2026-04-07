@@ -32,6 +32,7 @@ const SparklineChart     = dynamic(() => import('@/components/charts/SparklineCh
 const ApplicationPieChart = dynamic(() => import('@/components/charts/ApplicationPieChart'), { ssr: false, loading: () => <div className="h-[300px] flex items-center justify-center"><div className="w-40 h-40 rounded-full bg-neutral-100 dark:bg-neutral-700 animate-pulse" /></div> });
 
 import OnboardingChecklist from '@/components/OnboardingChecklist';
+const FeedbackRequestModal = dynamic(() => import('@/components/FeedbackRequestModal'), { ssr: false });
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -241,6 +242,14 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
 export default function Dashboard() {
   const [userName, setUserName] = useState('');
   const [trendTab, setTrendTab] = useState<'newVolunteers' | 'hours' | 'signups'>('newVolunteers');
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && sessionStorage.getItem('vf_feedback_dismissed')) return;
+    api.get<{ feedbackPending?: boolean }>('/onboarding/checklist')
+      .then(res => { if (res.feedbackPending) setShowFeedbackModal(true); })
+      .catch(() => {});
+  }, []);
   const { currentPlan, planReady } = usePlan();
   const canSeeApps   = planReady && currentPlan !== 'discover';
   const showAppsUpgrade = planReady && currentPlan === 'discover';
@@ -806,6 +815,9 @@ export default function Dashboard() {
 
         </div>
       </div>
+      {showFeedbackModal && (
+        <FeedbackRequestModal onClose={() => setShowFeedbackModal(false)} />
+      )}
     </Layout>
     </ErrorBoundary>
   );
