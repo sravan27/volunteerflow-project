@@ -29,7 +29,7 @@ const cspDirectives = [
   // Fonts: self only (next/font self-hosts all fonts)
   "font-src 'self'",
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
-  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io`,
+  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io`,
   // iframes: Stripe payment elements + PayPal checkout
   "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
   // Never allow plugins
