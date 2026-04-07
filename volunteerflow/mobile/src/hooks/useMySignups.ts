@@ -35,7 +35,7 @@ export function useCancelSignup() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['portal-my-signups'] });
-      qc.invalidateQueries({ queryKey: ['portal-available-shifts'] });
+      qc.invalidateQueries({ queryKey: ['portal-events'] });
     },
   });
 }
