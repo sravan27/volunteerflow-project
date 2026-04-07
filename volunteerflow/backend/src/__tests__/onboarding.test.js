@@ -32,15 +32,19 @@ let app;
 beforeAll(async () => {
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
-  const express      = require('express');
-  const cookieParser = require('cookie-parser');
-  const createOnboardingRouter = require('../routes/onboarding');
+  try {
+    const express      = require('express');
+    const cookieParser = require('cookie-parser');
+    const createOnboardingRouter = require('../routes/onboarding');
 
-  const a = express();
-  a.use(express.json());
-  a.use(cookieParser());
-  a.use('/api/onboarding', createOnboardingRouter({ pool, requireAuth: mockRequireAuth }));
-  app = a;
+    const a = express();
+    a.use(express.json());
+    a.use(cookieParser());
+    a.use('/api/onboarding', createOnboardingRouter({ pool, requireAuth: mockRequireAuth }));
+    app = a;
+  } catch {
+    app = null; // route not yet created; schema tests still work
+  }
 });
 
 afterAll(async () => { await pool.end(); });
@@ -60,7 +64,7 @@ async function seedOrg(client, orgId) {
 test('org_onboarding_progress table exists', async () => {
   const { rows } = await pool.query(`
     SELECT 1 FROM information_schema.tables
-    WHERE table_name = 'org_onboarding_progress'
+    WHERE table_schema = 'public' AND table_name = 'org_onboarding_progress'
   `);
   expect(rows).toHaveLength(1);
 });
@@ -68,7 +72,7 @@ test('org_onboarding_progress table exists', async () => {
 test('users.onboarding_dismissed column exists', async () => {
   const { rows } = await pool.query(`
     SELECT 1 FROM information_schema.columns
-    WHERE table_name = 'users' AND column_name = 'onboarding_dismissed'
+    WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'onboarding_dismissed'
   `);
   expect(rows).toHaveLength(1);
 });
