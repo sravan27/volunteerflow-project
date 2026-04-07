@@ -40,6 +40,10 @@ export function useOrgChat() {
       const token = await SecureStore.getItemAsync('vf_token');
       if (!active) return;
       const socket = io(BASE_URL, { auth: { token }, transports: ['websocket'] });
+      if (!active) {
+        socket.disconnect();
+        return;
+      }
       socketRef.current = socket;
 
       socket.on('connect', () => { if (active) setConnected(true); });
@@ -60,9 +64,9 @@ export function useOrgChat() {
   }, [roomId]);
 
   const sendMessage = useCallback((body: string) => {
-    if (!socketRef.current || !roomId || !body.trim()) return;
+    if (!socketRef.current || !connected || !roomId || !body.trim()) return;
     socketRef.current.emit('message', { roomId, body: body.trim() });
-  }, [roomId]);
+  }, [roomId, connected]);
 
   return { chatEnabled, roomId, isArchived, messages, connected, sendMessage };
 }
