@@ -77,3 +77,195 @@ test('users.onboarding_dismissed column exists', async () => {
   `);
   expect(rows).toHaveLength(1);
 });
+
+// ── GET /api/onboarding/checklist ────────────────────────────────────────────
+
+describe('GET /api/onboarding/checklist', () => {
+  let client;
+  let orgId;
+  let token;
+
+  beforeEach(async () => {
+    orgId  = `org_checklist_${Date.now()}`;
+    token  = mintUserToken(orgId);
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await seedOrg(client, orgId);
+    await client.query('COMMIT');
+  });
+
+  afterEach(async () => {
+    await pool.query('DELETE FROM org_onboarding_progress WHERE org_id = $1', [orgId]);
+    await pool.query('DELETE FROM users WHERE id = $1', [orgId]);
+    client.release();
+  });
+
+  test('returns 401 without token', async () => {
+    const res = await request(app).get('/api/onboarding/checklist');
+    expect(res.status).toBe(401);
+  });
+
+  test('returns all 5 steps with percentComplete', async () => {
+    const res = await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    const { steps, percentComplete, dismissed } = res.body.data;
+    expect(steps).toHaveLength(5);
+    expect(steps.map(s => s.id)).toEqual(['profile', 'volunteers', 'event', 'roles', 'reports']);
+    expect(typeof percentComplete).toBe('number');
+    expect(typeof dismissed).toBe('boolean');
+  });
+
+  test('profile step is complete when org_name is set', async () => {
+    const res = await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    const profileStep = res.body.data.steps.find(s => s.id === 'profile');
+    expect(profileStep.completed).toBe(true);
+    expect(profileStep.completedAt).toBeTruthy();
+  });
+
+  test('volunteers step is incomplete when no volunteers exist', async () => {
+    const res = await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+
+    const volStep = res.body.data.steps.find(s => s.id === 'volunteers');
+    expect(volStep.completed).toBe(false);
+    expect(volStep.completedAt).toBeNull();
+  });
+
+  test('upserts progress rows so completedAt is stable across calls', async () => {
+    await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+
+    const { rows: first } = await pool.query(
+      `SELECT completed_at FROM org_onboarding_progress WHERE org_id = $1 AND step_id = 'profile'`,
+      [orgId]
+    );
+
+    await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+
+    const { rows: second } = await pool.query(
+      `SELECT completed_at FROM org_onboarding_progress WHERE org_id = $1 AND step_id = 'profile'`,
+      [orgId]
+    );
+
+    expect(first[0].completed_at.toISOString()).toBe(second[0].completed_at.toISOString());
+  });
+
+  test('dismissed flag reflects users.onboarding_dismissed', async () => {
+    await pool.query('UPDATE users SET onboarding_dismissed = true WHERE id = $1', [orgId]);
+
+    const res = await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.body.data.dismissed).toBe(true);
+  });
+});
+
+// ── POST /api/onboarding/visited-reports ─────────────────────────────────────
+
+describe('POST /api/onboarding/visited-reports', () => {
+  let orgId;
+  let token;
+
+  beforeEach(async () => {
+    orgId  = `org_reports_${Date.now()}`;
+    token  = mintUserToken(orgId);
+    await pool.query(`
+      INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
+      VALUES ($1, $2, 'hash', 'Test', 'Test', $1, 'admin', 'grow', 'active', true)
+      ON CONFLICT (id) DO NOTHING
+    `, [orgId, `reports_${orgId}@test.com`]);
+  });
+
+  afterEach(async () => {
+    await pool.query('DELETE FROM org_onboarding_progress WHERE org_id = $1', [orgId]);
+    await pool.query('DELETE FROM users WHERE id = $1', [orgId]);
+  });
+
+  test('marks reports step as complete', async () => {
+    const res = await request(app)
+      .post('/api/onboarding/visited-reports')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const { rows } = await pool.query(
+      `SELECT completed FROM org_onboarding_progress WHERE org_id = $1 AND step_id = 'reports'`,
+      [orgId]
+    );
+    expect(rows[0].completed).toBe(true);
+  });
+
+  test('is idempotent — second call does not error', async () => {
+    await request(app)
+      .post('/api/onboarding/visited-reports')
+      .set('Authorization', `Bearer ${token}`);
+
+    const res2 = await request(app)
+      .post('/api/onboarding/visited-reports')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res2.status).toBe(200);
+  });
+});
+
+// ── POST /api/onboarding/dismiss ─────────────────────────────────────────────
+
+describe('POST /api/onboarding/dismiss', () => {
+  let orgId;
+  let token;
+
+  beforeEach(async () => {
+    orgId  = `org_dismiss_${Date.now()}`;
+    token  = mintUserToken(orgId);
+    await pool.query(`
+      INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
+      VALUES ($1, $2, 'hash', 'Test', 'Test', $1, 'admin', 'grow', 'active', true)
+      ON CONFLICT (id) DO NOTHING
+    `, [orgId, `dismiss_${orgId}@test.com`]);
+  });
+
+  afterEach(async () => {
+    await pool.query('DELETE FROM users WHERE id = $1', [orgId]);
+  });
+
+  test('sets onboarding_dismissed = true on users row', async () => {
+    const res = await request(app)
+      .post('/api/onboarding/dismiss')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const { rows } = await pool.query(
+      'SELECT onboarding_dismissed FROM users WHERE id = $1',
+      [orgId]
+    );
+    expect(rows[0].onboarding_dismissed).toBe(true);
+  });
+
+  test('is idempotent — calling twice does not error', async () => {
+    await request(app)
+      .post('/api/onboarding/dismiss')
+      .set('Authorization', `Bearer ${token}`);
+
+    const res2 = await request(app)
+      .post('/api/onboarding/dismiss')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res2.status).toBe(200);
+  });
+});
