@@ -2110,6 +2110,151 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     // Treat all existing users as verified (backfill) so current users aren't locked out
     await client.query(`UPDATE users SET email_verified = true WHERE email_verified = false`);
 
+  // ── Onboarding automation tables ─────────────────────────────────────────────
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_templates (
+      id               TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+      name             TEXT NOT NULL,
+      category         TEXT NOT NULL CHECK (category IN ('onboarding','feedback','testimonial')),
+      subject          TEXT NOT NULL,
+      body_html        TEXT NOT NULL DEFAULT '',
+      variables        JSONB NOT NULL DEFAULT '[]',
+      last_modified    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_modified_by TEXT
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS testimonials (
+      id           TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+      org_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      org_name     TEXT NOT NULL,
+      rating       INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      message      TEXT NOT NULL,
+      status       TEXT NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending','approved','rejected')),
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at  TIMESTAMPTZ,
+      reviewed_by  TEXT
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_testimonials_org_id ON testimonials(org_id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_testimonials_status  ON testimonials(status)`);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS feedback_requests (
+      id           TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+      org_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      request_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      status       TEXT NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending','sent','completed')),
+      trigger_day  INTEGER NOT NULL DEFAULT 14
+    )
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_requests_org
+    ON feedback_requests(org_id)
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS onboarding_settings (
+      id                       TEXT PRIMARY KEY DEFAULT 'global',
+      testimonial_request_days INTEGER NOT NULL DEFAULT 14,
+      updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by               TEXT
+    )
+  `);
+  await pool.query(`
+    INSERT INTO onboarding_settings (id) VALUES ('global') ON CONFLICT DO NOTHING
+  `);
+
+  await pool.query(`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS onboarding_status TEXT
+        NOT NULL DEFAULT 'setup_in_progress'
+        CHECK (onboarding_status IN
+          ('setup_in_progress','fully_onboarded','feedback_requested','testimonial_submitted'))
+  `);
+
+  // Seed onboarding + feedback email templates (idempotent — skip if any already exist)
+  const { rows: tmplRows } = await pool.query(`SELECT COUNT(*) AS cnt FROM email_templates`);
+  if (parseInt(tmplRows[0].cnt, 10) === 0) {
+    const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const templates = [
+      {
+        name: 'Welcome — Day 0',
+        category: 'onboarding',
+        subject: 'Welcome to VolunteerFlow, {{organization_name}}!',
+        body_html: `<p>Hi {{admin_name}},</p>
+<p>Welcome to VolunteerFlow! Your organization <strong>{{organization_name}}</strong> is all set up.</p>
+<p>To get the most out of VolunteerFlow, complete your setup checklist:</p>
+<p><a href="${FRONTEND_URL}/dashboard">View your checklist →</a></p>
+<p>— The VolunteerFlow Team</p>`,
+        variables: JSON.stringify(['organization_name','admin_name']),
+      },
+      {
+        name: 'Onboarding Day 1 — Add Volunteers',
+        category: 'onboarding',
+        subject: '{{organization_name}}: Add your first volunteers',
+        body_html: `<p>Hi {{admin_name}},</p>
+<p>Your organization is off to a great start! The next step is to <strong>add your first volunteers</strong>.</p>
+<p><a href="${FRONTEND_URL}/volunteers">Add volunteers →</a></p>
+<p>— The VolunteerFlow Team</p>`,
+        variables: JSON.stringify(['organization_name','admin_name']),
+      },
+      {
+        name: 'Onboarding Day 2 — Create Event',
+        category: 'onboarding',
+        subject: '{{organization_name}}: Create your first event',
+        body_html: `<p>Hi {{admin_name}},</p>
+<p>Ready for the next step? <strong>Create your first event</strong> so volunteers can sign up.</p>
+<p><a href="${FRONTEND_URL}/events">Create event →</a></p>
+<p>— The VolunteerFlow Team</p>`,
+        variables: JSON.stringify(['organization_name','admin_name']),
+      },
+      {
+        name: 'Onboarding Day 4 — Assign Roles',
+        category: 'onboarding',
+        subject: '{{organization_name}}: Assign roles & permissions',
+        body_html: `<p>Hi {{admin_name}},</p>
+<p>Invite your team and <strong>assign roles and permissions</strong> so everyone has the right access.</p>
+<p><a href="${FRONTEND_URL}/settings?tab=roles">Manage roles →</a></p>
+<p>— The VolunteerFlow Team</p>`,
+        variables: JSON.stringify(['organization_name','admin_name']),
+      },
+      {
+        name: 'Onboarding Day 7 — Explore Reports',
+        category: 'onboarding',
+        subject: '{{organization_name}}: See your volunteer impact',
+        body_html: `<p>Hi {{admin_name}},</p>
+<p>You're almost fully set up! <strong>Explore your reporting dashboard</strong> to see volunteer hours and activity.</p>
+<p><a href="${FRONTEND_URL}/analytics">View reports →</a></p>
+<p>— The VolunteerFlow Team</p>`,
+        variables: JSON.stringify(['organization_name','admin_name']),
+      },
+      {
+        name: 'Feedback Request',
+        category: 'feedback',
+        subject: 'How is VolunteerFlow working for {{organization_name}}?',
+        body_html: `<p>Hi {{admin_name}},</p>
+<p>You've been using VolunteerFlow for {{days_active}} days — we'd love to hear how it's going!</p>
+<p>It only takes 30 seconds:</p>
+<p><a href="${FRONTEND_URL}/dashboard">Share your feedback →</a></p>
+<p>— The VolunteerFlow Team</p>`,
+        variables: JSON.stringify(['organization_name','admin_name','days_active']),
+      },
+    ];
+
+    for (const t of templates) {
+      await pool.query(
+        `INSERT INTO email_templates (name, category, subject, body_html, variables)
+         VALUES ($1, $2, $3, $4, $5::jsonb)`,
+        [t.name, t.category, t.subject, t.body_html, t.variables],
+      );
+    }
+    console.log('[DB] Email templates seeded.');
+  }
+
     // ── Materialized view refresh (nightly via pg_cron if extension is present) ─
     await client.query(`
       DO $$ BEGIN
