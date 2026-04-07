@@ -13,6 +13,9 @@ const workspaceRoot = path.join(__dirname, '..');
 const nextHoistedAtRoot = fs.existsSync(path.join(workspaceRoot, 'node_modules', 'next'));
 const tracingRoot = nextHoistedAtRoot ? workspaceRoot : __dirname;
 const nmPrefix = 'node_modules';
+// Vercel manages bundling itself — standalone output and file tracing overrides
+// are only needed for Docker/self-hosted builds.
+const isVercel = !!process.env.VERCEL;
 
 // Strip any trailing /api path so the rewrite destination becomes
 // ${BACKEND_URL}/api/:path* without doubling the /api segment.
@@ -79,37 +82,35 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
-  // standalone output bundles all required files (including dynamically-required
-  // Next.js internals like server.runtime.prod.js) into .next/standalone/.
-  // This makes outputFileTracingIncludes effective and lets Vercel/Docker serve
-  // the app from a fully self-contained directory.
-  output: 'standalone',
+  // standalone output bundles all required files for Docker/self-hosted serving.
+  // Disabled on Vercel: Vercel manages its own bundling and standalone mode
+  // causes "Cannot find module next/dist/compiled/next-server/server.runtime.prod.js"
+  // because Vercel's noop.js wrapper can't resolve next from the tracing root.
+  ...(!isVercel && { output: 'standalone' }),
   experimental: {
-    // Root the file tracer at wherever `next` actually lives:
-    //   - Vercel / monorepo: hoisted to volunteerflow/node_modules/ → use workspace root
-    //   - Docker standalone: installed locally  → use this package's dir
-    outputFileTracingRoot: tracingRoot,
-    // Explicitly include packages Next.js loads dynamically at runtime.
-    // server.runtime.prod.js and styled-jsx are not always reached by static
-    // analysis; forcing them in here ensures they land in the standalone bundle.
-    outputFileTracingIncludes: {
-      '/**': [
-        `${nmPrefix}/next/dist/compiled/next-server/**`,
-        `${nmPrefix}/styled-jsx/**`,
-      ],
-    },
-    outputFileTracingExcludes: {
-      '*': [
-        'node_modules/@swc/core-linux-x64-gnu/**',
-        'node_modules/@swc/core-linux-x64-musl/**',
-        'node_modules/@swc/core-darwin-x64/**',
-        'node_modules/@swc/core-darwin-arm64/**',
-        'node_modules/esbuild/**',
-        'node_modules/webpack/**',
-        'node_modules/rollup/**',
-        'node_modules/terser/**',
-      ],
-    },
+    ...(!isVercel && {
+      // Root the file tracer at wherever `next` actually lives.
+      outputFileTracingRoot: tracingRoot,
+      // Explicitly include packages Next.js loads dynamically at runtime.
+      outputFileTracingIncludes: {
+        '/**': [
+          `${nmPrefix}/next/dist/compiled/next-server/**`,
+          `${nmPrefix}/styled-jsx/**`,
+        ],
+      },
+      outputFileTracingExcludes: {
+        '*': [
+          'node_modules/@swc/core-linux-x64-gnu/**',
+          'node_modules/@swc/core-linux-x64-musl/**',
+          'node_modules/@swc/core-darwin-x64/**',
+          'node_modules/@swc/core-darwin-arm64/**',
+          'node_modules/esbuild/**',
+          'node_modules/webpack/**',
+          'node_modules/rollup/**',
+          'node_modules/terser/**',
+        ],
+      },
+    }),
   },
   async redirects() {
     return [
