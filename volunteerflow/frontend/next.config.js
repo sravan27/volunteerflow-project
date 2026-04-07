@@ -1,9 +1,18 @@
 /** @type {import('next').NextConfig} */
+const fs = require('fs');
 const path = require('path');
 const withBundleAnalyzer = require('@next/bundle-analyzer')({
   enabled: process.env.ANALYZE === 'true',
 });
 const { withSentryConfig } = require('@sentry/nextjs');
+
+// Detect whether next is hoisted to the workspace root (Vercel/monorepo) or
+// installed locally (Docker standalone build). This determines both the tracing
+// root and the path prefix used in outputFileTracingIncludes globs.
+const workspaceRoot = path.join(__dirname, '..');
+const nextHoistedAtRoot = fs.existsSync(path.join(workspaceRoot, 'node_modules', 'next'));
+const tracingRoot = nextHoistedAtRoot ? workspaceRoot : __dirname;
+const nmPrefix = nextHoistedAtRoot ? '../node_modules' : 'node_modules';
 
 // Strip any trailing /api path so the rewrite destination becomes
 // ${BACKEND_URL}/api/:path* without doubling the /api segment.
@@ -76,17 +85,17 @@ const nextConfig = {
   // the app from a fully self-contained directory.
   output: 'standalone',
   experimental: {
-    // Workspace root — npm workspaces hoists next, styled-jsx, etc. to
-    // volunteerflow/node_modules/. The tracer must be rooted there so it
-    // can follow those packages' own dependencies into the bundle.
-    outputFileTracingRoot: path.join(__dirname, '..'),
-    // Explicitly include packages that Next.js requires dynamically at
-    // runtime (e.g. server.runtime.prod.js, styled-jsx).  These are only
-    // processed when output: 'standalone' is set.
+    // Root the file tracer at wherever `next` actually lives:
+    //   - Vercel / monorepo: hoisted to volunteerflow/node_modules/ → use workspace root
+    //   - Docker standalone: installed locally  → use this package's dir
+    outputFileTracingRoot: tracingRoot,
+    // Explicitly include packages Next.js loads dynamically at runtime.
+    // server.runtime.prod.js and styled-jsx are not always reached by static
+    // analysis; forcing them in here ensures they land in the standalone bundle.
     outputFileTracingIncludes: {
       '/**': [
-        '../node_modules/next/dist/compiled/next-server/**',
-        '../node_modules/styled-jsx/**',
+        `${nmPrefix}/next/dist/compiled/next-server/**`,
+        `${nmPrefix}/styled-jsx/**`,
       ],
     },
     outputFileTracingExcludes: {
