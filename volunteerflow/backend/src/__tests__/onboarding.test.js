@@ -264,3 +264,114 @@ describe('POST /api/onboarding/dismiss', () => {
     expect(res2.status).toBe(200);
   });
 });
+
+// ── feedbackPending + testimonial submission ──────────────────────────────────
+
+describe('GET /api/onboarding/checklist feedbackPending', () => {
+  const orgId = 'test-fbpending-org';
+
+  beforeAll(async () => {
+    await pool.query(`
+      INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
+      VALUES ($1, $2, 'hash', 'FB Org', 'FB Org Name', $1, 'admin', 'grow', 'active', true)
+      ON CONFLICT (id) DO NOTHING
+    `, [orgId, `fbpending_${orgId}@test.com`]);
+  });
+
+  afterAll(async () => {
+    await pool.query(`DELETE FROM feedback_requests WHERE org_id = $1`, [orgId]);
+    await pool.query(`DELETE FROM org_onboarding_progress WHERE org_id = $1`, [orgId]);
+    await pool.query(`DELETE FROM users WHERE id = $1`, [orgId]);
+  });
+
+  it('returns feedbackPending=false when no feedback_requests row', async () => {
+    if (!app) return;
+    const token = mintUserToken(orgId);
+    const res = await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.feedbackPending).toBe(false);
+  });
+
+  it('returns feedbackPending=true when pending feedback_requests row exists', async () => {
+    if (!app) return;
+    await pool.query(
+      `INSERT INTO feedback_requests (org_id, status, trigger_day) VALUES ($1, 'pending', 14)
+       ON CONFLICT (org_id) DO UPDATE SET status = 'pending'`,
+      [orgId],
+    );
+    const token = mintUserToken(orgId);
+    const res = await request(app)
+      .get('/api/onboarding/checklist')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.feedbackPending).toBe(true);
+  });
+});
+
+describe('POST /api/onboarding/testimonial', () => {
+  const orgId = 'test-testimonial-org';
+
+  beforeAll(async () => {
+    await pool.query(`
+      INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
+      VALUES ($1, $2, 'hash', 'Tmsl Org', 'Tmsl Org Name', $1, 'admin', 'grow', 'active', true)
+      ON CONFLICT (id) DO NOTHING
+    `, [orgId, `tmsl_${orgId}@test.com`]);
+    await pool.query(
+      `INSERT INTO feedback_requests (org_id, status, trigger_day) VALUES ($1, 'sent', 14)
+       ON CONFLICT (org_id) DO UPDATE SET status = 'sent'`,
+      [orgId],
+    );
+  });
+
+  afterAll(async () => {
+    await pool.query(`DELETE FROM testimonials WHERE org_id = $1`, [orgId]);
+    await pool.query(`DELETE FROM feedback_requests WHERE org_id = $1`, [orgId]);
+    await pool.query(`DELETE FROM users WHERE id = $1`, [orgId]);
+  });
+
+  it('rejects missing rating', async () => {
+    if (!app) return;
+    const token = mintUserToken(orgId);
+    const res = await request(app)
+      .post('/api/onboarding/testimonial')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'Great product' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects rating out of range', async () => {
+    if (!app) return;
+    const token = mintUserToken(orgId);
+    const res = await request(app)
+      .post('/api/onboarding/testimonial')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ rating: 6, message: 'Great product' });
+    expect(res.status).toBe(400);
+  });
+
+  it('creates testimonial and marks feedback_request completed', async () => {
+    if (!app) return;
+    const token = mintUserToken(orgId);
+    const res = await request(app)
+      .post('/api/onboarding/testimonial')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ rating: 5, message: 'Excellent tool!' });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const { rows } = await pool.query(
+      `SELECT * FROM testimonials WHERE org_id = $1`, [orgId],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].rating).toBe(5);
+    expect(rows[0].status).toBe('pending');
+
+    const { rows: frRows } = await pool.query(
+      `SELECT status FROM feedback_requests WHERE org_id = $1`, [orgId],
+    );
+    expect(frRows[0]?.status).toBe('completed');
+  });
+});

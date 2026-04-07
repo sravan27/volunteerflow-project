@@ -92,7 +92,14 @@ module.exports = function createOnboardingRouter({ pool, requireAuth }) {
       const completedCount = steps.filter(s => s.completed).length;
       const percentComplete = Math.round((completedCount / STEPS.length) * 100);
 
-      res.json({ success: true, data: { percentComplete, dismissed, steps } });
+      // Check if org has a pending feedback request (for FeedbackRequestModal)
+      const { rows: frRows } = await pool.query(
+        `SELECT id FROM feedback_requests WHERE org_id = $1 AND status = 'pending' LIMIT 1`,
+        [orgId],
+      );
+      const feedbackPending = frRows.length > 0;
+
+      res.json({ success: true, data: { percentComplete, dismissed, steps, feedbackPending } });
     } catch (err) {
       console.error('[onboarding] checklist error:', err.message);
       res.status(500).json({ success: false, error: 'Server error' });
@@ -133,6 +140,48 @@ module.exports = function createOnboardingRouter({ pool, requireAuth }) {
       res.json({ success: true });
     } catch (err) {
       console.error('[onboarding] dismiss error:', err.message);
+      res.status(500).json({ success: false, error: 'Server error' });
+    }
+  });
+
+  // POST /api/onboarding/testimonial
+  router.post('/testimonial', requireAuth, async (req, res) => {
+    const orgId = req.orgId;
+    if (!orgId) return res.status(400).json({ success: false, error: 'Missing org context' });
+
+    const { rating, message } = req.body;
+    if (!rating || rating < 1 || rating > 5) {
+      return res.status(400).json({ success: false, error: 'rating must be 1–5' });
+    }
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ success: false, error: 'message is required' });
+    }
+
+    try {
+      const { rows: userRows } = await pool.query(
+        `SELECT org_name FROM users WHERE id = $1 LIMIT 1`, [orgId],
+      );
+      const orgName = userRows[0]?.org_name || '';
+
+      await pool.query(
+        `INSERT INTO testimonials (org_id, org_name, rating, message)
+         VALUES ($1, $2, $3, $4)`,
+        [orgId, orgName, parseInt(rating, 10), message.trim()],
+      );
+
+      await pool.query(
+        `UPDATE feedback_requests SET status = 'completed' WHERE org_id = $1`,
+        [orgId],
+      );
+
+      await pool.query(
+        `UPDATE users SET onboarding_status = 'testimonial_submitted' WHERE id = $1`,
+        [orgId],
+      );
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error('[onboarding] POST /testimonial error:', err.message);
       res.status(500).json({ success: false, error: 'Server error' });
     }
   });
