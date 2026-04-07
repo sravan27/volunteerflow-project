@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { href: '/staff/subscriptions',  label: 'Subscriptions',  icon: '💳',  perm: PERMISSIONS.ORGS_MANAGE_TRIAL },
   { href: '/staff/audit',          label: 'Audit Log',      icon: '📋',  perm: PERMISSIONS.AUDIT_VIEW_ORG },
   { href: '/staff/feedback',       label: 'Feedback',       icon: '💬',  perm: null },
+  { href: '/staff/templates',      label: 'Email Templates', icon: '✉️',  perm: null },
   { href: '/staff/employees',      label: 'Employees',      icon: '👥',  perm: PERMISSIONS.EMPLOYEES_VIEW },
   { href: '/staff/roles',          label: 'Roles',          icon: '🔑',  perm: PERMISSIONS.ROLES_VIEW },
   { href: '/staff/help',           label: 'Documentation',  icon: '📖',  perm: null },

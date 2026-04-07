@@ -33,7 +33,6 @@ import {
   Layers,
   Sparkles,
   BadgeCheck,
-  Mail,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -90,7 +89,6 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'Incidents', href: '/incidents', icon: AlertTriangle, featureKey: 'incidents' },
   { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
   { name: 'Settings', href: '/settings', icon: Settings },
-  { name: 'Email Templates', href: '/staff/templates', icon: Mail },
   // ── AI & Automation (Enterprise) ──
   { name: 'AI Hub', href: '/ai', icon: Sparkles, featureKey: 'ai_matching' },
 ];
