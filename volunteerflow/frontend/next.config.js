@@ -83,8 +83,11 @@ const nextConfig = {
     // in the serverless function bundle.
     outputFileTracingIncludes: {
       '/**': [
-        'node_modules/next/**',
-        'node_modules/styled-jsx/**',
+        // Paths are relative to the Next.js project dir (frontend/), not the
+        // trace root. '../' reaches the workspace root where npm workspaces
+        // hoists next and styled-jsx.
+        '../node_modules/next/**',
+        '../node_modules/styled-jsx/**',
       ],
     },
     outputFileTracingExcludes: {
