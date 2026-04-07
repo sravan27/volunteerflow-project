@@ -76,6 +76,17 @@ const nextConfig = {
     // volunteerflow/node_modules/. The tracer must be rooted there so it
     // can follow those packages' own dependencies into the bundle.
     outputFileTracingRoot: path.join(__dirname, '..'),
+    // Explicitly include packages that Next.js requires dynamically at
+    // runtime (e.g. server.runtime.prod.js, lib/trace/tracer, styled-jsx).
+    // The static tracer misses these because they are loaded via
+    // require(someDynamicPath) — forcing them in here ensures they land
+    // in the serverless function bundle.
+    outputFileTracingIncludes: {
+      '/**': [
+        'node_modules/next/**',
+        'node_modules/styled-jsx/**',
+      ],
+    },
     outputFileTracingExcludes: {
       '*': [
         'node_modules/@swc/core-linux-x64-gnu/**',
