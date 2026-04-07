@@ -1,12 +1,13 @@
 // src/app/(volunteer)/training.tsx
 // NOTE: expo-router uses training.tsx as the tab entry; sub-screens go in training/[id].tsx
+import React, { useCallback } from 'react';
 import { View, FlatList, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useTraining } from '@/hooks/useTraining';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
 import type { PortalCourse } from '@/hooks/useTraining';
 
-function CourseCard({ course, onPress }: { course: PortalCourse; onPress: () => void }) {
+const CourseCard = React.memo(function CourseCard({ course, onPress }: { course: PortalCourse; onPress: () => void }) {
   const total = course.sections.length;
   const done = course.completedSections.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -43,10 +44,14 @@ function CourseCard({ course, onPress }: { course: PortalCourse; onPress: () => 
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 export default function TrainingScreen() {
   const { data: courses, isLoading, refetch, isRefetching } = useTraining();
+
+  const renderItem = useCallback(({ item }: { item: PortalCourse }) => (
+    <CourseCard course={item} onPress={() => router.push({ pathname: '/(volunteer)/training/[id]', params: { id: item.id } })} />
+  ), []);
 
   if (isLoading) return <ActivityIndicator style={{ flex: 1 }} color={colors.primary[600]} />;
 
@@ -57,9 +62,7 @@ export default function TrainingScreen() {
       contentContainerStyle={styles.list}
       onRefresh={refetch}
       refreshing={isRefetching}
-      renderItem={({ item }) => (
-        <CourseCard course={item} onPress={() => router.push({ pathname: '/(volunteer)/training/[id]', params: { id: item.id } })} />
-      )}
+      renderItem={renderItem}
       ListHeaderComponent={<Text style={styles.heading}>Training</Text>}
       ListEmptyComponent={
         <View style={styles.empty}>
