@@ -28,6 +28,16 @@ interface ActiveSessionsResponse {
   [key: string]: unknown;
 }
 
+interface OnboardingAnalytics {
+  totalOrgs: number;
+  fullyOnboarded: number;
+  percentOnboarded: number;
+  inProgress: number;
+  avgDaysToComplete: number;
+  dropOffByStep: Record<string, number>;
+  testimonialsPending: number;
+}
+
 function MetricCard({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
   return (
     <div className="rounded-xl border border-gray-800 bg-gray-900 p-4 flex flex-col justify-between min-h-[90px]">
@@ -157,9 +167,42 @@ export default function StaffHomePage() {
   const [searchInput, setSearchInput] = useState('');
   const [recentOrgs, setRecentOrgs] = useState<RecentOrg[]>([]);
 
+  const [analytics, setAnalytics] = useState<OnboardingAnalytics | null>(null);
+  const [analyticsError, setAnalyticsError] = useState(false);
+  const [testimonialDays, setTestimonialDays] = useState(14);
+  const [savingDays, setSavingDays] = useState(false);
+  const [daysSaved, setDaysSaved] = useState(false);
+
   useEffect(() => {
     setRecentOrgs(loadRecentOrgs());
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.allSettled([
+      staffApi.get('/onboarding/analytics') as Promise<OnboardingAnalytics>,
+      staffApi.get('/onboarding/settings') as Promise<{ testimonial_request_days: number }>,
+    ]).then(([analyticsResult, settingsResult]) => {
+      if (cancelled) return;
+      if (analyticsResult.status === 'fulfilled') setAnalytics(analyticsResult.value);
+      else setAnalyticsError(true);
+      if (settingsResult.status === 'fulfilled') {
+        setTestimonialDays(settingsResult.value.testimonial_request_days ?? 14);
+      }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  async function saveTestimonialDays() {
+    setSavingDays(true);
+    try {
+      await staffApi.patch('/onboarding/settings', { testimonialRequestDays: testimonialDays });
+      setDaysSaved(true);
+      setTimeout(() => setDaysSaved(false), 3000);
+    } catch { /* non-critical */ } finally {
+      setSavingDays(false);
+    }
+  }
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -233,6 +276,87 @@ export default function StaffHomePage() {
             <ManagementMetrics />
           </div>
         )}
+
+        {/* ── Onboarding Analytics ─────────────────────────────────────────── */}
+        <section className="mt-10">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-4">
+            Onboarding Analytics
+          </h2>
+
+          {analyticsError && (
+            <p className="text-sm text-red-400 mb-4">Failed to load onboarding analytics.</p>
+          )}
+
+          {analytics && (
+            <>
+              {/* Metric cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+                {[
+                  { label: '% Fully Onboarded',   value: `${analytics.percentOnboarded}%` },
+                  { label: 'Avg Days to Complete', value: analytics.avgDaysToComplete > 0 ? `${analytics.avgDaysToComplete}d` : '—' },
+                  { label: 'Orgs In Progress',     value: analytics.inProgress },
+                  { label: 'Testimonials Pending', value: analytics.testimonialsPending },
+                ].map(({ label, value }) => (
+                  <div key={label} className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{label}</p>
+                    <p className="text-2xl font-bold text-amber-400 mt-2">{value}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Drop-off chart */}
+              <div className="rounded-xl border border-gray-800 bg-gray-900 p-5 mb-6">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-4">
+                  Where orgs get stuck
+                </h3>
+                {Object.entries(analytics.dropOffByStep).map(([step, count]) => {
+                  const max = Math.max(...Object.values(analytics.dropOffByStep), 1);
+                  const pct = Math.round((count / max) * 100);
+                  return (
+                    <div key={step} className="flex items-center gap-3 mb-2">
+                      <span className="text-xs text-gray-400 w-24 capitalize shrink-0">{step}</span>
+                      <div className="flex-1 h-2 bg-gray-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="text-xs text-gray-400 w-6 text-right">{count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* Testimonial days setting — always visible */}
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+              Testimonial Request Timing
+            </h3>
+            <div className="flex items-center gap-3">
+              <label className="text-sm text-gray-300">
+                Request testimonial after
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={testimonialDays}
+                onChange={e => setTestimonialDays(Math.max(1, Math.min(365, parseInt(e.target.value, 10) || 14)))}
+                className="w-20 px-2 py-1.5 text-sm border border-gray-700 rounded-lg bg-gray-800 text-gray-100 focus:ring-2 focus:ring-amber-500 outline-none text-center"
+              />
+              <label className="text-sm text-gray-300">days active</label>
+              <button
+                onClick={saveTestimonialDays}
+                disabled={savingDays}
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-800 text-gray-900 text-xs font-semibold rounded-lg transition-colors"
+              >
+                {savingDays ? 'Saving…' : daysSaved ? 'Saved ✓' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </section>
 
       </div>
     </StaffLayout>
