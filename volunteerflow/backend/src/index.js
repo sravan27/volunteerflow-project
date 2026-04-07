@@ -4918,9 +4918,10 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
     const v = rows[0];
     let avatarUrl = null;
     if (v.avatar && storageEnabled) {
-      const { data: signed } = await supabase.storage
+      const { data: signed, error: signErr } = await supabase.storage
         .from(SUPABASE_BUCKET)
         .createSignedUrl(v.avatar, 3600);
+      if (signErr) console.warn('GET /api/portal/profile: signed URL failed:', signErr.message);
       avatarUrl = signed?.signedUrl ?? null;
     }
     res.json({ success: true, data: {
@@ -4994,15 +4995,15 @@ app.put('/api/portal/profile', requireAuth, writeLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/portal/profile/avatar', requireAuth, avatarUpload.single('avatar'), async (req, res) => {
-  if (!storageEnabled) return res.status(503).json({ error: 'Storage not configured' });
-  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+app.post('/api/portal/profile/avatar', requireAuth, writeLimiter, avatarUpload.single('avatar'), async (req, res) => {
+  if (!storageEnabled) return res.status(503).json({ success: false, error: 'Storage not configured' });
+  if (!req.file) return res.status(400).json({ success: false, error: 'No file uploaded' });
   try {
     const { rows } = await pool.query(
       'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
       [req.user.email, req.orgId]
     );
-    if (!rows.length) return res.status(404).json({ error: 'Volunteer not found' });
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
     const volId = rows[0].id;
     const storagePath = `avatars/${req.orgId}/${volId}`;
     const { error: uploadError } = await supabase.storage
@@ -5014,10 +5015,10 @@ app.post('/api/portal/profile/avatar', requireAuth, avatarUpload.single('avatar'
       .from(SUPABASE_BUCKET)
       .createSignedUrl(storagePath, 3600);
     if (signError) throw signError;
-    res.json({ success: true, data: { avatarUrl: signed.signedUrl } });
+    res.json({ success: true, data: { avatarUrl: signed?.signedUrl ?? null } });
   } catch (err) {
     console.error('POST /api/portal/profile/avatar error:', err.message);
-    res.status(500).json({ error: 'Upload failed' });
+    res.status(500).json({ success: false, error: 'Upload failed' });
   }
 });
 
