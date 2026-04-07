@@ -43,27 +43,31 @@ export function useUpdateProfile() {
 }
 
 export function useUploadAvatar() {
-  const queryClient = useQueryClient();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (imageUri: string) => {
       const token = await SecureStore.getItemAsync('vf_token');
+      if (!token) throw new Error('Not authenticated');
       const formData = new FormData();
-      formData.append('avatar', {
-        uri: imageUri,
-        name: 'avatar.jpg',
-        type: 'image/jpeg',
-      } as any);
+      // React Native extends FormData.append to accept a file descriptor object;
+      // the DOM @types definition only allows string | Blob, hence the cast.
+      formData.append('avatar', { uri: imageUri, name: 'avatar.jpg', type: 'image/jpeg' } as any);
       const res = await fetch(`${API_BASE}/portal/profile/avatar`, {
         method: 'POST',
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
+      if (!res.ok) {
+        let message = 'Upload failed';
+        try { const j = await res.json(); message = j.error ?? message; } catch { /* non-JSON body */ }
+        throw new Error(message);
+      }
       const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error ?? 'Upload failed');
+      if (!json.success) throw new Error(json.error ?? 'Upload failed');
       return json.data as { avatarUrl: string | null };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['portal-profile'] });
+      qc.invalidateQueries({ queryKey: ['portal-profile'] });
     },
   });
 }
