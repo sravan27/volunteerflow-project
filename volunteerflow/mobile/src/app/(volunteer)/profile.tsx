@@ -1,10 +1,11 @@
 // src/app/(volunteer)/profile.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
-import { LogOut } from 'lucide-react-native';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert, Image } from 'react-native';
+import { LogOut, Camera } from 'lucide-react-native';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '@/store/auth';
-import { useProfile, useUpdateProfile } from '@/hooks/useProfile';
+import { useProfile, useUpdateProfile, useUploadAvatar } from '@/hooks/useProfile';
 import { useBadges } from '@/hooks/useBadges';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
 import { useBrandColors } from '@/context/BrandingContext';
@@ -43,6 +44,28 @@ export default function ProfileScreen() {
   const { data: profile, isLoading } = useProfile();
   const { data: badges } = useBadges();
   const updateProfile = useUpdateProfile();
+  const uploadAvatar = useUploadAvatar();
+
+  const handleAvatarPress = useCallback(async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission required', 'Please allow photo access in Settings.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+    if (result.canceled) return;
+    try {
+      await uploadAvatar.mutateAsync(result.assets[0].uri);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : undefined;
+      Alert.alert('Upload failed', message ?? 'Could not upload photo — try again');
+    }
+  }, [uploadAvatar]);
 
   const [phone, setPhone] = useState('');
   const [ecName, setEcName] = useState('');
@@ -109,9 +132,32 @@ export default function ProfileScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Avatar + header */}
       <View style={styles.header}>
-        <View style={[styles.avatar, { backgroundColor: brand.primary['100'] }]}>
-          <Text style={[styles.avatarText, { color: brand.primary['700'] }]}>{getInitials(profile.firstName, profile.lastName)}</Text>
-        </View>
+        <TouchableOpacity
+          onPress={handleAvatarPress}
+          disabled={uploadAvatar.isPending}
+          style={styles.avatarContainer}
+          accessibilityRole="button"
+          accessibilityLabel="Change profile photo"
+        >
+          {profile.avatarUrl ? (
+            <Image
+              source={{ uri: profile.avatarUrl }}
+              style={[styles.avatar, { borderRadius: 9999 }]}
+            />
+          ) : (
+            <View style={[styles.avatar, { backgroundColor: brand.primary['100'] }]}>
+              <Text style={[styles.avatarText, { color: brand.primary['700'] }]}>{getInitials(profile.firstName, profile.lastName)}</Text>
+            </View>
+          )}
+          {uploadAvatar.isPending && (
+            <View style={styles.avatarLoadingOverlay}>
+              <ActivityIndicator color="#fff" />
+            </View>
+          )}
+          <View style={styles.cameraIconBadge}>
+            <Camera size={14} color="#fff" />
+          </View>
+        </TouchableOpacity>
         <Text style={styles.name}>{profile.firstName} {profile.lastName}</Text>
         <Text style={styles.role}>{profile.status}</Text>
         <View style={styles.statsRow}>
@@ -242,7 +288,10 @@ const styles = StyleSheet.create({
   center:         { flex: 1, justifyContent: 'center', alignItems: 'center' },
   notFound:       { color: colors.neutral[400] },
   header:         { alignItems: 'center', backgroundColor: '#fff', borderRadius: radius.xl, padding: spacing.lg },
-  avatar:         { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary[100], justifyContent: 'center', alignItems: 'center', marginBottom: spacing.sm },
+  avatarContainer:      { position: 'relative', marginBottom: spacing.sm },
+  avatar:         { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary[100], justifyContent: 'center', alignItems: 'center' },
+  avatarLoadingOverlay: { position: 'absolute', top: 0, left: 0, width: 72, height: 72, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
+  cameraIconBadge:      { position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
   avatarText:     { fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.primary[700] },
   name:           { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: colors.neutral[900] },
   role:           { fontSize: fontSize.sm, color: colors.neutral[500], textTransform: 'capitalize', marginTop: 4 },
