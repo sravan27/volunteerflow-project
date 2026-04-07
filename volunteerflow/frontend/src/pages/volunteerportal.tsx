@@ -3080,7 +3080,7 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
             onChange={handleAvatarChange}
             style={{ display: 'none' }}
           />
-          {profile.avatarUrl?.startsWith('https://') ? (
+          {profile.avatarUrl ? (
             <img
               src={profile.avatarUrl}
               alt="Profile photo"

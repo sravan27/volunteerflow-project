@@ -122,6 +122,7 @@ interface Volunteer {
   tags: string[];
   rating: number;
   avatar?: string;
+  avatarUrl?: string | null;
   applicationId?: string;
   events: EventParticipation[];
   checklist?: ChecklistItem[];
@@ -726,9 +727,9 @@ export default function Volunteers() {
 
                 {/* Profile */}
                 <div className="flex flex-col items-center text-center mb-4">
-                  {volunteer.avatar ? (
+                  {volunteer.avatarUrl ? (
                     <img
-                      src={volunteer.avatar}
+                      src={volunteer.avatarUrl}
                       alt={volunteer.name}
                       className="w-20 h-20 rounded-full object-cover border-2 border-primary-200 dark:border-primary-800 mb-3"
                     />

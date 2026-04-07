@@ -31,6 +31,7 @@ interface ApiVolunteer {
   location?: string;
   joinDate?: string;
   avatar?: string;
+  avatarUrl?: string | null;
   skills?: string[];
   tags?: string[];
   hoursContributed?: number;
@@ -838,8 +839,8 @@ export default function VolunteerDetail() {
             <Card className="p-6">
               <div className="flex flex-col items-center text-center">
                 <div className="relative mb-4">
-                  {(isEditing ? avatarPreview : volunteer.avatar) ? (
-                    <img src={isEditing ? avatarPreview : volunteer.avatar} alt={volunteer.name} className="w-32 h-32 rounded-full object-cover border-4 border-primary-200 dark:border-primary-800" />
+                  {(isEditing ? avatarPreview : volunteer.avatarUrl) ? (
+                    <img src={isEditing ? avatarPreview : volunteer.avatarUrl!} alt={volunteer.name} className="w-32 h-32 rounded-full object-cover border-4 border-primary-200 dark:border-primary-800" />
                   ) : (
                     <div className="w-32 h-32 bg-gradient-to-br from-primary-500 to-primary-700 dark:from-primary-600 dark:to-primary-800 rounded-full flex items-center justify-center text-4xl font-bold text-white shadow-lg">{getInitials(volunteer.name)}</div>
                   )}

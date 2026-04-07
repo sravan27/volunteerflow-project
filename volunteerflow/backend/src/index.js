@@ -1169,9 +1169,18 @@ app.get('/api/volunteers', requireAuth, async (req, res) => {
       [...params, limit, (page - 1) * limit]
     );
 
+    const volunteers = dataRes.rows.map(mapVolunteer);
+    if (storageEnabled) {
+      const paths = volunteers.filter(v => v.avatar).map(v => v.avatar);
+      if (paths.length) {
+        const { data: signed } = await supabase.storage.from(SUPABASE_BUCKET).createSignedUrls(paths, 3600);
+        const urlMap = Object.fromEntries((signed ?? []).map(s => [s.path, s.signedUrl]));
+        volunteers.forEach(v => { if (v.avatar) v.avatarUrl = urlMap[v.avatar] ?? null; });
+      }
+    }
     res.json({
       success: true,
-      data: dataRes.rows.map(mapVolunteer),
+      data: volunteers,
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (err) {
@@ -1184,7 +1193,12 @@ app.get('/api/volunteers/:id', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM volunteers WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
-    res.json({ success: true, data: mapVolunteer(rows[0]) });
+    const vol = mapVolunteer(rows[0]);
+    if (vol.avatar && storageEnabled) {
+      const { data: signed } = await supabase.storage.from(SUPABASE_BUCKET).createSignedUrl(vol.avatar, 3600);
+      vol.avatarUrl = signed?.signedUrl ?? null;
+    }
+    res.json({ success: true, data: vol });
   } catch (err) {
     console.error('GET /api/volunteers/:id error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch volunteer' });
