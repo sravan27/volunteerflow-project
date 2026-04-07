@@ -1,11 +1,32 @@
 // src/app/(volunteer)/waivers.tsx
-import { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, FlatList, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { CheckCircle, FileText } from 'lucide-react-native';
 import { useWaivers, useSignWaiver } from '@/hooks/useWaivers';
 import { SignaturePad } from '@/components/SignaturePad';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
 import type { PortalWaiver } from '@/hooks/useWaivers';
+
+interface WaiverRowProps {
+  item: PortalWaiver;
+  onPress: (item: PortalWaiver) => void;
+}
+
+const WaiverRow = React.memo(function WaiverRow({ item, onPress }: WaiverRowProps) {
+  return (
+    <TouchableOpacity style={[styles.card, item.signed && styles.cardSigned]} onPress={() => onPress(item)}>
+      <View style={styles.cardRow}>
+        <FileText size={20} color={item.signed ? colors.success[500] : item.isRequired ? colors.danger[500] : colors.neutral[400]} />
+        <View style={styles.cardInfo}>
+          <Text style={styles.cardTitle}>{item.name}</Text>
+          {item.isRequired && !item.signed && <Text style={styles.requiredLabel}>Required</Text>}
+          {item.signed && <Text style={styles.signedLabel}>Signed {item.signedAt ? new Date(item.signedAt).toLocaleDateString() : ''}</Text>}
+        </View>
+        {item.signed && <CheckCircle size={20} color={colors.success[500]} />}
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 export default function WaiversScreen() {
   const { data: waivers, isLoading, refetch, isRefetching } = useWaivers();
@@ -14,8 +35,19 @@ export default function WaiversScreen() {
   const [selected, setSelected] = useState<PortalWaiver | null>(null);
   const [signatureData, setSignatureData] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = setTimeout(() => setToast(null), 2500);
+  };
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const handleRowPress = useCallback((item: PortalWaiver) => {
+    setSelected(item);
+    setSignatureData('');
+  }, []);
 
   const handleSign = async () => {
     if (!selected) return;
@@ -47,19 +79,7 @@ export default function WaiversScreen() {
           refreshing={isRefetching}
           ListHeaderComponent={<Text style={styles.heading}>Waivers</Text>}
           ListEmptyComponent={<Text style={styles.empty}>No waivers to review.</Text>}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={[styles.card, item.signed && styles.cardSigned]} onPress={() => { setSelected(item); setSignatureData(''); }}>
-              <View style={styles.cardRow}>
-                <FileText size={20} color={item.signed ? colors.success[500] : item.isRequired ? colors.danger[500] : colors.neutral[400]} />
-                <View style={styles.cardInfo}>
-                  <Text style={styles.cardTitle}>{item.name}</Text>
-                  {item.isRequired && !item.signed && <Text style={styles.requiredLabel}>Required</Text>}
-                  {item.signed && <Text style={styles.signedLabel}>Signed {item.signedAt ? new Date(item.signedAt).toLocaleDateString() : ''}</Text>}
-                </View>
-                {item.signed && <CheckCircle size={20} color={colors.success[500]} />}
-              </View>
-            </TouchableOpacity>
-          )}
+          renderItem={({ item }) => <WaiverRow item={item} onPress={handleRowPress} />}
         />
       )}
 
