@@ -11,6 +11,26 @@ import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TIMES = ['Morning', 'Afternoon', 'Evening'];
 
+const ChipButton = React.memo(function ChipButton({
+  label,
+  active,
+  onToggle,
+}: {
+  label: string;
+  active: boolean;
+  onToggle: (label: string) => void;
+}) {
+  const handlePress = useCallback(() => onToggle(label), [label, onToggle]);
+  return (
+    <TouchableOpacity
+      style={[styles.chip, active && styles.chipActive]}
+      onPress={handlePress}
+    >
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+});
+
 function getInitials(firstName: string, lastName: string) {
   return `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase();
 }
@@ -167,17 +187,13 @@ export default function ProfileScreen() {
           <Text style={styles.fieldLabel}>Days</Text>
           <View style={styles.chipRow}>
             {DAYS.map(day => (
-              <TouchableOpacity key={day} style={[styles.chip, availDays.includes(day) && styles.chipActive]} onPress={() => toggleDay(day)}>
-                <Text style={[styles.chipText, availDays.includes(day) && styles.chipTextActive]}>{day}</Text>
-              </TouchableOpacity>
+              <ChipButton key={day} label={day} active={availDays.includes(day)} onToggle={toggleDay} />
             ))}
           </View>
           <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Times</Text>
           <View style={styles.chipRow}>
             {TIMES.map(time => (
-              <TouchableOpacity key={time} style={[styles.chip, availTimes.includes(time) && styles.chipActive]} onPress={() => toggleTime(time)}>
-                <Text style={[styles.chipText, availTimes.includes(time) && styles.chipTextActive]}>{time}</Text>
-              </TouchableOpacity>
+              <ChipButton key={time} label={time} active={availTimes.includes(time)} onToggle={toggleTime} />
             ))}
           </View>
         </View>
