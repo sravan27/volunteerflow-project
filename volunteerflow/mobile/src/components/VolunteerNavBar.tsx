@@ -1,5 +1,5 @@
 // src/components/VolunteerNavBar.tsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { View, TouchableOpacity, Text, StyleSheet, Modal, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -38,6 +38,14 @@ export function VolunteerNavBar({ pendingWaivers = 0, pendingSurveys = 0 }: Prop
     s => s?.routes?.[s.index]?.name ?? 'dashboard',
   );
   const [open, setOpen] = useState(false);
+  const [menuTop, setMenuTop] = useState(insets.top + NAV_BAR_HEIGHT);
+  const barRef = useRef<View>(null);
+
+  const handleBarLayout = useCallback(() => {
+    barRef.current?.measureInWindow((_x, y, _w, height) => {
+      setMenuTop(y + height);
+    });
+  }, []);
 
   const current = ROUTES.find(r => r.name === activeRouteName) ?? ROUTES[0];
 
@@ -57,8 +65,6 @@ export function VolunteerNavBar({ pendingWaivers = 0, pendingSurveys = 0 }: Prop
 
   const { Icon: ActiveIcon } = current;
   const currentBadge = badge(current.name);
-  // Height of the bar including status bar — the dropdown starts right here
-  const menuTop = insets.top + NAV_BAR_HEIGHT;
 
   const headerBg = brand.header;
   const headerText = brand.headerText;
@@ -66,7 +72,11 @@ export function VolunteerNavBar({ pendingWaivers = 0, pendingSurveys = 0 }: Prop
   return (
     <>
       {/* Trigger bar — uses portal theme colours to match the old screen header */}
-      <View style={[styles.bar, { paddingTop: insets.top, backgroundColor: headerBg }, open && styles.barOpen]}>
+      <View
+        ref={barRef}
+        onLayout={handleBarLayout}
+        style={[styles.bar, { paddingTop: insets.top, backgroundColor: headerBg }, open && styles.barOpen]}
+      >
         <TouchableOpacity
           style={styles.trigger}
           onPress={() => setOpen(v => !v)}
