@@ -5,16 +5,14 @@ import { useAuthStore } from '@/store/auth';
 import { colors } from '@vf/shared/design/tokens';
 
 export default function IndexScreen() {
-  const { token, role, hydrated } = useAuthStore();
+  const { token, hydrated } = useAuthStore();
 
   useEffect(() => {
     if (!hydrated) return;
     if (!token) {
       router.replace('/login');
-    } else if (role === 'volunteer') {
-      router.replace('/(volunteer)/dashboard');
     } else {
-      router.replace('/(admin)/dashboard');
+      router.replace('/(volunteer)/dashboard');
     }
   }, [hydrated, token, role]);
 
