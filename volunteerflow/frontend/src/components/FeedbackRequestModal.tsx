@@ -45,7 +45,7 @@ export default function FeedbackRequestModal({ onClose }: Props) {
     setSubmitting(true);
     setError('');
     try {
-      await api.post('/onboarding/testimonial', { rating, message: message.trim() || '(no comment)' });
+      await api.post('/onboarding/testimonial', { rating, message: message.trim() });
       sessionStorage.setItem('vf_feedback_dismissed', '1');
       onClose();
     } catch {
