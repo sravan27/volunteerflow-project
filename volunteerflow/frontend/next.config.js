@@ -68,25 +68,24 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
-  transpilePackages: ['@vf/shared'],
   reactStrictMode: true,
   swcMinify: true,
+  // standalone output bundles all required files (including dynamically-required
+  // Next.js internals like server.runtime.prod.js) into .next/standalone/.
+  // This makes outputFileTracingIncludes effective and lets Vercel/Docker serve
+  // the app from a fully self-contained directory.
+  output: 'standalone',
   experimental: {
     // Workspace root — npm workspaces hoists next, styled-jsx, etc. to
     // volunteerflow/node_modules/. The tracer must be rooted there so it
     // can follow those packages' own dependencies into the bundle.
     outputFileTracingRoot: path.join(__dirname, '..'),
     // Explicitly include packages that Next.js requires dynamically at
-    // runtime (e.g. server.runtime.prod.js, lib/trace/tracer, styled-jsx).
-    // The static tracer misses these because they are loaded via
-    // require(someDynamicPath) — forcing them in here ensures they land
-    // in the serverless function bundle.
+    // runtime (e.g. server.runtime.prod.js, styled-jsx).  These are only
+    // processed when output: 'standalone' is set.
     outputFileTracingIncludes: {
       '/**': [
-        // Paths are relative to the Next.js project dir (frontend/), not the
-        // trace root. '../' reaches the workspace root where npm workspaces
-        // hoists next and styled-jsx.
-        '../node_modules/next/**',
+        '../node_modules/next/dist/compiled/next-server/**',
         '../node_modules/styled-jsx/**',
       ],
     },
