@@ -430,6 +430,7 @@ export default function VolunteerDetail() {
           tags: data.tags ?? [],
           rating: 0,
           avatar: data.avatar ?? '',
+          avatarUrl: data.avatarUrl ?? null,
           events: [],
           checklist: [],
           certifications: [],
