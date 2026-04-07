@@ -37,14 +37,14 @@ function staffTemplatesRouter(pool) {
       const { rows, rowCount } = await pool.query(
         `UPDATE email_templates
          SET subject          = $1,
-             body_html        = $2,
+             body_html        = COALESCE($2, body_html),
              last_modified    = NOW(),
              last_modified_by = $3
          WHERE id = $4
          RETURNING id, name, category, subject, body_html, last_modified, last_modified_by`,
         [
           subject.trim(),
-          bodyHtml ?? '',
+          bodyHtml !== undefined ? bodyHtml : null,
           req.staffUser?.name || 'staff',
           req.params.id,
         ],

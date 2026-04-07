@@ -56,6 +56,11 @@ function staffOnboardingRouter(pool) {
       );
       const fullyOnboarded = parseInt(onboardedRows[0].cnt, 10);
 
+      const { rows: inProgressRows } = await pool.query(
+        `SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND onboarding_status = 'setup_in_progress'`,
+      );
+      const inProgress = parseInt(inProgressRows[0].cnt, 10);
+
       const { rows: avgRows } = await pool.query(
         `SELECT AVG(EXTRACT(EPOCH FROM (max_completed - u.created_at)) / 86400)::NUMERIC(5,1) AS avg_days
          FROM users u
@@ -101,7 +106,7 @@ function staffOnboardingRouter(pool) {
           totalOrgs,
           fullyOnboarded,
           percentOnboarded: totalOrgs > 0 ? Math.round((fullyOnboarded / totalOrgs) * 100) : 0,
-          inProgress:        totalOrgs - fullyOnboarded,
+          inProgress,
           avgDaysToComplete,
           dropOffByStep,
           testimonialsPending,
@@ -115,7 +120,9 @@ function staffOnboardingRouter(pool) {
 
   // GET /api/staff/onboarding/testimonials?status=pending&limit=50&offset=0
   router.get('/testimonials', requireStaffAuth(pool), async (req, res) => {
-    const { status, limit = 50, offset = 0 } = req.query;
+    const { status } = req.query;
+    const limit  = Math.max(1, Math.min(200, parseInt(req.query.limit,  10) || 50));
+    const offset = Math.max(0,              parseInt(req.query.offset, 10) || 0);
     try {
       let query  = `SELECT * FROM testimonials`;
       const params = [];
