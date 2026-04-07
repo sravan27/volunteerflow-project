@@ -127,6 +127,16 @@ const upload = multer({
   },
 });
 
+const AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (AVATAR_MIME_TYPES.has(file.mimetype)) cb(null, true);
+    else cb(new Error('Only JPEG, PNG, and WebP images are allowed'));
+  },
+});
+
 // ── Supabase internal secret (webhooks + pg_cron HTTP calls) ──────────────────
 const SUPABASE_WEBHOOK_SECRET = process.env.SUPABASE_WEBHOOK_SECRET || '';
 
@@ -4906,6 +4916,13 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
     const v = rows[0];
+    let avatarUrl = null;
+    if (v.avatar && storageEnabled) {
+      const { data: signed } = await supabase.storage
+        .from(SUPABASE_BUCKET)
+        .createSignedUrl(v.avatar, 3600);
+      avatarUrl = signed?.signedUrl ?? null;
+    }
     res.json({ success: true, data: {
       id: v.id,
       firstName: v.first_name,
@@ -4920,6 +4937,7 @@ app.get('/api/portal/profile', requireAuth, async (req, res) => {
       emergencyContactName: v.emergency_contact_name || '',
       emergencyContactPhone: v.emergency_contact_phone || '',
       emergencyContactRelationship: v.emergency_contact_relationship || '',
+      avatarUrl,
     }});
   } catch (err) {
     console.error('GET /api/portal/profile error:', err.message);
@@ -4973,6 +4991,33 @@ app.put('/api/portal/profile', requireAuth, writeLimiter, async (req, res) => {
   } catch (err) {
     console.error('PUT /api/portal/profile error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to update profile' });
+  }
+});
+
+app.post('/api/portal/profile/avatar', requireAuth, avatarUpload.single('avatar'), async (req, res) => {
+  if (!storageEnabled) return res.status(503).json({ error: 'Storage not configured' });
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  try {
+    const { rows } = await pool.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Volunteer not found' });
+    const volId = rows[0].id;
+    const storagePath = `avatars/${req.orgId}/${volId}`;
+    const { error: uploadError } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .upload(storagePath, req.file.buffer, { contentType: req.file.mimetype, upsert: true });
+    if (uploadError) throw uploadError;
+    await pool.query('UPDATE volunteers SET avatar = $1 WHERE id = $2', [storagePath, volId]);
+    const { data: signed, error: signError } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .createSignedUrl(storagePath, 3600);
+    if (signError) throw signError;
+    res.json({ success: true, data: { avatarUrl: signed.signedUrl } });
+  } catch (err) {
+    console.error('POST /api/portal/profile/avatar error:', err.message);
+    res.status(500).json({ error: 'Upload failed' });
   }
 });
 
