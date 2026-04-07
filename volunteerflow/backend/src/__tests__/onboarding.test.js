@@ -1,4 +1,5 @@
 'use strict';
+require('dotenv').config();
 const request = require('supertest');
 const jwt     = require('jsonwebtoken');
 const { Pool } = require('pg');
