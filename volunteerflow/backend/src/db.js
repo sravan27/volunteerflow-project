@@ -2111,10 +2111,10 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`UPDATE users SET email_verified = true WHERE email_verified = false`);
 
   // ── Onboarding automation tables ─────────────────────────────────────────────
-  await pool.query(`
+  await client.query(`
     CREATE TABLE IF NOT EXISTS email_templates (
-      id               TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
-      name             TEXT NOT NULL,
+      id               TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      name             TEXT NOT NULL UNIQUE,
       category         TEXT NOT NULL CHECK (category IN ('onboarding','feedback','testimonial')),
       subject          TEXT NOT NULL,
       body_html        TEXT NOT NULL DEFAULT '',
@@ -2123,10 +2123,21 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       last_modified_by TEXT
     )
   `);
+  // Backfill unique constraint on name for tables that already existed before this migration
+  await client.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'email_templates'::regclass AND conname = 'email_templates_name_key'
+      ) THEN
+        ALTER TABLE email_templates ADD CONSTRAINT email_templates_name_key UNIQUE (name);
+      END IF;
+    END $$
+  `);
 
-  await pool.query(`
+  await client.query(`
     CREATE TABLE IF NOT EXISTS testimonials (
-      id           TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+      id           TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
       org_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       org_name     TEXT NOT NULL,
       rating       INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
@@ -2138,12 +2149,12 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       reviewed_by  TEXT
     )
   `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_testimonials_org_id ON testimonials(org_id)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_testimonials_status  ON testimonials(status)`);
+  await client.query(`CREATE INDEX IF NOT EXISTS idx_testimonials_org_id ON testimonials(org_id)`);
+  await client.query(`CREATE INDEX IF NOT EXISTS idx_testimonials_status  ON testimonials(status)`);
 
-  await pool.query(`
+  await client.query(`
     CREATE TABLE IF NOT EXISTS feedback_requests (
-      id           TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+      id           TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
       org_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       request_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       status       TEXT NOT NULL DEFAULT 'pending'
@@ -2151,12 +2162,12 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       trigger_day  INTEGER NOT NULL DEFAULT 14
     )
   `);
-  await pool.query(`
+  await client.query(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_requests_org
     ON feedback_requests(org_id)
   `);
 
-  await pool.query(`
+  await client.query(`
     CREATE TABLE IF NOT EXISTS onboarding_settings (
       id                       TEXT PRIMARY KEY DEFAULT 'global',
       testimonial_request_days INTEGER NOT NULL DEFAULT 14,
@@ -2164,11 +2175,11 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       updated_by               TEXT
     )
   `);
-  await pool.query(`
+  await client.query(`
     INSERT INTO onboarding_settings (id) VALUES ('global') ON CONFLICT DO NOTHING
   `);
 
-  await pool.query(`
+  await client.query(`
     ALTER TABLE users
       ADD COLUMN IF NOT EXISTS onboarding_status TEXT
         NOT NULL DEFAULT 'setup_in_progress'
@@ -2176,9 +2187,8 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
           ('setup_in_progress','fully_onboarded','feedback_requested','testimonial_submitted'))
   `);
 
-  // Seed onboarding + feedback email templates (idempotent — skip if any already exist)
-  const { rows: tmplRows } = await pool.query(`SELECT COUNT(*) AS cnt FROM email_templates`);
-  if (parseInt(tmplRows[0].cnt, 10) === 0) {
+  // Seed onboarding + feedback email templates (idempotent — per-row ON CONFLICT DO NOTHING)
+  {
     const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
     const templates = [
       {
@@ -2246,9 +2256,10 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     ];
 
     for (const t of templates) {
-      await pool.query(
+      await client.query(
         `INSERT INTO email_templates (name, category, subject, body_html, variables)
-         VALUES ($1, $2, $3, $4, $5::jsonb)`,
+         VALUES ($1, $2, $3, $4, $5::jsonb)
+         ON CONFLICT (name) DO NOTHING`,
         [t.name, t.category, t.subject, t.body_html, t.variables],
       );
     }
