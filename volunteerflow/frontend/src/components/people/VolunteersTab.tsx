@@ -40,6 +40,7 @@ interface VolunteerRow {
   email: string;
   volunteerId: string;
   avatar: string;
+  avatarUrl?: string | null;
   status: 'active' | 'inactive' | 'pending';
   hoursContributed: number;
   skills: string[];
@@ -51,6 +52,7 @@ interface ApiVolunteerItem {
   lastName: string;
   email?: string;
   avatar?: string;
+  avatarUrl?: string | null;
   skills?: string[];
   hoursContributed?: number;
   joinDate?: string;
@@ -66,6 +68,7 @@ function mapVolunteer(v: ApiVolunteerItem): VolunteerRow {
     name: `${v.firstName} ${v.lastName}`.trim(),
     volunteerId: `VOL-${v.id.slice(-6).toUpperCase()}`,
     avatar: v.avatar ?? '',
+    avatarUrl: v.avatarUrl ?? null,
     status,
     email: v.email ?? '',
     hoursContributed: v.hoursContributed ?? 0,
@@ -254,9 +257,9 @@ export function VolunteersTab({
               {/* Avatar + name */}
               <div className="flex items-center gap-3">
                 <div className="relative flex-shrink-0">
-                  {v.avatar && (
+                  {v.avatarUrl && (
                     <img
-                      src={v.avatar}
+                      src={v.avatarUrl}
                       alt={v.name}
                       loading="lazy"
                       className="w-11 h-11 rounded-full object-cover absolute inset-0"
