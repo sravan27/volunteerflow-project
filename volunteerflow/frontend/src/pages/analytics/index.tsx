@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
@@ -107,6 +107,14 @@ export default function AnalyticsDashboard() {
       })
       .finally(() => setLoading(false));
   }, [planReady, can]);
+
+  // Signal the onboarding checklist that the user has visited reports
+  const reportedVisit = useRef(false);
+  useEffect(() => {
+    if (reportedVisit.current) return;
+    reportedVisit.current = true;
+    api.post('/onboarding/visited-reports', {}).catch(() => {});
+  }, []);
 
   return (
     <Layout>
