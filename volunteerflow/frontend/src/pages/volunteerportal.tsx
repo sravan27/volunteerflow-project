@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useCallback, useRef } from 'react';
+import { Camera } from 'lucide-react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 
@@ -140,6 +141,7 @@ interface VolunteerProfile {
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   emergencyContactRelationship?: string;
+  avatarUrl?: string | null;
 }
 
 interface PortalBadge {
@@ -2941,6 +2943,37 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const token = sessionStorage.getItem(VP_TOKEN_KEY);
+    setIsUploading(true);
+    try {
+      const res = await fetch(`${BASE_URL}/portal/profile/avatar`, {
+        method: 'POST',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({})) as { success?: boolean; data?: { avatarUrl: string | null }; error?: string };
+      if (!res.ok || !json.success) {
+        showToast(`❌ ${json.error ?? 'Upload failed'}`);
+        return;
+      }
+      const freshProfile = await portalApi.get<VolunteerProfile>('/portal/profile');
+      onProfileUpdate(freshProfile);
+      showToast('✅ Profile photo updated!');
+    } catch (err) {
+      showToast(`❌ ${err instanceof Error ? err.message : 'Upload failed'}`);
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   const getShareUrl = (token: string) =>
     `${typeof window !== 'undefined' ? window.location.origin : ''}/v/${token}`;
@@ -3041,8 +3074,37 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
       {/* Profile hero */}
       <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-2xl p-6 mb-4 shadow-sm flex flex-col items-center text-center">
         <div className="relative mb-4">
-          <div className="w-20 h-20 rounded-full bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center text-primary-700 dark:text-primary-300 font-bold text-2xl border-3 border-white dark:border-neutral-800 shadow-sm">
-            {getInitials(profile.name)}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            ref={fileInputRef}
+            onChange={handleAvatarChange}
+            style={{ display: 'none' }}
+          />
+          {profile.avatarUrl ? (
+            <img
+              src={profile.avatarUrl}
+              alt="Profile photo"
+              className="w-20 h-20 rounded-full object-cover border-3 border-white dark:border-neutral-800 shadow-sm"
+            />
+          ) : (
+            <div className="w-20 h-20 rounded-full bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center text-primary-700 dark:text-primary-300 font-bold text-2xl border-3 border-white dark:border-neutral-800 shadow-sm">
+              {getInitials(profile.name)}
+            </div>
+          )}
+          {isUploading && (
+            <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center">
+              <svg className="animate-spin w-6 h-6 text-white" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+              </svg>
+            </div>
+          )}
+          <div
+            onClick={() => !isUploading && fileInputRef.current?.click()}
+            style={{ position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: '50%', backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isUploading ? 'not-allowed' : 'pointer' }}
+          >
+            <Camera size={14} color="white" />
           </div>
         </div>
         <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100">{profile.name}</p>
