@@ -81,23 +81,18 @@ test('users.onboarding_dismissed column exists', async () => {
 // ── GET /api/onboarding/checklist ────────────────────────────────────────────
 
 describe('GET /api/onboarding/checklist', () => {
-  let client;
   let orgId;
   let token;
 
   beforeEach(async () => {
-    orgId  = `org_checklist_${Date.now()}`;
+    orgId  = `org_checklist_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     token  = mintUserToken(orgId);
-    client = await pool.connect();
-    await client.query('BEGIN');
-    await seedOrg(client, orgId);
-    await client.query('COMMIT');
+    await seedOrg(pool, orgId);
   });
 
   afterEach(async () => {
     await pool.query('DELETE FROM org_onboarding_progress WHERE org_id = $1', [orgId]);
     await pool.query('DELETE FROM users WHERE id = $1', [orgId]);
-    client.release();
   });
 
   test('returns 401 without token', async () => {
@@ -180,7 +175,7 @@ describe('POST /api/onboarding/visited-reports', () => {
   let token;
 
   beforeEach(async () => {
-    orgId  = `org_reports_${Date.now()}`;
+    orgId  = `org_reports_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     token  = mintUserToken(orgId);
     await pool.query(`
       INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
@@ -229,7 +224,7 @@ describe('POST /api/onboarding/dismiss', () => {
   let token;
 
   beforeEach(async () => {
-    orgId  = `org_dismiss_${Date.now()}`;
+    orgId  = `org_dismiss_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     token  = mintUserToken(orgId);
     await pool.query(`
       INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
