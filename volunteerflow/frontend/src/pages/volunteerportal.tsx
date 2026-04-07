@@ -2964,8 +2964,7 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
         showToast(`❌ ${json.error ?? 'Upload failed'}`);
         return;
       }
-      const freshProfile = await portalApi.get<VolunteerProfile>('/portal/profile');
-      onProfileUpdate(freshProfile);
+      onProfileUpdate({ ...profile, avatarUrl: json.data?.avatarUrl ?? null });
       showToast('✅ Profile photo updated!');
     } catch (err) {
       showToast(`❌ ${err instanceof Error ? err.message : 'Upload failed'}`);
@@ -3081,7 +3080,7 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
             onChange={handleAvatarChange}
             style={{ display: 'none' }}
           />
-          {profile.avatarUrl ? (
+          {profile.avatarUrl?.startsWith('https://') ? (
             <img
               src={profile.avatarUrl}
               alt="Profile photo"
@@ -3100,12 +3099,15 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
               </svg>
             </div>
           )}
-          <div
-            onClick={() => !isUploading && fileInputRef.current?.click()}
-            style={{ position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: '50%', backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isUploading ? 'not-allowed' : 'pointer' }}
+          <button
+            type="button"
+            aria-label="Change profile photo"
+            disabled={isUploading}
+            onClick={() => fileInputRef.current?.click()}
+            style={{ position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: '50%', backgroundColor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isUploading ? 'not-allowed' : 'pointer', border: 'none', padding: 0 }}
           >
             <Camera size={14} color="white" />
-          </div>
+          </button>
         </div>
         <p className="text-lg font-bold text-neutral-900 dark:text-neutral-100">{profile.name}</p>
         <p className="text-sm text-neutral-500 dark:text-neutral-400">{profile.email}</p>
