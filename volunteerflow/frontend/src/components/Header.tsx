@@ -105,8 +105,11 @@ export default function Header() {
           <div className="relative">
             <button
               onClick={() => setIsTicketsOpen(o => !o)}
+              onMouseDown={e => e.stopPropagation()}
               className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full transition-colors relative"
-              aria-label="Support tickets"
+              aria-label={`Support tickets${activeTicketCount > 0 ? ` (${activeTicketCount} active)` : ''}`}
+              aria-expanded={isTicketsOpen}
+              aria-haspopup="dialog"
             >
               <LifeBuoy className="w-[18px] h-[18px] text-neutral-500 dark:text-neutral-400" />
               {activeTicketCount > 0 && (
