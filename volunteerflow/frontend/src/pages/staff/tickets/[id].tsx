@@ -21,7 +21,7 @@ interface Message {
   message: string; is_internal: boolean; created_at: string;
 }
 
-interface StaffMember { id: string; full_name: string; }
+interface StaffMember { id: string; name: string; }
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -147,7 +147,7 @@ export default function StaffTicketDetailPage() {
     if (!ticket) return;
     try {
       await staffApi.patch(`/tickets/${id}/assign`, { assigned_to: staffId });
-      setTicket(prev => prev ? { ...prev, assigned_to: staffId, assigned_name: staffList.find(s => s.id === staffId)?.full_name ?? null } : prev);
+      setTicket(prev => prev ? { ...prev, assigned_to: staffId, assigned_name: staffList.find(s => s.id === staffId)?.name ?? null } : prev);
     } catch { /* ignore */ }
   }
 
