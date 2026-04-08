@@ -138,11 +138,12 @@ router.post('/forgot-password', loginLimiter, validate(schemas.portal.forgotPass
     const vol = rows[0];
     // Always return success to avoid email enumeration
     if (vol) {
-      const resetToken   = crypto.randomBytes(32).toString('hex');
-      const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+      const resetToken     = crypto.randomBytes(32).toString('hex');
+      const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+      const resetExpires   = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
       await pool.query(
         'UPDATE volunteers SET password_reset_token = $1, password_reset_expires = $2 WHERE id = $3',
-        [resetToken, resetExpires, vol.id]
+        [resetTokenHash, resetExpires, vol.id]
       );
       const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
       const resetUrl = `${frontendUrl}/portal-reset-password?token=${resetToken}`;
@@ -167,9 +168,10 @@ router.post('/reset-password', writeLimiter, validate(schemas.portal.resetPasswo
     const { token, password } = req.body || {};
     if (!token || !password) return res.status(400).json({ success: false, error: 'Token and password are required' });
     if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const { rows } = await pool.query(
       'SELECT id, password_reset_expires FROM volunteers WHERE password_reset_token = $1 LIMIT 1',
-      [token]
+      [tokenHash]
     );
     const vol = rows[0];
     if (!vol) return res.status(400).json({ success: false, error: 'Invalid or expired reset link.' });

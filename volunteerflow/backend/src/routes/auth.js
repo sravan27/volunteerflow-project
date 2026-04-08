@@ -449,11 +449,12 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const user = rows[0];
       // Always return success to avoid email enumeration
       if (user) {
-        const resetToken   = crypto.randomBytes(32).toString('hex');
-        const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+        const resetToken     = crypto.randomBytes(32).toString('hex');
+        const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+        const resetExpires   = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
         await pool.query(
           'UPDATE users SET password_reset_token = $1, password_reset_expires = $2 WHERE id = $3',
-          [resetToken, resetExpires, user.id]
+          [resetTokenHash, resetExpires, user.id]
         );
         const resetUrl = `${FRONTEND_URL()}/reset-password?token=${resetToken}`;
         sendEmail(
@@ -476,9 +477,10 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const { token, password } = req.body;
       if (!token || !password) return res.status(400).json({ success: false, error: 'Token and password are required' });
       if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const { rows } = await pool.query(
         'SELECT id, password_reset_expires FROM users WHERE password_reset_token = $1 LIMIT 1',
-        [token]
+        [tokenHash]
       );
       const user = rows[0];
       if (!user) return res.status(400).json({ success: false, error: 'Invalid or expired reset link.' });
