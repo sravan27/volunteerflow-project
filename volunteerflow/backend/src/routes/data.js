@@ -1,7 +1,8 @@
 const express = require('express');
 const crypto = require('crypto');
+const { createAlert } = require('../staff/alertService');
 
-module.exports = function createDataRouter({ pool, requireAuth, generateId, logAudit }) {
+module.exports = function createDataRouter({ pool, requireAuth, generateId, logAudit, io }) {
   const router = express.Router();
 
   // ===== DATA ROUTES =====
@@ -21,6 +22,14 @@ module.exports = function createDataRouter({ pool, requireAuth, generateId, logA
         'INSERT INTO feedback (id, org_id, org_name, type, message) VALUES ($1,$2,$3,$4,$5)',
         [generateId(), req.orgId, orgName, type, message.trim()]
       );
+      // Fire staff alert: feedback submitted
+      createAlert(pool, io, {
+        type: 'negative_feedback',
+        orgId: req.orgId,
+        orgName: orgName,
+        message: `${orgName} submitted ${type}: "${message.trim().slice(0, 80)}${message.trim().length > 80 ? '…' : ''}"`,
+        metadata: { type, message_preview: message.trim().slice(0, 200) },
+      }).catch(() => {});
       res.json({ success: true });
     } catch (err) {
       console.error('[POST /feedback]', err.message);
