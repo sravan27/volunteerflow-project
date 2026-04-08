@@ -19,10 +19,11 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 const { sendEmail } = require('../mailer');
 const { seedDripWorkflows } = require('../services/onboardingDrip');
 const { validate, schemas } = require('../middleware/validate');
+const { createAlert } = require('../staff/alertService');
 
 const FRONTEND_URL = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 
-module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }) {
+module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io }) {
   const router = express.Router();
 
   // Bind logAudit to pool so callers don't need to pass it
@@ -67,12 +68,20 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const { rows } = await pool.query(
         `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires)
          VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7)
-         RETURNING id, email, full_name, org_name, role, org_id`,
+         RETURNING id, email, full_name, org_name, plan, role, org_id`,
         [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
       seedOrgMessageTemplates(user.id).catch(() => {});
+      // Fire staff alert: new org signed up
+      createAlert(pool, io, {
+        type: 'new_signup',
+        orgId: user.id,
+        orgName: user.org_name,
+        message: `${user.org_name} just signed up`,
+        metadata: { email: user.email, plan: user.plan },
+      }).catch(() => {});
 
       // Seed onboarding drip workflows — fire-and-forget
       seedDripWorkflows(pool, user.id).catch((err) =>

@@ -6,6 +6,7 @@
 const express = require('express');
 const { PLAN_FEATURES } = require('../middleware');
 const { logAudit } = require('../helpers');
+const { createAlert } = require('../staff/alertService');
 
 const VALID_PLANS  = ['discover', 'grow', 'enterprise'];
 const VALID_CYCLES = ['monthly', 'yearly'];
@@ -15,6 +16,7 @@ module.exports = function createBillingRouter({
   stripe, STRIPE_PRICE_IDS, STRIPE_WEBHOOK_SECRET,
   PAYPAL_PLAN_IDS, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET,
   getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE,
+  io,
 }) {
   const router = express.Router();
 
@@ -297,7 +299,7 @@ module.exports = function createBillingRouter({
         case 'invoice.paid': {
           const inv = event.data.object;
           if (!inv.subscription) break;
-          const { rows } = await pool.query('SELECT id FROM users WHERE stripe_customer_id = $1', [inv.customer]);
+          const { rows } = await pool.query('SELECT id, org_name FROM users WHERE stripe_customer_id = $1', [inv.customer]);
           if (!rows.length) break;
           // Restore active status if payment was previously past_due (successful retry).
           await pool.query(
@@ -314,6 +316,15 @@ module.exports = function createBillingRouter({
              inv.hosted_invoice_url || '', inv.invoice_pdf || '',
              inv.period_start || null, inv.period_end || null]
           );
+          // Fire staff alert: payment received
+          const amountDollars = ((inv.amount_paid || 0) / 100).toFixed(2);
+          createAlert(pool, io, {
+            type: 'payment_received',
+            orgId: rows[0].id,
+            orgName: rows[0].org_name,
+            message: `${rows[0].org_name} paid $${amountDollars}`,
+            metadata: { invoice_id: inv.id, amount_cents: inv.amount_paid, currency: inv.currency },
+          }).catch(() => {});
           break;
         }
       }

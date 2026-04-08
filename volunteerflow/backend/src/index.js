@@ -892,8 +892,32 @@ app.get('/api', (_req, res) => {
   });
 });
 
+// ── Staff alert socket namespace ───────────────────────────────────────────────
+// Separate namespace avoids conflict with the chat socket middleware.
+// Declared BEFORE createAuthRouter so staffNs is defined when passed as io: staffNs.
+const staffNs = io.of('/staff');
+staffNs.use((socket, next) => {
+  const cookieHeader = socket.handshake.headers.cookie || '';
+  const match = /vf_staff_token=([^;]+)/.exec(cookieHeader);
+  const rawToken = match?.[1];
+  let token = null;
+  try { token = rawToken ? decodeURIComponent(rawToken) : null; } catch { token = rawToken; }
+  if (!token) return next(new Error('Staff authentication required'));
+  try {
+    const payload = jwt.verify(token, process.env.STAFF_JWT_SECRET);
+    socket.staffId = payload.staffId;
+    socket.permissions = payload.permissions || [];
+    next();
+  } catch {
+    next(new Error('Invalid or expired staff token'));
+  }
+});
+staffNs.on('connection', (socket) => {
+  socket.join('staff');
+});
+
 // ===== AUTH ROUTES (mounted via routes/auth.js) =====
-app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates }));
+app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io: staffNs }));
 
 // ===== CHAT REST + SOCKET.IO =====
 app.use('/api/chat',        createChatRouter({ pool, requireAuth }));
@@ -916,7 +940,7 @@ app.use('/api/certifications', createCertificationsRouter({ pool, requireAuth, r
 app.use('/api/scheduling', createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgContext, sendEmail, buildFrom }));
 
 // ===== ROUTE-FILE MOUNTS =====
-app.use('/api/billing',      createBillingRouter({ pool, requireAuth, requirePaymentProvider, stripe, STRIPE_PRICE_IDS, STRIPE_WEBHOOK_SECRET, PAYPAL_PLAN_IDS, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE }));
+app.use('/api/billing',      createBillingRouter({ pool, requireAuth, requirePaymentProvider, stripe, STRIPE_PRICE_IDS, STRIPE_WEBHOOK_SECRET, PAYPAL_PLAN_IDS, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE, io: staffNs }));
 app.use('/api',              createReportsRouter({ pool, requireAuth, parseIntParam }));
 app.use('/api/applications', createApplicationsRouter({ pool, requireAuth, requirePlan, dispatchJobNotif, fireWebhooks, fireChatNotifications }));
 app.use('/api',              createFilesRouter({ pool, requireAuth, requirePlan, upload, supabase, SUPABASE_BUCKET, storageEnabled }));
@@ -926,7 +950,7 @@ app.use('/api/messages',     createMessagesRouter({ pool, requireAuth, requirePl
 app.use('/api/tickets',          require('./routes/tickets')({ pool, requireAuth }));
 app.use('/api/training',         createTrainingRouter({ pool, requireAuth, writeLimiter, generateId, logAudit, jsn }));
 app.use('/api',                  createPeopleRouter({ pool, requireAuth, requirePlan, writeLimiter, logAudit }));
-app.use('/api',                  createDataRouter({ pool, requireAuth, generateId, logAudit }));
+app.use('/api',                  createDataRouter({ pool, requireAuth, generateId, logAudit, io: staffNs }));
 app.use('/api/volunteers',       createVolunteersRouter({ pool, requireAuth, requirePlan, writeLimiter, parseIntParam, generateId, mapVolunteer, logAudit, fireWebhooks, fireChatNotifications, fireCrmSync, fireQboVendorSync, jsn, pick, buildSet, storageEnabled, supabase, SUPABASE_BUCKET, VOLUNTEER_STATUSES, VOLUNTEER_UPDATABLE, VOLUNTEER_COL_MAP, VOLUNTEER_JSONB }));
 app.use('/api/hours',            createHoursRouter({ pool, requireAuth, requirePlan, checkAndAwardMilestones, fireWebhooks, fireChatNotifications, fireQboBillSync }));
 app.use('/api/programs',         createProgramsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
@@ -968,7 +992,7 @@ function toCSV(rows, columns) {
 // Danger zone: wipe entire org data
 
 // ===== STAFF ROUTER =====
-app.use('/api/staff', createStaffRouter(pool));
+app.use('/api/staff', createStaffRouter(pool, staffNs));
 
 // ===== NEWLY EXTRACTED ROUTERS (Phase Final) =====
 app.use('/api/portal', createPortalRouter({ pool, requireAuth, writeLimiter, generateId, supabase, SUPABASE_BUCKET, upload, sendEmail, buildFrom, getOrgSettings, fireWebhooks, fireChatNotifications, dispatchJobNotif, logAudit, jsn, escHtml, MILESTONE_DEFS, avatarUpload, loginLimiter }));

@@ -1,5 +1,7 @@
 import React from 'react';
 import { useStaffAuth } from '../../context/StaffAuthContext';
+import { canDo, PERMISSIONS } from '@/lib/staffPermissions';
+import { AlertBell } from './AlertBell';
 
 export function StaffHeader() {
   const { staffUser, logout } = useStaffAuth();
@@ -11,6 +13,7 @@ export function StaffHeader() {
         Internal Staff Dashboard
       </div>
       <div className="flex items-center gap-4">
+        {canDo(staffUser.permissions, PERMISSIONS.ALERTS_VIEW) && <AlertBell />}
         <div className="text-right">
           <p className="text-sm text-gray-200 font-medium">{staffUser.name}</p>
           <p className="text-xs text-gray-500">{staffUser.roleId.replace('role_', '').replace('_', ' ')}</p>
