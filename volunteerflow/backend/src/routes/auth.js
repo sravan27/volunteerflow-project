@@ -18,6 +18,7 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 const { sendEmail } = require('../mailer');
 const { seedDripWorkflows } = require('../services/onboardingDrip');
+const { validate, schemas } = require('../middleware/validate');
 
 const FRONTEND_URL = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -38,7 +39,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/register
-  router.post('/register', writeLimiter, async (req, res) => {
+  router.post('/register', writeLimiter, validate(schemas.auth.register), async (req, res) => {
     try {
       try {
         const sigRow = await pool.query("SELECT value FROM system_settings WHERE key = 'signup_enabled'");
@@ -60,13 +61,14 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       }
       const hash = await bcrypt.hash(password, 12);
       const id = generateId();
-      const verifyToken   = crypto.randomBytes(32).toString('hex');
-      const verifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+      const verifyToken     = crypto.randomBytes(32).toString('hex');
+      const verifyTokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
+      const verifyExpires   = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
       const { rows } = await pool.query(
         `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires)
          VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7)
          RETURNING id, email, full_name, org_name, role, org_id`,
-        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyToken, verifyExpires]
+        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
@@ -115,7 +117,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   const LOCKOUT_MINUTES = 15;
 
   // POST /api/auth/login
-  router.post('/login', loginLimiter, async (req, res) => {
+  router.post('/login', loginLimiter, validate(schemas.auth.login), async (req, res) => {
     try {
       const { email, password, remember } = req.body;
       if (!email || !password) {
@@ -235,7 +237,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // PUT /api/auth/security-settings
-  router.put('/security-settings', requireAuth, async (req, res) => {
+  router.put('/security-settings', requireAuth, validate(schemas.auth.updatePreferences), async (req, res) => {
     try {
       const { twoFactorEnabled, sessionTimeout } = req.body;
       const updates = []; const params = []; let idx = 1;
@@ -350,7 +352,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // PUT /api/auth/password  (also used from settings page)
-  router.put('/password', requireAuth, writeLimiter, async (req, res) => {
+  router.put('/password', requireAuth, writeLimiter, validate(schemas.auth.changePassword), async (req, res) => {
     try {
       const { currentPassword, newPassword } = req.body;
       if (!currentPassword || !newPassword) {
@@ -379,10 +381,11 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
     try {
       const { token } = req.query;
       if (!token) return res.status(400).json({ success: false, error: 'Token is required' });
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const { rows } = await pool.query(
         `SELECT id, email_verified, email_verification_expires FROM users
          WHERE email_verification_token = $1 LIMIT 1`,
-        [token]
+        [tokenHash]
       );
       const user = rows[0];
       if (!user) return res.status(400).json({ success: false, error: 'Invalid or already-used verification link.' });
@@ -413,11 +416,12 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const user = rows[0];
       // Always return success to avoid email enumeration
       if (!user || user.email_verified) return res.json({ success: true });
-      const verifyToken   = crypto.randomBytes(32).toString('hex');
-      const verifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const verifyToken     = crypto.randomBytes(32).toString('hex');
+      const verifyTokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
+      const verifyExpires   = new Date(Date.now() + 24 * 60 * 60 * 1000);
       await pool.query(
         'UPDATE users SET email_verification_token = $1, email_verification_expires = $2 WHERE id = $3',
-        [verifyToken, verifyExpires, user.id]
+        [verifyTokenHash, verifyExpires, user.id]
       );
       const verifyUrl = `${FRONTEND_URL()}/verify-email?token=${verifyToken}`;
       sendEmail(
@@ -434,7 +438,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/forgot-password
-  router.post('/forgot-password', loginLimiter, async (req, res) => {
+  router.post('/forgot-password', loginLimiter, validate(schemas.auth.forgotPassword), async (req, res) => {
     try {
       const { email } = req.body;
       if (!email) return res.status(400).json({ success: false, error: 'Email is required' });
@@ -467,7 +471,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/reset-password
-  router.post('/reset-password', writeLimiter, async (req, res) => {
+  router.post('/reset-password', writeLimiter, validate(schemas.auth.resetPassword), async (req, res) => {
     try {
       const { token, password } = req.body;
       if (!token || !password) return res.status(400).json({ success: false, error: 'Token and password are required' });

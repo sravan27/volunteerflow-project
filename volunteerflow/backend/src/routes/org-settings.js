@@ -1,0 +1,298 @@
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+
+module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimiter, logAudit, getOrgSettings, buildFrom, NODE_ENV }) {
+  const router = express.Router();
+
+  // Mapper
+  function mapOrgSettings(s) {
+    return {
+      emailFromName:    s.email_from_name    || '',
+      emailFromAddress: buildFrom(s).match(/<(.+)>/)?.[1] ?? buildFrom(s),
+      smsFromName:      s.sms_from_name      || '',
+      orgName:          s.org_name           || '',
+      website:          s.website            || '',
+      orgEmail:         s.org_email          || '',
+      phone:            s.phone              || '',
+      address:          s.address            || '',
+      timezone:         s.timezone           || 'America/New_York',
+      language:         s.language           || 'English (US)',
+      description:      s.description        || '',
+      taxId:            s.tax_id             || '',
+      logoUrl:          s.logo_url           || '',
+      logoBase64:       s.logo_base64        || '',
+      // Checkr API key is masked — only return whether it is set, not the actual value
+      checkrApiKeySet:        !!(s.checkr_api_key),
+      checkrPackage:          s.checkr_package          || 'tasker_standard',
+      skillsMatchingEnabled:  s.skills_matching_enabled === true,
+    };
+  }
+
+  // ── General Org Settings ──────────────────────────────────────────────────────
+
+  router.get('/settings', requireAuth, async (req, res) => {
+    try {
+      const s = await getOrgSettings(req.orgId);
+      res.json(mapOrgSettings(s));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.put('/settings', requireAuth, async (req, res) => {
+    const {
+      emailFromName, emailFromAddress, smsFromName,
+      orgName, website, orgEmail, phone, address, timezone, language, description, taxId, logoUrl,
+      logoBase64,
+    } = req.body;
+    try {
+      await pool.query(
+        `INSERT INTO org_settings (id, email_from_name, email_from_address, sms_from_name,
+             org_name, website, org_email, phone, address, timezone, language, description, tax_id, logo_url, logo_base64, updated_at)
+         VALUES ($14,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$15,NOW())
+         ON CONFLICT (id) DO UPDATE SET
+             email_from_name    = EXCLUDED.email_from_name,
+             email_from_address = EXCLUDED.email_from_address,
+             sms_from_name      = EXCLUDED.sms_from_name,
+             org_name           = EXCLUDED.org_name,
+             website            = EXCLUDED.website,
+             org_email          = EXCLUDED.org_email,
+             phone              = EXCLUDED.phone,
+             address            = EXCLUDED.address,
+             timezone           = EXCLUDED.timezone,
+             language           = EXCLUDED.language,
+             description        = EXCLUDED.description,
+             tax_id             = EXCLUDED.tax_id,
+             logo_url           = EXCLUDED.logo_url,
+             logo_base64        = EXCLUDED.logo_base64,
+             updated_at         = NOW()`,
+        [
+          (emailFromName    || '').trim().slice(0, 100),
+          (emailFromAddress || '').trim().slice(0, 200),
+          (smsFromName      || '').trim().slice(0, 20),
+          (orgName          || '').trim().slice(0, 200),
+          (website          || '').trim().slice(0, 500),
+          (orgEmail         || '').trim().slice(0, 200),
+          (phone            || '').trim().slice(0, 50),
+          (address          || '').trim().slice(0, 500),
+          (timezone         || 'America/New_York').trim().slice(0, 100),
+          (language         || 'English (US)').trim().slice(0, 50),
+          (description      || '').trim().slice(0, 2000),
+          (taxId            || '').trim().slice(0, 50),
+          (logoUrl          || '').slice(0, 2000000), // base64 data URL ≤ ~1.5 MB image
+          req.orgId,
+          String(logoBase64 || '').slice(0, 500000), // org logo base64
+        ]
+      );
+      logAudit({ req, category: 'settings', verb: 'updated',
+        resource: 'Organization', detail: 'Settings updated' });
+      const s = await getOrgSettings(req.orgId);
+      res.json(mapOrgSettings(s));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ── Help & Documentation ──────────────────────────────────────────────────────
+
+  router.get('/help', requireAuth, async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT id, type, title, body, category, sort_order
+         FROM help_content
+         WHERE published = true
+         ORDER BY type, sort_order, created_at`
+      );
+      res.json({ success: true, data: result.rows });
+    } catch (err) {
+      console.error('GET /api/help error:', err.message);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // ── Volunteer Signup Form ─────────────────────────────────────────────────────
+
+  router.get('/settings/volunteer-form', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query("SELECT volunteer_form_id FROM org_settings WHERE id = $1", [req.orgId]);
+      res.json({ success: true, data: { volunteerFormId: rows[0]?.volunteer_form_id ?? null } });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  router.put('/settings/volunteer-form', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { volunteerFormId } = req.body;
+      const formId = typeof volunteerFormId === 'string' && volunteerFormId ? volunteerFormId : null;
+      await pool.query(
+        "INSERT INTO org_settings (id, volunteer_form_id) VALUES ($2, $1) ON CONFLICT (id) DO UPDATE SET volunteer_form_id = EXCLUDED.volunteer_form_id",
+        [formId, req.orgId]
+      );
+      logAudit({ req, category: 'settings', verb: 'updated', resource: 'Volunteer Signup Form', detail: formId ? 'Form linked' : 'Form unlinked' });
+      res.json({ success: true, data: { volunteerFormId: formId } });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  // ── Feature flags ─────────────────────────────────────────────────────────────
+
+  router.get('/settings/features', requireAuth, async (req, res) => {
+    try {
+      const s = await getOrgSettings(req.orgId);
+      res.json({ success: true, data: {
+        skillsMatchingEnabled:       s.skills_matching_enabled       === true,
+        onboardingWorkflowEnabled:   s.onboarding_workflow_enabled   === true,
+        referenceChecksEnabled:      s.reference_checks_enabled      === true,
+        orientationTrackingEnabled:  s.orientation_tracking_enabled  === true,
+        publicBoardEnabled:          s.public_board_enabled          === true,
+        mapViewEnabled:              s.map_view_enabled              === true,
+        embeddableWidgetEnabled:     s.embeddable_widget_enabled     === true,
+        incidentReportingEnabled:    s.incident_reporting_enabled    === true,
+        healthCertsEnabled:          s.health_certs_enabled          === true,
+        insuranceCertsEnabled:       s.insurance_certs_enabled       === true,
+        hipaaModeEnabled:            s.hipaa_mode_enabled            === true,
+        chatEnabled:                 s.chat_enabled                  === true,
+        orgId:                       req.orgId,
+      }});
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  router.put('/settings/features', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { skillsMatchingEnabled, onboardingWorkflowEnabled, referenceChecksEnabled, orientationTrackingEnabled,
+              publicBoardEnabled, mapViewEnabled, embeddableWidgetEnabled,
+              incidentReportingEnabled, healthCertsEnabled, insuranceCertsEnabled, hipaaModeEnabled,
+              chatEnabled } = req.body;
+      const s = await getOrgSettings(req.orgId);
+      const nextSkills      = skillsMatchingEnabled      !== undefined ? skillsMatchingEnabled      === true : s.skills_matching_enabled      === true;
+      const nextOnboarding  = onboardingWorkflowEnabled  !== undefined ? onboardingWorkflowEnabled  === true : s.onboarding_workflow_enabled  === true;
+      const nextRefChecks   = referenceChecksEnabled     !== undefined ? referenceChecksEnabled     === true : s.reference_checks_enabled     === true;
+      const nextOrientation = orientationTrackingEnabled !== undefined ? orientationTrackingEnabled === true : s.orientation_tracking_enabled !== undefined ? s.orientation_tracking_enabled === true : false;
+      const nextPublicBoard = publicBoardEnabled         !== undefined ? publicBoardEnabled         === true : s.public_board_enabled         === true;
+      const nextMapView     = mapViewEnabled             !== undefined ? mapViewEnabled             === true : s.map_view_enabled             === true;
+      const nextWidget      = embeddableWidgetEnabled    !== undefined ? embeddableWidgetEnabled    === true : s.embeddable_widget_enabled    === true;
+      const nextIncidents   = incidentReportingEnabled   !== undefined ? incidentReportingEnabled   === true : s.incident_reporting_enabled   === true;
+      const nextHealthCerts = healthCertsEnabled         !== undefined ? healthCertsEnabled         === true : s.health_certs_enabled         === true;
+      const nextInsurance   = insuranceCertsEnabled      !== undefined ? insuranceCertsEnabled      === true : s.insurance_certs_enabled      === true;
+      const nextHipaa       = hipaaModeEnabled           !== undefined ? hipaaModeEnabled           === true : s.hipaa_mode_enabled           === true;
+      const nextChat        = chatEnabled                !== undefined ? chatEnabled                === true : s.chat_enabled                === true;
+      await pool.query(
+        `INSERT INTO org_settings (id, skills_matching_enabled, onboarding_workflow_enabled, reference_checks_enabled, orientation_tracking_enabled,
+           public_board_enabled, map_view_enabled, embeddable_widget_enabled,
+           incident_reporting_enabled, health_certs_enabled, insurance_certs_enabled, hipaa_mode_enabled, chat_enabled, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())
+         ON CONFLICT (id) DO UPDATE SET
+           skills_matching_enabled      = EXCLUDED.skills_matching_enabled,
+           onboarding_workflow_enabled  = EXCLUDED.onboarding_workflow_enabled,
+           reference_checks_enabled     = EXCLUDED.reference_checks_enabled,
+           orientation_tracking_enabled = EXCLUDED.orientation_tracking_enabled,
+           public_board_enabled         = EXCLUDED.public_board_enabled,
+           map_view_enabled             = EXCLUDED.map_view_enabled,
+           embeddable_widget_enabled    = EXCLUDED.embeddable_widget_enabled,
+           incident_reporting_enabled   = EXCLUDED.incident_reporting_enabled,
+           health_certs_enabled         = EXCLUDED.health_certs_enabled,
+           insurance_certs_enabled      = EXCLUDED.insurance_certs_enabled,
+           hipaa_mode_enabled           = EXCLUDED.hipaa_mode_enabled,
+           chat_enabled                 = EXCLUDED.chat_enabled,
+           updated_at                   = NOW()`,
+        [req.orgId, nextSkills, nextOnboarding, nextRefChecks, nextOrientation, nextPublicBoard, nextMapView, nextWidget, nextIncidents, nextHealthCerts, nextInsurance, nextHipaa, nextChat]
+      );
+      logAudit({ req, category: 'settings', verb: 'updated', resource: 'Features',
+        detail: `features updated: incidents=${nextIncidents} healthCerts=${nextHealthCerts} insurance=${nextInsurance} hipaa=${nextHipaa} chat=${nextChat}` });
+      res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks, orientationTrackingEnabled: nextOrientation,
+        publicBoardEnabled: nextPublicBoard, mapViewEnabled: nextMapView, embeddableWidgetEnabled: nextWidget,
+        incidentReportingEnabled: nextIncidents, healthCertsEnabled: nextHealthCerts, insuranceCertsEnabled: nextInsurance, hipaaModeEnabled: nextHipaa, chatEnabled: nextChat } });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  // ── Public opportunity board (no auth) ────────────────────────────────────────
+
+  const publicBoardLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many requests, please try again later.' },
+    skip: () => NODE_ENV === 'test',
+  });
+
+  router.get('/public/:orgId/board/config', publicBoardLimiter, async (req, res) => {
+    try {
+      const { orgId } = req.params;
+      const { rows } = await pool.query(
+        `SELECT org_name, logo_base64, brand_primary, brand_accent, portal_name,
+                public_board_enabled, map_view_enabled, embeddable_widget_enabled
+         FROM org_settings WHERE id = $1 LIMIT 1`,
+        [orgId]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'Organization not found' });
+      const r = rows[0];
+      if (!r.public_board_enabled) return res.status(403).json({ success: false, error: 'Public board not enabled' });
+      res.json({ success: true, data: {
+        orgName:        r.org_name     || r.portal_name || '',
+        logoBase64:     r.logo_base64  || '',
+        primaryColor:   r.brand_primary || '#10b981',
+        accentColor:    r.brand_accent  || '#0d9488',
+        mapViewEnabled: r.map_view_enabled === true,
+      }});
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  router.get('/public/:orgId/board/opportunities', publicBoardLimiter, async (req, res) => {
+    try {
+      const { orgId } = req.params;
+      // Verify board is enabled
+      const { rows: cfgRows } = await pool.query(
+        'SELECT public_board_enabled FROM org_settings WHERE id = $1 LIMIT 1',
+        [orgId]
+      );
+      if (!cfgRows.length || !cfgRows[0].public_board_enabled) {
+        return res.status(403).json({ success: false, error: 'Public board not enabled' });
+      }
+      const { q, category } = req.query;
+      let sql = `SELECT e.id, e.title, e.description, e.category, e.location, e.address,
+                        e.start_date, e.end_date, e.spots_available, e.cover_image,
+                        e.tags, e.contact_name, e.lat, e.lng,
+                        (SELECT COUNT(*) FROM applications a WHERE a.event_id = e.id AND a.status = 'APPROVED') AS filled
+                 FROM events e
+                 WHERE e.org_id = $1
+                   AND e.status = 'ACTIVE'
+                   AND e.visibility = 'PUBLIC'
+                   AND (e.start_date IS NULL OR e.start_date >= TO_CHAR(NOW() - INTERVAL '1 day', 'YYYY-MM-DD'))`;
+      const params = [orgId];
+      if (q) { params.push(`%${q}%`); sql += ` AND (e.title ILIKE $${params.length} OR e.description ILIKE $${params.length} OR e.location ILIKE $${params.length})`; }
+      if (category && category !== 'all') { params.push(category); sql += ` AND e.category = $${params.length}`; }
+      sql += ' ORDER BY e.start_date ASC NULLS LAST LIMIT 100';
+      const { rows } = await pool.query(sql, params);
+      res.json({ success: true, data: rows.map(r => ({
+        id:           r.id,
+        title:        r.title,
+        description:  r.description,
+        category:     r.category,
+        location:     r.location,
+        address:      r.address,
+        startDate:    r.start_date,
+        endDate:      r.end_date,
+        spotsAvailable: r.spots_available,
+        spotsLeft:    Math.max(0, r.spots_available - Number(r.filled)),
+        coverImage:   r.cover_image,
+        tags:         r.tags || [],
+        contactName:  r.contact_name,
+        lat:          r.lat ? Number(r.lat) : null,
+        lng:          r.lng ? Number(r.lng) : null,
+      }))});
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  return router;
+};
