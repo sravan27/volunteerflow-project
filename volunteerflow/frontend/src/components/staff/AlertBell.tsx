@@ -23,15 +23,17 @@ export function AlertBell() {
     staffApi.get('/alerts/count')
       .then((data) => {
         if (cancelled) return;
-        const response = data as AlertCountResponse;
-        setUnread(response?.unread ?? 0);
+        const unreadCount = typeof (data as AlertCountResponse)?.unread === 'number'
+          ? (data as AlertCountResponse).unread
+          : 0;
+        setUnread(unreadCount);
       })
       .catch(() => {
         // Silently ignore fetch errors — bell shows 0
       });
 
     // 2. Connect socket.io to /staff namespace with credentials (sends vf_staff_token cookie)
-    const socket = io(SOCKET_URL, {
+    const socket = io(`${SOCKET_URL}/staff`, {
       path: '/socket.io',
       withCredentials: true,
       transports: ['websocket', 'polling'],
