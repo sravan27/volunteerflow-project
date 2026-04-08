@@ -65,6 +65,7 @@ export default function StaffAlertsPage() {
 
   // Mark-all-read feedback
   const [markingAll, setMarkingAll] = useState(false);
+  const [markAllError, setMarkAllError] = useState('');
 
   // ── Fetch alerts ────────────────────────────────────────────────────────────
 
@@ -102,12 +103,13 @@ export default function StaffAlertsPage() {
   // ── Handlers ────────────────────────────────────────────────────────────────
 
   async function handleMarkAllRead() {
+    setMarkAllError('');
     setMarkingAll(true);
     try {
       await staffApi.post('/alerts/read-all', {});
       await fetchAlerts();
     } catch {
-      // silently ignore; alerts will remain as-is
+      setMarkAllError('Failed to mark alerts as read. Please try again.');
     } finally {
       setMarkingAll(false);
     }
@@ -125,26 +127,23 @@ export default function StaffAlertsPage() {
   async function handleDeleteAlert(alertId: string, groupKey: string) {
     try {
       await staffApi.delete(`/alerts/${alertId}`);
-      // Optimistic removal from local state
+      let wasUnread = false;
       setGrouped(prev => {
         const group = prev[groupKey];
         if (!group) return prev;
-        const updated = group.alerts.filter(a => a.id !== alertId);
-        const removedWasUnread = group.alerts.find(a => a.id === alertId)?.read_at === null;
+        wasUnread = group.alerts.find(a => a.id === alertId)?.read_at === null ?? false;
         return {
           ...prev,
           [groupKey]: {
             ...group,
-            alerts: updated,
-            unread: removedWasUnread ? Math.max(0, group.unread - 1) : group.unread,
+            alerts: group.alerts.filter(a => a.id !== alertId),
+            unread: wasUnread ? Math.max(0, group.unread - 1) : group.unread,
           },
         };
       });
-      if (grouped[groupKey]?.alerts.find(a => a.id === alertId)?.read_at === null) {
-        setTotalUnread(prev => Math.max(0, prev - 1));
-      }
+      if (wasUnread) setTotalUnread(prev => Math.max(0, prev - 1));
     } catch {
-      // silently ignore
+      // silently ignore — optimistic action, no user-visible error needed
     }
   }
 
@@ -185,13 +184,18 @@ export default function StaffAlertsPage() {
             )}
           </div>
           {canManage && (
-            <button
-              onClick={handleMarkAllRead}
-              disabled={markingAll || totalUnread === 0}
-              className="rounded-lg bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-gray-300 text-sm px-4 py-2 transition-colors border border-gray-700"
-            >
-              {markingAll ? 'Marking…' : 'Mark all read'}
-            </button>
+            <div className="flex flex-col items-end gap-1">
+              <button
+                onClick={handleMarkAllRead}
+                disabled={markingAll || totalUnread === 0}
+                className="rounded-lg bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-gray-300 text-sm px-4 py-2 transition-colors border border-gray-700"
+              >
+                {markingAll ? 'Marking…' : 'Mark all read'}
+              </button>
+              {markAllError && (
+                <p className="text-sm text-red-400">{markAllError}</p>
+              )}
+            </div>
           )}
         </div>
 
@@ -203,17 +207,22 @@ export default function StaffAlertsPage() {
               <label className="text-sm text-gray-400 whitespace-nowrap">
                 Alert retention (days)
               </label>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={retentionInput}
-                onChange={e => setRetentionInput(Number(e.target.value))}
-                className="w-24 bg-gray-900 text-gray-100 rounded-lg px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-amber-500 border border-gray-700"
-              />
+              <div className="flex flex-col gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={retentionInput}
+                  onChange={e => setRetentionInput(Number(e.target.value))}
+                  className="w-24 bg-gray-900 text-gray-100 rounded-lg px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-amber-500 border border-gray-700"
+                />
+                {(retentionInput < 1 || retentionInput > 365) && (
+                  <p className="text-xs text-red-400 mt-1">Must be between 1 and 365.</p>
+                )}
+              </div>
               <button
                 onClick={handleSaveRetention}
-                disabled={retentionSaving || retentionInput === retentionDays}
+                disabled={retentionSaving || retentionInput === retentionDays || retentionInput < 1 || retentionInput > 365}
                 className="rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-gray-900 text-sm font-medium px-4 py-1.5 transition-colors"
               >
                 {retentionSaving ? 'Saving…' : 'Save'}
