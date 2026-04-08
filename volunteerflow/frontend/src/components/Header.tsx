@@ -1,12 +1,13 @@
 ﻿'use client';
 
-import { Bell, Search, User, Moon, Sun, LogOut, MessageSquare } from 'lucide-react';
+import { Bell, Search, User, Moon, Sun, LogOut, MessageSquare, LifeBuoy } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import dynamic from 'next/dynamic';
 
 const FeedbackModal = dynamic(() => import('./FeedbackModal'), { ssr: false });
+const TicketsDropdown = dynamic(() => import('./TicketsDropdown'), { ssr: false });
 
 interface UserInfo {
   name: string;
@@ -37,6 +38,8 @@ export default function Header() {
   const [mounted, setMounted] = useState(false);
   const [userInfo, setUserInfo] = useState<UserInfo>({ name: 'Admin User', email: '' });
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isTicketsOpen, setIsTicketsOpen] = useState(false);
+  const [activeTicketCount, setActiveTicketCount] = useState(0);
   const router = useRouter();
 
   useEffect(() => {
@@ -97,6 +100,25 @@ export default function Header() {
           >
             <MessageSquare className="w-[18px] h-[18px] text-neutral-500 dark:text-neutral-400" />
           </button>
+
+          {/* Support tickets */}
+          <div className="relative">
+            <button
+              onClick={() => setIsTicketsOpen(o => !o)}
+              className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full transition-colors relative"
+              aria-label="Support tickets"
+            >
+              <LifeBuoy className="w-[18px] h-[18px] text-neutral-500 dark:text-neutral-400" />
+              {activeTicketCount > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />
+              )}
+            </button>
+            <TicketsDropdown
+              isOpen={isTicketsOpen}
+              onClose={() => setIsTicketsOpen(false)}
+              onActiveCountChange={setActiveTicketCount}
+            />
+          </div>
 
           {/* Notifications */}
           <button
