@@ -12,7 +12,7 @@ interface Ticket {
   updated_at: string;
 }
 
-const STATUS_COLOR: Record<string, string> = {
+const STATUS_COLOR: Record<Ticket['status'], string> = {
   open:        'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400',
   pending:     'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
   in_progress: 'bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-400',
@@ -20,7 +20,7 @@ const STATUS_COLOR: Record<string, string> = {
   closed:      'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-500',
 };
 
-const STATUS_LABEL: Record<string, string> = {
+const STATUS_LABEL: Record<Ticket['status'], string> = {
   open: 'Open',
   pending: 'Pending reply',
   in_progress: 'In progress',
@@ -29,7 +29,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function relTime(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
   const m = Math.floor(diff / 60000);
   if (m < 2) return 'just now';
   if (m < 60) return `${m}m ago`;
@@ -60,6 +60,9 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
 
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const onActiveCountChangeRef = useRef(onActiveCountChange);
+  useEffect(() => { onActiveCountChangeRef.current = onActiveCountChange; });
+
   const fetchTickets = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -67,13 +70,13 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
       const data = await api.get<{ tickets: Ticket[]; total: number }>('/tickets?limit=10');
       const active = (data.tickets ?? []).filter(t => t.status !== 'closed' && t.status !== 'resolved');
       setTickets(active);
-      onActiveCountChange(active.length);
+      onActiveCountChangeRef.current(active.length);
     } catch {
       setError('Failed to load tickets');
     } finally {
       setLoading(false);
     }
-  }, [onActiveCountChange]);
+  }, []); // empty deps — stable identity
 
   useEffect(() => {
     if (isOpen) {
@@ -143,6 +146,8 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
   return (
     <div
       ref={panelRef}
+      role="dialog"
+      aria-label="Support tickets"
       className="absolute right-0 top-full mt-2 w-[380px] bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-xl z-50 overflow-hidden"
     >
       {/* Panel header */}
@@ -153,6 +158,7 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
         {view === 'form' && (
           <button
             type="button"
+            aria-label="Back to ticket list"
             onClick={() => setView('list')}
             className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
           >
@@ -224,10 +230,11 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
       ) : (
         <form onSubmit={handleSubmit} className="p-4 space-y-3">
           <div>
-            <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
+            <label htmlFor="td-subject" className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
               Subject
             </label>
             <input
+              id="td-subject"
               required
               className="w-full border border-neutral-200 dark:border-neutral-700 bg-transparent rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
               placeholder="Brief summary of your issue"
@@ -236,10 +243,11 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
+            <label htmlFor="td-description" className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
               Description
             </label>
             <textarea
+              id="td-description"
               required
               rows={4}
               className="w-full border border-neutral-200 dark:border-neutral-700 bg-transparent rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-white resize-none focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -250,10 +258,11 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
+              <label htmlFor="td-category" className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
                 Category
               </label>
               <select
+                id="td-category"
                 className="w-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
                 value={category}
                 onChange={e => setCategory(e.target.value)}
@@ -267,10 +276,11 @@ export default function TicketsDropdown({ isOpen, onClose, onActiveCountChange }
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
+              <label htmlFor="td-priority" className="text-xs font-medium text-neutral-600 dark:text-neutral-400 block mb-1">
                 Priority
               </label>
               <select
+                id="td-priority"
                 className="w-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
                 value={priority}
                 onChange={e => setPriority(e.target.value)}
