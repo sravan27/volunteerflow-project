@@ -3,6 +3,8 @@ const express = require('express');
 
 module.exports = function createStaffRouter(pool) {
   const router = express.Router();
+  const { startCronJobs } = require('./cron');
+  startCronJobs(pool);
   router.use('/auth', require('./auth')(pool));
   router.use('/orgs', require('./orgs')(pool));
   router.use('/support', require('./support')(pool));
@@ -15,5 +17,7 @@ module.exports = function createStaffRouter(pool) {
   router.use('/tickets',  require('./tickets')(pool));
   router.use('/onboarding', require('./onboarding')(pool));
   router.use('/email-templates', require('./templates')(pool));
+  router.use('/crm',    require('./crm')(pool));
+  router.use('/tags',   require('./tags')(pool));
   return router;
 };
