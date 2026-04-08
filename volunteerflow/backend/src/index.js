@@ -892,22 +892,16 @@ app.get('/api', (_req, res) => {
   });
 });
 
-// ===== AUTH ROUTES (mounted via routes/auth.js) =====
-app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io: staffNs }));
-
-// ===== CHAT REST + SOCKET.IO =====
-app.use('/api/chat',        createChatRouter({ pool, requireAuth }));
-app.use('/api/portal/chat', createPortalChatRouter({ pool, requireAuth }));
-setupChatSocket(io, pool);
-
 // ── Staff alert socket namespace ───────────────────────────────────────────────
 // Separate namespace avoids conflict with the chat socket middleware.
+// Declared BEFORE createAuthRouter so staffNs is defined when passed as io: staffNs.
 const staffNs = io.of('/staff');
 staffNs.use((socket, next) => {
   const cookieHeader = socket.handshake.headers.cookie || '';
   const match = /vf_staff_token=([^;]+)/.exec(cookieHeader);
   const rawToken = match?.[1];
-  const token = rawToken ? decodeURIComponent(rawToken) : null;
+  let token = null;
+  try { token = rawToken ? decodeURIComponent(rawToken) : null; } catch { token = rawToken; }
   if (!token) return next(new Error('Staff authentication required'));
   try {
     const payload = jwt.verify(token, process.env.STAFF_JWT_SECRET);
@@ -921,6 +915,14 @@ staffNs.use((socket, next) => {
 staffNs.on('connection', (socket) => {
   socket.join('staff');
 });
+
+// ===== AUTH ROUTES (mounted via routes/auth.js) =====
+app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io: staffNs }));
+
+// ===== CHAT REST + SOCKET.IO =====
+app.use('/api/chat',        createChatRouter({ pool, requireAuth }));
+app.use('/api/portal/chat', createPortalChatRouter({ pool, requireAuth }));
+setupChatSocket(io, pool);
 
 // ===== PHASE 3: APPROVAL WORKFLOWS =====
 app.use('/api/approvals', createApprovalsRouter({ pool, requireAuth, requirePlan, requireOrgContext }));
