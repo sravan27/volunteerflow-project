@@ -68,7 +68,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const { rows } = await pool.query(
         `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires)
          VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7)
-         RETURNING id, email, full_name, org_name, role, org_id`,
+         RETURNING id, email, full_name, org_name, plan, role, org_id`,
         [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires]
       );
       const user = rows[0];
@@ -80,7 +80,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         orgId: user.id,
         orgName: user.org_name,
         message: `${user.org_name} just signed up`,
-        metadata: { email: user.email },
+        metadata: { email: user.email, plan: user.plan },
       }).catch(() => {});
 
       // Seed onboarding drip workflows — fire-and-forget
