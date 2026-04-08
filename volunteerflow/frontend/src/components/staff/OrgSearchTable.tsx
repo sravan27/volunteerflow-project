@@ -1,6 +1,7 @@
 import React from 'react';
 import { useRouter } from 'next/router';
 import { PLAN_BADGE, STATUS_BADGE, relativeTime } from './staffOrgUtils';
+import { ActivityScoreRing } from '@/components/staff/ActivityScoreRing';
 
 export interface Org {
   id: string;
@@ -13,6 +14,7 @@ export interface Org {
   event_count?: number;
   created_at: string;
   last_activity?: string;
+  activity_score?: number;
 }
 
 export interface OrgSearchTableProps {
@@ -45,7 +47,7 @@ function writeRecentOrg(org: Org) {
 function SkeletonRow() {
   return (
     <tr className="border-t border-gray-800">
-      {Array.from({ length: 8 }).map((_, i) => (
+      {Array.from({ length: 9 }).map((_, i) => (
         <td key={i} className="px-4 py-3">
           <div className="h-3 bg-gray-700 rounded animate-pulse" style={{ width: `${60 + (i % 3) * 20}%` }} />
         </td>
@@ -79,6 +81,7 @@ export function OrgSearchTable({ orgs, loading, onOpen }: OrgSearchTableProps) {
             <th className="px-4 py-3 text-right">Events</th>
             <th className="px-4 py-3 text-left">Joined</th>
             <th className="px-4 py-3 text-left">Last Activity</th>
+            <th className="px-4 py-3 text-right">Score</th>
             <th className="px-4 py-3" />
           </tr>
         </thead>
@@ -87,7 +90,7 @@ export function OrgSearchTable({ orgs, loading, onOpen }: OrgSearchTableProps) {
             Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
           ) : orgs.length === 0 ? (
             <tr>
-              <td colSpan={9} className="px-4 py-10 text-center text-gray-500">
+              <td colSpan={10} className="px-4 py-10 text-center text-gray-500">
                 No organizations found.
               </td>
             </tr>
@@ -129,6 +132,13 @@ export function OrgSearchTable({ orgs, loading, onOpen }: OrgSearchTableProps) {
                 <td className="px-4 py-3 text-gray-400">{formatJoined(org.created_at)}</td>
                 {/* Last Activity */}
                 <td className="px-4 py-3 text-gray-400">{relativeTime(org.last_activity)}</td>
+                {/* Score */}
+                <td className="px-4 py-3 text-right">
+                  {typeof org.activity_score === 'number'
+                    ? <ActivityScoreRing score={org.activity_score} size={32} strokeWidth={4} />
+                    : <span className="text-gray-600">—</span>
+                  }
+                </td>
                 {/* Open button */}
                 <td className="px-4 py-3">
                   <button
