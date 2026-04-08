@@ -297,7 +297,7 @@ export default function StaffTicketDetailPage() {
                     className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-500"
                   >
                     <option value="">Unassigned</option>
-                    {staffList.map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                    {staffList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 ) : (
                   <p className="text-sm text-white">{ticket.assigned_name ?? <span className="text-gray-600 italic">Unassigned</span>}</p>
