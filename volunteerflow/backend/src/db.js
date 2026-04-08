@@ -1382,6 +1382,54 @@ const MIGRATIONS = [
       await client.query(`ALTER TABLE events       ADD COLUMN IF NOT EXISTS chat_archive_hours INTEGER NOT NULL DEFAULT 24`);
     },
   },
+  {
+    version: 5,
+    name: 'support_tickets',
+    description: 'Adds support_tickets and ticket_messages tables for org-user → staff ticket system.',
+    up: async (client) => {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS support_tickets (
+          id           TEXT PRIMARY KEY,
+          org_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_by   TEXT NOT NULL,
+          subject      TEXT NOT NULL,
+          description  TEXT NOT NULL,
+          status       TEXT NOT NULL DEFAULT 'open'
+                         CHECK (status IN ('open','pending','in_progress','resolved','closed')),
+          priority     TEXT NOT NULL DEFAULT 'normal'
+                         CHECK (priority IN ('low','normal','high','urgent')),
+          category     TEXT NOT NULL DEFAULT 'general'
+                         CHECK (category IN ('general','billing','technical','account','feature_request','other')),
+          assigned_to  TEXT REFERENCES staff_users(id) ON DELETE SET NULL,
+          tags         TEXT[] NOT NULL DEFAULT '{}',
+          resolved_at  TIMESTAMPTZ,
+          closed_at    TIMESTAMPTZ,
+          created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tickets_org_id   ON support_tickets(org_id)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tickets_status   ON support_tickets(status)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON support_tickets(assigned_to)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tickets_created  ON support_tickets(created_at DESC)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tickets_priority ON support_tickets(priority)`);
+
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS ticket_messages (
+          id          TEXT PRIMARY KEY,
+          ticket_id   TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+          sender_id   TEXT NOT NULL,
+          sender_type TEXT NOT NULL CHECK (sender_type IN ('staff','org')),
+          sender_name TEXT NOT NULL,
+          message     TEXT NOT NULL,
+          is_internal BOOLEAN NOT NULL DEFAULT false,
+          created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_ticket_msgs_ticket ON ticket_messages(ticket_id)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_ticket_msgs_sender ON ticket_messages(sender_id)`);
+    },
+  },
 ];
 
 /**
