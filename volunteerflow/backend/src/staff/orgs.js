@@ -35,10 +35,21 @@ module.exports = function staffOrgsRouter(pool) {
         conditions.push(`u.assigned_rep = $${params.length}`);
       }
 
+      const { tag } = req.query;
+      if (tag === 'Trial Ending Soon') {
+        conditions.push(`u.status = 'trial' AND u.trial_end_date <= NOW() + INTERVAL '3 days' AND u.trial_end_date >= NOW()`);
+      } else if (tag === 'Inactive') {
+        conditions.push(`u.activity_score < 20 AND (u.last_login IS NULL OR u.last_login < NOW() - INTERVAL '14 days')`);
+      } else if (tag === 'High Value') {
+        conditions.push(`u.paid_status = true AND u.activity_score >= 70`);
+      } else if (tag === 'Hot Lead') {
+        conditions.push(`u.status = 'trial' AND u.activity_score >= 50`);
+      }
+
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
       const orgsResult = await pool.query(`
-        SELECT u.id, u.org_name, u.email, u.contact_name, u.plan, u.status, u.created_at, u.last_login
+        SELECT u.id, u.org_name, u.email, u.contact_name, u.plan, u.status, u.created_at, u.last_login, u.activity_score
         FROM users u
         ${where}
         ORDER BY u.created_at DESC

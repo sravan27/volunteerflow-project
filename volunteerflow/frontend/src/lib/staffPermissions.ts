@@ -30,6 +30,8 @@ export const PERMISSIONS = {
   TICKETS_VIEW:           'tickets.view',
   TICKETS_MANAGE:         'tickets.manage',
   TICKETS_ASSIGN:         'tickets.assign',
+  CRM_VIEW:               'crm.view',
+  CRM_MANAGE:             'crm.manage',
 } as const;
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
+import Link from 'next/link';
 import { StaffLayout } from '@/components/staff/StaffLayout';
 import { OrgWorkspaceTabs } from '@/components/staff/OrgWorkspaceTabs';
 import { AuditLogTable, AuditEntry } from '@/components/staff/AuditLogTable';
@@ -982,6 +983,12 @@ export default function OrgWorkspacePage() {
             {/* Right — actions */}
             <div className="flex flex-col items-end gap-2">
               <div className="flex items-center gap-2 flex-wrap">
+                <Link
+                  href={`/staff/crm/${id}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-700 text-xs text-gray-300 hover:border-amber-500 hover:text-amber-400 transition-colors"
+                >
+                  View CRM Profile →
+                </Link>
                 <PermissionGate perm="support.view_mode">
                   <button
                     onClick={handleOpenSupportModal}

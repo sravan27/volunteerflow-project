@@ -23,6 +23,7 @@ export default function StaffOrgsPage() {
   const [query, setQuery] = useState('');
   const [plan, setPlan] = useState('all');
   const [status, setStatus] = useState('all');
+  const [tagFilter, setTagFilter] = useState('all');
   const [page, setPage] = useState(1);
 
   const [data, setData] = useState<ApiResponse | null>(null);
@@ -48,7 +49,7 @@ export default function StaffOrgsPage() {
   // Debounce ref
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fetchOrgs = useCallback(async (q: string, pl: string, st: string, pg: number) => {
+  const fetchOrgs = useCallback(async (q: string, pl: string, st: string, pg: number, tag: string) => {
     setLoading(true);
     setError('');
     try {
@@ -56,6 +57,7 @@ export default function StaffOrgsPage() {
       if (q) params.set('q', q);
       if (pl !== 'all') params.set('plan', pl);
       if (st !== 'all') params.set('status', st);
+      if (tag !== 'all') params.set('tag', tag);
       const res = await staffApi.get(`/orgs?${params.toString()}`) as ApiResponse;
       setData(res);
     } catch (err: unknown) {
@@ -73,12 +75,12 @@ export default function StaffOrgsPage() {
     if (!routerReady) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      fetchOrgs(query, plan, status, page);
+      fetchOrgs(query, plan, status, page, tagFilter);
     }, 300);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, plan, status, page, fetchOrgs, routerReady]);
+  }, [query, plan, status, tagFilter, page, fetchOrgs, routerReady]);
 
   // Reset to page 1 when filters change
   function handleQueryChange(val: string) {
@@ -93,8 +95,12 @@ export default function StaffOrgsPage() {
     setPage(1);
     setStatus(val);
   }
+  function handleTagFilterChange(val: string) {
+    setPage(1);
+    setTagFilter(val);
+  }
 
-  const showRecent = !query && plan === 'all' && status === 'all';
+  const showRecent = !query && plan === 'all' && status === 'all' && tagFilter === 'all';
 
   const from = data ? (data.page - 1) * data.limit + 1 : 0;
   const to   = data ? Math.min(data.page * data.limit, data.total) : 0;
@@ -130,6 +136,17 @@ export default function StaffOrgsPage() {
             {STATUS_OPTIONS.map(s => (
               <option key={s} value={s}>{s === 'all' ? 'All statuses' : s.charAt(0).toUpperCase() + s.slice(1)}</option>
             ))}
+          </select>
+          <select
+            value={tagFilter}
+            onChange={e => handleTagFilterChange(e.target.value)}
+            className="bg-gray-800 text-gray-300 rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-amber-500 border border-gray-700"
+          >
+            <option value="all">All tags</option>
+            <option value="Hot Lead">Hot Lead</option>
+            <option value="Trial Ending Soon">Trial Ending Soon</option>
+            <option value="Inactive">Inactive</option>
+            <option value="High Value">High Value</option>
           </select>
         </div>
 
