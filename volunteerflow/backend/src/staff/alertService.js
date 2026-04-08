@@ -53,7 +53,7 @@ async function checkTrialEnding(pool, io) {
     const { rows: dup } = await pool.query(
       `SELECT 1 FROM staff_alerts
        WHERE type = 'trial_ending' AND org_id = $1
-         AND created_at > NOW() - $2 * INTERVAL '1 day'
+         AND created_at > NOW() - ($2::int) * INTERVAL '1 day'
        LIMIT 1`,
       [org.org_id, DEDUP_DAYS]
     );
@@ -85,7 +85,7 @@ async function checkInactive(pool, io) {
     const { rows: dup } = await pool.query(
       `SELECT 1 FROM staff_alerts
        WHERE type = 'inactive' AND org_id = $1
-         AND created_at > NOW() - $2 * INTERVAL '1 day'
+         AND created_at > NOW() - ($2::int) * INTERVAL '1 day'
        LIMIT 1`,
       [org.org_id, DEDUP_DAYS]
     );
@@ -122,7 +122,7 @@ async function checkStuckOnboarding(pool, io) {
     const { rows: dup } = await pool.query(
       `SELECT 1 FROM staff_alerts
        WHERE type = 'stuck_onboarding' AND org_id = $1
-         AND created_at > NOW() - $2 * INTERVAL '1 day'
+         AND created_at > NOW() - ($2::int) * INTERVAL '1 day'
        LIMIT 1`,
       [org.org_id, DEDUP_DAYS]
     );
