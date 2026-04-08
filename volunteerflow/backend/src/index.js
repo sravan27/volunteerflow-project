@@ -380,6 +380,7 @@ const { createAutomationsRouter } = require('./routes/automations');
 const { fireAutomation, detectNoShows } = require('./services/automationEngine');
 const { createCertificationsRouter } = require('./routes/certifications');
 const { runCertificationAlerts } = require('./services/certificationEngine');
+const { checkAndFireOverdueSteps, checkAndRequestTestimonials } = require('./services/onboardingDrip');
 const { createSchedulingRouter } = require('./routes/scheduling');
 const createDashboardRouter    = require('./routes/dashboard');
 const createOnboardingRouter   = require('./routes/onboarding');
@@ -11544,6 +11545,20 @@ makeGuardedInterval(
   'CertAlertSweep'
 );
 setTimeout(() => withRetry(() => runCertificationAlerts(pool), { retries: 2, delayMs: 30_000, label: 'CertAlertSweep' }), 2 * 60 * 1000);
+
+// ── Onboarding: overdue step emails (runs every hour) ─────────────────────────
+makeGuardedInterval(
+  () => withRetry(() => checkAndFireOverdueSteps(pool), { retries: 2, delayMs: 30_000, label: 'OnboardingOverdue' }),
+  60 * 60 * 1000,
+  'OnboardingOverdue'
+);
+
+// ── Onboarding: testimonial requests (runs every 24 hours) ────────────────────
+makeGuardedInterval(
+  () => withRetry(() => checkAndRequestTestimonials(pool), { retries: 2, delayMs: 60_000, label: 'TestimonialRequests' }),
+  24 * 60 * 60 * 1000,
+  'TestimonialRequests'
+);
 
 // ── Session cleanup (runs every 24 hours) ─────────────────────────────────────
 // Removes expired sessions so the user_sessions table doesn't grow unbounded.

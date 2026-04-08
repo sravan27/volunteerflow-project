@@ -25,6 +25,10 @@ const VALID_TRIGGERS = new Set([
   'event_created',
   'event_updated',
   'hours_threshold',
+  // Org-level onboarding triggers
+  'org_signup',
+  'onboarding_step_overdue',
+  'onboarding_complete',
 ]);
 
 // ── Variable interpolation ────────────────────────────────────────────────────
@@ -71,6 +75,17 @@ function buildVars(ctx) {
     hours_total:      String(v.hours_contributed || v.total_hours || 0),
     org_name:         o.org_name         || 'Your Organization',
     org_email:        o.contact_email    || '',
+    // Org-admin variables (populated when ctx.orgAdmin is set)
+    organization_name: o.org_name         || ctx.orgAdmin?.org_name     || 'Your Organization',
+    admin_name:        ctx.orgAdmin?.full_name                           || '',
+    admin_email:       ctx.orgAdmin?.email                               || o.contact_email || '',
+    incomplete_step:   ctx.raw?.stepLabel                                || '',
+    days_active:       ctx.raw?.daysActive != null
+                         ? String(ctx.raw.daysActive)
+                         : '',
+    first_event:       ctx.firstEvent?.title                             || '',
+    checklist_url:     ctx.raw?.checklistUrl                             || '',
+    feedback_url:      ctx.raw?.feedbackUrl                              || '',
   };
 }
 
@@ -120,6 +135,23 @@ async function hydrateContext(pool, orgId, triggerData) {
     [orgId],
   );
   ctx.org = orgRows[0] || {};
+
+  // Org admin user row (for org-level triggers)
+  if (triggerData.orgAdminId) {
+    const adminId = triggerData.orgAdminId;
+    const { rows: adminRows } = await pool.query(
+      `SELECT id, full_name, email, org_name, created_at FROM users WHERE id = $1 LIMIT 1`,
+      [adminId],
+    );
+    ctx.orgAdmin = adminRows[0] || null;
+
+    // First event created by this org (for template variable)
+    const { rows: evRows } = await pool.query(
+      `SELECT title FROM events WHERE org_id = $1 ORDER BY created_at ASC LIMIT 1`,
+      [orgId],
+    );
+    ctx.firstEvent = evRows[0] || null;
+  }
 
   // Admin emails (for notify_admin action)
   const { rows: adminRows } = await pool.query(
@@ -257,11 +289,30 @@ async function doAction(type, config, ctx, vars, pool, depth) {
 
     // ── send_email ──────────────────────────────────────────────────────────
     case 'send_email': {
+      let subject  = config.subject || 'Message from {{org_name}}';
+      let bodyText = config.body    || '';
+      let bodyHtml = config.body_html || null;
+
+      // If a template_id is set, fetch the current template from DB so staff edits
+      // take effect immediately without needing to update workflow action configs.
+      if (config.template_id) {
+        const { rows: tmpl } = await pool.query(
+          `SELECT subject, body_html FROM email_templates WHERE id = $1 LIMIT 1`,
+          [config.template_id],
+        );
+        if (tmpl[0]) {
+          subject  = tmpl[0].subject;
+          bodyHtml = tmpl[0].body_html;
+          bodyText = bodyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+      }
+
       const toAddress = resolveRecipientEmail(config.to, config.custom_email, vol, ctx.adminEmails);
       if (!toAddress) throw new Error('No recipient email resolved');
-      const subject   = interpolate(config.subject || 'Message from {{org_name}}', vars);
-      const body      = interpolate(config.body    || '', vars);
-      await sendEmail(toAddress, subject, body);
+      const finalSubject = interpolate(subject, vars);
+      const finalText    = interpolate(bodyText, vars);
+      const finalHtml    = bodyHtml ? interpolate(bodyHtml, vars) : null;
+      await sendEmail(toAddress, finalSubject, finalText, undefined, finalHtml);
       break;
     }
 

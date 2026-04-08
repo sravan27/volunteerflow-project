@@ -34,8 +34,9 @@ if (TWILIO_ACCOUNT_SID && TWILIO_AUTH_TOKEN) {
  * @param {string} subject
  * @param {string} body     Plain-text body
  * @param {string} [from]   Optional "From" header override (e.g. "ACME <hi@acme.org>")
+ * @param {string} [html]   Optional HTML body (if omitted, Resend sends text-only)
  */
-async function sendEmail(to, subject, body, from) {
+async function sendEmail(to, subject, body, from, html) {
   if (!to) return;
   const sender = from || RESEND_FROM;
   if (!RESEND_API_KEY) {
@@ -44,13 +45,15 @@ async function sendEmail(to, subject, body, from) {
     }
     return;
   }
+  const payload = { from: sender, to: [to], subject, text: body };
+  if (html) payload.html = html;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${RESEND_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from: sender, to: [to], subject, text: body }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const text = await res.text();

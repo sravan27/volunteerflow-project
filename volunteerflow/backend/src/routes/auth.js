@@ -17,6 +17,7 @@ const JWT_SECRET    = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 const { sendEmail } = require('../mailer');
+const { seedDripWorkflows } = require('../services/onboardingDrip');
 
 const FRONTEND_URL = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -70,6 +71,11 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
       seedOrgMessageTemplates(user.id).catch(() => {});
+
+      // Seed onboarding drip workflows — fire-and-forget
+      seedDripWorkflows(pool, user.id).catch((err) =>
+        console.error('[auth] seedDripWorkflows error:', err.message),
+      );
 
       // Send verification email (fire-and-forget)
       const verifyUrl = `${FRONTEND_URL()}/verify-email?token=${verifyToken}`;
