@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS staff_alerts (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   type        TEXT NOT NULL,
-  org_id      UUID REFERENCES users(id) ON DELETE CASCADE,
+  org_id      TEXT REFERENCES users(id) ON DELETE CASCADE,
   org_name    TEXT,
   message     TEXT NOT NULL,
   metadata    JSONB DEFAULT '{}',
