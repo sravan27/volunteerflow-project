@@ -114,15 +114,25 @@ export default function StaffMetricsPage() {
         {/* Header */}
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-xl font-bold text-gray-100">Metrics</h1>
-          <select
-            value={range}
-            onChange={e => setRange(e.target.value as Range)}
-            className="bg-gray-800 text-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500 border border-gray-700"
-          >
-            {(Object.keys(RANGE_LABELS) as Range[]).map(r => (
-              <option key={r} value={r}>{RANGE_LABELS[r]}</option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              value={range}
+              onChange={e => setRange(e.target.value as Range)}
+              className="bg-gray-800 text-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500 border border-gray-700"
+            >
+              {(Object.keys(RANGE_LABELS) as Range[]).map(r => (
+                <option key={r} value={r}>{RANGE_LABELS[r]}</option>
+              ))}
+            </select>
+            <a
+              href={`/api/staff/reports/metrics?range=${range}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm px-4 py-2 transition-colors border border-gray-700 whitespace-nowrap"
+            >
+              Download PDF
+            </a>
+          </div>
         </div>
 
         {/* Error */}
