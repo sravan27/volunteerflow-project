@@ -507,24 +507,24 @@ function AddOnCard({
   return (
     <div className={`addon-card rounded-xl border-2 p-4 ${
       purchased
-        ? 'border-emerald-500 bg-emerald-900/15'
-        : 'border-white/10 bg-white/5'
+        ? 'border-emerald-500 bg-emerald-50'
+        : 'border-slate-200 bg-white'
     }`}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <h4 className="text-sm font-bold text-white">{addOn.name}</h4>
-        <span className={`text-sm font-bold flex-shrink-0 ${purchased ? 'text-emerald-400' : 'text-white'}`}>
-          +${price}<span className="text-xs font-normal text-neutral-400">/mo</span>
+        <h4 className="text-sm font-bold text-slate-800">{addOn.name}</h4>
+        <span className={`text-sm font-bold flex-shrink-0 ${purchased ? 'text-emerald-600' : 'text-slate-800'}`}>
+          +${price}<span className="text-xs font-normal text-slate-500">/mo</span>
         </span>
       </div>
-      <p className="text-xs text-neutral-400 mb-3 leading-relaxed">{addOn.description}</p>
+      <p className="text-xs text-slate-500 mb-3 leading-relaxed">{addOn.description}</p>
       <div className="flex items-center justify-between">
         <div className="tooltip-wrap">
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
             canBuy
-              ? 'bg-emerald-900/40 text-emerald-400'
-              : 'bg-white/8 text-neutral-400'
+              ? 'bg-emerald-100 text-emerald-700'
+              : 'bg-slate-100 text-slate-500'
           }`}>
-            {canBuy ? 'Available for your plan' : 'Included in Grow+'}
+            {canBuy ? 'Available for your plan' : 'Included in Flow+'}
           </span>
           <span className="tooltip-box">{addOn.tooltip}</span>
         </div>
@@ -533,14 +533,14 @@ function AddOnCard({
             onClick={onToggle}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
               purchased
-                ? 'bg-emerald-900/40 text-emerald-400 hover:bg-red-900/20 hover:text-red-400'
-                : 'bg-white text-neutral-900 hover:bg-neutral-200'
+                ? 'bg-emerald-100 text-emerald-700 hover:bg-red-100 hover:text-red-600'
+                : 'bg-slate-800 text-white hover:bg-slate-700'
             }`}
           >
             {purchased ? <><Check className="w-3 h-3" />Added</> : <><Plus className="w-3 h-3" />Add</>}
           </button>
         ) : (
-          <span className="text-[10px] text-neutral-400 italic">Upgrade plan to enable</span>
+          <span className="text-[10px] text-slate-400 italic">Upgrade plan to enable</span>
         )}
       </div>
     </div>
@@ -805,7 +805,7 @@ export default function PricingPage() {
               Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
             </h2>
             <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
-              Add only what you need. Available on Discover and Grow — mix and match as your program grows.
+              Add only what you need. Available on Launch and Flow — mix and match as your program grows.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
