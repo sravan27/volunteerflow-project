@@ -22,5 +22,6 @@ module.exports = function createStaffRouter(pool, io) {
   router.use('/alerts',          require('./alerts')(pool));
   router.use('/metrics',         require('./metrics')(pool));
   router.use('/reports',         require('./reports')(pool));
+  router.use('/billing',         require('./billing')(pool));
   return router;
 };

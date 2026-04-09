@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { href: '/staff/orgs',           label: 'Organizations',  icon: '🏢',  perm: PERMISSIONS.ORGS_VIEW },
   { href: '/staff/tickets',        label: 'Support Tickets',icon: '🎫',  perm: PERMISSIONS.TICKETS_VIEW },
   { href: '/staff/subscriptions',  label: 'Subscriptions',  icon: '💳',  perm: PERMISSIONS.ORGS_MANAGE_TRIAL },
+  { href: '/staff/billing',        label: 'Billing',        icon: '💰',  perm: PERMISSIONS.BILLING_VIEW },
   { href: '/staff/audit',          label: 'Audit Log',      icon: '📋',  perm: PERMISSIONS.AUDIT_VIEW_ORG },
   { href: '/staff/metrics',        label: 'Metrics',        icon: '📊',  perm: PERMISSIONS.METRICS_VIEW },
   { href: '/staff/feedback',       label: 'Feedback',       icon: '💬',  perm: null },

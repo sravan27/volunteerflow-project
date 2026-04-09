@@ -35,6 +35,8 @@ export const PERMISSIONS = {
   ALERTS_VIEW:            'alerts.view',
   ALERTS_MANAGE:          'alerts.manage',
   METRICS_VIEW:           'metrics.view',
+  BILLING_VIEW:           'billing.view',
+  BILLING_MANAGE:         'billing.manage',
 } as const;
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];
