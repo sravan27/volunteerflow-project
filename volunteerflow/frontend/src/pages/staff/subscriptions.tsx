@@ -24,9 +24,9 @@ interface Org {
 // ── helpers ─────────────────────────────────────────────────────────────────
 
 const PLAN_COLORS: Record<string, string> = {
-  discover:   'bg-gray-700 text-gray-300',
-  grow:       'bg-blue-600/20 text-blue-400',
-  enterprise: 'bg-amber-500/20 text-amber-400',
+  launch:   'bg-gray-700 text-gray-300',
+  flow:       'bg-blue-600/20 text-blue-400',
+  impact: 'bg-amber-500/20 text-amber-400',
 };
 
 function planBadge(plan: string) {
@@ -307,9 +307,9 @@ export default function SubscriptionsPage() {
             onChange={e => { setFilterPlan(e.target.value); setPage(1); }}
           >
             <option value="">All plans</option>
-            <option value="discover">Discover</option>
-            <option value="grow">Grow</option>
-            <option value="enterprise">Enterprise</option>
+            <option value="launch">Discover</option>
+            <option value="flow">Grow</option>
+            <option value="impact">Enterprise</option>
           </select>
         </div>
 

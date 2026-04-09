@@ -16,9 +16,9 @@ import {
 // ─── Badges ───────────────────────────────────────────────────────────────────
 
 const PLAN_BADGE: Record<BusinessPlan, string> = {
-  discover:   'bg-zinc-700 text-zinc-300',
-  grow:       'bg-sky-500/20 text-sky-300 border border-sky-500/30',
-  enterprise: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+  launch:   'bg-zinc-700 text-zinc-300',
+  flow:       'bg-sky-500/20 text-sky-300 border border-sky-500/30',
+  impact: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
 };
 
 const BIZ_STATUS_BADGE: Record<BusinessStatus, string> = {
@@ -348,11 +348,11 @@ export default function UserManagementSection() {
 
       {/* Plan summary pills */}
       <div className="flex flex-wrap gap-2">
-        {(['discover', 'grow', 'enterprise'] as BusinessPlan[]).map((plan) => {
+        {(['launch', 'flow', 'impact'] as BusinessPlan[]).map((plan) => {
           const count = businesses.filter((b) => b.plan === plan).length;
           return (
             <div key={plan} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${PLAN_BADGE[plan]}`}>
-              {plan === 'enterprise' && <Crown className="w-3 h-3" />}
+              {plan === 'impact' && <Crown className="w-3 h-3" />}
               {count} {plan}
             </div>
           );
@@ -376,9 +376,9 @@ export default function UserManagementSection() {
           className="px-3 py-2 bg-zinc-800 border border-zinc-700 text-zinc-300 text-sm rounded-lg outline-none focus:ring-2 focus:ring-amber-500/50"
         >
           <option value="all">All plans</option>
-          <option value="discover">Discover</option>
-          <option value="grow">Grow</option>
-          <option value="enterprise">Enterprise</option>
+          <option value="launch">Discover</option>
+          <option value="flow">Grow</option>
+          <option value="impact">Enterprise</option>
         </select>
         <select
           value={statusFilter}

@@ -74,7 +74,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   // ── Certification Types ──────────────────────────────────────────────────────
 
   // GET /api/certifications/types
-  router.get('/types', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/types', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT * FROM certification_types WHERE org_id = $1 AND is_active = TRUE ORDER BY is_mandatory DESC, name`,
@@ -88,7 +88,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // POST /api/certifications/types
-  router.post('/types', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/types', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const {
         name, description = '', issuingAuthority = '', validityDays = null,
@@ -118,7 +118,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // PUT /api/certifications/types/:id
-  router.put('/types/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.put('/types/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const {
         name, description, issuingAuthority, validityDays,
@@ -158,7 +158,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // DELETE /api/certifications/types/:id  (soft delete)
-  router.delete('/types/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/types/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rowCount } = await pool.query(
         `UPDATE certification_types SET is_active = FALSE, updated_at = NOW()
@@ -189,7 +189,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   `;
 
   // GET /api/certifications  (admin: all; volunteer: own) — available to all plans (view-only for Discover)
-  router.get('/', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { volunteerId, certTypeId, status: statusFilter, limit = 100, offset = 0 } = req.query;
 
@@ -234,7 +234,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // GET /api/certifications/compliance  (admin only)
-  router.get('/compliance', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/compliance', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       if (!isAdmin(req)) return res.status(403).json({ success: false, error: 'Admin only' });
       const summary = await getComplianceSummary(pool, req.orgId);
@@ -246,7 +246,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // GET /api/certifications/export  (CSV)
-  router.get('/export', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/export', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       if (!isAdmin(req)) return res.status(403).json({ success: false, error: 'Admin only' });
 
@@ -283,7 +283,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // GET /api/certifications/:id — available to all plans
-  router.get('/:id', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/:id', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { rows: [row] } = await pool.query(
         `${CERT_SELECT} WHERE vc.id = $1 AND vc.org_id = $2`,
@@ -304,7 +304,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // POST /api/certifications
-  router.post('/', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { volunteerId, certTypeId, issueDate, expiryDate, notes = '' } = req.body;
 
@@ -348,7 +348,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // PUT /api/certifications/:id
-  router.put('/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.put('/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { issueDate, expiryDate, notes, verified } = req.body;
 
@@ -399,7 +399,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   });
 
   // DELETE /api/certifications/:id
-  router.delete('/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rowCount } = await pool.query(
         `DELETE FROM volunteer_certifications WHERE id = $1 AND org_id = $2`,
@@ -416,7 +416,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   // ── Document upload ────────────────────────────────────────────────────────
 
   // POST /api/certifications/:id/document
-  router.post('/:id/document', requireAuth, requirePlan('grow'), upload.single('file'), async (req, res) => {
+  router.post('/:id/document', requireAuth, requirePlan('flow'), upload.single('file'), async (req, res) => {
     try {
       const { rows: [cert] } = await pool.query(
         `SELECT * FROM volunteer_certifications WHERE id = $1 AND org_id = $2`,
@@ -474,7 +474,7 @@ function createCertificationsRouter({ pool, requireAuth, requirePlan, requireOrg
   // ── Bulk remind ────────────────────────────────────────────────────────────
 
   // POST /api/certifications/remind
-  router.post('/remind', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/remind', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       if (!isAdmin(req)) return res.status(403).json({ success: false, error: 'Admin only' });
 

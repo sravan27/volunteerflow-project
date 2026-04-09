@@ -29,7 +29,7 @@ router.get('/', requireAuth, async (req, res) => {
   }
 });
 
-router.put('/:id/role', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+router.put('/:id/role', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
   const { role } = req.body;
   if (!role || typeof role !== 'string') {
     return res.status(400).json({ success: false, error: 'role is required' });

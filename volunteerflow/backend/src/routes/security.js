@@ -26,7 +26,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── Security Policy ────────────────────────────────────────────────────────────
 
   // GET /api/security/policy — fetch org security policy
-  router.get('/policy', requirePlan('enterprise'), async (req, res) => {
+  router.get('/policy', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT * FROM org_security_policy WHERE org_id = $1`,
@@ -50,7 +50,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // PUT /api/security/policy — update org security policy
-  router.put('/policy', requirePlan('enterprise'), async (req, res) => {
+  router.put('/policy', requirePlan('impact'), async (req, res) => {
     const {
       enforce_2fa, enforce_sso, session_timeout_minutes,
       ip_allowlist_enabled, device_tracking_enabled,
@@ -96,7 +96,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── IP Allowlist ───────────────────────────────────────────────────────────────
 
   // GET /api/security/ip-allowlist
-  router.get('/ip-allowlist', requirePlan('enterprise'), async (req, res) => {
+  router.get('/ip-allowlist', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT * FROM org_ip_allowlist WHERE org_id = $1 ORDER BY created_at DESC`,
@@ -109,7 +109,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // POST /api/security/ip-allowlist
-  router.post('/ip-allowlist', requirePlan('enterprise'), async (req, res) => {
+  router.post('/ip-allowlist', requirePlan('impact'), async (req, res) => {
     const { cidr, label = '' } = req.body;
     if (!cidr?.trim()) return res.status(400).json({ success: false, error: 'cidr is required' });
 
@@ -135,7 +135,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // DELETE /api/security/ip-allowlist/:id
-  router.delete('/ip-allowlist/:id', requirePlan('enterprise'), async (req, res) => {
+  router.delete('/ip-allowlist/:id', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `DELETE FROM org_ip_allowlist WHERE id = $1 AND org_id = $2 RETURNING id`,
@@ -151,7 +151,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── Device Tracking ────────────────────────────────────────────────────────────
 
   // GET /api/security/devices — list all devices for org
-  router.get('/devices', requirePlan('enterprise'), async (req, res) => {
+  router.get('/devices', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT d.*, u.full_name AS user_name, u.email AS user_email
@@ -168,7 +168,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // PUT /api/security/devices/:id/trust — toggle trust flag
-  router.put('/devices/:id/trust', requirePlan('enterprise'), async (req, res) => {
+  router.put('/devices/:id/trust', requirePlan('impact'), async (req, res) => {
     const { trusted } = req.body;
     try {
       const { rows } = await pool.query(
@@ -183,7 +183,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // DELETE /api/security/devices/:id — revoke device
-  router.delete('/devices/:id', requirePlan('enterprise'), async (req, res) => {
+  router.delete('/devices/:id', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `DELETE FROM user_devices WHERE id = $1 AND org_id = $2 RETURNING id`,
@@ -199,7 +199,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── Force Logout ──────────────────────────────────────────────────────────────
 
   // POST /api/security/force-logout — force-logout a user or all org users
-  router.post('/force-logout', requirePlan('enterprise'), async (req, res) => {
+  router.post('/force-logout', requirePlan('impact'), async (req, res) => {
     const { user_id = null, reason = '' } = req.body;
     try {
       const { rows } = await pool.query(
@@ -231,7 +231,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // GET /api/security/force-logout/history
-  router.get('/force-logout/history', requirePlan('enterprise'), async (req, res) => {
+  router.get('/force-logout/history', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT fl.*, u.full_name AS triggered_by_name
@@ -251,7 +251,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── Field Permissions ─────────────────────────────────────────────────────────
 
   // GET /api/security/field-permissions?resource_type=volunteer
-  router.get('/field-permissions', requirePlan('grow'), async (req, res) => {
+  router.get('/field-permissions', requirePlan('flow'), async (req, res) => {
     const { resource_type } = req.query;
     try {
       const conditions = ['org_id = $1'];
@@ -269,7 +269,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // POST /api/security/field-permissions — upsert a permission entry
-  router.post('/field-permissions', requirePlan('grow'), async (req, res) => {
+  router.post('/field-permissions', requirePlan('flow'), async (req, res) => {
     const { resource_type, field_name, role_id, can_view = true, can_edit = false } = req.body;
     if (!resource_type || !field_name || !role_id) {
       return res.status(400).json({ success: false, error: 'resource_type, field_name, role_id required' });
@@ -290,7 +290,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // DELETE /api/security/field-permissions/:id
-  router.delete('/field-permissions/:id', requirePlan('grow'), async (req, res) => {
+  router.delete('/field-permissions/:id', requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `DELETE FROM field_permissions WHERE id = $1 AND org_id = $2 RETURNING id`,
@@ -306,7 +306,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── User Access Scopes ────────────────────────────────────────────────────────
 
   // GET /api/security/access-scopes?user_id=xyz
-  router.get('/access-scopes', requirePlan('grow'), async (req, res) => {
+  router.get('/access-scopes', requirePlan('flow'), async (req, res) => {
     const { user_id } = req.query;
     try {
       const conditions = ['s.org_id = $1'];
@@ -328,7 +328,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // POST /api/security/access-scopes — assign a scope to a user
-  router.post('/access-scopes', requirePlan('grow'), async (req, res) => {
+  router.post('/access-scopes', requirePlan('flow'), async (req, res) => {
     const { user_id, scope_type, scope_id } = req.body;
     if (!user_id || !scope_type || !scope_id) {
       return res.status(400).json({ success: false, error: 'user_id, scope_type, scope_id required' });
@@ -351,7 +351,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // DELETE /api/security/access-scopes/:id
-  router.delete('/access-scopes/:id', requirePlan('grow'), async (req, res) => {
+  router.delete('/access-scopes/:id', requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `DELETE FROM user_access_scopes WHERE id = $1 AND org_id = $2 RETURNING id`,
@@ -367,7 +367,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   // ── Custom Domain ──────────────────────────────────────────────────────────────
 
   // GET /api/security/custom-domain
-  router.get('/custom-domain', requirePlan('enterprise'), async (req, res) => {
+  router.get('/custom-domain', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT * FROM org_custom_domains WHERE org_id = $1`,
@@ -380,7 +380,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // POST /api/security/custom-domain — configure custom domain
-  router.post('/custom-domain', requirePlan('enterprise'), async (req, res) => {
+  router.post('/custom-domain', requirePlan('impact'), async (req, res) => {
     const { custom_domain } = req.body;
     if (!custom_domain?.trim()) {
       return res.status(400).json({ success: false, error: 'custom_domain is required' });
@@ -416,7 +416,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // POST /api/security/custom-domain/verify — trigger DNS verification check
-  router.post('/custom-domain/verify', requirePlan('enterprise'), async (req, res) => {
+  router.post('/custom-domain/verify', requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT * FROM org_custom_domains WHERE org_id = $1`,
@@ -450,7 +450,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
   });
 
   // DELETE /api/security/custom-domain — remove custom domain
-  router.delete('/custom-domain', requirePlan('enterprise'), async (req, res) => {
+  router.delete('/custom-domain', requirePlan('impact'), async (req, res) => {
     try {
       await pool.query(`DELETE FROM org_custom_domains WHERE org_id = $1`, [req.orgId]);
       res.json({ success: true });

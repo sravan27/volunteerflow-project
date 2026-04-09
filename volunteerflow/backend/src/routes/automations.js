@@ -4,7 +4,7 @@
  * Mounted at /api/automations by index.js:
  *   app.use('/api/automations', createAutomationsRouter({ pool, requireAuth, requirePlan }))
  *
- * All routes require a valid admin/owner JWT (requireAuth) and the 'grow' plan.
+ * All routes require a valid admin/owner JWT (requireAuth) and the 'flow' plan.
  */
 
 'use strict';
@@ -105,7 +105,7 @@ function createAutomationsRouter({ pool, requireAuth, requirePlan, requireOrgCon
   const router = Router();
 
   // All plans can access automations (with usage limits enforced per plan)
-  const guard = [requireAuth, requireOrgContext, requirePlan('discover')];
+  const guard = [requireAuth, requireOrgContext, requirePlan('launch')];
 
   // ── Templates ─────────────────────────────────────────────────────────────
 
@@ -189,8 +189,8 @@ function createAutomationsRouter({ pool, requireAuth, requirePlan, requireOrgCon
     // Enforce workflow count limit per plan
     try {
       const { rows: planRows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.user.sub]);
-      const plan = planRows[0]?.plan ?? 'discover';
-      const WORKFLOW_LIMITS = { discover: 2, grow: 25, enterprise: Infinity };
+      const plan = planRows[0]?.plan ?? 'launch';
+      const WORKFLOW_LIMITS = { launch: 2, flow: 25, impact: Infinity };
       const limit = WORKFLOW_LIMITS[plan] ?? 2;
       if (isFinite(limit)) {
         const { rows: countRows } = await pool.query(

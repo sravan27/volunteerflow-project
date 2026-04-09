@@ -36,7 +36,7 @@ async function run() {
     const hash = await bcrypt.hash(PASSWORD, 12);
     await client.query(`
       INSERT INTO users (id, org_id, email, password_hash, full_name, org_name, role, plan, billing_cycle, status, contact_name, contact_email, created_at)
-      VALUES ($1,$1,$2,$3,'Sarah Mitchell','Greenwood Community Center','admin','grow','monthly','active','Sarah Mitchell',$2,$4)
+      VALUES ($1,$1,$2,$3,'Sarah Mitchell','Greenwood Community Center','admin','flow','monthly','active','Sarah Mitchell',$2,$4)
       ON CONFLICT (id) DO NOTHING
     `, [ORG_ID, EMAIL, hash, NOW]);
 

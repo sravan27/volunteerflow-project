@@ -940,7 +940,7 @@ export function IntegrationsTab() {
       </PlanGate>
 
       {/* Slack + Teams */}
-      <PlanGate feature="integrations_grow" mode="blur">
+      <PlanGate feature="integrations_flow" mode="blur">
       <Card className="p-6">
         <div className="flex items-start gap-4 mb-6">
           <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center flex-shrink-0">
@@ -1105,7 +1105,7 @@ export function IntegrationsTab() {
       </PlanGate>
 
       {/* ── Mailchimp ── */}
-      <PlanGate feature="integrations_grow" mode="blur">
+      <PlanGate feature="integrations_flow" mode="blur">
       <Card className="p-6">
         <div className="flex items-start gap-4 mb-5">
           <div className="w-10 h-10 rounded-lg bg-[#FFE01B]/20 flex items-center justify-center flex-shrink-0">
@@ -1439,7 +1439,7 @@ export function IntegrationsTab() {
 
       {/* Coming soon */}
       {/* Zapier / Make.com */}
-      <PlanGate feature="integrations_grow" mode="blur">
+      <PlanGate feature="integrations_flow" mode="blur">
       <ZapierMakeSection />
       </PlanGate>
 

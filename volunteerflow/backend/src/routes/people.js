@@ -78,7 +78,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // GET /api/people/groups
-  router.get('/people/groups', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/people/groups', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query('SELECT * FROM people_groups WHERE org_id = $1 ORDER BY name ASC', [req.orgId]);
       res.json({ success: true, data: rows.map(mapGroup) });
@@ -89,7 +89,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // POST /api/people/groups
-  router.post('/people/groups', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.post('/people/groups', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { name, color, applicationTemplateId } = req.body;
       if (!name || typeof name !== 'string' || !name.trim()) {
@@ -119,7 +119,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // PUT /api/people/groups/:id
-  router.put('/people/groups/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.put('/people/groups/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { name, color, applicationTemplateId } = req.body;
       const templateId = applicationTemplateId === undefined ? undefined
@@ -143,7 +143,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // DELETE /api/people/groups/:id
-  router.delete('/people/groups/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.delete('/people/groups/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       await pool.query('DELETE FROM people_groups WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
       logAudit({ req, category: 'settings', verb: 'deleted', resource: 'People Group', detail: req.params.id });
@@ -155,7 +155,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // GET /api/people/groups/:groupId/members
-  router.get('/people/groups/:groupId/members', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/people/groups/:groupId/members', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'SELECT * FROM people_group_members WHERE group_id = $1 AND org_id = $2 ORDER BY name ASC',
@@ -169,7 +169,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // POST /api/people/groups/:groupId/members
-  router.post('/people/groups/:groupId/members', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.post('/people/groups/:groupId/members', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { name, email, phone = '', status = 'active', notes = '' } = req.body;
       if (!name?.trim()) return res.status(400).json({ success: false, error: 'name is required' });
@@ -188,7 +188,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // PUT /api/people/groups/:groupId/members/:memberId
-  router.put('/people/groups/:groupId/members/:memberId', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.put('/people/groups/:groupId/members/:memberId', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { name, email, phone, status, notes } = req.body;
       const { rows } = await pool.query(
@@ -214,7 +214,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   });
 
   // DELETE /api/people/groups/:groupId/members/:memberId
-  router.delete('/people/groups/:groupId/members/:memberId', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.delete('/people/groups/:groupId/members/:memberId', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       await pool.query(
         'DELETE FROM people_group_members WHERE id = $1 AND org_id = $2 AND group_id = $3',

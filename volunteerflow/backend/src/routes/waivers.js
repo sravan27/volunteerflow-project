@@ -11,7 +11,7 @@ module.exports = function createWaiversRouter({
   const router = express.Router();
 
   // GET /api/waivers/templates
-  router.get('/templates', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/templates', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT wt.*, COUNT(ws.id)::int AS signature_count
@@ -36,7 +36,7 @@ module.exports = function createWaiversRouter({
   });
 
   // POST /api/waivers/templates
-  router.post('/templates', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/templates', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { name, content = '', isRequired = false, isActive = true, requireSignature = false, requireDate = false } = req.body;
       if (!name?.trim()) return res.status(400).json({ success: false, error: 'Name is required' });
@@ -62,7 +62,7 @@ module.exports = function createWaiversRouter({
   });
 
   // PUT /api/waivers/templates/:id
-  router.put('/templates/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.put('/templates/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { name, content, isRequired, isActive, requireSignature, requireDate } = req.body;
       const { rows: existing } = await pool.query(
@@ -104,7 +104,7 @@ module.exports = function createWaiversRouter({
   });
 
   // DELETE /api/waivers/templates/:id
-  router.delete('/templates/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/templates/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'DELETE FROM waiver_templates WHERE id = $1 AND org_id = $2 RETURNING name',
@@ -120,7 +120,7 @@ module.exports = function createWaiversRouter({
   });
 
   // GET /api/waivers/signatures
-  router.get('/signatures', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/signatures', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { templateId, volunteerId } = req.query;
       const conditions = ['ws.org_id = $1'];
@@ -148,7 +148,7 @@ module.exports = function createWaiversRouter({
   });
 
   // DELETE /api/waivers/signatures/:id
-  router.delete('/signatures/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/signatures/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'DELETE FROM waiver_signatures WHERE id = $1 AND org_id = $2 RETURNING volunteer_name',

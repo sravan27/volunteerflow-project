@@ -6,7 +6,7 @@ module.exports = function createLocationsRouter({
   const express = require('express');
   const router = express.Router();
 
-router.get('/', requireAuth, requirePlan('enterprise'), async (req, res) => {
+router.get('/', requireAuth, requirePlan('impact'), async (req, res) => {
   try {
     const { rows } = await pool.query(
       'SELECT * FROM locations WHERE org_id = $1 ORDER BY name ASC',
@@ -19,7 +19,7 @@ router.get('/', requireAuth, requirePlan('enterprise'), async (req, res) => {
   }
 });
 
-router.post('/', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+router.post('/', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
   const { name, address = '', color = '#6366f1', description = '' } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ success: false, error: 'Name is required' });
   try {
@@ -37,7 +37,7 @@ router.post('/', requireAuth, requirePlan('enterprise'), writeLimiter, async (re
   }
 });
 
-router.put('/:id', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+router.put('/:id', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
   const { name, address, color, description, active } = req.body;
   try {
     const { rows: existing } = await pool.query('SELECT * FROM locations WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
@@ -62,7 +62,7 @@ router.put('/:id', requireAuth, requirePlan('enterprise'), writeLimiter, async (
   }
 });
 
-router.delete('/:id', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+router.delete('/:id', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM locations WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
     if (!rows.length) return res.status(404).json({ success: false, error: 'Location not found' });

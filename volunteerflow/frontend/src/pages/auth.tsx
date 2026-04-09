@@ -470,7 +470,7 @@ const styles = `
 // ─── TYPES ────────────────────────────────────────────────────────────────────
 
 type Screen = "landing" | "signin" | "signup" | "pricing" | "welcome";
-type PlanKey = "discover" | "grow";
+type PlanKey = "launch" | "flow";
 
 interface FormErrors {
   [key: string]: string;
@@ -880,13 +880,13 @@ function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSign
 // ─── PRICING ──────────────────────────────────────────────────────────────────
 
 const PLANS = {
-  discover: {
-    name: "Discover", monthly: 49, yearly: 41,
+  launch: {
+    name: "Launch", monthly: 49, yearly: 41,
     desc: "Everything you need to launch your volunteer program and start making an impact.",
     features: ["2 admin seats", "Unlimited volunteers & events", "Email & SMS messaging", "10,000 SMS / year", "Automated reminders & templates", "CSV export & mobile-friendly"],
   },
-  grow: {
-    name: "Grow", monthly: 149, yearly: 124,
+  flow: {
+    name: "Flow", monthly: 149, yearly: 124,
     desc: "Advanced tools for growing nonprofits ready to professionalize their volunteer operations.",
     features: ["10 admin seats", "50,000 SMS / year", "Custom design & branding", "Group registration", "Applicant vetting workflows", "Hours & attendance tracking", "File library & data import", "Job permissions"],
   },
@@ -952,10 +952,10 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
         <div className="pricing-card">
           <div className="card-plan is-light">{PLANS.discover.name}</div>
           <div className="card-price-row">
-            <span className="card-price is-light">${price("discover")}</span>
+            <span className="card-price is-light">${price("launch")}</span>
             <span className="card-price-per is-light">/mo</span>
           </div>
-          {yearly ? <div className="card-price-annual is-light">Save {save("discover")}% vs monthly</div> : <div style={{ height: 24 }} />}
+          {yearly ? <div className="card-price-annual is-light">Save {save("launch")}% vs monthly</div> : <div style={{ height: 24 }} />}
           <p className="card-desc is-light">{PLANS.discover.desc}</p>
           <div className="card-features">
             {PLANS.discover.features.map(f => (
@@ -965,18 +965,18 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
               </div>
             ))}
           </div>
-          <button className="btn-plan-light" type="button" onClick={() => handleChoose("discover")} disabled={confirming}>
-            {confirming && selected === "discover" ? "Confirming…" : "Choose Discover"}
+          <button className="btn-plan-light" type="button" onClick={() => handleChoose("launch")} disabled={confirming}>
+            {confirming && selected === "launch" ? "Confirming…" : "Choose Discover"}
           </button>
         </div>
         <div className="pricing-card is-featured">
           <div className="featured-badge">⭐ Most Popular</div>
           <div className="card-plan is-dark">{PLANS.grow.name}</div>
           <div className="card-price-row">
-            <span className="card-price is-dark">${price("grow")}</span>
+            <span className="card-price is-dark">${price("flow")}</span>
             <span className="card-price-per is-dark">/mo</span>
           </div>
-          {yearly ? <div className="card-price-annual is-dark">Save {save("grow")}% vs monthly</div> : <div style={{ height: 24 }} />}
+          {yearly ? <div className="card-price-annual is-dark">Save {save("flow")}% vs monthly</div> : <div style={{ height: 24 }} />}
           <p className="card-desc is-dark">{PLANS.grow.desc}</p>
           <div className="card-features">
             {PLANS.grow.features.map(f => (
@@ -986,8 +986,8 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
               </div>
             ))}
           </div>
-          <button className="btn-plan-dark" type="button" onClick={() => handleChoose("grow")} disabled={confirming}>
-            {confirming && selected === "grow" ? "Confirming…" : "Choose Grow"}
+          <button className="btn-plan-dark" type="button" onClick={() => handleChoose("flow")} disabled={confirming}>
+            {confirming && selected === "flow" ? "Confirming…" : "Choose Grow"}
           </button>
         </div>
       </div>
@@ -1027,7 +1027,7 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
 // ─── DASHBOARD WELCOME ────────────────────────────────────────────────────────
 
 function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: boolean; onEnter: () => void }) {
-  const planName = plan === "grow" ? "Grow" : "Discover";
+  const planName = plan === "flow" ? "Flow" : "Launch";
   const billing = yearly ? "yearly" : "monthly";
   return (
     <div className="welcome-shell">
@@ -1076,7 +1076,7 @@ function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: bo
 export default function AuthPage() {
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>("landing");
-  const [selectedPlan, setSelectedPlan] = useState<PlanKey>("discover");
+  const [selectedPlan, setSelectedPlan] = useState<PlanKey>("launch");
   const [yearly, setYearly] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
 

@@ -55,7 +55,7 @@ module.exports = function createIncidentsRouter({ pool, requireAuth, requirePlan
 
   // ── Incidents ──────────────────────────────────────────────────────────────────
 
-  router.get('/incidents', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/incidents', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       if (!await checkFeatureEnabled(req.orgId, 'incident_reporting_enabled')) return res.status(403).json({ success: false, error: 'Incident reporting not enabled' });
       await logHipaaAccess(req, 'list', 'incidents', null);
@@ -103,7 +103,7 @@ module.exports = function createIncidentsRouter({ pool, requireAuth, requirePlan
     } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
   });
 
-  router.patch('/incidents/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.patch('/incidents/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { rows: existing } = await pool.query('SELECT * FROM incidents WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
       if (!existing.length) return res.status(404).json({ success: false, error: 'Not found' });
@@ -135,7 +135,7 @@ module.exports = function createIncidentsRouter({ pool, requireAuth, requirePlan
     } catch (err) { res.status(500).json({ success: false, error: 'Internal server error' }); }
   });
 
-  router.delete('/incidents/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.delete('/incidents/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { rows } = await pool.query('SELECT id FROM incidents WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
       if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });

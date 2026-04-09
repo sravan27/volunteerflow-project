@@ -1,8 +1,8 @@
 // Badge color maps
 export const PLAN_BADGE: Record<string, string> = {
-  discover:   'bg-blue-900 text-blue-300',
-  grow:       'bg-purple-900 text-purple-300',
-  enterprise: 'bg-amber-900 text-amber-300',
+  launch:   'bg-blue-900 text-blue-300',
+  flow:       'bg-purple-900 text-purple-300',
+  impact: 'bg-amber-900 text-amber-300',
 };
 
 export const STATUS_BADGE: Record<string, string> = {

@@ -91,8 +91,8 @@ async function queryMetrics(pool, range) {
       plan_raw     AS (
         SELECT
           ${bucketSql} AS period,
-          COUNT(*) FILTER (WHERE plan = 'discover')::int AS discover,
-          COUNT(*) FILTER (WHERE plan = 'grow')::int     AS grow
+          COUNT(*) FILTER (WHERE plan = 'launch')::int AS discover,
+          COUNT(*) FILTER (WHERE plan = 'flow')::int     AS grow
         FROM users
         WHERE id = org_id AND created_at >= ${periodSql}
         GROUP BY 1 ORDER BY 1

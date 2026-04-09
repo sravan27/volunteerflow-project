@@ -212,7 +212,7 @@ module.exports = function createVolunteersRouter({
     }
   });
 
-  router.patch('/:id/leader', requireAuth, requirePlan('enterprise'), validate(schemas.volunteer.setLeader), async (req, res) => {
+  router.patch('/:id/leader', requireAuth, requirePlan('impact'), validate(schemas.volunteer.setLeader), async (req, res) => {
     try {
       const { isLeader } = req.body;
       if (typeof isLeader !== 'boolean') return res.status(400).json({ success: false, error: 'isLeader must be a boolean' });

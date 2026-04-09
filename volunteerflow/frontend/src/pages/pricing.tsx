@@ -28,18 +28,18 @@ import {
 } from '@/lib/pricing.config';
 import { usePlan } from '@/context/usePlan';
 
-const PLAN_ORDER: PlanId[] = ['discover', 'grow', 'enterprise'];
+const PLAN_ORDER: PlanId[] = ['launch', 'flow', 'impact'];
 
 const PLAN_ICONS: Record<PlanId, typeof Zap> = {
-  discover: Zap,
-  grow: Shield,
-  enterprise: Crown,
+  launch: Zap,
+  flow: Shield,
+  impact: Crown,
 };
 
 const PLAN_BORDER: Record<PlanId, string> = {
-  discover: 'border-white/10',
-  grow: 'border-emerald-500',
-  enterprise: 'border-amber-500',
+  launch: 'border-white/10',
+  flow: 'border-emerald-500',
+  impact: 'border-amber-500',
 };
 
 const pageStyles = `
@@ -370,15 +370,15 @@ function PlanCard({
   const plan = PLANS[planId];
   const Icon = PLAN_ICONS[planId];
   const isCurrent = currentPlan === planId;
-  const isPro = planId === 'grow';
+  const isPro = planId === 'flow';
 
   const price = billing === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice;
   const savings = getYearlySavings(plan);
 
   const topFeatures: Record<PlanId, string[]> = {
-    discover: ['5 admin seats', 'Unlimited volunteers & events', 'Email & SMS messaging', '10,000 SMS / year', 'Automated reminders', 'Mobile-friendly'],
-    grow: ['15 admin seats', '50,000 SMS / year', 'Custom design & branding', 'Hours & attendance tracking', 'Multi-step approval workflows', 'Field-level permissions & access scoping'],
-    enterprise: ['50 admin seats', 'Custom domain + white-label', 'SSO / SAML + enforced login policy', 'Field-level encryption (HIPAA/PHI)', 'Audit logs, IP allowlist & data residency', 'Dedicated CSM & 99.9% uptime SLA'],
+    launch: ['5 admin seats', 'Unlimited volunteers & events', 'Email & SMS messaging', '10,000 SMS / year', 'Automated reminders', 'Mobile-friendly'],
+    flow: ['15 admin seats', '50,000 SMS / year', 'Custom design & branding', 'Hours & attendance tracking', 'Multi-step approval workflows', 'Field-level permissions & access scoping'],
+    impact: ['50 admin seats', 'Custom domain + white-label', 'SSO / SAML + enforced login policy', 'Field-level encryption (HIPAA/PHI)', 'Audit logs, IP allowlist & data residency', 'Dedicated CSM & 99.9% uptime SLA'],
   };
 
   return (
@@ -404,7 +404,7 @@ function PlanCard({
             className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs font-bold tracking-wider uppercase mb-2.5 ${
               isPro
                 ? 'bg-emerald-500/20 text-emerald-400'
-                : planId === 'enterprise'
+                : planId === 'impact'
                 ? 'bg-amber-500/10 text-amber-400'
                 : 'bg-white/8 text-neutral-400'
             }`}
@@ -464,16 +464,16 @@ function PlanCard({
 
         <div className={`pt-5 border-t plan-divider ${isPro ? '' : 'border-white/10'}`}>
           <p className={`text-xs font-bold uppercase tracking-widest mb-3.5 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
-            {planId === 'discover' ? 'Includes' : planId === 'grow' ? 'Everything in Discover, plus' : 'Everything in Grow, plus'}
+            {planId === 'launch' ? 'Includes' : planId === 'flow' ? 'Everything in Discover, plus' : 'Everything in Grow, plus'}
           </p>
           <ul className="space-y-2.5">
             {topFeatures[planId].map((feat) => (
               <li key={feat} className={`flex items-center gap-2.5 text-sm feature-text ${isPro ? '' : 'text-neutral-300'}`}>
                 <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  isPro ? 'bg-emerald-500/30' : planId === 'enterprise' ? 'bg-amber-500/10' : 'bg-emerald-900/20'
+                  isPro ? 'bg-emerald-500/30' : planId === 'impact' ? 'bg-amber-500/10' : 'bg-emerald-900/20'
                 }`}>
                   <Check className={`w-2.5 h-2.5 ${
-                    isPro ? 'text-emerald-400' : planId === 'enterprise' ? 'text-amber-500' : 'text-emerald-400'
+                    isPro ? 'text-emerald-400' : planId === 'impact' ? 'text-amber-500' : 'text-emerald-400'
                   }`} />
                 </div>
                 {feat}
@@ -563,7 +563,7 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
         {PLAN_ORDER.map((pid) => {
           const plan = PLANS[pid];
           const Icon = PLAN_ICONS[pid];
-          const isGrow = pid === 'grow';
+          const isGrow = pid === 'flow';
           return (
             <div
               key={pid}
@@ -618,7 +618,7 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
                 </div>
                 {PLAN_ORDER.map((pid) => {
                   const val = PLANS[pid].features[feat.key as keyof typeof PLANS[typeof pid]['features']];
-                  const isGrow = pid === 'grow';
+                  const isGrow = pid === 'flow';
                   return (
                     <div key={pid} className={`px-4 py-3.5 flex items-center justify-center border-r border-white/5 last:border-r-0 ${isGrow ? 'bg-emerald-950/25' : ''}`}>
                       <FeatureCell value={val as FeatureValue} formatValue={feat.formatValue} isPro={isGrow} />
@@ -686,7 +686,7 @@ export default function PricingPage() {
   const activePlan: PlanId | null = isLoggedIn ? currentPlan : null;
 
   const handleSelectPlan = (planId: PlanId) => {
-    if (planId === 'enterprise') {
+    if (planId === 'impact') {
       window.location.href = 'mailto:sales@volunteerflow.com';
     } else {
       router.push(`/signup?plan=${planId}`);

@@ -69,13 +69,13 @@ describe('GET /api/staff/billing/invoices', () => {
 describe('GET /api/staff/billing/plans', () => {
   test('returns all plans', async () => {
     const pool = authPool([
-      { rows: [{ id: 'discover', name: 'Discover', price_monthly: 5900 }] },
+      { rows: [{ id: 'launch', name: 'Launch', price_monthly: 5900 }] },
     ]);
     const res = await request(buildApp(pool))
       .get('/api/staff/billing/plans')
       .set('Authorization', `Bearer ${makeToken()}`);
     expect(res.status).toBe(200);
-    expect(res.body.data[0].id).toBe('discover');
+    expect(res.body.data[0].id).toBe('launch');
   });
 });
 
@@ -91,7 +91,7 @@ describe('PUT /api/staff/billing/plans/:id', () => {
 
   test('updates plan and returns updated row', async () => {
     const pool = authPool([
-      { rows: [{ id: 'discover', name: 'Discover', price_monthly: 6900 }] },
+      { rows: [{ id: 'launch', name: 'Launch', price_monthly: 6900 }] },
     ]);
     const res = await request(buildApp(pool))
       .put('/api/staff/billing/plans/discover')
@@ -113,7 +113,7 @@ describe('PUT /api/staff/billing/plans/:id', () => {
 
 describe('DELETE /api/staff/billing/plans/:id', () => {
   test('soft-deletes plan (sets active=false)', async () => {
-    const pool = authPool([{ rows: [{ id: 'discover' }] }]);
+    const pool = authPool([{ rows: [{ id: 'launch' }] }]);
     const res = await request(buildApp(pool))
       .delete('/api/staff/billing/plans/discover')
       .set('Authorization', `Bearer ${makeToken(['billing.view', 'billing.manage'])}`);

@@ -55,7 +55,7 @@ afterAll(async () => { await pool.end(); });
 async function seedOrg(client, orgId) {
   await client.query(`
     INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
-    VALUES ($1, $2, 'hash', 'Test Org', 'Test Org Name', $1, 'admin', 'grow', 'active', true)
+    VALUES ($1, $2, 'hash', 'Test Org', 'Test Org Name', $1, 'admin', 'flow', 'active', true)
     ON CONFLICT (id) DO NOTHING
   `, [orgId, `org_${orgId}@test.com`]);
 }
@@ -179,7 +179,7 @@ describe('POST /api/onboarding/visited-reports', () => {
     token  = mintUserToken(orgId);
     await pool.query(`
       INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
-      VALUES ($1, $2, 'hash', 'Test', 'Test', $1, 'admin', 'grow', 'active', true)
+      VALUES ($1, $2, 'hash', 'Test', 'Test', $1, 'admin', 'flow', 'active', true)
       ON CONFLICT (id) DO NOTHING
     `, [orgId, `reports_${orgId}@test.com`]);
   });
@@ -228,7 +228,7 @@ describe('POST /api/onboarding/dismiss', () => {
     token  = mintUserToken(orgId);
     await pool.query(`
       INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
-      VALUES ($1, $2, 'hash', 'Test', 'Test', $1, 'admin', 'grow', 'active', true)
+      VALUES ($1, $2, 'hash', 'Test', 'Test', $1, 'admin', 'flow', 'active', true)
       ON CONFLICT (id) DO NOTHING
     `, [orgId, `dismiss_${orgId}@test.com`]);
   });
@@ -273,7 +273,7 @@ describe('GET /api/onboarding/checklist feedbackPending', () => {
   beforeAll(async () => {
     await pool.query(`
       INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
-      VALUES ($1, $2, 'hash', 'FB Org', 'FB Org Name', $1, 'admin', 'grow', 'active', true)
+      VALUES ($1, $2, 'hash', 'FB Org', 'FB Org Name', $1, 'admin', 'flow', 'active', true)
       ON CONFLICT (id) DO NOTHING
     `, [orgId, `fbpending_${orgId}@test.com`]);
   });
@@ -316,7 +316,7 @@ describe('POST /api/onboarding/testimonial', () => {
   beforeAll(async () => {
     await pool.query(`
       INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, status, email_verified)
-      VALUES ($1, $2, 'hash', 'Tmsl Org', 'Tmsl Org Name', $1, 'admin', 'grow', 'active', true)
+      VALUES ($1, $2, 'hash', 'Tmsl Org', 'Tmsl Org Name', $1, 'admin', 'flow', 'active', true)
       ON CONFLICT (id) DO NOTHING
     `, [orgId, `tmsl_${orgId}@test.com`]);
     await pool.query(

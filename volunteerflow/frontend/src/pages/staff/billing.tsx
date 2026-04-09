@@ -115,7 +115,7 @@ function EditPlanModal({ plan, onClose, onSaved }: { plan: Plan | null; onClose:
         <form onSubmit={submit} className="space-y-3">
           {isNew && (
             <div>
-              <label className="text-xs text-gray-400 block mb-1">Plan ID (slug, e.g. "grow")</label>
+              <label className="text-xs text-gray-400 block mb-1">Plan ID (slug, e.g. "flow")</label>
               <input className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm" value={form.id} onChange={e => set('id', e.target.value)} required />
             </div>
           )}

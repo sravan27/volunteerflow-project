@@ -38,7 +38,7 @@ describe('GET /api/staff/orgs', () => {
 
   test('returns org list with pages field', async () => {
     const pool = activeSessionPool([
-      { rows: [{ id: 'u1', org_name: 'Habitat', plan: 'grow', volunteer_count: 5, event_count: 2 }] },
+      { rows: [{ id: 'u1', org_name: 'Habitat', plan: 'flow', volunteer_count: 5, event_count: 2 }] },
       { rows: [{ total: '1' }] },
     ]);
     const res = await request(buildOrgsApp(pool))
@@ -148,7 +148,7 @@ describe('PATCH /api/staff/orgs/:id — field-level permissions', () => {
     // Sending plan without orgs.edit_plan
     const res2 = await request(buildOrgsApp(activeSessionPool([{ rows: [orgRow] }])))
       .patch('/api/staff/orgs/u1')
-      .send({ plan: 'grow' })
+      .send({ plan: 'flow' })
       .set('Authorization', `Bearer ${makeToken(['orgs.view', 'orgs.edit_basic'])}`);
     expect(res2.status).toBe(403);
     expect(res2.body.required).toBe('orgs.edit_plan');

@@ -251,8 +251,8 @@ export default function Dashboard() {
       .catch(() => {});
   }, []);
   const { currentPlan, planReady } = usePlan();
-  const canSeeApps   = planReady && currentPlan !== 'discover';
-  const showAppsUpgrade = planReady && currentPlan === 'discover';
+  const canSeeApps   = planReady && currentPlan !== 'launch';
+  const showAppsUpgrade = planReady && currentPlan === 'launch';
 
   // Memoized so it doesn't change on re-renders caused by trendTab/data updates
   const [todayLabel, setTodayLabel] = useState('');

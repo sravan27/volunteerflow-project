@@ -210,7 +210,7 @@ module.exports = function createDataRouter({ pool, requireAuth, generateId, logA
       await client.query('DELETE FROM training_assignments WHERE org_id = $1', [req.orgId]);
       await client.query('DELETE FROM training_courses WHERE org_id = $1', [req.orgId]);
       await client.query('DELETE FROM invoices WHERE user_id = $1', [req.user.sub]);
-      await client.query(`UPDATE users SET plan = 'discover', billing_cycle = 'monthly', plan_updated_at = NOW(),
+      await client.query(`UPDATE users SET plan = 'launch', billing_cycle = 'monthly', plan_updated_at = NOW(),
         stripe_subscription_id = NULL, paypal_subscription_id = NULL, subscription_status = NULL, billing_provider = NULL
         WHERE id = $1`, [req.user.sub]);
       await client.query(`UPDATE org_settings SET org_name='', org_email='', phone='', address='', description='',

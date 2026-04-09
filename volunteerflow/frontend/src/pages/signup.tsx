@@ -237,9 +237,9 @@ interface FormErrors {
 }
 
 const SIGNUP_PLANS = [
-  { id: 'discover', name: 'Discover', desc: 'Perfect for small teams getting started', badge: null },
-  { id: 'grow',     name: 'Grow',     desc: 'Most popular for growing organizations', badge: 'Most Popular' },
-  { id: 'enterprise', name: 'Enterprise', desc: 'For large organizations',            badge: null },
+  { id: 'launch', name: 'Launch', desc: 'Perfect for small teams getting started', badge: null },
+  { id: 'flow',     name: 'Flow',     desc: 'Most popular for growing organizations', badge: 'Most Popular' },
+  { id: 'impact', name: 'Impact', desc: 'For large organizations',            badge: null },
 ];
 
 export default function SignupPage() {
@@ -249,7 +249,7 @@ export default function SignupPage() {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState('discover');
+  const [selectedPlan, setSelectedPlan] = useState('launch');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [errors, setErrors] = useState<FormErrors>({});
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
@@ -722,7 +722,7 @@ export default function SignupPage() {
 
                   {SIGNUP_PLANS.map((p) => {
                     const pricing = PRICING_PLANS[p.id as keyof typeof PRICING_PLANS];
-                    const isEnterprise = p.id === 'enterprise';
+                    const isEnterprise = p.id === 'impact';
                     const monthlyEquiv = billingCycle === 'yearly' && pricing?.yearlyPrice
                       ? Math.round(pricing.yearlyPrice / 12)
                       : pricing?.monthlyPrice;

@@ -60,7 +60,7 @@ const ORG_ROW = {
   name: 'Test Org',
   email: 'test@org.com',
   contact_name: 'Jane Doe',
-  plan: 'grow',
+  plan: 'flow',
   status: 'active',
   created_at: '2025-01-01T00:00:00Z',
   last_login_at: null,

@@ -156,7 +156,7 @@ export default function Layout({ children }: LayoutProps) {
       .then(json => {
         const plan = json?.data?.plan as PlanId | undefined;
         const features = json?.data?.features as Partial<PlanFeatures> | undefined;
-        if (plan === 'discover' || plan === 'grow' || plan === 'enterprise') {
+        if (plan === 'launch' || plan === 'flow' || plan === 'impact') {
           _loadFromServer(plan, features ?? {});
         }
       })

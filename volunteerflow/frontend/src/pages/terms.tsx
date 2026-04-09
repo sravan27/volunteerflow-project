@@ -58,7 +58,7 @@ export default function TermsPage() {
 
         <h2>4. Subscriptions and Billing</h2>
         <p>
-          VolunteerFlow offers paid subscription plans ("Grow" and "Enterprise") in addition to a free "Discover" plan. By subscribing to a paid plan:
+          VolunteerFlow offers paid subscription plans ("Flow" and "Impact") in addition to a free "Launch" plan. By subscribing to a paid plan:
         </p>
         <ul>
           <li>You authorize us to charge your payment method on a recurring basis</li>

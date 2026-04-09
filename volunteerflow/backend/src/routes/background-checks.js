@@ -149,7 +149,7 @@ module.exports = function createBackgroundChecksRouter({
   }
 
   // ── List BGC status across all volunteers ─────────────────────────────────────
-  router.get('/background-checks', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.get('/background-checks', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const { status, provider } = req.query;
       const conditions = ['v.org_id = $1',
@@ -183,7 +183,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Initiate a background check invite (Checkr or Sterling) ──────────────────
-  router.post('/background-checks/invite', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.post('/background-checks/invite', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const { volunteerId, packageOverride } = req.body;
       if (!volunteerId) return res.status(400).json({ success: false, error: 'volunteerId required' });
@@ -272,7 +272,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Get background check status for a volunteer ───────────────────────────────
-  router.get('/background-checks/:volunteerId', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.get('/background-checks/:volunteerId', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT checkr_candidate_id, checkr_report_id, checkr_status, checkr_report_url,
@@ -291,7 +291,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── On-demand refresh — pull latest from provider API ────────────────────────
-  router.post('/background-checks/:volunteerId/refresh', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.post('/background-checks/:volunteerId/refresh', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const { rows: volRows } = await pool.query(
         `SELECT checkr_candidate_id, checkr_report_id, checkr_status,
@@ -530,7 +530,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Live package catalog from the active provider ─────────────────────────────
-  router.get('/background-checks/packages', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.get('/background-checks/packages', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
@@ -570,7 +570,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Expiring background checks ────────────────────────────────────────────────
-  router.get('/background-checks/expiring', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.get('/background-checks/expiring', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const days = Math.min(parseInt(req.query.days) || 30, 365);
       const { rows: settingsRows } = await pool.query(
@@ -605,7 +605,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Full report details from provider ─────────────────────────────────────────
-  router.get('/background-checks/:volunteerId/report', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.get('/background-checks/:volunteerId/report', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       const { rows: volRows } = await pool.query(
         `SELECT checkr_candidate_id, checkr_report_id, checkr_status,
@@ -652,7 +652,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── BGC run history for a volunteer ───────────────────────────────────────────
-  router.get('/background-checks/:volunteerId/history', requireAuth, requirePlan('enterprise'), async (req, res) => {
+  router.get('/background-checks/:volunteerId/history', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
       // Verify org access
       const { rows: volRows } = await pool.query(
@@ -676,7 +676,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Bulk invite — send background checks to multiple volunteers ───────────────
-  router.post('/background-checks/bulk-invite', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  router.post('/background-checks/bulk-invite', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
     try {
       const { volunteerIds, packageOverride } = req.body;
       if (!Array.isArray(volunteerIds) || volunteerIds.length === 0) {
@@ -762,7 +762,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // ── Re-run — clear existing data and send a fresh invitation ─────────────────
-  router.post('/background-checks/:volunteerId/rerun', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  router.post('/background-checks/:volunteerId/rerun', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
     try {
       const { packageOverride } = req.body;
       // Clear previous BGC data from the volunteer row, then delegate to invite logic
@@ -838,7 +838,7 @@ module.exports = function createBackgroundChecksRouter({
 
   // ── Adverse action workflow (FCRA compliance) ─────────────────────────────────
   // Pre-adverse: must be sent before taking adverse action; starts the 5-business-day window
-  router.post('/background-checks/:volunteerId/adverse-action/pre', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  router.post('/background-checks/:volunteerId/adverse-action/pre', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
     try {
       const { rows: volRows } = await pool.query(
         `SELECT first_name, last_name, email, checkr_candidate_id, checkr_report_id,
@@ -884,7 +884,7 @@ module.exports = function createBackgroundChecksRouter({
   });
 
   // Final adverse action: sent after 5-business-day waiting period
-  router.post('/background-checks/:volunteerId/adverse-action/final', requireAuth, requirePlan('enterprise'), writeLimiter, async (req, res) => {
+  router.post('/background-checks/:volunteerId/adverse-action/final', requireAuth, requirePlan('impact'), writeLimiter, async (req, res) => {
     try {
       const { rows: volRows } = await pool.query(
         `SELECT first_name, last_name, email, checkr_candidate_id, checkr_report_id,

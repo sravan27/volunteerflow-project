@@ -102,7 +102,7 @@ function PlanLoader() {
       .then(json => {
         const plan = json?.data?.plan as PlanId | undefined;
         const features = json?.data?.features as Partial<PlanFeatures> | undefined;
-        if (plan === 'discover' || plan === 'grow' || plan === 'enterprise') {
+        if (plan === 'launch' || plan === 'flow' || plan === 'impact') {
           _loadFromServer(plan, features ?? {});
         }
       })
@@ -140,7 +140,7 @@ export default function App({ Component, pageProps }: AppProps) {
       <StaffAuthProvider>
         <SupportViewProvider>
           <ThemeProvider>
-            <PlanProvider initialPlan="discover">
+            <PlanProvider initialPlan="launch">
               <PlanLoader />
               <ErrorBoundary>
                 <SupportBanner />

@@ -31,7 +31,7 @@ interface PlanContextValue {
 
 const PlanContext = createContext<PlanContextValue | null>(null);
 
-export function PlanProvider({ children, initialPlan = 'discover' }: { children: ReactNode; initialPlan?: PlanId }) {
+export function PlanProvider({ children, initialPlan = 'launch' }: { children: ReactNode; initialPlan?: PlanId }) {
   const [currentPlan, setCurrentPlan] = useState<PlanId>(initialPlan);
   const [planReady, setPlanReady] = useState(false);
   const [serverFeatures, setServerFeatures] = useState<Partial<PlanFeatures> | null>(null);

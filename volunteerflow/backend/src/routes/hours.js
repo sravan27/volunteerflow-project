@@ -16,7 +16,7 @@ module.exports = function createHoursRouter({
 
   // ===== HOURS LOG =====
 
-  router.get('/', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { from, to, volunteer_id, event_id, status } = req.query;
       const conditions = ['h.org_id = $1'];
@@ -60,7 +60,7 @@ module.exports = function createHoursRouter({
     }
   });
 
-  router.post('/', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { volunteer_id, event_id, date, hours_logged, check_in, check_out, status, notes } = req.body;
       if (!volunteer_id || !date || hours_logged === undefined || hours_logged === null) {
@@ -112,7 +112,7 @@ module.exports = function createHoursRouter({
     }
   });
 
-  router.put('/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.put('/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { event_id, date, hours_logged, check_in, check_out, status, notes } = req.body;
       if (hours_logged !== undefined) {
@@ -169,7 +169,7 @@ module.exports = function createHoursRouter({
     }
   });
 
-  router.delete('/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'DELETE FROM volunteer_hours_log WHERE id = $1 AND org_id = $2 RETURNING volunteer_id, hours_logged',
@@ -188,7 +188,7 @@ module.exports = function createHoursRouter({
   });
 
   // Grant report — aggregated hours summary for a date range
-  router.get('/report', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/report', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { from, to } = req.query;
       const conditions = ['h.org_id = $1', "h.status = 'confirmed'"];

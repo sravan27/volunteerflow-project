@@ -10,7 +10,7 @@ interface PlanGateProps {
   mode?: 'hide' | 'blur' | 'banner';
 }
 
-const PLAN_LABELS: Record<PlanId, string> = { discover: 'Discover', grow: 'Grow', enterprise: 'Enterprise' };
+const PLAN_LABELS: Record<PlanId, string> = { launch: 'Launch', flow: 'Flow', impact: 'Impact' };
 
 export function PlanGate({ feature, children, fallback, mode = 'banner' }: PlanGateProps) {
   const { can, upgradeRequired, planReady } = usePlan();

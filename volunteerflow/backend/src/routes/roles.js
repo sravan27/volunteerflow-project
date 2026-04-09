@@ -6,7 +6,7 @@ module.exports = function createRolesRouter({
   const express = require('express');
   const router = express.Router();
 
-router.get('/', requireAuth, requirePlan('grow'), async (req, res) => {
+router.get('/', requireAuth, requirePlan('flow'), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM org_roles ORDER BY sort_order ASC, name ASC');
     res.json({ success: true, data: rows.map((r) => ({
@@ -24,7 +24,7 @@ router.get('/', requireAuth, requirePlan('grow'), async (req, res) => {
   }
 });
 
-router.post('/', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+router.post('/', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
   const { name, description = '', color = 'bg-gray-500', permissions = {} } = req.body;
   if (!name || typeof name !== 'string' || !name.trim()) {
     return res.status(400).json({ success: false, error: 'name is required' });
@@ -51,7 +51,7 @@ router.post('/', requireAuth, requirePlan('grow'), writeLimiter, async (req, res
   }
 });
 
-router.put('/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+router.put('/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
   const { name, description, color, permissions } = req.body;
   const { id } = req.params;
   try {
@@ -79,7 +79,7 @@ router.put('/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, r
   }
 });
 
-router.delete('/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+router.delete('/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
   const { id } = req.params;
   try {
     const { rows } = await pool.query('SELECT is_system FROM org_roles WHERE id = $1', [id]);

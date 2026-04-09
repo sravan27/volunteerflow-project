@@ -106,7 +106,7 @@ async function createTestOrg(client, suffix = '001') {
   const orgId = `test_org_${suffix}_${Date.now()}`;
   await client.query(`
     INSERT INTO users (id, email, password_hash, full_name, org_name, role, plan, status)
-    VALUES ($1, $2, $3, $4, $5, 'admin', 'grow', 'active')
+    VALUES ($1, $2, $3, $4, $5, 'admin', 'flow', 'active')
   `, [orgId, `org_${suffix}@test.com`, await bcrypt.hash('pwd', 1), `Test Org ${suffix}`, `Org ${suffix}`]);
   return orgId;
 }

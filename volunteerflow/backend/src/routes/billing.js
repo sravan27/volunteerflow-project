@@ -8,7 +8,7 @@ const { PLAN_FEATURES } = require('../middleware');
 const { logAudit } = require('../helpers');
 const { createAlert } = require('../staff/alertService');
 
-const VALID_PLANS  = ['discover', 'grow', 'enterprise'];
+const VALID_PLANS  = ['launch', 'flow', 'impact'];
 const VALID_CYCLES = ['monthly', 'yearly'];
 
 module.exports = function createBillingRouter({
@@ -68,7 +68,7 @@ module.exports = function createBillingRouter({
 
       // Paid plan upgrades must go through a payment provider (Stripe/PayPal checkout).
       // This endpoint only permits the discover (free) plan or downgrade to it.
-      if (plan !== 'discover') {
+      if (plan !== 'launch') {
         return res.status(403).json({
           success: false,
           error: 'Paid plan changes must be made through the billing checkout flow',
@@ -277,7 +277,7 @@ module.exports = function createBillingRouter({
             `UPDATE users SET
                stripe_subscription_id = CASE WHEN $2 = 'canceled' THEN NULL ELSE $1 END,
                subscription_status    = $2,
-               plan                   = CASE WHEN $6 THEN 'discover' ELSE COALESCE($4, plan) END,
+               plan                   = CASE WHEN $6 THEN 'launch' ELSE COALESCE($4, plan) END,
                billing_cycle          = CASE WHEN $6 THEN 'monthly'  ELSE COALESCE($5, billing_cycle) END
              WHERE stripe_customer_id = $3`,
             [sub.id, mappedStatus, sub.customer, newPlan, newCycle, isCanceled]
@@ -286,14 +286,14 @@ module.exports = function createBillingRouter({
         }
         case 'customer.subscription.deleted': {
           const sub = event.data.object;
-          // Downgrade to free plan immediately — do not leave plan = 'grow'/'enterprise'
+          // Downgrade to free plan immediately — do not leave plan = 'flow'/'impact'
           // after cancellation. subscription.updated with status=canceled usually fires
           // first, but this is the authoritative cleanup event.
           await pool.query(
             `UPDATE users SET
                subscription_status    = 'canceled',
                stripe_subscription_id = NULL,
-               plan                   = 'discover',
+               plan                   = 'launch',
                billing_cycle          = 'monthly'
              WHERE stripe_customer_id = $1`,
             [sub.customer]

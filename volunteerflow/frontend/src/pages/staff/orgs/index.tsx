@@ -13,7 +13,7 @@ interface ApiResponse {
   pages: number;
 }
 
-const PLAN_OPTIONS = ['all', 'discover', 'grow'];
+const PLAN_OPTIONS = ['all', 'launch', 'flow'];
 const STATUS_OPTIONS = ['all', 'active', 'suspended', 'trial', 'cancelled'];
 
 export default function StaffOrgsPage() {

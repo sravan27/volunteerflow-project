@@ -182,7 +182,7 @@ module.exports = function createReportsRouter(pool) {
     if (data.series.plan_distribution.length === 0) {
       doc.font('Helvetica').fontSize(10).fillColor('#6b7280').text('No data').moveDown(0.5);
     } else {
-      addTable(doc, ['Period', 'Discover', 'Grow'],
+      addTable(doc, ['Period', 'Launch', 'Flow'],
         data.series.plan_distribution.map(p => [p.period, String(p.discover), String(p.grow)]));
     }
 

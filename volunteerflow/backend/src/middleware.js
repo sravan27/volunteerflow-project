@@ -13,7 +13,7 @@ const crypto = require('crypto');
 // Authoritative feature set per plan — single source of truth for plan gate enforcement.
 // Keep display labels/prices in src/lib/pricing.config.ts (frontend); gates live here.
 const PLAN_FEATURES = {
-  discover: {
+  launch: {
     admin_users: 5, volunteers: 'unlimited', events: 'unlimited',
     email_notifications: true, sms_messaging: true, sms_credits: 10000,
     automated_reminders: true, message_templates: true, csv_export: true,
@@ -26,7 +26,7 @@ const PLAN_FEATURES = {
     priority_support: false, custom_integrations: false, sla_guarantee: false,
     qr_analytics: false, locations: false, waivers: false, surveys: false,
     shift_swapping: false, programs: false, incidents: false, announcements: false,
-    integrations_grow: false, background_checks_direct: false, conflict_detection: false,
+    integrations_flow: false, background_checks_direct: false, conflict_detection: false,
     ai_matching: false, ai_messaging: false, ai_reports: false,
     workflow_automation: true, advanced_analytics: false, ai_insights: false,
     field_encryption: false, ip_allowlist: false, data_residency: false,
@@ -37,7 +37,7 @@ const PLAN_FEATURES = {
     workflow_limit: 2, ai_scheduling_monthly: 0,
     certifications_tracking: false, certifications_enforcement: false,
   },
-  grow: {
+  flow: {
     admin_users: 15, volunteers: 'unlimited', events: 'unlimited',
     email_notifications: true, sms_messaging: true, sms_credits: 50000,
     automated_reminders: true, message_templates: true, csv_export: true,
@@ -50,7 +50,7 @@ const PLAN_FEATURES = {
     priority_support: false, custom_integrations: false, sla_guarantee: false,
     qr_analytics: true, locations: false, waivers: true, surveys: true,
     shift_swapping: true, programs: true, incidents: true, announcements: true,
-    integrations_grow: true, background_checks_direct: false, conflict_detection: true,
+    integrations_flow: true, background_checks_direct: false, conflict_detection: true,
     ai_matching: false, ai_messaging: false, ai_reports: false,
     workflow_automation: true, advanced_analytics: true, ai_insights: false,
     field_encryption: false, ip_allowlist: false, data_residency: false,
@@ -61,7 +61,7 @@ const PLAN_FEATURES = {
     workflow_limit: 25, ai_scheduling_monthly: 50,
     certifications_tracking: true, certifications_enforcement: false,
   },
-  enterprise: {
+  impact: {
     admin_users: 50, volunteers: 'unlimited', events: 'unlimited',
     email_notifications: true, sms_messaging: true, sms_credits: 100000,
     automated_reminders: true, message_templates: true, csv_export: true,
@@ -74,7 +74,7 @@ const PLAN_FEATURES = {
     priority_support: true, custom_integrations: true, sla_guarantee: true,
     qr_analytics: true, locations: true, waivers: true, surveys: true,
     shift_swapping: true, programs: true, incidents: true, announcements: true,
-    integrations_grow: true, background_checks_direct: true, conflict_detection: true,
+    integrations_flow: true, background_checks_direct: true, conflict_detection: true,
     ai_matching: true, ai_messaging: true, ai_reports: true,
     workflow_automation: true, advanced_analytics: true, ai_insights: true,
     field_encryption: true, ip_allowlist: true, data_residency: true,
@@ -141,7 +141,7 @@ async function getOrgIpAllowlist(pool, orgId) {
 
 function createMiddleware(pool) {
   const JWT_SECRET   = process.env.JWT_SECRET;
-  const PLAN_ORDER   = ['discover', 'grow', 'enterprise'];
+  const PLAN_ORDER   = ['launch', 'flow', 'impact'];
 
   async function requireAuth(req, res, next) {
     // Idempotent — skip if a prior middleware already authenticated this request.
@@ -262,7 +262,7 @@ function createMiddleware(pool) {
         // Look up plan on the org owner row (req.orgId), not the sub-user row (req.user.sub).
         // Sub-users have org_id pointing to the owner; req.user.sub is the sub-user's own id.
         const { rows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.orgId]);
-        const userPlan  = rows[0]?.plan ?? 'discover';
+        const userPlan  = rows[0]?.plan ?? 'launch';
         const userLevel = PLAN_ORDER.indexOf(userPlan);
         if (userLevel >= minLevel) return next();
         return res.status(403).json({

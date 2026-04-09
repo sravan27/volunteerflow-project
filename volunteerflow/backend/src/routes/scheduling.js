@@ -25,7 +25,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── GET /api/scheduling/stats ─────────────────────────────────────────────
   // Overview: fill rate + suggestion counts for all upcoming events (all plans)
-  router.get('/stats', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/stats', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const stats = await getSchedulingStats(pool, req.orgId);
       res.json({ success: true, data: stats });
@@ -37,7 +37,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── GET /api/scheduling/:eventId/suggestions ──────────────────────────────
   // Load stored suggestions for an event (all plans can view)
-  router.get('/:eventId/suggestions', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/:eventId/suggestions', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const suggestions = await getSuggestions(pool, req.orgId, req.params.eventId);
       res.json({ success: true, data: suggestions });
@@ -49,12 +49,12 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── POST /api/scheduling/:eventId/generate ────────────────────────────────
   // Trigger AI suggestion generation — gated on monthly quota per plan
-  router.post('/:eventId/generate', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/:eventId/generate', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       // Enforce monthly AI scheduling quota
       const { rows: planRows } = await pool.query('SELECT plan FROM users WHERE id = $1', [req.user.sub]);
-      const plan = planRows[0]?.plan ?? 'grow';
-      const MONTHLY_LIMITS = { discover: 0, grow: 50, enterprise: Infinity };
+      const plan = planRows[0]?.plan ?? 'flow';
+      const MONTHLY_LIMITS = { launch: 0, flow: 50, impact: Infinity };
       const monthlyLimit = MONTHLY_LIMITS[plan] ?? 50;
 
       if (monthlyLimit === 0) {
@@ -101,7 +101,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── POST /api/scheduling/suggestions/:id/accept ───────────────────────────
   // Accept a suggestion → creates/updates application to APPROVED + notifies volunteer
-  router.post('/suggestions/:id/accept', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/suggestions/:id/accept', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       await acceptSuggestion(pool, req.orgId, req.params.id, req.user.id);
 
@@ -157,7 +157,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
   });
 
   // ── POST /api/scheduling/suggestions/:id/reject ───────────────────────────
-  router.post('/suggestions/:id/reject', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/suggestions/:id/reject', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { feedback } = req.body;
       await rejectSuggestion(pool, req.orgId, req.params.id, req.user.id, feedback || null);
@@ -170,7 +170,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── POST /api/scheduling/suggestions/:id/invite ──────────────────────────
   // Invite (not assign) — emails the volunteer asking if they'd like to sign up
-  router.post('/suggestions/:id/invite', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/suggestions/:id/invite', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows: [sug] } = await pool.query(
         `SELECT s.*, v.email, v.first_name || ' ' || v.last_name AS vol_name,
@@ -231,7 +231,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
   });
 
   // ── POST /api/scheduling/suggestions/:id/feedback ─────────────────────────
-  router.post('/suggestions/:id/feedback', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/suggestions/:id/feedback', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { feedback } = req.body;
       if (!feedback?.trim()) return res.status(400).json({ success: false, error: 'feedback required' });
@@ -250,7 +250,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── POST /api/scheduling/:eventId/assign ──────────────────────────────────
   // Manual assignment: admin directly assigns a volunteer to a shift
-  router.post('/:eventId/assign', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.post('/:eventId/assign', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { shiftId, volunteerId, notify = true } = req.body;
       if (!shiftId || !volunteerId)
@@ -308,7 +308,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── DELETE /api/scheduling/:eventId/assign ────────────────────────────────
   // Unassign a volunteer from a shift
-  router.delete('/:eventId/assign', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.delete('/:eventId/assign', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { shiftId, volunteerId } = req.body;
       if (!shiftId || !volunteerId)
@@ -328,7 +328,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
 
   // ── GET /api/scheduling/:eventId/assignments ──────────────────────────────
   // Current approved assignments for an event
-  router.get('/:eventId/assignments', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/:eventId/assignments', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `SELECT
@@ -349,7 +349,7 @@ function createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgCont
   });
 
   // ── GET /api/scheduling/:eventId/export ───────────────────────────────────
-  router.get('/:eventId/export', requireAuth, requirePlan('discover'), async (req, res) => {
+  router.get('/:eventId/export', requireAuth, requirePlan('launch'), async (req, res) => {
     try {
       const { rows: [event] } = await pool.query(
         `SELECT title, shifts FROM events WHERE id = $1 AND org_id = $2`,

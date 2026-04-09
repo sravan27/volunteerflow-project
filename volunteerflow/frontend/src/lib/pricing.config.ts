@@ -1,4 +1,4 @@
-export type PlanId = 'discover' | 'grow' | 'enterprise';
+export type PlanId = 'launch' | 'flow' | 'impact';
 export type BillingCycle = 'monthly' | 'yearly';
 export type AddOnId =
   | 'custom_branding'
@@ -44,7 +44,7 @@ export type FeatureKey =
   | 'programs'
   | 'incidents'
   | 'announcements'
-  | 'integrations_grow'
+  | 'integrations_flow'
   | 'background_checks_direct'
   | 'conflict_detection'
   | 'ai_matching'
@@ -116,7 +116,7 @@ export interface PlanFeatures {
   programs: boolean;
   incidents: boolean;
   announcements: boolean;
-  integrations_grow: boolean;
+  integrations_flow: boolean;
   background_checks_direct: boolean;
   conflict_detection: boolean;
   ai_matching: boolean;
@@ -255,7 +255,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { key: 'programs', label: 'Programs & departments', tooltip: 'Organize events and hours under named programs or departments' },
       { key: 'incidents', label: 'Incident & injury reporting', tooltip: 'Log and track volunteer incidents, injuries, and safety events' },
       { key: 'announcements', label: 'Announcement board', tooltip: 'Post news and updates visible to volunteers inside the portal' },
-      { key: 'integrations_grow', label: 'Slack, Teams & marketing integrations', tooltip: 'Connect Slack, Microsoft Teams, Mailchimp, Zapier, and Make.com' },
+      { key: 'integrations_flow', label: 'Slack, Teams & marketing integrations', tooltip: 'Connect Slack, Microsoft Teams, Mailchimp, Zapier, and Make.com' },
       { key: 'conflict_detection', label: 'Shift conflict detection', tooltip: 'Automatically flag volunteers double-booked across overlapping shifts' },
     ],
   },
@@ -343,9 +343,9 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
 // ─── Plan Definitions ──────────────────────────────────────────────────────────
 
 export const PLANS: Record<PlanId, Plan> = {
-  discover: {
-    id: 'discover',
-    name: 'Discover',
+  launch: {
+    id: 'launch',
+    name: 'Launch',
     tagline: '$600 / year',
     description: 'Everything you need to launch your volunteer program and start making an impact.',
     monthlyPrice: 59,
@@ -399,7 +399,7 @@ export const PLANS: Record<PlanId, Plan> = {
       programs: false,
       incidents: false,
       announcements: false,
-      integrations_grow: false,
+      integrations_flow: false,
       background_checks_direct: false,
       conflict_detection: false,
       ai_matching: false,
@@ -426,9 +426,9 @@ export const PLANS: Record<PlanId, Plan> = {
     },
   },
 
-  grow: {
-    id: 'grow',
-    name: 'Grow',
+  flow: {
+    id: 'flow',
+    name: 'Flow',
     tagline: '$2,500 / year',
     description: 'Advanced tools for growing nonprofits ready to professionalize their volunteer operations.',
     monthlyPrice: 249,
@@ -483,7 +483,7 @@ export const PLANS: Record<PlanId, Plan> = {
       programs: true,
       incidents: true,
       announcements: true,
-      integrations_grow: true,
+      integrations_flow: true,
       background_checks_direct: false,
       conflict_detection: true,
       ai_matching: false,
@@ -510,9 +510,9 @@ export const PLANS: Record<PlanId, Plan> = {
     },
   },
 
-  enterprise: {
-    id: 'enterprise',
-    name: 'Enterprise',
+  impact: {
+    id: 'impact',
+    name: 'Impact',
     tagline: 'For large organizations',
     description: 'Maximum power, security, and customization for large-scale volunteer programs.',
     monthlyPrice: null,
@@ -566,7 +566,7 @@ export const PLANS: Record<PlanId, Plan> = {
       programs: true,
       incidents: true,
       announcements: true,
-      integrations_grow: true,
+      integrations_flow: true,
       background_checks_direct: true,
       conflict_detection: true,
       ai_matching: true,
@@ -603,8 +603,8 @@ export const ADD_ONS: Record<AddOnId, AddOn> = {
     description: 'Add your logo, brand colors, and custom domain to the volunteer portal.',
     monthlyPrice: 19,
     yearlyPrice: 14,
-    availableFor: ['discover'],
-    lockedAbove: 'grow',
+    availableFor: ['launch'],
+    lockedAbove: 'flow',
     featureKey: 'custom_branding',
     tooltip: 'Included free in Grow and Enterprise plans',
   },
@@ -614,7 +614,7 @@ export const ADD_ONS: Record<AddOnId, AddOn> = {
     description: 'Add 5 additional admin seats beyond your plan limit.',
     monthlyPrice: 15,
     yearlyPrice: 12,
-    availableFor: ['discover', 'grow'],
+    availableFor: ['launch', 'flow'],
     featureKey: 'admin_users',
     tooltip: 'Each pack adds 5 admin seats. Enterprise has 50 seats included.',
   },
@@ -640,7 +640,7 @@ export function getFeatureLimit(planId: PlanId, feature: FeatureKey): FeatureVal
 }
 
 export function getUpgradePath(currentPlan: PlanId, requiredFeature: FeatureKey): PlanId | null {
-  const order: PlanId[] = ['discover', 'grow', 'enterprise'];
+  const order: PlanId[] = ['launch', 'flow', 'impact'];
   const currentIndex = order.indexOf(currentPlan);
   for (let i = currentIndex + 1; i < order.length; i++) {
     if (hasFeature(order[i], requiredFeature)) return order[i];

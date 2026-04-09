@@ -29,7 +29,7 @@ module.exports = function createApplicationsRouter({
   const logAuditBound = (opts) => logAudit(pool, opts);
 
   // GET /api/applications
-  router.get('/', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const page = parseIntParam(req.query.page, 1, 1);
       const limit = parseIntParam(req.query.limit, 10, 1, 100);
@@ -80,7 +80,7 @@ module.exports = function createApplicationsRouter({
   });
 
   // POST /api/applications
-  router.post('/', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { volunteerId, eventId, message } = req.body;
       if (!volunteerId || typeof volunteerId !== 'string') {
@@ -125,7 +125,7 @@ module.exports = function createApplicationsRouter({
   });
 
   // PUT /api/applications/:id
-  router.put('/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.put('/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const existing = await pool.query('SELECT id, volunteer_id, status FROM applications WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
       if (!existing.rows.length) return res.status(404).json({ success: false, error: 'Application not found' });

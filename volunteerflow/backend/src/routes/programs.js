@@ -13,7 +13,7 @@ module.exports = function createProgramsRouter({
 
   // ===== PROGRAMS CRUD =====
 
-  router.get('/', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(`
         SELECT p.*,
@@ -53,7 +53,7 @@ module.exports = function createProgramsRouter({
     }
   });
 
-  router.post('/', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.post('/', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { name, description = '', color = '#6366f1', icon = '📁', managerUserId = null } = req.body;
       if (!name || !name.trim()) return res.status(400).json({ success: false, error: 'name is required' });
@@ -75,7 +75,7 @@ module.exports = function createProgramsRouter({
     }
   });
 
-  router.put('/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.put('/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const { name, description, color, icon, managerUserId, isActive } = req.body;
       const existing = await pool.query('SELECT * FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
@@ -107,7 +107,7 @@ module.exports = function createProgramsRouter({
     }
   });
 
-  router.delete('/:id', requireAuth, requirePlan('grow'), writeLimiter, async (req, res) => {
+  router.delete('/:id', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       const existing = await pool.query('SELECT name, manager_user_id FROM programs WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
       if (!existing.rows.length) return res.status(404).json({ success: false, error: 'Not found' });

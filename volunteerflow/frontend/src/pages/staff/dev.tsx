@@ -61,7 +61,7 @@ interface PortalTheme {
   name: string;
   description: string;
   badge?: string;
-  plan: 'all' | 'grow' | 'enterprise';
+  plan: 'all' | 'flow' | 'impact';
   builtIn?: boolean;
   colors: {
     bg: string;
@@ -79,14 +79,14 @@ interface PortalTheme {
 
 const PLAN_BADGE: Record<string, string> = {
   all:        'bg-green-900/40 text-green-300 border border-green-700',
-  grow:       'bg-blue-900/40 text-blue-300 border border-blue-700',
-  enterprise: 'bg-purple-900/40 text-purple-300 border border-purple-700',
+  flow:       'bg-blue-900/40 text-blue-300 border border-blue-700',
+  impact: 'bg-purple-900/40 text-purple-300 border border-purple-700',
 };
 
 const PLAN_LABEL: Record<string, string> = {
   all:        'All Plans',
-  grow:       'Grow+',
-  enterprise: 'Enterprise',
+  flow:       'Grow+',
+  impact: 'Impact',
 };
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -441,8 +441,8 @@ export default function StaffDevConsolePage() {
                             className="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-amber-500"
                           >
                             <option value="all">All Plans</option>
-                            <option value="grow">Grow+ only</option>
-                            <option value="enterprise">Enterprise only</option>
+                            <option value="flow">Grow+ only</option>
+                            <option value="impact">Enterprise only</option>
                           </select>
                         </div>
                       </div>

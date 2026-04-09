@@ -13,7 +13,7 @@ module.exports = function createApprovalsRouter({ pool, requireAuth, requirePlan
   const router = express.Router();
 
   // All approval routes require at least Grow plan
-  router.use(requireAuth, requireOrgContext, requirePlan('grow'));
+  router.use(requireAuth, requireOrgContext, requirePlan('flow'));
 
   // ── Workflow Templates ────────────────────────────────────────────────────────
 

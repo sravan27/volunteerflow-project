@@ -19,7 +19,7 @@ module.exports = function createFilesRouter({
   // ── Folders ───────────────────────────────────────────────────────────────────
 
   // GET /api/folders
-  router.get('/folders', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/folders', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query('SELECT * FROM folders WHERE org_id = $1 ORDER BY name ASC', [req.orgId]);
       res.json({ success: true, data: rows.map(mapFolder) });
@@ -30,7 +30,7 @@ module.exports = function createFilesRouter({
   });
 
   // POST /api/folders
-  router.post('/folders', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.post('/folders', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { name, color } = req.body;
       if (!name || typeof name !== 'string' || !name.trim()) {
@@ -50,7 +50,7 @@ module.exports = function createFilesRouter({
   });
 
   // DELETE /api/folders/:id
-  router.delete('/folders/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/folders/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       await pool.query('DELETE FROM folders WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
       logAuditBound({ req, category: 'file', verb: 'deleted', resource: 'Folder', detail: req.params.id });
@@ -64,7 +64,7 @@ module.exports = function createFilesRouter({
   // ── Files ─────────────────────────────────────────────────────────────────────
 
   // GET /api/files
-  router.get('/files', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/files', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { folderId } = req.query;
       let query = 'SELECT * FROM files WHERE org_id = $1';
@@ -95,7 +95,7 @@ module.exports = function createFilesRouter({
   });
 
   // POST /api/files
-  router.post('/files', requireAuth, requirePlan('grow'), upload.single('file'), async (req, res) => {
+  router.post('/files', requireAuth, requirePlan('flow'), upload.single('file'), async (req, res) => {
     try {
       let fileUrl = '';
       let storagePath = '';
@@ -177,7 +177,7 @@ module.exports = function createFilesRouter({
   });
 
   // DELETE /api/files/:id
-  router.delete('/files/:id', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.delete('/files/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query('SELECT name, storage_path FROM files WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
       if (rows.length && rows[0].storage_path && supabase) {

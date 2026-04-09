@@ -45,7 +45,7 @@ interface Note {
   created_at: string;
 }
 
-const PLAN_OPTIONS = ['discover', 'grow', 'enterprise'];
+const PLAN_OPTIONS = ['launch', 'flow', 'impact'];
 const STATUS_OPTIONS = ['active', 'suspended', 'trial', 'cancelled'];
 
 // ---------------------------------------------------------------------------

@@ -66,7 +66,7 @@ function ChangePlanModal({
 
   if (!isOpen) return null;
 
-  const plans: PlanId[] = ['discover', 'grow'];
+  const plans: PlanId[] = ['launch', 'flow'];
 
   return (
     <div
@@ -146,7 +146,7 @@ function ChangePlanModal({
                     `${p.limits.adminUsers === 'unlimited' ? 'Unlimited' : `Up to ${p.limits.adminUsers}`} admin seats`,
                     'Unlimited volunteers',
                     `${p.limits.storageGb === 'unlimited' ? 'Unlimited' : `${p.limits.storageGb} GB`} storage`,
-                    ...(planId === 'grow' ? ['Custom branding & hours tracking', 'Applicant vetting & file library'] : []),
+                    ...(planId === 'flow' ? ['Custom branding & hours tracking', 'Applicant vetting & file library'] : []),
                   ].map((feat) => (
                     <li key={feat} className="flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                       <Check size={12} className="text-success-500 shrink-0" />
@@ -160,7 +160,7 @@ function ChangePlanModal({
                   disabled={isCurrent}
                   onClick={() => { if (!isCurrent) onSelectPlan(planId, cycle); }}
                 >
-                  {isCurrent ? 'Current plan' : planId === 'grow' ? 'Upgrade to Grow' : 'Downgrade to Discover'}
+                  {isCurrent ? 'Current plan' : planId === 'flow' ? 'Upgrade to Grow' : 'Downgrade to Discover'}
                 </Button>
               </div>
             );
@@ -299,7 +299,7 @@ export function BillingTab() {
   const handleSelectPlan = async (newPlan: PlanId, newCycle: BillingCycle) => {
     if (!billingData) return;
     setIsChangePlanOpen(false);
-    const planOrder: PlanId[] = ['discover', 'grow', 'enterprise'];
+    const planOrder: PlanId[] = ['launch', 'flow', 'impact'];
     const isUpgrade = planOrder.indexOf(newPlan) > planOrder.indexOf(billingData.plan as PlanId);
     if (isUpgrade) {
       setPendingPlan({ plan: newPlan, billingCycle: newCycle });
@@ -498,7 +498,7 @@ export function BillingTab() {
       <ChangePlanModal
         isOpen={isChangePlanOpen}
         onClose={() => setIsChangePlanOpen(false)}
-        currentPlan={(billingData?.plan ?? 'discover') as PlanId}
+        currentPlan={(billingData?.plan ?? 'launch') as PlanId}
         currentCycle={billingData?.billingCycle ?? 'monthly'}
         onSelectPlan={handleSelectPlan}
         getDisplayPrice={getDisplayPrice}

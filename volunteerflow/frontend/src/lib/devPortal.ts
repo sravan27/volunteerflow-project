@@ -253,7 +253,7 @@ export function seedLogsIfEmpty(): void {
 export type UserRole       = 'owner' | 'admin' | 'staff' | 'user';
 export type UserStatus     = 'active' | 'banned' | 'suspended';
 export type UserType       = 'volunteer' | 'member' | 'employee' | 'admin';
-export type BusinessPlan   = 'discover' | 'grow' | 'enterprise';
+export type BusinessPlan   = 'launch' | 'flow' | 'impact';
 export type BusinessStatus = 'active' | 'suspended' | 'cancelled';
 
 export interface BusinessUser {
@@ -286,7 +286,7 @@ export const INITIAL_BUSINESSES: Business[] = [
     name: 'Green Valley Food Bank',
     ownerName: 'Sarah Mitchell',
     ownerEmail: 'sarah@greenvalleyfoodbank.org',
-    plan: 'grow',
+    plan: 'flow',
     status: 'active',
     createdAt: '2024-01-15T00:00:00Z',
     users: [
@@ -302,7 +302,7 @@ export const INITIAL_BUSINESSES: Business[] = [
     name: 'Riverside Animal Rescue',
     ownerName: 'Tom Hendricks',
     ownerEmail: 'tom@riversideanimalrescue.com',
-    plan: 'discover',
+    plan: 'launch',
     status: 'active',
     createdAt: '2024-03-02T00:00:00Z',
     users: [
@@ -317,7 +317,7 @@ export const INITIAL_BUSINESSES: Business[] = [
     name: 'Sunrise Youth Center',
     ownerName: 'Diana Reeves',
     ownerEmail: 'diana@sunriseyouth.org',
-    plan: 'enterprise',
+    plan: 'impact',
     status: 'active',
     createdAt: '2023-11-10T00:00:00Z',
     users: [
@@ -334,7 +334,7 @@ export const INITIAL_BUSINESSES: Business[] = [
     name: 'Metro Community Gardens',
     ownerName: 'Patrick Lowe',
     ownerEmail: 'patrick@metrogardens.org',
-    plan: 'grow',
+    plan: 'flow',
     status: 'suspended',
     createdAt: '2024-02-18T00:00:00Z',
     users: [
@@ -348,7 +348,7 @@ export const INITIAL_BUSINESSES: Business[] = [
     name: 'Harbor Homeless Outreach',
     ownerName: 'Grace Kim',
     ownerEmail: 'grace@harboroutreach.org',
-    plan: 'discover',
+    plan: 'launch',
     status: 'active',
     createdAt: '2024-05-07T00:00:00Z',
     users: [

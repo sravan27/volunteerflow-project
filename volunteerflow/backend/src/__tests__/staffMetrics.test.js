@@ -21,7 +21,7 @@ function makeRow(overrides = {}) {
     ],
     signups_series:  [{ period: '2026-03-10', value: 2 }, { period: '2026-03-11', value: 3 }],
     mrr_series:      [{ period: '2026-03-10', value: 24000 }, { period: '2026-03-11', value: 24500 }],
-    plan_series:     [{ period: '2026-03-10', discover: 7, grow: 3 }],
+    plan_series:     [{ period: '2026-03-10', launch: 7, flow: 3 }],
     ...overrides,
   };
 }
@@ -74,7 +74,7 @@ describe('queryMetrics', () => {
       { period: '2026-03-11', value: 24500 },
     ]);
     expect(result.series.plan_distribution).toEqual([
-      { period: '2026-03-10', discover: 7, grow: 3 },
+      { period: '2026-03-10', launch: 7, flow: 3 },
     ]);
   });
 

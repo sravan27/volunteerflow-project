@@ -248,7 +248,7 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
 
   // ── QR ANALYTICS ────────────────────────────────────────────────────────────
 
-  router.get('/codes/:id/analytics', requireAuth, requirePlan('grow'), async (req, res) => {
+  router.get('/codes/:id/analytics', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const qrId = req.params.id;
       const { rows: check } = await pool.query('SELECT id FROM qr_codes WHERE id = $1 AND org_id = $2', [qrId, req.orgId]);
