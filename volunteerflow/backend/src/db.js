@@ -1430,6 +1430,96 @@ const MIGRATIONS = [
       await client.query(`CREATE INDEX IF NOT EXISTS idx_ticket_msgs_sender ON ticket_messages(sender_id)`);
     },
   },
+  {
+    version: 6,
+    name: 'staff_schema_columns',
+    description: 'Applies staff schema additions missing from the inline runner: trial/lifetime columns, activity_score, org_tags, staff_alerts, and role permission updates.',
+    up: async (client) => {
+      // schema_v2: system-owner flag on staff_users
+      await client.query(`ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS is_system_owner BOOLEAN NOT NULL DEFAULT false`);
+
+      // schema_v2: trial & lifetime-access columns on users
+      await client.query(`
+        ALTER TABLE users
+          ADD COLUMN IF NOT EXISTS trial_end_date              TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS trial_extended_count        INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS trial_extended_at           TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS trial_extended_by           TEXT,
+          ADD COLUMN IF NOT EXISTS lifetime_access             BOOLEAN NOT NULL DEFAULT false,
+          ADD COLUMN IF NOT EXISTS lifetime_access_granted_at  TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS lifetime_access_granted_by  TEXT,
+          ADD COLUMN IF NOT EXISTS lifetime_access_revoked_at  TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS lifetime_access_revoked_by  TEXT
+      `);
+
+      // schema_v2: role permission updates (trial/lifetime/tickets)
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"orgs.manage_trial":true,"orgs.manage_lifetime":true,"tickets.view":true,"tickets.manage":true,"tickets.assign":true}'::jsonb WHERE id = 'role_owner' AND is_system = true`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"orgs.manage_trial":true,"tickets.view":true,"tickets.manage":true,"tickets.assign":true}'::jsonb WHERE id = 'role_super_admin' AND is_system = true`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"orgs.manage_trial":true,"tickets.view":true,"tickets.manage":true}'::jsonb WHERE id = 'role_admin' AND is_system = true`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"orgs.manage_trial":true}'::jsonb WHERE id = 'role_billing' AND is_system = true`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"tickets.view":true,"tickets.manage":true}'::jsonb WHERE id IN ('role_senior_support','role_support_agent','role_manager') AND is_system = true`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"tickets.view":true}'::jsonb WHERE id IN ('role_onboarding','role_read_only') AND is_system = true`);
+
+      // schema_v3: activity score on users
+      await client.query(`
+        ALTER TABLE users
+          ADD COLUMN IF NOT EXISTS activity_score            INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS activity_score_updated_at TIMESTAMPTZ
+      `);
+
+      // schema_v3: org tags tables
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS org_tags (
+          id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          name        TEXT NOT NULL UNIQUE,
+          color       TEXT NOT NULL DEFAULT '#f59e0b',
+          created_by  TEXT REFERENCES staff_users(id) ON DELETE SET NULL,
+          created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS org_tag_assignments (
+          org_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          tag_id      UUID NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
+          assigned_by TEXT REFERENCES staff_users(id) ON DELETE SET NULL,
+          assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (org_id, tag_id)
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_org_tag_assignments_org_id ON org_tag_assignments(org_id)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_org_tag_assignments_tag_id ON org_tag_assignments(tag_id)`);
+
+      // schema_v3: crm permissions
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"crm.view":true,"crm.manage":true}'::jsonb WHERE id IN ('role_owner','role_super_admin','role_admin')`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"crm.view":true}'::jsonb WHERE id = 'role_manager'`);
+
+      // schema_v4: staff alerts table
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS staff_alerts (
+          id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          type        TEXT NOT NULL,
+          org_id      TEXT REFERENCES users(id) ON DELETE CASCADE,
+          org_name    TEXT,
+          message     TEXT NOT NULL,
+          metadata    JSONB DEFAULT '{}',
+          created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          read_at     TIMESTAMPTZ,
+          read_by     TEXT REFERENCES staff_users(id) ON DELETE SET NULL
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_staff_alerts_type       ON staff_alerts(type)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_staff_alerts_org_id     ON staff_alerts(org_id)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_staff_alerts_created_at ON staff_alerts(created_at DESC)`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_staff_alerts_read_at    ON staff_alerts(read_at)`);
+
+      // schema_v4: alerts permissions
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"alerts.view":true,"alerts.manage":true}'::jsonb WHERE id IN ('role_owner','role_super_admin','role_admin')`);
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"alerts.view":true}'::jsonb WHERE id = 'role_manager'`);
+
+      // schema_v5: metrics permissions
+      await client.query(`UPDATE staff_roles SET permissions = permissions || '{"metrics.view":true}'::jsonb WHERE id IN ('role_owner','role_super_admin','role_admin')`);
+    },
+  },
 ];
 
 /**
