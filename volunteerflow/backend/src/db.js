@@ -1520,6 +1520,71 @@ const MIGRATIONS = [
       await client.query(`UPDATE staff_roles SET permissions = permissions || '{"metrics.view":true}'::jsonb WHERE id IN ('role_owner','role_super_admin','role_admin')`);
     },
   },
+  {
+    version: 7,
+    name: 'billing_plans_system',
+    description: 'Adds plans table for DB-driven pricing, paypal_webhook_events dedup table, and billing permissions on staff roles.',
+    up: async (client) => {
+      // ── plans table ──────────────────────────────────────────────────────────
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS plans (
+          id               TEXT    PRIMARY KEY,
+          name             TEXT    NOT NULL,
+          price_monthly    INTEGER NOT NULL DEFAULT 0,
+          price_yearly     INTEGER NOT NULL DEFAULT 0,
+          features         JSONB   NOT NULL DEFAULT '{}',
+          stripe_price_ids JSONB   NOT NULL DEFAULT '{}',
+          paypal_plan_ids  JSONB   NOT NULL DEFAULT '{}',
+          active           BOOLEAN NOT NULL DEFAULT true,
+          sort_order       INTEGER NOT NULL DEFAULT 0,
+          created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+
+      // ── paypal_webhook_events dedup table ────────────────────────────────────
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS paypal_webhook_events (
+          id           TEXT PRIMARY KEY,
+          event_type   TEXT NOT NULL,
+          processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+
+      // ── seed plans from env vars (idempotent) ────────────────────────────────
+      await client.query(
+        `INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
+        ['discover', 'Discover', 5900, 60000,
+         JSON.stringify({ monthly: process.env.STRIPE_PRICE_DISCOVER_MONTHLY || '', yearly: process.env.STRIPE_PRICE_DISCOVER_YEARLY || '' }),
+         JSON.stringify({ monthly: process.env.PAYPAL_PLAN_DISCOVER_MONTHLY || '', yearly: process.env.PAYPAL_PLAN_DISCOVER_YEARLY || '' }),
+         true, 0]
+      );
+      await client.query(
+        `INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
+        ['grow', 'Grow', 24900, 250000,
+         JSON.stringify({ monthly: process.env.STRIPE_PRICE_GROW_MONTHLY || '', yearly: process.env.STRIPE_PRICE_GROW_YEARLY || '' }),
+         JSON.stringify({ monthly: process.env.PAYPAL_PLAN_GROW_MONTHLY || '', yearly: process.env.PAYPAL_PLAN_GROW_YEARLY || '' }),
+         true, 1]
+      );
+      await client.query(
+        `INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
+        ['enterprise', 'Enterprise', 0, 0, '{}', '{}', true, 2]
+      );
+
+      // ── billing permissions on staff roles ───────────────────────────────────
+      await client.query(`
+        UPDATE staff_roles SET permissions = permissions || '{"billing.view":true,"billing.manage":true}'::jsonb
+        WHERE id IN ('role_owner','role_super_admin','role_billing')
+      `);
+      await client.query(`
+        UPDATE staff_roles SET permissions = permissions || '{"billing.view":true}'::jsonb
+        WHERE id IN ('role_admin','role_manager')
+      `);
+    },
+  },
 ];
 
 /**
