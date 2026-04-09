@@ -32,6 +32,9 @@ const RANGE_CONFIG = {
  * @returns {Promise<object>} metrics response object
  */
 async function queryMetrics(pool, range) {
+  if (!RANGE_CONFIG[range]) {
+    throw new Error(`Invalid range: ${range}`);
+  }
   const { periodSql, bucketSql } = RANGE_CONFIG[range];
 
   const sql = `
@@ -48,11 +51,14 @@ async function queryMetrics(pool, range) {
         SELECT COUNT(*)::int AS n FROM users
         WHERE id = org_id AND created_at >= ${periodSql}
       ),
+      -- plan_updated_at is used as a proxy for cancellation date (updated on all status changes)
       snap_churned AS (
         SELECT COUNT(*)::int AS n FROM users
         WHERE id = org_id AND status = 'cancelled'
           AND plan_updated_at >= ${periodSql}
       ),
+      -- snap_mrr uses the current calendar month window (not the selected range period)
+      -- because MRR is a point-in-time snapshot of current month billing, not a trend
       snap_mrr     AS (
         SELECT COALESCE(SUM(amount_cents), 0)::int AS n FROM invoices
         WHERE status = 'paid'
@@ -74,6 +80,8 @@ async function queryMetrics(pool, range) {
         WHERE id = org_id AND created_at >= ${periodSql}
         GROUP BY 1 ORDER BY 1
       ),
+      -- mrr_raw uses invoices.created_at bucketed by the same SQL as users for consistency
+      -- both tables have a created_at column; for MRR trend, invoice creation date is used
       mrr_raw      AS (
         SELECT ${bucketSql} AS period, COALESCE(SUM(amount_cents), 0)::int AS value
         FROM invoices
