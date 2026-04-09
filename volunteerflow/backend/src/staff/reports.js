@@ -189,5 +189,152 @@ module.exports = function createReportsRouter(pool) {
     doc.end();
   });
 
+  // GET /api/staff/reports/org/:id
+  router.get('/org/:id', auth, requirePermission('orgs.view', pool), async (req, res) => {
+    const { id } = req.params;
+
+    let orgResult, invoicesResult, notesResult, alertsResult, ticketsResult, onboardingResult;
+    try {
+      [orgResult, invoicesResult, notesResult, alertsResult, ticketsResult, onboardingResult] =
+        await Promise.all([
+          pool.query('SELECT * FROM users WHERE id = $1', [id]),
+          pool.query(
+            'SELECT amount_cents, currency, created_at, provider FROM invoices WHERE user_id = $1 AND status = $2 ORDER BY created_at DESC LIMIT 10',
+            [id, 'paid']
+          ),
+          pool.query(
+            `SELECT n.content, n.is_important, n.created_at, su.full_name AS author
+             FROM org_notes n LEFT JOIN staff_users su ON su.id = n.created_by
+             WHERE n.org_id = $1 AND n.is_deleted = false ORDER BY n.created_at DESC LIMIT 10`,
+            [id]
+          ),
+          pool.query(
+            'SELECT type, message, created_at, read_at FROM staff_alerts WHERE org_id = $1 ORDER BY created_at DESC LIMIT 10',
+            [id]
+          ),
+          pool.query(
+            'SELECT subject, status, priority, created_at FROM support_tickets WHERE org_id = $1 ORDER BY created_at DESC LIMIT 10',
+            [id]
+          ),
+          pool.query(
+            `SELECT COUNT(*) FILTER (WHERE completed = true)::int AS completed_steps,
+                    COUNT(*)::int AS total_steps
+             FROM org_onboarding_progress WHERE org_id = $1`,
+            [id]
+          ),
+        ]);
+    } catch (err) {
+      console.error('[reports/org] query error:', err.message);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+
+    const org = orgResult.rows[0];
+    if (!org) return res.status(404).json({ error: 'Org not found' });
+
+    const onb = onboardingResult.rows[0] || { completed_steps: 0, total_steps: 0 };
+    const onboardingPct = onb.total_steps === 0
+      ? 0
+      : Math.round((onb.completed_steps / onb.total_steps) * 100);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const orgName = org.name || org.org_name || id;
+    const filename = `org-report-${id}-${today}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 50, bottom: 50, left: 50, right: 50 } });
+    doc.pipe(res);
+
+    let pageNum = 1;
+    addPageHeader(doc, `Page ${pageNum}`);
+    doc.on('pageAdded', () => {
+      pageNum++;
+      addPageHeader(doc, `Page ${pageNum}`);
+    });
+
+    // Title block
+    doc.font('Helvetica-Bold').fontSize(22).fillColor('#111827')
+      .text(`Org Report — ${orgName}`)
+      .moveDown(0.3);
+    doc.font('Helvetica').fontSize(11).fillColor('#6b7280')
+      .text(`Generated: ${fmtDate(new Date().toISOString())}`)
+      .moveDown(1);
+
+    // Basic Information
+    addSectionHeading(doc, 'Basic Information');
+    addTable(doc, ['Field', 'Value'], [
+      ['Plan',           org.plan           || '—'],
+      ['Status',         org.status         || '—'],
+      ['Contact Email',  org.email          || '—'],
+      ['Contact Name',   org.name || org.contact_name || '—'],
+      ['Created',        fmtDate(org.created_at)],
+      ['Last Login',     org.last_login_at ? fmtDate(org.last_login_at) : 'Never'],
+      ['Activity Score', `${org.activity_score ?? 0} / 100`],
+      ['Onboarding',     `${onboardingPct}% complete`],
+    ]);
+
+    // Billing History
+    addSectionHeading(doc, 'Billing History');
+    if (invoicesResult.rows.length === 0) {
+      doc.font('Helvetica').fontSize(10).fillColor('#6b7280').text('No billing history').moveDown(0.5);
+    } else {
+      addTable(doc, ['Date', 'Provider', 'Amount'],
+        invoicesResult.rows.map(inv => [
+          fmtDate(inv.created_at),
+          inv.provider || '—',
+          fmtMoney(inv.amount_cents),
+        ])
+      );
+    }
+
+    // Recent Staff Notes
+    addSectionHeading(doc, 'Recent Staff Notes');
+    if (notesResult.rows.length === 0) {
+      doc.font('Helvetica').fontSize(10).fillColor('#6b7280').text('No notes').moveDown(0.5);
+    } else {
+      notesResult.rows.forEach(note => {
+        const parts = [fmtDate(note.created_at), note.author || 'Unknown'];
+        if (note.is_important) parts.push('[IMPORTANT]');
+        const prefix = parts.join(' · ');
+        const content = (note.content || '').slice(0, 300);
+        doc.font('Helvetica-Bold').fontSize(10).fillColor('#374151').text(prefix);
+        doc.font('Helvetica').fontSize(10).fillColor('#111827').text(content).moveDown(0.5);
+      });
+    }
+
+    // Recent Alerts
+    addSectionHeading(doc, 'Recent Alerts');
+    if (alertsResult.rows.length === 0) {
+      doc.font('Helvetica').fontSize(10).fillColor('#6b7280').text('No alerts').moveDown(0.5);
+    } else {
+      addTable(doc, ['Date', 'Type', 'Message', 'Status'],
+        alertsResult.rows.map(a => [
+          fmtDate(a.created_at),
+          a.type || '—',
+          (a.message || '').slice(0, 80),
+          a.read_at ? 'Read' : 'Unread',
+        ])
+      );
+    }
+
+    // Support Tickets
+    addSectionHeading(doc, 'Support Tickets');
+    if (ticketsResult.rows.length === 0) {
+      doc.font('Helvetica').fontSize(10).fillColor('#6b7280').text('No tickets').moveDown(0.5);
+    } else {
+      addTable(doc, ['Date', 'Subject', 'Priority', 'Status'],
+        ticketsResult.rows.map(t => [
+          fmtDate(t.created_at),
+          (t.subject || '').slice(0, 60),
+          t.priority || '—',
+          t.status   || '—',
+        ])
+      );
+    }
+
+    doc.end();
+  });
+
   return router;
 };
