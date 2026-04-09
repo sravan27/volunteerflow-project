@@ -996,7 +996,7 @@ app.use('/api/staff', createStaffRouter(pool, staffNs));
 
 // ===== NEWLY EXTRACTED ROUTERS (Phase Final) =====
 app.use('/api/portal', createPortalRouter({ pool, requireAuth, writeLimiter, generateId, supabase, SUPABASE_BUCKET, upload, sendEmail, buildFrom, getOrgSettings, fireWebhooks, fireChatNotifications, dispatchJobNotif, logAudit, jsn, escHtml, MILESTONE_DEFS, avatarUpload, loginLimiter }));
-app.use('/api/team', createTeamRouter({ pool, requireAuth, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings }));
+app.use('/api/team', createTeamRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings }));
 app.use('/api/roles', createRolesRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 app.use('/api/locations', createLocationsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 

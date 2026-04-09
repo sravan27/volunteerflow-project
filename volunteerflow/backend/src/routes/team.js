@@ -1,7 +1,7 @@
 // ===== TEAM ROUTES =====
 
 module.exports = function createTeamRouter({
-  pool, requireAuth, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings
+  pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings
 }) {
   const express = require('express');
   const router = express.Router();
