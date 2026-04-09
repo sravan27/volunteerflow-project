@@ -34,6 +34,7 @@ export const PERMISSIONS = {
   CRM_MANAGE:             'crm.manage',
   ALERTS_VIEW:            'alerts.view',
   ALERTS_MANAGE:          'alerts.manage',
+  METRICS_VIEW:           'metrics.view',
 } as const;
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];
