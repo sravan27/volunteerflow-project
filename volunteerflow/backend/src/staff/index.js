@@ -20,5 +20,6 @@ module.exports = function createStaffRouter(pool, io) {
   router.use('/crm',             require('./crm')(pool));
   router.use('/tags',            require('./tags')(pool));
   router.use('/alerts',          require('./alerts')(pool));
+  router.use('/metrics',         require('./metrics')(pool));
   return router;
 };
