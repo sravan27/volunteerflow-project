@@ -87,3 +87,27 @@ describe('resolvePayPalPlanId', () => {
     expect(planId).toBeNull();
   });
 });
+
+describe('generateInvoicePdf', () => {
+  test('returns a non-empty Buffer', async () => {
+    const svc = loadService();
+    const invoice = {
+      id: 'in_test123',
+      amount_cents: 5900,
+      currency: 'usd',
+      description: 'Discover plan — monthly',
+      created_at: new Date().toISOString(),
+      invoice_url: '',
+    };
+    const buf = await svc.generateInvoicePdf({ invoice, orgName: 'Acme Org', orgEmail: 'acme@example.com' });
+    expect(Buffer.isBuffer(buf)).toBe(true);
+    expect(buf.length).toBeGreaterThan(1000);
+  });
+
+  test('PDF starts with %PDF header', async () => {
+    const svc = loadService();
+    const invoice = { id: 'inv_1', amount_cents: 24900, currency: 'usd', description: 'Grow plan', created_at: new Date().toISOString() };
+    const buf = await svc.generateInvoicePdf({ invoice, orgName: 'Test Org', orgEmail: 'test@org.com' });
+    expect(buf.slice(0, 4).toString()).toBe('%PDF');
+  });
+});
