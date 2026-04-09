@@ -307,6 +307,14 @@ module.exports = function createBillingRouter({
             `UPDATE users SET subscription_status = 'past_due' WHERE stripe_customer_id = $1`,
             [inv.customer]
           );
+          try {
+            const { rows: failRows } = await pool.query('SELECT email, org_name FROM users WHERE stripe_customer_id = $1', [inv.customer]);
+            if (failRows.length) {
+              billingService.sendPaymentFailedEmail({ sendEmail, orgEmail: failRows[0].email, orgName: failRows[0].org_name }).catch(() => {});
+            }
+          } catch (emailErr) {
+            console.error('Payment failed email error (non-fatal):', emailErr.message);
+          }
           break;
         }
         case 'invoice.paid': {
@@ -338,6 +346,28 @@ module.exports = function createBillingRouter({
             message: `${rows[0].org_name} paid $${amountDollars}`,
             metadata: { invoice_id: inv.id, amount_cents: inv.amount_paid, currency: inv.currency },
           }).catch(() => {});
+          // Generate PDF invoice and email receipt
+          try {
+            const { rows: emailRows } = await pool.query('SELECT email FROM users WHERE id = $1', [rows[0].id]);
+            const orgEmail = emailRows[0]?.email || '';
+            const pdfBuffer = await billingService.generateInvoicePdf({
+              invoice: {
+                id: inv.id,
+                amount_cents: inv.amount_paid,
+                currency: inv.currency || 'usd',
+                description: inv.lines?.data?.[0]?.description || inv.description || 'VolunteerFlow subscription',
+                created_at: new Date().toISOString(),
+                invoice_url: inv.hosted_invoice_url || '',
+              },
+              orgName: rows[0].org_name,
+              orgEmail,
+            });
+            const pdfUrl = await billingService.uploadInvoicePdf(supabase, SUPABASE_BUCKET, pdfBuffer, inv.id);
+            await pool.query('UPDATE invoices SET invoice_pdf = $1 WHERE id = $2', [pdfUrl, inv.id]);
+            billingService.sendReceiptEmail({ sendEmail, orgEmail, orgName: rows[0].org_name, invoice: { ...inv, amount_cents: inv.amount_paid }, pdfUrl }).catch(() => {});
+          } catch (pdfErr) {
+            console.error('Invoice PDF/email failed (non-fatal):', pdfErr.message);
+          }
           break;
         }
       }
@@ -428,6 +458,18 @@ module.exports = function createBillingRouter({
       console.error('PayPal webhook verification error:', verifyErr.message);
       return res.sendStatus(500);
     }
+    // ── Idempotency guard (mirrors Stripe dedup) ────────────────────────────
+    try {
+      const dedupResult = await pool.query(
+        'INSERT INTO paypal_webhook_events (id, event_type) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
+        [req.headers['paypal-transmission-id'], req.body?.event_type || 'unknown']
+      );
+      if (dedupResult.rowCount === 0) {
+        return res.json({ received: true, duplicate: true });
+      }
+    } catch (dedupErr) {
+      console.warn('PayPal webhook dedup unavailable, proceeding without dedup:', dedupErr.message);
+    }
     try {
       const { event_type, resource } = req.body;
       if (!event_type || !resource) return res.status(400).json({ error: 'Invalid payload' });
@@ -474,6 +516,34 @@ module.exports = function createBillingRouter({
                  VALUES ($1,$2,'paypal',$3,$4,'paid','PayPal subscription payment') ON CONFLICT (id) DO NOTHING`,
                 [resource.id, rows[0].id, amountCents, currency]
               );
+              // Generate PDF + email receipt
+              try {
+                const { rows: orgRows } = await pool.query('SELECT org_name, email FROM users WHERE id = $1', [rows[0].id]);
+                if (orgRows.length) {
+                  const pdfBuffer = await billingService.generateInvoicePdf({
+                    invoice: {
+                      id: resource.id,
+                      amount_cents: amountCents,
+                      currency: currency,
+                      description: 'PayPal subscription payment',
+                      created_at: new Date().toISOString(),
+                    },
+                    orgName: orgRows[0].org_name,
+                    orgEmail: orgRows[0].email,
+                  });
+                  const pdfUrl = await billingService.uploadInvoicePdf(supabase, SUPABASE_BUCKET, pdfBuffer, resource.id);
+                  await pool.query('UPDATE invoices SET invoice_pdf = $1 WHERE id = $2', [pdfUrl, resource.id]);
+                  billingService.sendReceiptEmail({
+                    sendEmail,
+                    orgEmail: orgRows[0].email,
+                    orgName: orgRows[0].org_name,
+                    invoice: { id: resource.id, amount_cents: amountCents, currency, description: 'PayPal subscription payment', created_at: new Date().toISOString() },
+                    pdfUrl,
+                  }).catch(() => {});
+                }
+              } catch (pdfErr) {
+                console.error('PayPal invoice PDF/email failed (non-fatal):', pdfErr.message);
+              }
             }
           }
           break;
