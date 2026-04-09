@@ -120,31 +120,27 @@ export default function PaymentGatewayModal({
           <p className="text-xs text-neutral-400">
             Use your PayPal account or PayPal Credit
           </p>
-          {PAYPAL_CLIENT_ID ? (
-            <PayPalScriptProvider
-              options={{ clientId: PAYPAL_CLIENT_ID, vault: true, intent: 'subscription', 'data-sdk-integration-source': 'button-factory' }}
-            >
-              <PayPalButtons
-                style={{ layout: 'horizontal', color: 'blue', shape: 'pill', label: 'paypal' }}
-                createSubscription={async (_data, actions) => {
-                  const { planId } = await api.get<{ planId: string }>(
-                    `/billing/paypal/plan-id?plan=${plan}&cycle=${billingCycle}`
-                  );
-                  return actions.subscription.create({ plan_id: planId });
-                }}
-                onApprove={async (data) => {
-                  await onPayPalApprove(data as { subscriptionID: string | null });
-                  onClose();
-                }}
-                onError={() => {
-                  onPayPalError();
-                  onClose();
-                }}
-              />
-            </PayPalScriptProvider>
-          ) : (
-            <p className="text-xs text-neutral-400 italic">PayPal not configured</p>
-          )}
+          <PayPalScriptProvider
+            options={{ clientId: PAYPAL_CLIENT_ID || '', vault: true, intent: 'subscription', 'data-sdk-integration-source': 'button-factory' }}
+          >
+            <PayPalButtons
+              style={{ layout: 'horizontal', color: 'blue', shape: 'pill', label: 'paypal' }}
+              createSubscription={async (_data, actions) => {
+                const { planId } = await api.get<{ planId: string }>(
+                  `/billing/paypal/plan-id?plan=${plan}&cycle=${billingCycle}`
+                );
+                return actions.subscription.create({ plan_id: planId });
+              }}
+              onApprove={async (data) => {
+                await onPayPalApprove(data as { subscriptionID: string | null });
+                onClose();
+              }}
+              onError={() => {
+                onPayPalError();
+                onClose();
+              }}
+            />
+          </PayPalScriptProvider>
         </div>
       </div>
     </div>
