@@ -194,7 +194,7 @@ export function BillingTab() {
   const [dbPlans, setDbPlans] = useState<DbPlan[] | null>(null);
 
   useEffect(() => {
-    api.get<{ data: DbPlan[] }>('/billing/plans').then(r => setDbPlans(r.data)).catch(() => {});
+    api.get<DbPlan[]>('/billing/plans').then(setDbPlans).catch(() => {});
   }, []);
 
   const refresh = useCallback(() => {

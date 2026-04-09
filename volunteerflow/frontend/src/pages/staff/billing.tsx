@@ -184,7 +184,7 @@ function OverviewTab() {
 
   useEffect(() => {
     staffApi.get('/billing/metrics')
-      .then((d: unknown) => setMetrics((d as { data: Metrics }).data))
+      .then((d: unknown) => setMetrics(d as Metrics))
       .catch(() => setError('Failed to load metrics'));
   }, []);
 
@@ -211,7 +211,7 @@ function PlansTab() {
   const load = useCallback(() => {
     setLoading(true);
     staffApi.get('/billing/plans')
-      .then((d: unknown) => setPlans((d as { data: Plan[] }).data))
+      .then((d: unknown) => setPlans(d as Plan[]))
       .finally(() => setLoading(false));
   }, []);
 
@@ -288,8 +288,8 @@ function InvoicesTab() {
     setLoading(true);
     staffApi.get(`/billing/invoices?page=${page}`)
       .then((d: unknown) => {
-        const r = d as { data: Invoice[]; pages: number; total: number };
-        setInvoices(r.data); setPages(r.pages); setTotal(r.total);
+        const r = d as { invoices: Invoice[]; pages: number; total: number };
+        setInvoices(r.invoices); setPages(r.pages); setTotal(r.total);
       })
       .finally(() => setLoading(false));
   }, [page]);
@@ -364,8 +364,8 @@ function SubscriptionsTab() {
     setLoading(true);
     staffApi.get(`/billing/subscriptions?page=${page}`)
       .then((d: unknown) => {
-        const r = d as { data: Subscription[]; pages: number; total: number };
-        setSubs(r.data); setPages(r.pages); setTotal(r.total);
+        const r = d as { subscriptions: Subscription[]; pages: number; total: number };
+        setSubs(r.subscriptions); setPages(r.pages); setTotal(r.total);
       })
       .finally(() => setLoading(false));
   }, [page]);

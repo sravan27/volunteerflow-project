@@ -48,7 +48,7 @@ module.exports = function createBillingStaffRouter(pool) {
         pool.query('SELECT COUNT(*)::int AS total FROM invoices'),
       ]);
       res.json({
-        success: true, data: rows,
+        success: true, invoices: rows,
         total: countRows[0].total, page,
         pages: Math.ceil(countRows[0].total / limit),
       });
@@ -77,7 +77,7 @@ module.exports = function createBillingStaffRouter(pool) {
         pool.query("SELECT COUNT(*)::int AS total FROM users WHERE subscription_status IS NOT NULL"),
       ]);
       res.json({
-        success: true, data: rows,
+        success: true, subscriptions: rows,
         total: countRows[0].total, page,
         pages: Math.ceil(countRows[0].total / limit),
       });
