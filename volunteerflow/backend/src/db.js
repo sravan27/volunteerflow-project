@@ -1479,7 +1479,7 @@ const MIGRATIONS = [
       `);
       await client.query(`
         CREATE TABLE IF NOT EXISTS org_tag_assignments (
-          org_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          org_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           tag_id      UUID NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
           assigned_by TEXT REFERENCES staff_users(id) ON DELETE SET NULL,
           assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
