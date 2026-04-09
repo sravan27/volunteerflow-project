@@ -238,7 +238,8 @@ module.exports = function createReportsRouter(pool) {
 
     const today = new Date().toISOString().slice(0, 10);
     const orgName = org.name || org.org_name || id;
-    const filename = `org-report-${id}-${today}.pdf`;
+    const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const filename = `org-report-${safeId}-${today}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

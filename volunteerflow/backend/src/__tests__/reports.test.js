@@ -93,7 +93,7 @@ describe('GET /metrics', () => {
     const res = await request(app).get('/metrics?range=30d');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/application\/pdf/);
-    expect(res.headers['content-disposition']).toMatch(/metrics-report/);
+    expect(res.headers['content-disposition']).toMatch(/metrics-report-30d-/);
   });
 
   it('returns 400 for an invalid range', async () => {
@@ -106,6 +106,14 @@ describe('GET /metrics', () => {
       .get('/metrics?range=30d')
       .set('x-test-perms', '');
     expect(res.status).toBe(403);
+  });
+
+  it('returns 500 when queryMetrics throws', async () => {
+    const { queryMetrics } = require('../staff/metrics');
+    queryMetrics.mockRejectedValueOnce(new Error('DB down'));
+    const res = await request(app).get('/metrics?range=30d');
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('Internal server error');
   });
 });
 
