@@ -131,7 +131,7 @@ export default function StaffAlertsPage() {
       setGrouped(prev => {
         const group = prev[groupKey];
         if (!group) return prev;
-        wasUnread = group.alerts.find(a => a.id === alertId)?.read_at === null ?? false;
+        wasUnread = group.alerts.find(a => a.id === alertId)?.read_at === null;
         return {
           ...prev,
           [groupKey]: {
