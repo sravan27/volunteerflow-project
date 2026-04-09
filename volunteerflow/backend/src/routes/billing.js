@@ -12,15 +12,27 @@ const VALID_PLANS  = ['discover', 'grow', 'enterprise'];
 const VALID_CYCLES = ['monthly', 'yearly'];
 
 module.exports = function createBillingRouter({
-  pool, requireAuth, requirePaymentProvider,
-  stripe, STRIPE_PRICE_IDS, STRIPE_WEBHOOK_SECRET,
-  PAYPAL_PLAN_IDS, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET,
+  pool, requireAuth,
+  stripe, STRIPE_WEBHOOK_SECRET,
+  PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET,
   getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE,
   io,
+  billingService, supabase, SUPABASE_BUCKET, sendEmail,
 }) {
   const router = express.Router();
 
   const logAuditBound = (opts) => logAudit(pool, opts);
+
+  // GET /api/billing/plans — public, used by frontend to display DB prices
+  router.get('/plans', async (_req, res) => {
+    try {
+      const plans = await billingService.getPlans(pool);
+      res.json({ success: true, data: plans });
+    } catch (err) {
+      console.error('GET /api/billing/plans error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch plans' });
+    }
+  });
 
   // GET /api/billing/plan
   router.get('/plan', requireAuth, async (req, res) => {
@@ -92,11 +104,11 @@ module.exports = function createBillingRouter({
   // ── Stripe checkout ──────────────────────────────────────────────────────────
 
   // POST /api/billing/stripe/checkout
-  router.post('/stripe/checkout', requireAuth, requirePaymentProvider('stripe'), async (req, res) => {
+  router.post('/stripe/checkout', requireAuth, async (req, res) => {
     if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
     try {
       const { plan, billingCycle } = req.body;
-      const priceId = STRIPE_PRICE_IDS[plan]?.[billingCycle];
+      const priceId = await billingService.resolveStripePrice(pool, plan, billingCycle);
       if (!priceId) return res.status(400).json({ success: false, error: 'No Stripe price configured for this plan/cycle' });
 
       const { rows } = await pool.query(
@@ -148,7 +160,7 @@ module.exports = function createBillingRouter({
   });
 
   // POST /api/billing/stripe/portal
-  router.post('/stripe/portal', requireAuth, requirePaymentProvider('stripe'), async (req, res) => {
+  router.post('/stripe/portal', requireAuth, async (req, res) => {
     if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
     try {
       const { rows } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
@@ -168,7 +180,7 @@ module.exports = function createBillingRouter({
   });
 
   // POST /api/billing/stripe/webhook
-  router.post('/stripe/webhook', requirePaymentProvider('stripe'), async (req, res) => {
+  router.post('/stripe/webhook', async (req, res) => {
     if (!stripe || !STRIPE_WEBHOOK_SECRET) return res.status(400).send('Stripe not configured');
     const sig = req.headers['stripe-signature'];
     let event;
@@ -242,17 +254,18 @@ module.exports = function createBillingRouter({
           const priceId  = item?.price?.id;
           const interval = item?.price?.recurring?.interval; // 'month' | 'year'
           const newCycle = interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null;
-          // Reverse-lookup plan from configured price IDs
+          // Reverse-lookup plan from DB price IDs
           let newPlan = null;
           if (priceId) {
-            outer: for (const [plan, cycles] of Object.entries(STRIPE_PRICE_IDS)) {
-              for (const [cycle, pid] of Object.entries(cycles)) {
-                if (pid === priceId) { newPlan = plan; break outer; }
+            const allPlans = await billingService.getPlans(pool);
+            outer: for (const plan of allPlans) {
+              const ids = plan.stripe_price_ids || {};
+              for (const [, pid] of Object.entries(ids)) {
+                if (pid === priceId) { newPlan = plan.id; break outer; }
               }
             }
             if (!newPlan) {
-              // Price ID not in env — plan change via Stripe portal won't be reflected.
-              // Check STRIPE_PRICE_* env vars against Stripe Dashboard price IDs.
+              // Price ID not in DB — plan change via Stripe portal won't be reflected.
               console.warn(`Stripe webhook: unrecognised priceId "${priceId}" in subscription.updated for customer ${sub.customer}. Plan not updated.`);
             }
           }
@@ -339,15 +352,16 @@ module.exports = function createBillingRouter({
   // ── PayPal ────────────────────────────────────────────────────────────────────
 
   // GET /api/billing/paypal/plan-id
-  router.get('/paypal/plan-id', requireAuth, requirePaymentProvider('paypal'), (req, res) => {
+  router.get('/paypal/plan-id', requireAuth, async (req, res) => {
+    if (!PAYPAL_CLIENT_ID) return res.status(503).json({ success: false, error: 'PayPal not configured' });
     const { plan, cycle } = req.query;
-    const planId = PAYPAL_PLAN_IDS[plan]?.[cycle];
+    const planId = await billingService.resolvePayPalPlanId(pool, plan, cycle);
     if (!planId) return res.status(400).json({ success: false, error: 'No PayPal plan configured for this plan/cycle' });
     res.json({ success: true, data: { planId } });
   });
 
   // POST /api/billing/paypal/activate
-  router.post('/paypal/activate', requireAuth, requirePaymentProvider('paypal'), async (req, res) => {
+  router.post('/paypal/activate', requireAuth, async (req, res) => {
     try {
       const { subscriptionId, plan, billingCycle } = req.body;
       if (!subscriptionId) return res.status(400).json({ success: false, error: 'subscriptionId required' });
@@ -358,7 +372,7 @@ module.exports = function createBillingRouter({
       if (!PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {
         return res.status(503).json({ success: false, error: 'PayPal not configured' });
       }
-      const expectedPlanId = PAYPAL_PLAN_IDS[plan]?.[billingCycle];
+      const expectedPlanId = await billingService.resolvePayPalPlanId(pool, plan, billingCycle);
       try {
         await verifyPayPalSubscription(subscriptionId, expectedPlanId);
       } catch (verifyErr) {
@@ -386,7 +400,7 @@ module.exports = function createBillingRouter({
   });
 
   // POST /api/billing/paypal/webhook
-  router.post('/paypal/webhook', requirePaymentProvider('paypal'), async (req, res) => {
+  router.post('/paypal/webhook', async (req, res) => {
     // Verify signature with PayPal's verify-webhook-signature API
     const PAYPAL_WEBHOOK_ID = process.env.PAYPAL_WEBHOOK_ID;
     if (!PAYPAL_WEBHOOK_ID || !PAYPAL_CLIENT_ID || !PAYPAL_CLIENT_SECRET) {

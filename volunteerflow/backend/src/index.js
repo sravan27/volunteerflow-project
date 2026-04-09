@@ -80,15 +80,6 @@ const createAuthRouter  = require('./routes/auth');
     }
   }
 
-  // Warn if PAYMENT_PROVIDER is unset — all billing endpoints will return 503.
-  if (!process.env.PAYMENT_PROVIDER) {
-    const msg = 'PAYMENT_PROVIDER is not set. All billing endpoints will return 503. Set PAYMENT_PROVIDER=stripe or PAYMENT_PROVIDER=paypal.';
-    if (isProd) {
-      console.warn(`WARNING: ${msg}`);
-    } else {
-      console.warn(`WARNING: ${msg}`);
-    }
-  }
 }());
 
 // ── HTML escape helper (used in email templates) ──────────────────────────────
@@ -140,34 +131,11 @@ const avatarUpload = multer({
 // ── Supabase internal secret (webhooks + pg_cron HTTP calls) ──────────────────
 const SUPABASE_WEBHOOK_SECRET = process.env.SUPABASE_WEBHOOK_SECRET || '';
 
-// ── Payment provider flag ─────────────────────────────────────────────────────
-// Set PAYMENT_PROVIDER=stripe or PAYMENT_PROVIDER=paypal in env.
-// When not set, all provider-specific billing routes return 503.
-const PAYMENT_PROVIDER = (process.env.PAYMENT_PROVIDER || '').toLowerCase();
-
-function requirePaymentProvider(provider) {
-  return (_req, res, next) => {
-    if (PAYMENT_PROVIDER !== provider) {
-      return res.status(503).json({ success: false, error: `${provider} billing is not enabled on this server` });
-    }
-    next();
-  };
-}
-
 // ── Stripe ────────────────────────────────────────────────────────────────────
 const STRIPE_SECRET_KEY      = process.env.STRIPE_SECRET_KEY || '';
 const STRIPE_WEBHOOK_SECRET  = process.env.STRIPE_WEBHOOK_SECRET || '';
 const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' }) : null;
 
-const STRIPE_PRICE_IDS = {
-  discover: { monthly: process.env.STRIPE_PRICE_DISCOVER_MONTHLY, yearly: process.env.STRIPE_PRICE_DISCOVER_YEARLY },
-  grow:     { monthly: process.env.STRIPE_PRICE_GROW_MONTHLY,     yearly: process.env.STRIPE_PRICE_GROW_YEARLY     },
-};
-
-const PAYPAL_PLAN_IDS = {
-  discover: { monthly: process.env.PAYPAL_PLAN_DISCOVER_MONTHLY, yearly: process.env.PAYPAL_PLAN_DISCOVER_YEARLY },
-  grow:     { monthly: process.env.PAYPAL_PLAN_GROW_MONTHLY,     yearly: process.env.PAYPAL_PLAN_GROW_YEARLY     },
-};
 const PAYPAL_CLIENT_ID     = process.env.PAYPAL_CLIENT_ID     || '';
 const PAYPAL_CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET || '';
 const PAYPAL_API_BASE      = process.env.NODE_ENV === 'production'
@@ -388,6 +356,7 @@ const createReportsRouter      = require('./routes/reports');
 const createApplicationsRouter = require('./routes/applications');
 const createFilesRouter        = require('./routes/files');
 const createBillingRouter      = require('./routes/billing');
+const billingService           = require('./services/billing.service');
 const createMessagesRouter     = require('./routes/messages');
 const { createChatRouter, createPortalChatRouter, setupChatSocket } = require('./routes/chat');
 const createPortalRouter             = require('./routes/portal');
@@ -940,7 +909,7 @@ app.use('/api/certifications', createCertificationsRouter({ pool, requireAuth, r
 app.use('/api/scheduling', createSchedulingRouter({ pool, requireAuth, requirePlan, requireOrgContext, sendEmail, buildFrom }));
 
 // ===== ROUTE-FILE MOUNTS =====
-app.use('/api/billing',      createBillingRouter({ pool, requireAuth, requirePaymentProvider, stripe, STRIPE_PRICE_IDS, STRIPE_WEBHOOK_SECRET, PAYPAL_PLAN_IDS, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE, io: staffNs }));
+app.use('/api/billing',      createBillingRouter({ pool, requireAuth, stripe, STRIPE_WEBHOOK_SECRET, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE, io: staffNs, billingService, supabase, SUPABASE_BUCKET, sendEmail }));
 app.use('/api',              createReportsRouter({ pool, requireAuth, parseIntParam }));
 app.use('/api/applications', createApplicationsRouter({ pool, requireAuth, requirePlan, dispatchJobNotif, fireWebhooks, fireChatNotifications }));
 app.use('/api',              createFilesRouter({ pool, requireAuth, requirePlan, upload, supabase, SUPABASE_BUCKET, storageEnabled }));
