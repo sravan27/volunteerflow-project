@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@vercel/speed-insights": "^2.0.0",
-    "archiver": "^7.0.1"
+    "archiver": "^7.0.1",
+    "docx": "^9.6.1"
   }
 }
