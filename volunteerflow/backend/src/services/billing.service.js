@@ -104,10 +104,70 @@ async function generateInvoicePdf({ invoice, orgName, orgEmail }) {
   });
 }
 
+const BILLING_FROM = 'VolunteerFlow Billing <billing@volunteerflow.us>';
+
+async function uploadInvoicePdf(supabase, bucket, buffer, invoiceId) {
+  const path = `invoices/${invoiceId}.pdf`;
+  const storageRef = supabase.storage.from(bucket);
+  const { error } = await storageRef.upload(path, buffer, {
+    contentType: 'application/pdf',
+    upsert: true,
+  });
+  if (error) throw new Error(`Supabase upload failed: ${error.message}`);
+  const { data } = storageRef.getPublicUrl(path);
+  return data.publicUrl;
+}
+
+async function sendReceiptEmail({ sendEmail, orgEmail, orgName, invoice, pdfUrl }) {
+  const currency = (invoice.currency || 'usd').toUpperCase();
+  const amount   = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+    .format(invoice.amount_cents / 100);
+  const subject  = `Your VolunteerFlow receipt — ${amount}`;
+  const invoiceLink = pdfUrl || invoice.invoice_url || '';
+  const text = [
+    `Hi ${orgName},`,
+    '',
+    `Thank you for your payment of ${amount}. Your VolunteerFlow subscription is active.`,
+    invoiceLink ? `View your invoice: ${invoiceLink}` : '',
+    '',
+    'Questions? Reply to this email or contact billing@volunteerflow.us',
+    '',
+    'The VolunteerFlow Team',
+  ].join('\n');
+  const html = `<p>Hi <strong>${orgName}</strong>,</p>
+<p>Thank you for your payment of <strong>${amount}</strong>. Your VolunteerFlow subscription is active.</p>
+${invoiceLink ? `<p><a href="${invoiceLink}">Download your invoice (PDF)</a></p>` : ''}
+<p>Questions? Contact <a href="mailto:billing@volunteerflow.us">billing@volunteerflow.us</a></p>
+<p>The VolunteerFlow Team</p>`;
+  await sendEmail(orgEmail, subject, text, BILLING_FROM, html);
+}
+
+async function sendPaymentFailedEmail({ sendEmail, orgEmail, orgName }) {
+  const subject = 'Action required: VolunteerFlow payment failed';
+  const text = [
+    `Hi ${orgName},`,
+    '',
+    'We were unable to process your most recent VolunteerFlow payment.',
+    'Please update your payment method to keep your subscription active.',
+    '',
+    'Contact billing@volunteerflow.us if you need help.',
+    '',
+    'The VolunteerFlow Team',
+  ].join('\n');
+  const html = `<p>Hi <strong>${orgName}</strong>,</p>
+<p>We were unable to process your most recent VolunteerFlow payment. Please update your payment method to keep your subscription active.</p>
+<p>Contact <a href="mailto:billing@volunteerflow.us">billing@volunteerflow.us</a> if you need help.</p>
+<p>The VolunteerFlow Team</p>`;
+  await sendEmail(orgEmail, subject, text, BILLING_FROM, html);
+}
+
 module.exports = {
   getPlans,
   invalidatePlansCache,
   resolveStripePrice,
   resolvePayPalPlanId,
   generateInvoicePdf,
+  uploadInvoicePdf,
+  sendReceiptEmail,
+  sendPaymentFailedEmail,
 };

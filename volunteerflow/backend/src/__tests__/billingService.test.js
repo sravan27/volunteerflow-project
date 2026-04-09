@@ -111,3 +111,68 @@ describe('generateInvoicePdf', () => {
     expect(buf.slice(0, 4).toString()).toBe('%PDF');
   });
 });
+
+describe('uploadInvoicePdf', () => {
+  test('calls supabase upload and returns public URL', async () => {
+    const svc = loadService();
+    const fakePublicUrl = 'https://storage.supabase.co/invoices/inv_1.pdf';
+    const storageMock = {
+      from: jest.fn().mockReturnValue({
+        upload: jest.fn().mockResolvedValue({ error: null }),
+        getPublicUrl: jest.fn().mockReturnValue({ data: { publicUrl: fakePublicUrl } }),
+      }),
+    };
+    const supabase = { storage: storageMock };
+    const url = await svc.uploadInvoicePdf(supabase, 'volunteerflow-files', Buffer.from('pdf'), 'inv_1');
+    expect(url).toBe(fakePublicUrl);
+    expect(storageMock.from).toHaveBeenCalledWith('volunteerflow-files');
+  });
+
+  test('throws when supabase upload fails', async () => {
+    const svc = loadService();
+    const storageMock = {
+      from: jest.fn().mockReturnValue({
+        upload: jest.fn().mockResolvedValue({ error: { message: 'bucket not found' } }),
+        getPublicUrl: jest.fn(),
+      }),
+    };
+    await expect(
+      svc.uploadInvoicePdf({ storage: storageMock }, 'bucket', Buffer.from('x'), 'inv_2')
+    ).rejects.toThrow('bucket not found');
+  });
+});
+
+describe('sendReceiptEmail', () => {
+  test('calls sendEmail with billing@ from address', async () => {
+    const svc = loadService();
+    const sendEmailMock = jest.fn().mockResolvedValue(undefined);
+    await svc.sendReceiptEmail({
+      sendEmail: sendEmailMock,
+      orgEmail: 'org@example.com',
+      orgName: 'Test Org',
+      invoice: { id: 'inv_1', amount_cents: 5900, currency: 'usd', description: 'Discover plan', created_at: new Date().toISOString(), invoice_url: '' },
+      pdfUrl: 'https://storage.example.com/inv_1.pdf',
+    });
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const [to, subject, , from] = sendEmailMock.mock.calls[0];
+    expect(to).toBe('org@example.com');
+    expect(subject).toContain('receipt');
+    expect(from).toContain('billing@volunteerflow.us');
+  });
+});
+
+describe('sendPaymentFailedEmail', () => {
+  test('calls sendEmail with billing@ from address', async () => {
+    const svc = loadService();
+    const sendEmailMock = jest.fn().mockResolvedValue(undefined);
+    await svc.sendPaymentFailedEmail({
+      sendEmail: sendEmailMock,
+      orgEmail: 'org@example.com',
+      orgName: 'Test Org',
+    });
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const [to, , , from] = sendEmailMock.mock.calls[0];
+    expect(to).toBe('org@example.com');
+    expect(from).toContain('billing@volunteerflow.us');
+  });
+});
