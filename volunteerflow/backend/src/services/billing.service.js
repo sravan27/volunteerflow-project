@@ -161,6 +161,26 @@ async function sendPaymentFailedEmail({ sendEmail, orgEmail, orgName }) {
   await sendEmail(orgEmail, subject, text, BILLING_FROM, html);
 }
 
+async function sendTrialEndingEmail({ sendEmail, orgEmail, orgName, trialEndDate }) {
+  const dateStr = new Date(trialEndDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const subject = `Your VolunteerFlow trial ends on ${dateStr}`;
+  const text = [
+    `Hi ${orgName},`,
+    '',
+    `Your VolunteerFlow free trial ends on ${dateStr}.`,
+    'Add a payment method to keep access to all features without interruption.',
+    '',
+    'Questions? Contact billing@volunteerflow.us',
+    '',
+    'The VolunteerFlow Team',
+  ].join('\n');
+  const html = `<p>Hi <strong>${orgName}</strong>,</p>
+<p>Your VolunteerFlow free trial ends on <strong>${dateStr}</strong>. Add a payment method to keep access to all features without interruption.</p>
+<p>Questions? Contact <a href="mailto:billing@volunteerflow.us">billing@volunteerflow.us</a></p>
+<p>The VolunteerFlow Team</p>`;
+  await sendEmail(orgEmail, subject, text, BILLING_FROM, html);
+}
+
 module.exports = {
   getPlans,
   invalidatePlansCache,
@@ -170,4 +190,5 @@ module.exports = {
   uploadInvoicePdf,
   sendReceiptEmail,
   sendPaymentFailedEmail,
+  sendTrialEndingEmail,
 };

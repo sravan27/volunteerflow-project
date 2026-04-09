@@ -176,3 +176,22 @@ describe('sendPaymentFailedEmail', () => {
     expect(from).toContain('billing@volunteerflow.us');
   });
 });
+
+describe('sendTrialEndingEmail', () => {
+  test('calls sendEmail with trial end date in subject', async () => {
+    const svc = loadService();
+    const sendEmailMock = jest.fn().mockResolvedValue(undefined);
+    const trialEndDate = new Date('2026-05-01').toISOString();
+    await svc.sendTrialEndingEmail({
+      sendEmail: sendEmailMock,
+      orgEmail: 'org@example.com',
+      orgName: 'Test Org',
+      trialEndDate,
+    });
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const [to, subject, , from] = sendEmailMock.mock.calls[0];
+    expect(to).toBe('org@example.com');
+    expect(subject).toContain('trial ends');
+    expect(from).toContain('billing@volunteerflow.us');
+  });
+});
