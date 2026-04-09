@@ -950,15 +950,15 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
       </div>
       <div className="pricing-cards vf-fade-up-delay">
         <div className="pricing-card">
-          <div className="card-plan is-light">{PLANS.discover.name}</div>
+          <div className="card-plan is-light">{PLANS.launch.name}</div>
           <div className="card-price-row">
             <span className="card-price is-light">${price("launch")}</span>
             <span className="card-price-per is-light">/mo</span>
           </div>
           {yearly ? <div className="card-price-annual is-light">Save {save("launch")}% vs monthly</div> : <div style={{ height: 24 }} />}
-          <p className="card-desc is-light">{PLANS.discover.desc}</p>
+          <p className="card-desc is-light">{PLANS.launch.desc}</p>
           <div className="card-features">
-            {PLANS.discover.features.map(f => (
+            {PLANS.launch.features.map(f => (
               <div className="card-feature is-light" key={f}>
                 <div className="feature-check is-light"><CheckIcon size={10} /></div>
                 {f}
@@ -971,15 +971,15 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
         </div>
         <div className="pricing-card is-featured">
           <div className="featured-badge">⭐ Most Popular</div>
-          <div className="card-plan is-dark">{PLANS.grow.name}</div>
+          <div className="card-plan is-dark">{PLANS.flow.name}</div>
           <div className="card-price-row">
             <span className="card-price is-dark">${price("flow")}</span>
             <span className="card-price-per is-dark">/mo</span>
           </div>
           {yearly ? <div className="card-price-annual is-dark">Save {save("flow")}% vs monthly</div> : <div style={{ height: 24 }} />}
-          <p className="card-desc is-dark">{PLANS.grow.desc}</p>
+          <p className="card-desc is-dark">{PLANS.flow.desc}</p>
           <div className="card-features">
-            {PLANS.grow.features.map(f => (
+            {PLANS.flow.features.map(f => (
               <div className="card-feature is-dark" key={f}>
                 <div className="feature-check is-dark"><CheckIcon size={10} /></div>
                 {f}

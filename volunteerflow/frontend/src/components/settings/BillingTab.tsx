@@ -104,7 +104,7 @@ function ChangePlanModal({
               }`}
             >
               {c === 'monthly' ? 'Monthly' : (
-                <span>Yearly <span className="text-xs opacity-80">save ~{getYearlySavings(PLANS.grow)}%</span></span>
+                <span>Yearly <span className="text-xs opacity-80">save ~{getYearlySavings(PLANS.flow)}%</span></span>
               )}
             </button>
           ))}
