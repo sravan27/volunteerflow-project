@@ -35,18 +35,28 @@ interface Invoice {
   created_at: string;
 }
 
+interface DbPlan {
+  id: string;
+  name: string;
+  price_monthly: number; // cents
+  price_yearly: number;  // cents
+  active: boolean;
+}
+
 function ChangePlanModal({
   isOpen,
   onClose,
   currentPlan,
   currentCycle,
   onSelectPlan,
+  getDisplayPrice,
 }: {
   isOpen: boolean;
   onClose: () => void;
   currentPlan: PlanId;
   currentCycle: BillingCycle;
   onSelectPlan: (plan: PlanId, cycle: BillingCycle) => void;
+  getDisplayPrice: (planId: PlanId, cycle: BillingCycle) => number;
 }) {
   const [cycle, setCycle] = useState<BillingCycle>(currentCycle);
 
@@ -105,7 +115,7 @@ function ChangePlanModal({
           {plans.map((planId) => {
             const p = PLANS[planId];
             const isCurrent = planId === currentPlan;
-            const price = cycle === 'yearly' ? p.yearlyPrice : p.monthlyPrice;
+            const price = getDisplayPrice(planId, cycle);
             return (
               <div
                 key={planId}
@@ -181,6 +191,11 @@ export function BillingTab() {
   const [isGatewayOpen, setIsGatewayOpen] = useState(false);
   const [isChangePlanOpen, setIsChangePlanOpen] = useState(false);
   const [pendingPlan, setPendingPlan] = useState<{ plan: PlanId; billingCycle: BillingCycle } | null>(null);
+  const [dbPlans, setDbPlans] = useState<DbPlan[] | null>(null);
+
+  useEffect(() => {
+    api.get<{ data: DbPlan[] }>('/billing/plans').then(r => setDbPlans(r.data)).catch(() => {});
+  }, []);
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -215,6 +230,14 @@ export function BillingTab() {
 
   const formatAmount = (cents: number, currency: string) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
+
+  const getDisplayPrice = useCallback((planId: PlanId, cycle: BillingCycle): number => {
+    const db = dbPlans?.find(p => p.id === planId);
+    if (db) return cycle === 'yearly' ? db.price_yearly / 100 : db.price_monthly / 100;
+    return cycle === 'yearly'
+      ? (PLANS[planId]?.yearlyPrice ?? 0)
+      : (PLANS[planId]?.monthlyPrice ?? 0);
+  }, [dbPlans]);
 
   const switchCycle = async (cycle: BillingCycle) => {
     if (!billingData || billingData.billingCycle === cycle || cycleUpdating) return;
@@ -478,6 +501,7 @@ export function BillingTab() {
         currentPlan={(billingData?.plan ?? 'discover') as PlanId}
         currentCycle={billingData?.billingCycle ?? 'monthly'}
         onSelectPlan={handleSelectPlan}
+        getDisplayPrice={getDisplayPrice}
       />
 
       {/* Billing History */}
