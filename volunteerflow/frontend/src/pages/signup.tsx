@@ -187,6 +187,44 @@ const styles = `
   }
   .sp-google:hover { border-color: #cbd5e1; background: #f8fafc; }
 
+  /* Select */
+  .sp-select {
+    width: 100%; padding: 12px 16px;
+    border: 1.5px solid #e2e8f0; border-radius: 10px;
+    font-size: 14.5px; font-family: var(--font-dm-sans), sans-serif;
+    color: #0f172a; background: white;
+    outline: none; transition: border-color 0.18s, box-shadow 0.18s;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
+    cursor: pointer;
+  }
+  .sp-select:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.1); }
+  .sp-select.error { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,0.1); }
+  .sp-select option[value=""] { color: #94a3b8; }
+
+  /* ToS checkbox */
+  .sp-tos {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 14px 16px;
+    background: #f8fafc; border: 1.5px solid #e2e8f0;
+    border-radius: 10px; margin-bottom: 4px;
+    cursor: pointer; transition: border-color 0.18s;
+  }
+  .sp-tos:hover { border-color: #10b981; }
+  .sp-tos.error { border-color: #ef4444; background: #fef2f2; }
+  .sp-tos-box {
+    width: 18px; height: 18px; border-radius: 5px;
+    border: 2px solid #d1d5db; background: white;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px; transition: all 0.18s;
+  }
+  .sp-tos-box.checked { border-color: #10b981; background: #10b981; }
+  .sp-tos-text { font-size: 13px; color: #374151; line-height: 1.55; }
+  .sp-tos-text a { color: #10b981; text-decoration: underline; }
+
   /* Trust microcopy */
   .sp-trust { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; justify-content: center; }
   .sp-trust-item { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #94a3b8; }
@@ -270,7 +308,9 @@ export default function SignupPage() {
     orgName: '',
     email: '',
     password: '',
+    referralSource: '',
   });
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const set = (k: string) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -283,6 +323,8 @@ export default function SignupPage() {
     else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Enter a valid email address';
     if (!form.password) e.password = 'Password is required';
     else if (form.password.length < 8) e.password = 'Password must be at least 8 characters';
+    if (!form.referralSource) e.referralSource = 'Please let us know how you heard about us';
+    if (!agreedToTerms) e.agreedToTerms = 'You must agree to the Terms of Service to continue';
     return e;
   };
 
@@ -317,6 +359,7 @@ export default function SignupPage() {
           orgName: form.orgName.trim(),
           plan: selectedPlan,
           billingCycle,
+          referralSource: form.referralSource,
         }),
       });
       const json = await res.json();
@@ -706,6 +749,28 @@ export default function SignupPage() {
                   {errors.password && <div className="sp-field-error">{errors.password}</div>}
                 </div>
 
+                {/* How did you hear about us */}
+                <div className="sp-field">
+                  <label className="sp-label" htmlFor="referralSource">How did you hear about us?</label>
+                  <select
+                    id="referralSource"
+                    className={`sp-select ${errors.referralSource ? 'error' : ''}`}
+                    value={form.referralSource}
+                    onChange={(e) => set('referralSource')(e.target.value)}
+                  >
+                    <option value="">Select an option…</option>
+                    <option value="google">Google / Search Engine</option>
+                    <option value="social_media">Social Media</option>
+                    <option value="word_of_mouth">Word of Mouth / Friend</option>
+                    <option value="linkedin">LinkedIn</option>
+                    <option value="newsletter">Newsletter / Email</option>
+                    <option value="blog">Blog or Article</option>
+                    <option value="event">Event or Conference</option>
+                    <option value="other">Other</option>
+                  </select>
+                  {errors.referralSource && <div className="sp-field-error">{errors.referralSource}</div>}
+                </div>
+
                 {/* Plan selector */}
                 <div style={{ marginBottom: 4 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 10 }}>Choose your plan</div>
@@ -755,12 +820,26 @@ export default function SignupPage() {
                   {billingCycle === 'yearly' && <p style={{ fontSize: 11, color: '#94a3b8', marginTop: 6, marginBottom: 0 }}>* Billed annually</p>}
                 </div>
 
-                <p style={{ fontSize: 12, color: '#94a3b8', marginBottom: 16, lineHeight: 1.5 }}>
-                  By signing up you agree to our{' '}
-                  <a href="#" style={{ color: '#10b981', textDecoration: 'underline' }}>Terms of Service</a>
-                  {' '}and{' '}
-                  <a href="#" style={{ color: '#10b981', textDecoration: 'underline' }}>Privacy Policy</a>.
-                </p>
+                {/* ToS checkbox */}
+                <div
+                  className={`sp-tos ${errors.agreedToTerms ? 'error' : ''}`}
+                  onClick={() => setAgreedToTerms((v) => !v)}
+                  role="checkbox"
+                  aria-checked={agreedToTerms}
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === ' ' && setAgreedToTerms((v) => !v)}
+                >
+                  <div className={`sp-tos-box ${agreedToTerms ? 'checked' : ''}`}>
+                    {agreedToTerms && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
+                  </div>
+                  <span className="sp-tos-text">
+                    I have read and agree to the{' '}
+                    <a href="/terms" target="_blank" onClick={(e) => e.stopPropagation()}>Terms of Service</a>
+                    {' '}and{' '}
+                    <a href="/privacy" target="_blank" onClick={(e) => e.stopPropagation()}>Privacy Policy</a>
+                  </span>
+                </div>
+                {errors.agreedToTerms && <div className="sp-field-error" style={{ marginBottom: 12 }}>{errors.agreedToTerms}</div>}
 
                 {apiError && (
                   <p style={{ fontSize: 13, color: '#f87171', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, padding: '10px 14px', marginBottom: 12 }}>

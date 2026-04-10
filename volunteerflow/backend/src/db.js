@@ -40,6 +40,7 @@ const SCHEMA_SQL = `
     status                 TEXT        NOT NULL DEFAULT 'active',
     contact_name           TEXT        NOT NULL DEFAULT '',
     contact_email          TEXT        NOT NULL DEFAULT '',
+    referral_source        TEXT        NOT NULL DEFAULT '',
     last_login             TIMESTAMPTZ,
     stripe_customer_id     TEXT,
     stripe_subscription_id TEXT,
@@ -2312,6 +2313,8 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until               TIMESTAMPTZ`);
     // Treat all existing users as verified (backfill) so current users aren't locked out
     await client.query(`UPDATE users SET email_verified = true WHERE email_verified = false`);
+    // users: referral source
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_source TEXT NOT NULL DEFAULT ''`);
 
   // ── Onboarding automation tables ─────────────────────────────────────────────
   await client.query(`

@@ -50,7 +50,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
           return res.status(403).json({ success: false, error: msg });
         }
       } catch (_) { /* fail open if table not yet ready */ }
-      const { fullName, email, password, orgName } = req.body;
+      const { fullName, email, password, orgName, referralSource } = req.body;
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return res.status(400).json({ success: false, error: 'A valid email is required' });
       }
@@ -66,10 +66,10 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const verifyTokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
       const verifyExpires   = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
       const { rows } = await pool.query(
-        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires, contact_name, contact_email)
-         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2)
+        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires, contact_name, contact_email, referral_source)
+         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2, $8)
          RETURNING id, email, full_name, org_name, plan, role, org_id`,
-        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires]
+        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires, (referralSource || '').trim()]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
