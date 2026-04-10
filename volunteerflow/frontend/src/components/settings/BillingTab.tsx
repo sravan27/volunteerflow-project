@@ -160,7 +160,7 @@ function ChangePlanModal({
                   disabled={isCurrent}
                   onClick={() => { if (!isCurrent) onSelectPlan(planId, cycle); }}
                 >
-                  {isCurrent ? 'Current plan' : planId === 'flow' ? 'Upgrade to Grow' : 'Downgrade to Discover'}
+                  {isCurrent ? 'Current plan' : planId === 'flow' ? `Upgrade to ${p.name}` : `Downgrade to ${p.name}`}
                 </Button>
               </div>
             );
@@ -168,7 +168,7 @@ function ChangePlanModal({
         </div>
 
         <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-4 text-center">
-          Need Enterprise?{' '}
+          Need Impact?{' '}
           <a href="mailto:hello@volunteerflow.us" className="underline hover:text-neutral-600 dark:hover:text-neutral-300">
             Contact us
           </a>
@@ -461,7 +461,7 @@ export function BillingTab() {
       )}
 
       {/* Payment / Subscription */}
-      {hasPaidPlan && (
+      {(hasPaidPlan || isEnterprise) && (
         <Card className="p-6">
           <SectionTitle
             title={isSubscribed ? 'Subscription' : 'Subscribe'}

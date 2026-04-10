@@ -236,7 +236,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     ],
   },
   {
-    title: 'Grow Features',
+    title: 'Flow Features',
     features: [
       { key: 'custom_branding', label: 'Custom design & branding', tooltip: 'Apply your logo, brand colors, and custom domain to the volunteer portal' },
       { key: 'group_registration', label: 'Group registration', tooltip: 'Allow volunteers to sign up as a group for events' },
@@ -260,7 +260,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     ],
   },
   {
-    title: 'Enterprise Power',
+    title: 'Impact Features',
     features: [
       { key: 'locations', label: 'Multi-location management', tooltip: 'Separate your volunteers, events, and staff across multiple locations or sites' },
       { key: 'leader_user_type', label: 'Leader / captain user type', tooltip: 'Designate volunteer leaders and captains with elevated permissions' },
@@ -345,7 +345,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
 export const PLANS: Record<PlanId, Plan> = {
   launch: {
     id: 'launch',
-    name: 'Discover',
+    name: 'Launch',
     tagline: '$600 / year',
     description: 'Everything you need to launch your volunteer program and start making an impact.',
     monthlyPrice: 59,
@@ -428,7 +428,7 @@ export const PLANS: Record<PlanId, Plan> = {
 
   flow: {
     id: 'flow',
-    name: 'Grow',
+    name: 'Flow',
     tagline: '$2,500 / year',
     description: 'Advanced tools for growing nonprofits ready to professionalize their volunteer operations.',
     monthlyPrice: 249,
@@ -512,7 +512,7 @@ export const PLANS: Record<PlanId, Plan> = {
 
   impact: {
     id: 'impact',
-    name: 'Enterprise',
+    name: 'Impact',
     tagline: 'For large organizations',
     description: 'Maximum power, security, and customization for large-scale volunteer programs.',
     monthlyPrice: null,

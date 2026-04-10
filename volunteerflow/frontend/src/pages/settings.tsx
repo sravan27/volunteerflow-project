@@ -124,7 +124,7 @@ export default function Settings() {
                   return (
                     <div
                       key={tab.id}
-                      title="Upgrade to Enterprise to unlock this feature"
+                      title="Upgrade to Impact to unlock this feature"
                       className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-400 dark:text-neutral-600 cursor-not-allowed select-none shrink-0 sm:w-full"
                     >
                       <Icon className="w-4 h-4 flex-shrink-0" />
