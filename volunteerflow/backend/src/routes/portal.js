@@ -14,6 +14,22 @@ module.exports = function createPortalRouter({
   const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
   const PORTAL_TYPES = new Set(['volunteer', 'staff', 'global']);
   const { validate, schemas } = require('../middleware/validate');
+
+  function mapPortalSettings(row) {
+    return {
+      portalType:              row.portal_type,
+      themeId:                 row.theme_id,
+      customHtml:              row.custom_html,
+      useCustom:               row.use_custom,
+      showVolunteerCount:      row.show_volunteer_count !== false,
+      welcomeMessage:          row.welcome_message || '',
+      portalName:              row.portal_name    || '',
+      showPoweredBy:           row.show_powered_by !== false,
+      logoBase64:              row.logo_base64    || '',
+      publicProfilesEnabled:   row.public_profiles_enabled === true,
+      referralTrackingEnabled: row.referral_tracking_enabled === true,
+    };
+  }
 router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, res) => {
   try {
     const { email, password } = req.body || {};
