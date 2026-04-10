@@ -119,7 +119,9 @@ export function SignInModal({ open, onClose }: Props) {
         <div className="px-8 pt-8 pb-7">
           {/* Brand */}
           <div className="mb-6">
-            <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 36, width: 'auto' }} />
+            <div style={{ display: 'inline-block', background: '#0f172a', borderRadius: 12, padding: '8px 16px' }}>
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 36, width: 'auto', display: 'block' }} />
+            </div>
           </div>
 
           <h2 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h2>
