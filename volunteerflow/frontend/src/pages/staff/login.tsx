@@ -37,7 +37,7 @@ export default function StaffLogin() {
     <div className="min-h-screen flex items-center justify-center bg-gray-950">
       <div className="w-full max-w-sm bg-gray-900 rounded-xl p-8 shadow-2xl">
         <div className="mb-4">
-          <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 40, width: 'auto' }} />
+          <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 60, width: 'auto' }} />
         </div>
         <h1 className="text-white text-xl font-bold mb-1">Staff Portal</h1>
         <p className="text-gray-400 text-sm mb-6">Internal access only</p>
