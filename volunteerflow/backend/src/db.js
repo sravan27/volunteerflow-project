@@ -168,6 +168,10 @@ const SCHEMA_SQL = `
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS onboarding_workflow_enabled BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS reference_checks_enabled BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS orientation_tracking_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_access_token TEXT;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_location_id TEXT;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_merchant_id TEXT;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS kiosk_signup_mode TEXT NOT NULL DEFAULT 'apply';
 
   -- ── Orientation / induction sessions (org-defined templates) ─────────────
   CREATE TABLE IF NOT EXISTS orientation_sessions (
@@ -2852,6 +2856,35 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       ALTER TABLE users
         ADD COLUMN IF NOT EXISTS onboarding_dismissed BOOLEAN NOT NULL DEFAULT FALSE
     `);
+
+    // ── Kiosk payment system (Square integration) ──────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS kiosk_products (
+        id          TEXT        PRIMARY KEY,
+        org_id      TEXT        NOT NULL,
+        name        TEXT        NOT NULL,
+        description TEXT        NOT NULL DEFAULT '',
+        price_cents INTEGER     NOT NULL,
+        enabled     BOOLEAN     NOT NULL DEFAULT true,
+        sort_order  INTEGER     NOT NULL DEFAULT 0,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_kiosk_products_org ON kiosk_products(org_id)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS kiosk_transactions (
+        id                TEXT        PRIMARY KEY,
+        org_id            TEXT        NOT NULL,
+        event_id          TEXT,
+        square_payment_id TEXT,
+        amount_cents      INTEGER     NOT NULL,
+        items_json        JSONB       NOT NULL DEFAULT '[]',
+        created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_kiosk_transactions_org ON kiosk_transactions(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_kiosk_transactions_org_created ON kiosk_transactions(org_id, created_at DESC)`);
 
     await runMigrations(client);
     console.log('[DB] Schema ready.');
