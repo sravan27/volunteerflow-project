@@ -588,6 +588,8 @@ function TopBar({ profile, onLogout, portalColors, portalName }: { profile: Volu
       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs border-2 ${textCls}`} style={{ backgroundColor: avatarBg, borderColor: isLight ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.3)' }}>
         {getInitials(profile.name)}
       </div>
+      <a href="/kiosk" className={`text-xs transition-colors px-2 py-1 ${mutedCls} hover:opacity-100`}>Kiosk</a>
+      <a href="/" className={`text-xs transition-colors px-2 py-1 ${mutedCls} hover:opacity-100`}>Org Login</a>
       <button onClick={onLogout} className={`text-xs transition-colors px-2 py-1 ${mutedCls} hover:opacity-100`}>
         Sign out
       </button>

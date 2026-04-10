@@ -739,8 +739,8 @@ export default function KioskPage() {
         <div style={{ height: 56, background: 'white', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', flexShrink: 0, boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
           <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 24, width: 'auto', opacity: 0.8 }} />
           {eventInfo && (
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ textAlign: 'center', flex: 1, padding: '0 16px' }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {eventInfo.eventTitle}
               </div>
               {eventInfo.label && (
@@ -748,6 +748,10 @@ export default function KioskPage() {
               )}
             </div>
           )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <a href="/volunteerportal" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', padding: '4px 10px', border: '1px solid #e2e8f0', borderRadius: 6 }}>Volunteer Portal</a>
+            <a href="/?mode=signin" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', padding: '4px 10px', border: '1px solid #e2e8f0', borderRadius: 6 }}>Org Login</a>
+          </div>
         </div>
 
         {/* Main content */}
