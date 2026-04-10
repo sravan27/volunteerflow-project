@@ -169,6 +169,43 @@ module.exports = function staffOrgsRouter(pool) {
     }
   });
 
+  // DELETE /:id — permanently delete an org (system owner only)
+  router.delete('/:id', requireStaffAuth(pool), async (req, res) => {
+    if (!req.staff.isSystemOwner) {
+      return res.status(403).json({ error: 'Only the system owner can delete organizations.' });
+    }
+    const { id } = req.params;
+    try {
+      const { rows } = await pool.query('SELECT org_name, email FROM users WHERE id = $1', [id]);
+      if (!rows.length) return res.status(404).json({ error: 'Organization not found.' });
+      const { org_name, email } = rows[0];
+
+      // org_settings has no FK cascade — delete manually first.
+      // All other org-linked tables (volunteers, events, applications, invoices,
+      // sessions, org_notes) have ON DELETE CASCADE from users(id).
+      await pool.query('DELETE FROM org_settings WHERE id = $1', [id]);
+      await pool.query('DELETE FROM users WHERE id = $1', [id]);
+
+      logStaffAudit(pool, {
+        staffUserId:   req.staff.staffId,
+        staffUserName: req.staff.name,
+        staffRole:     req.staff.roleId,
+        targetOrgId:   id,
+        targetOrgName: org_name,
+        category:      'orgs',
+        action:        'deleted',
+        fieldChanges:  { deleted: { before: { org_name, email }, after: null } },
+        ipAddress:     req.ip,
+        staffSessionId: req.staff.sessionId,
+      }).catch(() => {});
+
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('[staff/orgs] delete error:', err.message);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // GET /:id/notes — paginated notes (WHERE is_deleted = false)
   router.get('/:id/notes', requireStaffAuth(pool), requirePermission('notes.view', pool), async (req, res) => {
     try {

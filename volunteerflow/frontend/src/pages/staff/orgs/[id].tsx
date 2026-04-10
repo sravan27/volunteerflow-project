@@ -784,6 +784,13 @@ export default function OrgWorkspacePage() {
   const [supportViewError, setSupportViewError] = useState<string | null>(null);
   const [supportViewLoading, setSupportViewLoading] = useState(false);
 
+  // Delete org state
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteOrgError, setDeleteOrgError] = useState<string | null>(null);
+  const isSystemOwner = (staffUser as unknown as { isSystemOwner?: boolean })?.isSystemOwner === true;
+
   // Fetch org
   const fetchOrg = useCallback(async () => {
     if (!id) return;
@@ -912,6 +919,20 @@ export default function OrgWorkspacePage() {
       setNotes(prev => prev.filter(n => n.id !== noteId));
     } catch {
       setDeleteError('Failed to delete note. Please try again.');
+    }
+  }
+
+  // ---- Delete org ----
+  async function handleDeleteOrg() {
+    if (!org || !id) return;
+    setDeleting(true);
+    setDeleteOrgError(null);
+    try {
+      await staffApi.delete(`/orgs/${id}`);
+      router.push('/staff/orgs');
+    } catch (err: unknown) {
+      setDeleteOrgError(err instanceof Error ? err.message : 'Failed to delete organization.');
+      setDeleting(false);
     }
   }
 
@@ -1056,6 +1077,14 @@ export default function OrgWorkspacePage() {
                     Edit Org
                   </button>
                 </PermissionGate>
+                {isSystemOwner && (
+                  <button
+                    onClick={() => { setDeleteConfirmText(''); setDeleteOrgError(null); setShowDeleteModal(true); }}
+                    className="rounded-lg bg-red-900/60 hover:bg-red-800 border border-red-700 text-red-300 text-sm font-semibold px-4 py-2 transition-colors"
+                  >
+                    Delete Org
+                  </button>
+                )}
               </div>
               {supportViewError && (
                 <p className="text-sm text-red-400 bg-red-900/20 border border-red-800 rounded px-3 py-2">
@@ -1184,6 +1213,58 @@ export default function OrgWorkspacePage() {
               <button
                 onClick={() => { setShowSupportModal(false); setSupportViewError(null); }}
                 disabled={supportViewLoading}
+                className="rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-gray-300 text-sm px-4 py-2 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Delete Org Confirmation Modal                                     */}
+      {/* ---------------------------------------------------------------- */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+          <div className="bg-gray-900 border border-red-800 rounded-xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-5">
+            <div>
+              <h2 className="text-lg font-semibold text-red-400">Delete Organization</h2>
+              <p className="text-sm text-gray-300 mt-2">
+                This will <strong>permanently delete</strong> <span className="text-white font-semibold">{org.org_name}</span> and all associated data — volunteers, events, invoices, notes, and settings. This cannot be undone.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-400 uppercase tracking-wider">
+                Type the org name to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={e => setDeleteConfirmText(e.target.value)}
+                placeholder={org.org_name}
+                className="w-full bg-gray-800 text-gray-100 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-red-500 border border-gray-700 placeholder-gray-600"
+              />
+            </div>
+
+            {deleteOrgError && (
+              <p className="text-sm text-red-400 bg-red-900/20 border border-red-800 rounded px-3 py-2">
+                {deleteOrgError}
+              </p>
+            )}
+
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                onClick={handleDeleteOrg}
+                disabled={deleteConfirmText !== org.org_name || deleting}
+                className="flex-1 rounded-lg bg-red-700 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2 transition-colors"
+              >
+                {deleting ? 'Deleting…' : 'Permanently Delete'}
+              </button>
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
                 className="rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-gray-300 text-sm px-4 py-2 transition-colors"
               >
                 Cancel
