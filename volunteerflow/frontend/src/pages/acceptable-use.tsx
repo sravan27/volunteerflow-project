@@ -134,12 +134,12 @@ export default function AcceptableUsePage() {
           <li>Pursue legal remedies for violations that cause harm</li>
         </ul>
         <p>
-          No refunds will be issued for accounts terminated due to AUP violations. Organizations may appeal enforcement actions within 30 days of notification by contacting <a href="mailto:legal@volunteerflow.io" className="legal-link">legal@volunteerflow.io</a>.
+          No refunds will be issued for accounts terminated due to AUP violations. Organizations may appeal enforcement actions within 30 days of notification by contacting <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>.
         </p>
 
         <h2>11. Reporting Violations</h2>
         <p>
-          To report a suspected violation of this AUP, contact <a href="mailto:legal@volunteerflow.io" className="legal-link">legal@volunteerflow.io</a> with specific details including: the nature of the violation, the organization or user involved (if known), and any supporting evidence. VolunteerFlow treats all reports confidentially and investigates all credible reports.
+          To report a suspected violation of this AUP, contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a> with specific details including: the nature of the violation, the organization or user involved (if known), and any supporting evidence. VolunteerFlow treats all reports confidentially and investigates all credible reports.
         </p>
 
         <h2>12. Governing Law</h2>

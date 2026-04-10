@@ -154,7 +154,7 @@ export default function CookiesPage() {
           Session replays capture your interactions with the platform, including clicks, scrolls, and form submissions. We have enabled PII masking in Sentry (maskAllText: true), which redacts common patterns of sensitive data such as email addresses, phone numbers, and payment information. Replays are used only for debugging purposes and retained for 90 days.
         </p>
         <p>
-          To request deletion of your session replay data, contact <a href="mailto:legal@volunteerflow.io" className="legal-link">legal@volunteerflow.io</a>.
+          To request deletion of your session replay data, contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>.
         </p>
 
         <h2>6. Your Choices</h2>
@@ -162,7 +162,7 @@ export default function CookiesPage() {
           <li><strong style={{ color: 'rgba(255,255,255,0.75)' }}>Authentication cookies:</strong> Cannot be disabled — they are required for login to function.</li>
           <li><strong style={{ color: 'rgba(255,255,255,0.75)' }}>Analytics:</strong> Use your browser settings to block or limit Vercel Analytics cookies.</li>
           <li><strong style={{ color: 'rgba(255,255,255,0.75)' }}>Vercel Analytics opt-out:</strong> Visit Vercel's opt-out page to disable analytics tracking.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.75)' }}>Sentry Session Replay opt-out:</strong> Contact <a href="mailto:legal@volunteerflow.io" className="legal-link">legal@volunteerflow.io</a> to opt out.</li>
+          <li><strong style={{ color: 'rgba(255,255,255,0.75)' }}>Sentry Session Replay opt-out:</strong> Contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a> to opt out.</li>
         </ul>
         <p>
           Most browsers allow you to refuse cookies or alert you when a cookie is being set. You can view and delete cookies from your browser settings. Be aware that disabling authentication cookies will prevent you from staying signed in.
@@ -183,7 +183,7 @@ export default function CookiesPage() {
           We may update this Cookie and Tracking Policy to reflect changes in our practices or technology. Material changes will be notified via email. Continued use of VolunteerFlow after the effective date of updates constitutes acceptance of the revised policy.
         </p>
         <p>
-          For questions about this policy, contact <a href="mailto:legal@volunteerflow.io" className="legal-link">legal@volunteerflow.io</a>.
+          For questions about this policy, contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>.
         </p>
         <p>
           This policy should be read alongside our <a href="/privacy" className="legal-link">Privacy Policy</a>.

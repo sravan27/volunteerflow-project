@@ -79,7 +79,7 @@ export default function TermsPage() {
           <li><strong style={{ color: 'rgba(255,255,255,0.8)' }}>Enterprise Plan:</strong> Custom pricing with unlimited users and events, SSO/SAML, AI features, dedicated support.</li>
         </ul>
         <p>
-          Billing is handled by Stripe and PayPal. Your subscription automatically renews each billing cycle unless cancelled through your account settings or written request to <a href="mailto:support@volunteerflow.org" className="legal-link">support@volunteerflow.org</a>. You are responsible for all tax obligations. For full billing and refund details, see our <a href="/billing-policy" className="legal-link">Billing &amp; Refund Policy</a>.
+          Billing is handled by Stripe and PayPal. Your subscription automatically renews each billing cycle unless cancelled through your account settings or written request to <a href="mailto:support@volunteerflow.us" className="legal-link">support@volunteerflow.us</a>. You are responsible for all tax obligations. For full billing and refund details, see our <a href="/billing-policy" className="legal-link">Billing &amp; Refund Policy</a>.
         </p>
 
         <h2>7. Internal Employee Access and Support Impersonation</h2>
@@ -145,7 +145,7 @@ export default function TermsPage() {
 
         <h2>15. Termination of Service</h2>
         <p>
-          Your organization may cancel your subscription at any time by submitting a cancellation request through your account settings or in writing to <a href="mailto:support@volunteerflow.org" className="legal-link">support@volunteerflow.org</a>. Cancellation is effective at the end of your current billing cycle with no refunds for the current period.
+          Your organization may cancel your subscription at any time by submitting a cancellation request through your account settings or in writing to <a href="mailto:support@volunteerflow.us" className="legal-link">support@volunteerflow.us</a>. Cancellation is effective at the end of your current billing cycle with no refunds for the current period.
         </p>
         <p>
           VolunteerFlow may terminate or suspend your account if: (1) you breach these Terms; (2) you are involved in illegal activity; (3) you violate the Acceptable Use Policy; (4) you engage in harassment or abuse; (5) your account is dormant for 12+ months; (6) you fail to pay subscription fees; or (7) VolunteerFlow discontinues the Service.
@@ -177,7 +177,7 @@ export default function TermsPage() {
 
         <h2>19. GDPR and International Data Protection</h2>
         <p>
-          VolunteerFlow is based in the United States. If your organization or volunteers are in the EU, Canada, Australia, or other jurisdictions with data protection laws, you acknowledge that use may involve cross-border data transfer. For organizations subject to GDPR, VolunteerFlow acts as a data processor and a Data Processing Agreement (DPA) compliant with GDPR is available upon request. See our <a href="/dpa" className="legal-link">Data Processing Agreement</a> or contact <a href="mailto:support@volunteerflow.org" className="legal-link">support@volunteerflow.org</a>.
+          VolunteerFlow is based in the United States. If your organization or volunteers are in the EU, Canada, Australia, or other jurisdictions with data protection laws, you acknowledge that use may involve cross-border data transfer. For organizations subject to GDPR, VolunteerFlow acts as a data processor and a Data Processing Agreement (DPA) compliant with GDPR is available upon request. See our <a href="/dpa" className="legal-link">Data Processing Agreement</a> or contact <a href="mailto:support@volunteerflow.us" className="legal-link">support@volunteerflow.us</a>.
         </p>
 
         <h2>20. Governing Law and Dispute Resolution</h2>
@@ -199,8 +199,8 @@ export default function TermsPage() {
         <h2>22. Contact</h2>
         <p>
           For questions or inquiries regarding these Terms of Service, contact VolunteerFlow at:<br />
-          Email: <a href="mailto:support@volunteerflow.org" className="legal-link">support@volunteerflow.org</a><br />
-          Website: <a href="https://www.volunteerflow.org" className="legal-link">www.volunteerflow.org</a>
+          Email: <a href="mailto:support@volunteerflow.us" className="legal-link">support@volunteerflow.us</a><br />
+          Website: <a href="https://www.volunteerflow.us" className="legal-link">www.volunteerflow.us</a>
         </p>
 
         <hr className="legal-divider" />

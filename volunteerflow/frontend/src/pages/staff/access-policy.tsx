@@ -232,7 +232,7 @@ export default function StaffAccessPolicyPage() {
           <div className="ap-section">
             <h2>13. Customer Notification and Audit Access</h2>
             <p>
-              Customers are informed (via the Terms of Service and Privacy Policy) that staff may access their data for support purposes and that all access is logged. Customers may request a detailed audit report showing all VolunteerFlow staff access to their organization data by contacting <a href="mailto:privacy@volunteerflow.com" style={{ color: '#2563eb' }}>privacy@volunteerflow.com</a>. Reports are provided within 30 business days.
+              Customers are informed (via the Terms of Service and Privacy Policy) that staff may access their data for support purposes and that all access is logged. Customers may request a detailed audit report showing all VolunteerFlow staff access to their organization data by contacting <a href="mailto:privacy@volunteerflow.us" style={{ color: '#2563eb' }}>privacy@volunteerflow.us</a>. Reports are provided within 30 business days.
             </p>
           </div>
 
@@ -250,15 +250,15 @@ export default function StaffAccessPolicyPage() {
             <div className="ap-contact-grid">
               <div className="ap-contact-card">
                 <div className="ap-contact-role">Compliance Team</div>
-                <a href="mailto:compliance@volunteerflow.com" className="ap-contact-email">compliance@volunteerflow.com</a>
+                <a href="mailto:compliance@volunteerflow.us" className="ap-contact-email">compliance@volunteerflow.us</a>
               </div>
               <div className="ap-contact-card">
                 <div className="ap-contact-role">Security Team (Breach Reporting)</div>
-                <a href="mailto:security@volunteerflow.com" className="ap-contact-email">security@volunteerflow.com</a>
+                <a href="mailto:security@volunteerflow.us" className="ap-contact-email">security@volunteerflow.us</a>
               </div>
               <div className="ap-contact-card">
                 <div className="ap-contact-role">Privacy Team (Customer Audit Requests)</div>
-                <a href="mailto:privacy@volunteerflow.com" className="ap-contact-email">privacy@volunteerflow.com</a>
+                <a href="mailto:privacy@volunteerflow.us" className="ap-contact-email">privacy@volunteerflow.us</a>
               </div>
             </div>
           </div>

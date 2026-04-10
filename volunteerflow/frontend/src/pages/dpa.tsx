@@ -207,7 +207,7 @@ export default function DpaPage() {
         <h2>18. Contact</h2>
         <p>
           For questions regarding this DPA, data protection practices, or privacy concerns, contact:<br />
-          Email: <a href="mailto:privacy@volunteerflow.com" className="legal-link">privacy@volunteerflow.com</a>
+          Email: <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>
         </p>
         <p>
           This DPA should be read together with our <a href="/privacy" className="legal-link">Privacy Policy</a> and <a href="/terms" className="legal-link">Terms of Service</a>.

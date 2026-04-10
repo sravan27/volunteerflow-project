@@ -91,7 +91,7 @@ export default function BillingPolicyPage() {
 
         <h2>6. Invoices</h2>
         <p>
-          Invoices are generated automatically after each charge and are downloadable as PDF from your account dashboard. An email receipt is sent after each successful charge. For custom invoicing needs, contact <a href="mailto:billing@volunteerflow.io" className="legal-link">billing@volunteerflow.io</a>.
+          Invoices are generated automatically after each charge and are downloadable as PDF from your account dashboard. An email receipt is sent after each successful charge. For custom invoicing needs, contact <a href="mailto:billing@volunteerflow.us" className="legal-link">billing@volunteerflow.us</a>.
         </p>
 
         <h2>7. Failed Payments</h2>
@@ -112,7 +112,7 @@ export default function BillingPolicyPage() {
 
         <h3>8.1 Annual Plan Refunds</h3>
         <p>
-          A refund of the annual subscription fee is available within <strong style={{ color: 'rgba(255,255,255,0.8)' }}>14 days</strong> of initial purchase or renewal, provided you have not significantly used the platform. "Significant usage" means fewer than 10 volunteers added, fewer than 5 events created, and fewer than 10 total logins. To request a refund, contact <a href="mailto:billing@volunteerflow.io" className="legal-link">billing@volunteerflow.io</a>.
+          A refund of the annual subscription fee is available within <strong style={{ color: 'rgba(255,255,255,0.8)' }}>14 days</strong> of initial purchase or renewal, provided you have not significantly used the platform. "Significant usage" means fewer than 10 volunteers added, fewer than 5 events created, and fewer than 10 total logins. To request a refund, contact <a href="mailto:billing@volunteerflow.us" className="legal-link">billing@volunteerflow.us</a>.
         </p>
 
         <h3>8.2 Monthly Plan Refunds</h3>
@@ -135,12 +135,12 @@ export default function BillingPolicyPage() {
 
         <h2>10. Billing Disputes</h2>
         <p>
-          If you believe you have been incorrectly charged, contact <a href="mailto:billing@volunteerflow.io" className="legal-link">billing@volunteerflow.io</a> before initiating a chargeback with your bank. Chargebacks without prior contact may result in account suspension. VolunteerFlow will work to resolve billing disputes within a reasonable timeframe.
+          If you believe you have been incorrectly charged, contact <a href="mailto:billing@volunteerflow.us" className="legal-link">billing@volunteerflow.us</a> before initiating a chargeback with your bank. Chargebacks without prior contact may result in account suspension. VolunteerFlow will work to resolve billing disputes within a reasonable timeframe.
         </p>
 
         <h2>11. Cancellation</h2>
         <p>
-          You may cancel your subscription at any time through your account settings or by contacting <a href="mailto:support@volunteerflow.io" className="legal-link">support@volunteerflow.io</a>. There are no penalties for cancellation.
+          You may cancel your subscription at any time through your account settings or by contacting <a href="mailto:support@volunteerflow.us" className="legal-link">support@volunteerflow.us</a>. There are no penalties for cancellation.
         </p>
         <ul>
           <li>You have a <strong style={{ color: 'rgba(255,255,255,0.8)' }}>30-day window</strong> after cancellation to export your organizational data.</li>
@@ -153,7 +153,7 @@ export default function BillingPolicyPage() {
         </p>
 
         <p>
-          For billing questions, contact <a href="mailto:billing@volunteerflow.io" className="legal-link">billing@volunteerflow.io</a>.
+          For billing questions, contact <a href="mailto:billing@volunteerflow.us" className="legal-link">billing@volunteerflow.us</a>.
         </p>
 
         <p style={{ marginTop: 40, fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>
