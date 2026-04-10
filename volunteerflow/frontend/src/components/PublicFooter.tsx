@@ -49,6 +49,9 @@ export default function PublicFooter() {
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>
             © {new Date().getFullYear()} VolunteerFlow. All rights reserved.
           </p>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>
+            Developed by PowerHouseTech LLC
+          </p>
           <a href="/status" style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)', textDecoration: 'none' }}>Status</a>
         </div>
       </div>
