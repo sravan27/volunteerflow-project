@@ -1,3 +1,5 @@
+import Image from 'next/image';
+
 const footerStyles = `
   .pub-footer { background: #0f172a; font-family: var(--font-dm-sans), sans-serif; }
   .pub-footer-link { font-size: 14px; color: rgba(255,255,255,0.45); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 10px; }
@@ -18,7 +20,7 @@ export default function PublicFooter() {
         <div className="pub-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 40, marginBottom: 40 }}>
           <div>
             <a href="/" className="pub-nav-logo" style={{ display: 'inline-flex', marginBottom: 16 }}>
-              <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
+              <Image src="/vf-logo-full.png" alt="VolunteerFlow" width={180} height={40} className="w-full h-auto" priority />
             </a>
             <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', lineHeight: 1.7, maxWidth: 260 }}>
               The volunteer management platform built for organizations that want to make a bigger impact.
