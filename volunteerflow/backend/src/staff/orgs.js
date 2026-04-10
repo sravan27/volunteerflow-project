@@ -171,8 +171,9 @@ module.exports = function staffOrgsRouter(pool) {
 
   // DELETE /:id — permanently delete an org (system owner only)
   router.delete('/:id', requireStaffAuth(pool), async (req, res) => {
-    if (!req.staff.isSystemOwner) {
-      return res.status(403).json({ error: 'Only the system owner can delete organizations.' });
+    const isOwner = req.staff.isSystemOwner === true || req.staff.roleId === 'role_owner';
+    if (!isOwner) {
+      return res.status(403).json({ error: 'Only an Owner can delete organizations.' });
     }
     const { id } = req.params;
     try {

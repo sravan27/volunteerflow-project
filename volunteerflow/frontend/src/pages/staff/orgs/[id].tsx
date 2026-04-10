@@ -789,7 +789,7 @@ export default function OrgWorkspacePage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteOrgError, setDeleteOrgError] = useState<string | null>(null);
-  const isSystemOwner = (staffUser as unknown as { isSystemOwner?: boolean })?.isSystemOwner === true;
+  const isSystemOwner = (staffUser as unknown as { isSystemOwner?: boolean })?.isSystemOwner === true || staffUser?.roleId === 'role_owner';
 
   // Fetch org
   const fetchOrg = useCallback(async () => {
