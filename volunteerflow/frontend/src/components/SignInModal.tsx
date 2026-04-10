@@ -211,6 +211,24 @@ export function SignInModal({ open, onClose }: Props) {
               Create a free account
             </a>
           </p>
+
+          <div className="mt-6 pt-5 border-t border-gray-100">
+            <p className="text-xs text-center text-gray-400 mb-3">Looking for a different portal?</p>
+            <div className="flex gap-2">
+              <a
+                href="/volunteerportal"
+                className="flex-1 py-2 text-center text-sm font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-colors"
+              >
+                Volunteer Portal
+              </a>
+              <a
+                href="/kiosk"
+                className="flex-1 py-2 text-center text-sm font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-colors"
+              >
+                Kiosk Portal
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </div>
