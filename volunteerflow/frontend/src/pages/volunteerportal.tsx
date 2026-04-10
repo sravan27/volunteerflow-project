@@ -463,7 +463,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
           <div className="w-full max-w-[420px]">
             <div className="mb-10">
               <div style={{ display: 'inline-block', background: '#0f172a', borderRadius: 12, padding: '8px 16px' }}>
-                <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-14 w-auto block" />
+                <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-44 w-auto block" />
               </div>
             </div>
             {forgotSent ? (
