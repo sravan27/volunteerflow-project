@@ -1204,5 +1204,101 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
 });
 
 
+// ── Kiosk Product Catalog ────────────────────────────────────────────────────
+
+function mapProduct(row) {
+  return {
+    id: row.id,
+    orgId: row.org_id,
+    name: row.name,
+    description: row.description || '',
+    priceCents: row.price_cents,
+    enabled: row.enabled,
+    sortOrder: row.sort_order,
+    createdAt: row.created_at,
+  };
+}
+
+router.get('/products', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM kiosk_products WHERE org_id = $1 ORDER BY sort_order ASC, created_at ASC',
+      [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapProduct) });
+  } catch (err) {
+    console.error('GET /portal/products error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch products' });
+  }
+});
+
+router.post('/products', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { name, description, priceCents, sortOrder } = req.body || {};
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'name is required' });
+    }
+    if (typeof priceCents !== 'number' || !Number.isInteger(priceCents) || priceCents < 0) {
+      return res.status(400).json({ success: false, error: 'priceCents must be a non-negative integer' });
+    }
+    const id = crypto.randomUUID();
+    const { rows } = await pool.query(
+      `INSERT INTO kiosk_products (id, org_id, name, description, price_cents, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [id, req.orgId, name.trim().slice(0, 200),
+       typeof description === 'string' ? description.trim().slice(0, 500) : '',
+       priceCents,
+       typeof sortOrder === 'number' ? sortOrder : 0]
+    );
+    res.status(201).json({ success: true, data: mapProduct(rows[0]) });
+  } catch (err) {
+    console.error('POST /portal/products error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create product' });
+  }
+});
+
+router.put('/products/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const own = await pool.query('SELECT id FROM kiosk_products WHERE id = $1 AND org_id = $2', [id, req.orgId]);
+    if (!own.rows[0]) return res.status(404).json({ success: false, error: 'Product not found' });
+
+    const { name, description, priceCents, enabled, sortOrder } = req.body || {};
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'name is required' });
+    }
+    if (typeof priceCents !== 'number' || !Number.isInteger(priceCents) || priceCents < 0) {
+      return res.status(400).json({ success: false, error: 'priceCents must be a non-negative integer' });
+    }
+    const { rows } = await pool.query(
+      `UPDATE kiosk_products SET name=$1, description=$2, price_cents=$3, enabled=$4, sort_order=$5, updated_at=NOW()
+       WHERE id=$6 AND org_id=$7 RETURNING *`,
+      [name.trim().slice(0, 200),
+       typeof description === 'string' ? description.trim().slice(0, 500) : '',
+       priceCents,
+       enabled !== false,
+       typeof sortOrder === 'number' ? sortOrder : 0,
+       id, req.orgId]
+    );
+    res.json({ success: true, data: mapProduct(rows[0]) });
+  } catch (err) {
+    console.error('PUT /portal/products/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update product' });
+  }
+});
+
+router.delete('/products/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const own = await pool.query('SELECT id FROM kiosk_products WHERE id = $1 AND org_id = $2', [id, req.orgId]);
+    if (!own.rows[0]) return res.status(404).json({ success: false, error: 'Product not found' });
+    await pool.query('DELETE FROM kiosk_products WHERE id = $1 AND org_id = $2', [id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /portal/products/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete product' });
+  }
+});
+
   return router;
 };
