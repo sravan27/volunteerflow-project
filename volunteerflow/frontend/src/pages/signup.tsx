@@ -434,8 +434,7 @@ export default function SignupPage() {
           <div className="signup-left-mesh" />
           <div className="signup-left-grid" />
           <a href="/" className="sp-logo">
-            <img src="/vf-logo.png" className="w-12 h-12" alt="" aria-hidden="true" />
-            <span className="sp-logo-text">VolunteerFlow</span>
+            <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 44, width: 'auto' }} />
           </a>
 
           <h1 className="sp-left-headline">

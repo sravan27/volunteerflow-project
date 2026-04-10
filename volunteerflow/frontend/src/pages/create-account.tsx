@@ -243,9 +243,8 @@ export default function CreateAccountPage() {
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-lg overflow-hidden">
         {/* Header */}
         <div className="px-8 pt-8 pb-6 border-b border-neutral-100">
-          <div className="flex items-center gap-2.5 mb-5">
-            <img src="/vf-logo.png" className="w-9 h-9" alt="" aria-hidden="true" />
-            <span className="font-bold text-neutral-900">VolunteerFlow</span>
+          <div className="mb-5">
+            <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 36, width: 'auto' }} />
           </div>
           <h1 className="text-2xl font-bold text-neutral-900 mb-1">
             {prefill.name ? `Hey ${firstName}, welcome!` : 'Create your account'}

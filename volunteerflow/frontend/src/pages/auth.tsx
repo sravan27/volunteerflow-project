@@ -108,11 +108,7 @@ const styles = `
     display: flex; align-items: center; gap: 10px;
     text-decoration: none; margin-bottom: 56px; position: relative; z-index: 1;
   }
-  .panel-logo-img { width: 64px; height: 64px; flex-shrink: 0; }
-  .panel-logo-text {
-    font-family: var(--font-playfair), serif; color: var(--warm-white);
-    font-size: 20px; font-weight: 600; letter-spacing: -0.3px;
-  }
+  .panel-logo-img { height: 48px; width: auto; flex-shrink: 0; }
   .panel-headline {
     font-family: var(--font-playfair), serif; color: var(--warm-white);
     font-size: 36px; font-weight: 600; line-height: 1.2; letter-spacing: -0.5px;
@@ -639,8 +635,7 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
         <div className="panel-blob panel-blob-1" />
         <div className="panel-blob panel-blob-2" />
         <div className="panel-logo">
-          <img src="/vf-logo.png" className="panel-logo-img" alt="" aria-hidden="true" />
-          <span className="panel-logo-text">VolunteerFlow</span>
+          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" />
         </div>
         <h2 className="panel-headline">Welcome<br />back to your <span>mission.</span></h2>
         <p className="panel-desc">Sign in and continue making a difference. Your volunteers and events are waiting for you.</p>
@@ -781,8 +776,7 @@ function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSign
         <div className="panel-blob panel-blob-1" />
         <div className="panel-blob panel-blob-2" />
         <div className="panel-logo">
-          <img src="/vf-logo.png" className="panel-logo-img" alt="" aria-hidden="true" />
-          <span className="panel-logo-text">VolunteerFlow</span>
+          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" />
         </div>
         <h2 className="panel-headline">Start coordinating volunteers<br /><span>from day one.</span></h2>
         <p className="panel-desc">Create your account in under two minutes and start coordinating volunteers, events, and applications from day one.</p>
