@@ -33,6 +33,7 @@ interface OrgDetail {
   stripe_customer_id?: string;
   stripe_subscription_id?: string;
   billing_info?: string;
+  custom_price_cents?: number | null;
 }
 
 interface Note {
@@ -588,6 +589,47 @@ function BillingTab({
           Invoice history will be available in a future update.
         </p>
       </div>
+
+      {/* Custom Enterprise Price */}
+      {(org.plan === 'impact' || editingOrg) && (
+        <div className="bg-gray-800 rounded-lg border border-gray-700 p-5">
+          <h3 className="text-sm font-semibold text-gray-300 mb-1 flex items-center gap-1">
+            Enterprise Custom Price
+            {!canEditBilling && <span title="Requires orgs.edit_billing">🔒</span>}
+          </h3>
+          <p className="text-xs text-gray-500 mb-3">Monthly amount charged to this org (in dollars). Yearly billing charges 12×.</p>
+          {editingOrg && canEditBilling ? (
+            <div className="flex items-center gap-2">
+              <span className="text-gray-400 text-sm">$</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="e.g. 299"
+                value={
+                  editFields.custom_price_cents !== undefined
+                    ? (editFields.custom_price_cents != null ? String(Math.round((editFields.custom_price_cents as number) / 100)) : '')
+                    : (org.custom_price_cents != null ? String(Math.round(org.custom_price_cents / 100)) : '')
+                }
+                onChange={e => {
+                  const dollars = e.target.value;
+                  const cents = dollars === '' ? null : Math.round(parseFloat(dollars) * 100);
+                  onFieldChange('custom_price_cents', cents as any);
+                }}
+                className="w-36 bg-gray-900 text-gray-100 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-amber-500 border border-gray-700"
+              />
+              <span className="text-gray-400 text-sm">/ month</span>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-300">
+              {org.custom_price_cents != null
+                ? <span className="font-semibold text-amber-400">${(org.custom_price_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 0 })}/mo</span>
+                : <span className="text-gray-500 italic">Not set — customer cannot check out until this is configured.</span>
+              }
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Billing info */}
       <div className="bg-gray-800 rounded-lg border border-gray-700 p-5">

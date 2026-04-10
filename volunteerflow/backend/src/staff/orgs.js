@@ -114,11 +114,12 @@ module.exports = function staffOrgsRouter(pool) {
 
       // Field-level permission checks — only columns that exist on the users table
       const fieldPermissions = {
-        plan:          'orgs.edit_plan',
-        status:        'orgs.edit_status',
-        org_name:      'orgs.edit_basic',
-        contact_name:  'orgs.edit_contact',
-        contact_email: 'orgs.edit_contact',
+        plan:               'orgs.edit_plan',
+        status:             'orgs.edit_status',
+        org_name:           'orgs.edit_basic',
+        contact_name:       'orgs.edit_contact',
+        contact_email:      'orgs.edit_contact',
+        custom_price_cents: 'orgs.edit_billing',
       };
 
       // Check each submitted field's required permission

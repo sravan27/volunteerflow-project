@@ -87,6 +87,21 @@ module.exports = function createBillingRouter({
     }
   });
 
+  // GET /api/billing/custom-price — returns org's negotiated enterprise price
+  router.get('/custom-price', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT custom_price_cents FROM users WHERE id = $1',
+        [req.user.sub]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
+      res.json({ success: true, data: { customPriceCents: rows[0].custom_price_cents ?? null } });
+    } catch (err) {
+      console.error('GET /api/billing/custom-price error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch custom price' });
+    }
+  });
+
   // GET /api/billing/invoices
   router.get('/invoices', requireAuth, async (req, res) => {
     try {
@@ -108,28 +123,46 @@ module.exports = function createBillingRouter({
     if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
     try {
       const { plan, billingCycle } = req.body;
-      const priceId = await billingService.resolveStripePrice(pool, plan, billingCycle);
-      if (!priceId) return res.status(400).json({ success: false, error: 'No Stripe price configured for this plan/cycle' });
 
       const { rows } = await pool.query(
-        'SELECT stripe_customer_id, email, full_name FROM users WHERE id = $1',
+        'SELECT stripe_customer_id, email, full_name, custom_price_cents FROM users WHERE id = $1',
         [req.user.sub]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
 
+      // Resolve price: Enterprise uses org-specific custom_price_cents; others use a Stripe price ID.
+      let lineItem;
+      if (plan === 'impact') {
+        const customPriceCents = rows[0].custom_price_cents;
+        if (!customPriceCents || customPriceCents <= 0) {
+          return res.status(400).json({ success: false, error: 'Enterprise pricing has not been configured for your account yet. Please contact hello@volunteerflow.us.' });
+        }
+        const interval = billingCycle === 'yearly' ? 'year' : 'month';
+        const unitAmount = billingCycle === 'yearly' ? customPriceCents * 12 : customPriceCents;
+        lineItem = {
+          price_data: {
+            currency: 'usd',
+            unit_amount: unitAmount,
+            recurring: { interval },
+            product_data: { name: 'VolunteerFlow Enterprise' },
+          },
+          quantity: 1,
+        };
+      } else {
+        const priceId = await billingService.resolveStripePrice(pool, plan, billingCycle);
+        if (!priceId) return res.status(400).json({ success: false, error: 'No Stripe price configured for this plan/cycle' });
+        lineItem = { price: priceId, quantity: 1 };
+      }
+
       let { stripe_customer_id } = rows[0];
       if (!stripe_customer_id) {
         // Guard against concurrent requests creating duplicate Stripe customers.
-        // Create the customer first, then attempt to claim the slot with a conditional UPDATE.
-        // If another request raced and won, read their customer ID and discard ours.
         const customer = await stripe.customers.create({ email: rows[0].email, name: rows[0].full_name });
         const claimResult = await pool.query(
           'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
           [customer.id, req.user.sub]
         );
         if (claimResult.rowCount === 0) {
-          // Another request already wrote a customer ID — use theirs and discard the one we just created.
-          // (The orphaned Stripe customer can be cleaned up via Stripe dashboard or a periodic job.)
           const { rows: refetch } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
           stripe_customer_id = refetch[0]?.stripe_customer_id ?? customer.id;
         } else {
@@ -138,14 +171,11 @@ module.exports = function createBillingRouter({
       }
 
       const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
-      // Idempotency key scoped to a 30-minute window so repeated clicks return the same
-      // live session URL rather than a new one, but a genuinely new attempt after the
-      // session expires gets a fresh session.
       const windowSlot = Math.floor(Date.now() / (30 * 60 * 1000));
       const session = await stripe.checkout.sessions.create({
         customer: stripe_customer_id,
         mode: 'subscription',
-        line_items: [{ price: priceId, quantity: 1 }],
+        line_items: [lineItem],
         success_url: `${FRONTEND_URL}/settings?tab=billing&stripe=success`,
         cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
         metadata:    { userId: req.user.sub, plan, billingCycle },

@@ -192,9 +192,13 @@ export function BillingTab() {
   const [isChangePlanOpen, setIsChangePlanOpen] = useState(false);
   const [pendingPlan, setPendingPlan] = useState<{ plan: PlanId; billingCycle: BillingCycle } | null>(null);
   const [dbPlans, setDbPlans] = useState<DbPlan[] | null>(null);
+  const [customPriceCents, setCustomPriceCents] = useState<number | null>(null);
 
   useEffect(() => {
     api.get<DbPlan[]>('/billing/plans').then(setDbPlans).catch(() => {});
+    api.get<{ customPriceCents: number | null }>('/billing/custom-price')
+      .then(d => setCustomPriceCents(d.customPriceCents))
+      .catch(() => {});
   }, []);
 
   const refresh = useCallback(() => {
@@ -221,9 +225,15 @@ export function BillingTab() {
   }, [refresh]);
 
   const plan = billingData ? PLANS[billingData.plan] : null;
-  const price = billingData?.billingCycle === 'yearly' ? plan?.yearlyPrice : plan?.monthlyPrice;
+  const isEnterprise = billingData?.plan === 'impact';
+  const enterprisePriceDollars = customPriceCents != null
+    ? (billingData?.billingCycle === 'yearly' ? (customPriceCents * 12) / 100 : customPriceCents / 100)
+    : null;
+  const price = isEnterprise
+    ? enterprisePriceDollars
+    : (billingData?.billingCycle === 'yearly' ? plan?.yearlyPrice : plan?.monthlyPrice);
   const isSubscribed = billingData?.subscriptionStatus === 'active';
-  const hasPaidPlan = plan?.monthlyPrice != null;
+  const hasPaidPlan = isEnterprise ? customPriceCents != null : plan?.monthlyPrice != null;
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
@@ -384,8 +394,8 @@ export function BillingTab() {
         )}
       </Card>
 
-      {/* Billing Cycle (only for paid plans) */}
-      {hasPaidPlan && (
+      {/* Billing Cycle (only for non-enterprise paid plans) */}
+      {hasPaidPlan && !isEnterprise && (
         <Card className="p-6">
           <SectionTitle title="Billing Cycle" subtitle="Switch between monthly and yearly — yearly saves you money" />
           <div className="flex gap-3 mt-1">
@@ -410,6 +420,38 @@ export function BillingTab() {
                     {cycle === 'yearly' && savings > 0
                       ? <span className="text-success-600 dark:text-success-400 font-medium">Save {savings}% vs monthly</span>
                       : 'Pay month-to-month'}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
+      {/* Enterprise billing cycle selector */}
+      {isEnterprise && customPriceCents != null && !isSubscribed && (
+        <Card className="p-6">
+          <SectionTitle title="Billing Cycle" subtitle="Choose how often you'd like to be billed" />
+          <div className="flex gap-3 mt-1">
+            {(['monthly', 'yearly'] as BillingCycle[]).map((cycle) => {
+              const active = billingData?.billingCycle === cycle;
+              const dollars = cycle === 'yearly' ? (customPriceCents * 12) / 100 : customPriceCents / 100;
+              return (
+                <button
+                  key={cycle}
+                  disabled={cycleUpdating}
+                  onClick={() => switchCycle(cycle)}
+                  className={`flex-1 max-w-[14rem] p-4 rounded-xl border-2 text-left transition-all ${
+                    active
+                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                      : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 cursor-pointer'
+                  }`}
+                >
+                  <p className={`text-sm font-semibold ${active ? 'text-primary-700 dark:text-primary-300' : 'text-neutral-700 dark:text-neutral-300'}`}>
+                    {cycle === 'monthly' ? 'Monthly' : 'Yearly'}
+                  </p>
+                  <p className="text-xs mt-0.5 text-neutral-500 dark:text-neutral-400">
+                    ${dollars.toLocaleString('en-US', { minimumFractionDigits: 0 })}/{cycle === 'yearly' ? 'year' : 'month'}
                   </p>
                 </button>
               );
@@ -459,6 +501,19 @@ export function BillingTab() {
                   {portalLoading ? 'Opening…' : 'Manage billing & payment method'}
                 </Button>
               )}
+            </div>
+          ) : isEnterprise && customPriceCents == null ? (
+            /* ── Enterprise: price not configured yet ── */
+            <div className="p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-neutral-200 dark:border-neutral-700">
+              <p className="text-sm text-neutral-600 dark:text-neutral-400">
+                Your Enterprise pricing is being finalized. Once configured, you'll be able to pay directly from this page.
+              </p>
+              <p className="text-sm text-neutral-500 dark:text-neutral-500 mt-2">
+                Questions?{' '}
+                <a href="mailto:hello@volunteerflow.us" className="text-primary-600 dark:text-primary-400 hover:underline">
+                  hello@volunteerflow.us
+                </a>
+              </p>
             </div>
           ) : (
             /* ── Subscribe UI ── */
