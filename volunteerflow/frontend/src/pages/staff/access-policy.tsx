@@ -1,6 +1,6 @@
 import Head from 'next/head';
 import { StaffLayout } from '@/components/staff/StaffLayout';
-import { PermissionGate } from '@/components/staff/PermissionGate';
+
 
 const pageStyles = `
   .ap-page { max-width: 820px; margin: 0 auto; padding: 40px 24px 80px; }
@@ -38,7 +38,6 @@ export default function StaffAccessPolicyPage() {
       </Head>
       <style dangerouslySetInnerHTML={{ __html: pageStyles }} />
 
-      <PermissionGate roles={['owner', 'super_admin', 'admin', 'manager', 'senior_support', 'support_agent', 'onboarding', 'billing', 'read_only']}>
         <div className="ap-page">
           <div className="ap-header">
             <div className="ap-title">Employee Access &amp; Audit Policy</div>
@@ -268,7 +267,6 @@ export default function StaffAccessPolicyPage() {
             Employee Access &amp; Audit Policy · Effective April 9, 2026 · VolunteerFlow Internal Use Only
           </p>
         </div>
-      </PermissionGate>
     </StaffLayout>
   );
 }
