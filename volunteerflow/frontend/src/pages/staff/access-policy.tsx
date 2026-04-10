@@ -32,7 +32,7 @@ const pageStyles = `
 
 export default function StaffAccessPolicyPage() {
   return (
-    <StaffLayout title="Employee Access & Audit Policy">
+    <StaffLayout>
       <Head>
         <title>Employee Access &amp; Audit Policy — VolunteerFlow Staff</title>
       </Head>

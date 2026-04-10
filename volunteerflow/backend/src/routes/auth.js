@@ -66,8 +66,8 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const verifyTokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
       const verifyExpires   = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
       const { rows } = await pool.query(
-        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires)
-         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7)
+        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires, contact_name, contact_email)
+         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2)
          RETURNING id, email, full_name, org_name, plan, role, org_id`,
         [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires]
       );
