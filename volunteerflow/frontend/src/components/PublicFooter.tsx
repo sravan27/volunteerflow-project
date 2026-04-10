@@ -15,7 +15,7 @@ export default function PublicFooter() {
     <footer className="pub-footer" style={{ padding: '56px 0 32px' }}>
       <style dangerouslySetInnerHTML={{ __html: footerStyles }} />
       <div className="pub-container">
-        <div className="pub-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 48, marginBottom: 40 }}>
+        <div className="pub-footer-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 40, marginBottom: 40 }}>
           <div>
             <a href="/" className="pub-nav-logo" style={{ display: 'inline-flex', marginBottom: 16 }}>
               <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
@@ -35,16 +35,21 @@ export default function PublicFooter() {
             <a href="/careers" className="pub-footer-link">Careers</a>
             <a href="/contact" className="pub-footer-link">Contact</a>
           </div>
+          <div>
+            <div className="pub-footer-col-title">Legal</div>
+            <a href="/privacy" className="pub-footer-link">Privacy Policy</a>
+            <a href="/terms" className="pub-footer-link">Terms of Service</a>
+            <a href="/acceptable-use" className="pub-footer-link">Acceptable Use</a>
+            <a href="/cookies" className="pub-footer-link">Cookie Policy</a>
+            <a href="/billing-policy" className="pub-footer-link">Billing &amp; Refunds</a>
+            <a href="/dpa" className="pub-footer-link">Data Processing</a>
+          </div>
         </div>
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 28, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>
             © {new Date().getFullYear()} VolunteerFlow. All rights reserved.
           </p>
-          <div style={{ display: 'flex', gap: 20 }}>
-            <a href="/privacy" style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)', textDecoration: 'none' }}>Privacy</a>
-            <a href="/terms" style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)', textDecoration: 'none' }}>Terms</a>
-            <a href="/status" style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)', textDecoration: 'none' }}>Status</a>
-          </div>
+          <a href="/status" style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)', textDecoration: 'none' }}>Status</a>
         </div>
       </div>
     </footer>

@@ -345,7 +345,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
 export const PLANS: Record<PlanId, Plan> = {
   launch: {
     id: 'launch',
-    name: 'Launch',
+    name: 'Discover',
     tagline: '$600 / year',
     description: 'Everything you need to launch your volunteer program and start making an impact.',
     monthlyPrice: 59,
@@ -428,7 +428,7 @@ export const PLANS: Record<PlanId, Plan> = {
 
   flow: {
     id: 'flow',
-    name: 'Flow',
+    name: 'Grow',
     tagline: '$2,500 / year',
     description: 'Advanced tools for growing nonprofits ready to professionalize their volunteer operations.',
     monthlyPrice: 249,
@@ -512,7 +512,7 @@ export const PLANS: Record<PlanId, Plan> = {
 
   impact: {
     id: 'impact',
-    name: 'Impact',
+    name: 'Enterprise',
     tagline: 'For large organizations',
     description: 'Maximum power, security, and customization for large-scale volunteer programs.',
     monthlyPrice: null,

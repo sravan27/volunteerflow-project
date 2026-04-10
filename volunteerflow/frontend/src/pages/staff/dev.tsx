@@ -86,7 +86,7 @@ const PLAN_BADGE: Record<string, string> = {
 const PLAN_LABEL: Record<string, string> = {
   all:        'All Plans',
   flow:       'Grow+',
-  impact: 'Impact',
+  impact: 'Enterprise',
 };
 
 // ─── Page ─────────────────────────────────────────────────────────────────────

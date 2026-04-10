@@ -881,12 +881,12 @@ function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSign
 
 const PLANS = {
   launch: {
-    name: "Launch", monthly: 49, yearly: 41,
+    name: "Discover", monthly: 49, yearly: 41,
     desc: "Everything you need to launch your volunteer program and start making an impact.",
     features: ["2 admin seats", "Unlimited volunteers & events", "Email & SMS messaging", "10,000 SMS / year", "Automated reminders & templates", "CSV export & mobile-friendly"],
   },
   flow: {
-    name: "Flow", monthly: 149, yearly: 124,
+    name: "Grow", monthly: 149, yearly: 124,
     desc: "Advanced tools for growing nonprofits ready to professionalize their volunteer operations.",
     features: ["10 admin seats", "50,000 SMS / year", "Custom design & branding", "Group registration", "Applicant vetting workflows", "Hours & attendance tracking", "File library & data import", "Job permissions"],
   },
@@ -1027,7 +1027,7 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
 // ─── DASHBOARD WELCOME ────────────────────────────────────────────────────────
 
 function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: boolean; onEnter: () => void }) {
-  const planName = plan === "flow" ? "Flow" : "Launch";
+  const planName = plan === "flow" ? "Grow" : "Discover";
   const billing = yearly ? "yearly" : "monthly";
   return (
     <div className="welcome-shell">

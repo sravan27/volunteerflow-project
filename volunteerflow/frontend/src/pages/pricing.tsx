@@ -805,7 +805,7 @@ export default function PricingPage() {
               Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
             </h2>
             <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
-              Add only what you need. Available on Launch and Flow — mix and match as your program grows.
+              Add only what you need. Available on Discover and Grow — mix and match as your program grows.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">

@@ -237,9 +237,9 @@ interface FormErrors {
 }
 
 const SIGNUP_PLANS = [
-  { id: 'launch', name: 'Launch', desc: 'Perfect for small teams getting started', badge: null },
-  { id: 'flow',     name: 'Flow',     desc: 'Most popular for growing organizations', badge: 'Most Popular' },
-  { id: 'impact', name: 'Impact', desc: 'For large organizations',            badge: null },
+  { id: 'launch', name: 'Discover', desc: 'Perfect for small teams getting started', badge: null },
+  { id: 'flow',     name: 'Grow',     desc: 'Most popular for growing organizations', badge: 'Most Popular' },
+  { id: 'impact', name: 'Enterprise', desc: 'For large organizations',            badge: null },
 ];
 
 export default function SignupPage() {
