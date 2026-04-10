@@ -413,9 +413,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-full max-w-[420px]">
             <div className="mb-10">
-              <div style={{ display: 'inline-block', background: '#0f172a', borderRadius: 12, padding: '8px 16px' }}>
-                <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-14 w-auto block" />
-              </div>
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 56, width: 250, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
             </div>
             <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Create your password</h2>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">Set a password for <strong>{email}</strong> to access the portal.</p>
@@ -462,9 +460,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-full max-w-[420px]">
             <div className="mb-10">
-              <div style={{ display: 'inline-block', background: '#0f172a', borderRadius: 12, padding: '8px 16px' }}>
-                <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-14 w-auto block" />
-              </div>
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 56, width: 250, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
             </div>
             {forgotSent ? (
               <>
@@ -514,9 +510,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-[420px]">
           <div className="mb-10">
-              <div style={{ display: 'inline-block', background: '#0f172a', borderRadius: 12, padding: '8px 16px' }}>
-                <img src="/vf-logo-full.png" alt="VolunteerFlow" className="h-14 w-auto block" />
-              </div>
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 56, width: 250, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
           </div>
 
           <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Welcome back</h2>
