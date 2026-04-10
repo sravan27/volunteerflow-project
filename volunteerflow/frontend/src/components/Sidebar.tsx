@@ -154,12 +154,12 @@ export default function Sidebar() {
       style={{ boxShadow: '2px 0 12px rgba(0,0,0,0.06)' }}
     >
       {/* Logo */}
-      <div className="px-5 pt-5 pb-3">
+      <div className="px-3 pt-5 pb-3">
         <Image
           src="/vf-logo-full.png"
           alt="VolunteerFlow"
-          width={180}
-          height={40}
+          width={220}
+          height={50}
           className="w-full h-auto"
           priority
         />
