@@ -623,7 +623,7 @@ export const ADD_ONS: Record<AddOnId, AddOn> = {
 // ─── Feature Gate Logic ────────────────────────────────────────────────────────
 
 export function getPlanFeatures(planId: PlanId): PlanFeatures {
-  return PLANS[planId].features;
+  return (PLANS[planId] ?? PLANS.launch).features;
 }
 
 export function hasFeature(planId: PlanId, feature: FeatureKey): boolean {

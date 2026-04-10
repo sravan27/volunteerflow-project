@@ -51,7 +51,7 @@ module.exports = function createBillingRouter({
         plan, billingCycle: billing_cycle, renewsAt: renewsAt.toISOString(),
         subscriptionStatus: subscription_status || null,
         billingProvider: billing_provider || null,
-        features: PLAN_FEATURES[plan] ?? PLAN_FEATURES.discover,
+        features: PLAN_FEATURES[plan] ?? PLAN_FEATURES.launch,
       }});
     } catch (err) {
       console.error('GET /api/billing/plan error:', err.message);

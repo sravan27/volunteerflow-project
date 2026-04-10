@@ -76,7 +76,8 @@ export function PlanProvider({ children, initialPlan = 'launch' }: { children: R
   const canBuyAddOn = (id: AddOnId) => canPurchaseAddOn(currentPlan, id);
 
   const _loadFromServer = useCallback((plan: PlanId, features: Partial<PlanFeatures>) => {
-    setCurrentPlan(plan);
+    const VALID: PlanId[] = ['launch', 'flow', 'impact'];
+    setCurrentPlan(VALID.includes(plan) ? plan : 'launch');
     setServerFeatures(features);
     setPlanReady(true);
   }, []);
