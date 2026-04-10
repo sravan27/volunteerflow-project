@@ -737,7 +737,7 @@ export default function KioskPage() {
 
         {/* Top bar */}
         <div style={{ height: 56, background: 'white', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', flexShrink: 0, boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-          <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 24, width: 'auto', opacity: 0.8 }} />
+          <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 36, width: 'auto', opacity: 0.9 }} />
           {eventInfo && (
             <div style={{ textAlign: 'center', flex: 1, padding: '0 16px' }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

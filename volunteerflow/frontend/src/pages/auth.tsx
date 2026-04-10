@@ -108,7 +108,7 @@ const styles = `
     display: flex; align-items: center; gap: 10px;
     text-decoration: none; margin-bottom: 56px; position: relative; z-index: 1;
   }
-  .panel-logo-img { height: 96px; width: 430px; flex-shrink: 0; object-fit: contain; object-position: left; }
+  .panel-logo-img { height: 140px; width: 500px; flex-shrink: 0; object-fit: contain; object-position: left; }
   .panel-headline {
     font-family: var(--font-playfair), serif; color: var(--warm-white);
     font-size: 36px; font-weight: 600; line-height: 1.2; letter-spacing: -0.5px;
