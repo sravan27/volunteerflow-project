@@ -275,9 +275,9 @@ interface FormErrors {
 }
 
 const SIGNUP_PLANS = [
-  { id: 'launch', name: 'Discover', desc: 'Perfect for small teams getting started', badge: null },
-  { id: 'flow',     name: 'Grow',     desc: 'Most popular for growing organizations', badge: 'Most Popular' },
-  { id: 'impact', name: 'Enterprise', desc: 'For large organizations',            badge: null },
+  { id: 'launch', name: 'Launch', desc: 'Perfect for small teams getting started', badge: null },
+  { id: 'flow',   name: 'Flow',   desc: 'Most popular for growing organizations', badge: 'Most Popular' },
+  { id: 'impact', name: 'Impact', desc: 'For large organizations',                badge: null },
 ];
 
 export default function SignupPage() {
@@ -434,7 +434,7 @@ export default function SignupPage() {
           <div className="signup-left-mesh" />
           <div className="signup-left-grid" />
           <a href="/" className="sp-logo">
-            <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 44, width: 'auto' }} />
+            <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 80, width: 'auto' }} />
           </a>
 
           <h1 className="sp-left-headline">
