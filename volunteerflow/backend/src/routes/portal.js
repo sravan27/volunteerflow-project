@@ -1216,6 +1216,7 @@ function mapProduct(row) {
     enabled: row.enabled,
     sortOrder: row.sort_order,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -1241,7 +1242,10 @@ router.post('/products', requireAuth, writeLimiter, async (req, res) => {
     if (typeof priceCents !== 'number' || !Number.isInteger(priceCents) || priceCents < 0) {
       return res.status(400).json({ success: false, error: 'priceCents must be a non-negative integer' });
     }
-    const id = crypto.randomUUID();
+    if (priceCents > 9_999_999) {
+      return res.status(400).json({ success: false, error: 'priceCents exceeds maximum allowed value' });
+    }
+    const id = generateId();
     const { rows } = await pool.query(
       `INSERT INTO kiosk_products (id, org_id, name, description, price_cents, sort_order)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
@@ -1269,6 +1273,9 @@ router.put('/products/:id', requireAuth, writeLimiter, async (req, res) => {
     }
     if (typeof priceCents !== 'number' || !Number.isInteger(priceCents) || priceCents < 0) {
       return res.status(400).json({ success: false, error: 'priceCents must be a non-negative integer' });
+    }
+    if (priceCents > 9_999_999) {
+      return res.status(400).json({ success: false, error: 'priceCents exceeds maximum allowed value' });
     }
     const { rows } = await pool.query(
       `UPDATE kiosk_products SET name=$1, description=$2, price_cents=$3, enabled=$4, sort_order=$5, updated_at=NOW()

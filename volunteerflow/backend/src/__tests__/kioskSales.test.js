@@ -71,6 +71,15 @@ describe('GET /api/portal/products', () => {
     expect(res.body.data[0].name).toBe('T-Shirt');
     expect(res.body.data[0].priceCents).toBe(1500);
   });
+
+  test('returns empty array when no products', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    const res = await request(buildPortalApp(pool))
+      .get('/api/portal/products')
+      .set('Authorization', `Bearer ${makeToken()}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+  });
 });
 
 describe('POST /api/portal/products', () => {
@@ -103,13 +112,40 @@ describe('POST /api/portal/products', () => {
       .send({ name: 'Thing', priceCents: -5 });
     expect(res.status).toBe(400);
   });
+
+  test('rejects float price', async () => {
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .post('/api/portal/products')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ name: 'Thing', priceCents: 19.99 });
+    expect(res.status).toBe(400);
+  });
+
+  test('rejects whitespace-only name', async () => {
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .post('/api/portal/products')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ name: '   ', priceCents: 500 });
+    expect(res.status).toBe(400);
+  });
+
+  test('rejects price over maximum', async () => {
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .post('/api/portal/products')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ name: 'Thing', priceCents: 10_000_000 });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('PUT /api/portal/products/:id', () => {
   test('updates product', async () => {
     const pool = { query: jest.fn()
       .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1' }] }) // ownership check
-      .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1', name: 'Hat', description: '', price_cents: 2500, enabled: true, sort_order: 0, created_at: new Date() }] }) // update
+      .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1', name: 'Hat', description: '', price_cents: 2500, enabled: true, sort_order: 0, created_at: new Date(), updated_at: new Date() }] }) // update
     };
     const res = await request(buildPortalApp(pool))
       .put('/api/portal/products/p1')
