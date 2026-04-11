@@ -82,12 +82,12 @@ const NAV_SECTIONS: NavSection[] = [
       { name: 'Messages', href: '/messages', icon: MessageSquare },
       { name: 'Chat', href: '/chat', icon: MessageCircle },
       { name: 'Sales', href: '/analytics/sales', icon: ShoppingCart },
-      { name: 'Reports', href: '/grant-report', icon: BarChart2 },
     ],
   },
   {
     label: 'Flow',
     items: [
+      { name: 'Reports', href: '/grant-report', icon: BarChart2, featureKey: 'hours_tracking' as FeatureKey },
       { name: 'Vetting', href: '/vetting', icon: ShieldCheck, featureKey: 'applicant_vetting' as FeatureKey },
       { name: 'Files', href: '/files', icon: Folder, featureKey: 'file_library' as FeatureKey },
       { name: 'Hours', href: '/hours', icon: Clock, featureKey: 'hours_tracking' as FeatureKey },
