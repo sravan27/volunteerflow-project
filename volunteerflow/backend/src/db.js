@@ -2905,6 +2905,8 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       ALTER TABLE users
         ADD COLUMN IF NOT EXISTS onboarding_dismissed BOOLEAN NOT NULL DEFAULT FALSE
     `);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ein_number    TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tax_form_path TEXT`);
 
     await runMigrations(client);
     console.log('[DB] Schema ready.');
