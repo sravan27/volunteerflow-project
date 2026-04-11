@@ -216,6 +216,7 @@ module.exports = function createSettingsRouter({ pool, requireAuth, writeLimiter
   router.post(
     '/settings/nonprofit-docs',
     requireAuth,
+    writeLimiter,
     (req, res, next) => {
       _taxUpload.single('taxForm')(req, res, (err) => {
         if (err?.code === 'LIMIT_FILE_SIZE') {
