@@ -924,7 +924,7 @@ app.use('/api/volunteers',       createVolunteersRouter({ pool, requireAuth, req
 app.use('/api/hours',            createHoursRouter({ pool, requireAuth, requirePlan, checkAndAwardMilestones, fireWebhooks, fireChatNotifications, fireQboBillSync }));
 app.use('/api/programs',         createProgramsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 app.use('/api',                  createBackgroundChecksRouter({ pool, requireAuth, requirePlan, writeLimiter, logAudit, getOrgSettings, buildFrom, sendEmail, escHtml }));
-app.use('/api/events',           createEventsRouter({ pool, requireAuth, parseIntParam, generateId, mapEvent, logAudit, fireWebhooks, fireChatNotifications, getOrgSettings, buildFrom, dispatchBulk, jsn, pick, buildSet }));
+app.use('/api/events',           createEventsRouter({ pool, requireAuth, parseIntParam, generateId, mapEvent, mapApplication, logAudit, fireWebhooks, fireChatNotifications, fireAutomation, getOrgSettings, buildFrom, dispatchBulk, jsn, pick, buildSet, writeLimiter, EVENT_STATUSES, EVENT_UPDATABLE, EVENT_COL_MAP, EVENT_JSONB, withShiftCounts, generateRecurringDates }));
 app.use('/api',                  createSettingsRouter({ pool, requireAuth, writeLimiter }));
 app.use('/api/qr',               createQrRouter({ pool, requireAuth, writeLimiter, requirePlan, logAudit, BACKEND_PUBLIC_URL }));
 app.use('/api',                  createOrgSettingsRouter({ pool, requireAuth, writeLimiter, logAudit, getOrgSettings, buildFrom, NODE_ENV: process.env.NODE_ENV }));
