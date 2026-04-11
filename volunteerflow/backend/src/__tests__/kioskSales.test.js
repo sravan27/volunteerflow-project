@@ -263,3 +263,22 @@ describe('PUT /api/portal/square/signup-mode', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('GET /api/portal/square/callback', () => {
+  test('redirects to error page when code is missing', async () => {
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .get('/api/portal/square/callback?state=org1');
+    // Express redirects return 302
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toContain('error=square_oauth_failed');
+  });
+
+  test('redirects to error page when state is missing', async () => {
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .get('/api/portal/square/callback?code=abc123');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toContain('error=square_oauth_failed');
+  });
+});

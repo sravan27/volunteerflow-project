@@ -9,6 +9,7 @@ module.exports = function createPortalRouter({
   const bcrypt = require('bcryptjs');
   const jwt = require('jsonwebtoken');
   const crypto = require('crypto');
+  const { encryptField } = require('../services/encryption');
 
   const JWT_SECRET = process.env.JWT_SECRET;
   const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
@@ -1221,7 +1222,13 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
   router.get('/square/callback', async (req, res) => {
     try {
       const { code, state: orgId } = req.query;
-      if (!code || !orgId) return res.status(400).json({ success: false, error: 'Missing code or state' });
+      if (!code || !orgId) return res.redirect('/portal?tab=sales&error=square_oauth_failed');
+
+      // Verify orgId is a real org
+      const orgCheck = await pool.query('SELECT id FROM org_settings WHERE id = $1', [orgId]);
+      if (!orgCheck.rows[0]) {
+        return res.redirect('/portal?tab=sales&error=square_oauth_failed');
+      }
 
       const tokenRes = await fetch(`${SQUARE_BASE}/oauth2/token`, {
         method: 'POST',
@@ -1258,7 +1265,6 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
         }
       } catch (_) { /* non-fatal */ }
 
-      const { encryptField } = require('../services/encryption');
       const encryptedToken = encryptField(orgId, accessToken);
 
       await pool.query(
