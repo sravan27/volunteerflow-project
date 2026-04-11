@@ -2237,6 +2237,18 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
         END IF;
       END $$
     `);
+    // ── Billing columns (added to schema; back-fill for databases created before these columns existed) ─
+    await client.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS billing_cycle          TEXT        NOT NULL DEFAULT 'monthly',
+        ADD COLUMN IF NOT EXISTS plan_updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ADD COLUMN IF NOT EXISTS stripe_customer_id     TEXT,
+        ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT,
+        ADD COLUMN IF NOT EXISTS billing_provider       TEXT,
+        ADD COLUMN IF NOT EXISTS subscription_status    TEXT,
+        ADD COLUMN IF NOT EXISTS paypal_subscription_id TEXT
+    `);
+
     await client.query(`
       DO $$ BEGIN
         IF NOT EXISTS (

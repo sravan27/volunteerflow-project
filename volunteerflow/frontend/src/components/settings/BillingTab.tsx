@@ -257,6 +257,9 @@ export function BillingTab() {
     if (!billingData || billingData.billingCycle === cycle || cycleUpdating) return;
     const prev = billingData;
     setBillingData({ ...billingData, billingCycle: cycle });
+    // The backend only permits updating billing cycle for the launch (free) plan.
+    // Paid plans (flow/impact) are managed via Stripe — skip the API call for those.
+    if (resolvedPlanId !== 'launch') return;
     setCycleUpdating(true);
     try {
       await api.put('/billing/plan', { plan: resolvedPlanId, billingCycle: cycle });
@@ -398,8 +401,8 @@ export function BillingTab() {
         )}
       </Card>
 
-      {/* Billing Cycle (only for non-enterprise paid plans) */}
-      {hasPaidPlan && !isEnterprise && (
+      {/* Billing Cycle (unsubscribed paid plans only — subscribed users change cycle via Stripe portal) */}
+      {hasPaidPlan && !isEnterprise && !isSubscribed && (
         <Card className="p-6">
           <SectionTitle title="Billing Cycle" subtitle="Switch between monthly and yearly — yearly saves you money" />
           <div className="flex gap-3 mt-1">
