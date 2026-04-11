@@ -43,7 +43,7 @@ if (orgType === 'nonprofit' && (einNumber.trim() || taxFile)) {
   const fd = new FormData();
   if (einNumber.trim()) fd.append('einNumber', einNumber.trim());
   if (taxFile)          fd.append('taxForm', taxFile);
-  await api.postForm('/settings/nonprofit-docs', fd);
+  await api.upload('/settings/nonprofit-docs', fd);
 }
 ```
 
