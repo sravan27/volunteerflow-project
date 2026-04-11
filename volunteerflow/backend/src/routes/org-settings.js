@@ -1,5 +1,6 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const crypto = require('crypto');
 
 module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimiter, logAudit, getOrgSettings, buildFrom, NODE_ENV }) {
   const router = express.Router();
@@ -206,6 +207,126 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
       res.json({ success: true, data: { skillsMatchingEnabled: nextSkills, onboardingWorkflowEnabled: nextOnboarding, referenceChecksEnabled: nextRefChecks, orientationTrackingEnabled: nextOrientation,
         publicBoardEnabled: nextPublicBoard, mapViewEnabled: nextMapView, embeddableWidgetEnabled: nextWidget,
         incidentReportingEnabled: nextIncidents, healthCertsEnabled: nextHealthCerts, insuranceCertsEnabled: nextInsurance, hipaaModeEnabled: nextHipaa, chatEnabled: nextChat } });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  // ── Branding settings ─────────────────────────────────────────────────────────
+
+  router.get('/branding', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        `SELECT portal_name, portal_subdomain, brand_primary, brand_accent,
+                welcome_heading, welcome_subtext, footer_text, show_powered_by,
+                public_profiles_enabled, referral_tracking_enabled
+         FROM org_settings WHERE id = $1 LIMIT 1`,
+        [req.orgId]
+      );
+      const r = rows[0] ?? {};
+      res.json({ success: true, data: {
+        portalName:              r.portal_name              ?? '',
+        subdomain:               r.portal_subdomain          ?? '',
+        primaryColor:            r.brand_primary             ?? '#10b981',
+        accentColor:             r.brand_accent              ?? '#0d9488',
+        welcomeHeading:          r.welcome_heading           ?? '',
+        welcomeSubtext:          r.welcome_subtext           ?? '',
+        footerText:              r.footer_text               ?? '',
+        showPoweredBy:           r.show_powered_by           ?? true,
+        publicProfilesEnabled:   r.public_profiles_enabled   ?? false,
+        referralTrackingEnabled: r.referral_tracking_enabled ?? false,
+      }});
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  router.put('/branding', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const {
+        portalName, subdomain, primaryColor, accentColor,
+        welcomeHeading, welcomeSubtext, footerText, showPoweredBy,
+        publicProfilesEnabled, referralTrackingEnabled,
+      } = req.body;
+      await pool.query(
+        `INSERT INTO org_settings (id, portal_name, portal_subdomain, brand_primary, brand_accent,
+           welcome_heading, welcome_subtext, footer_text, show_powered_by,
+           public_profiles_enabled, referral_tracking_enabled, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
+         ON CONFLICT (id) DO UPDATE SET
+           portal_name               = EXCLUDED.portal_name,
+           portal_subdomain          = EXCLUDED.portal_subdomain,
+           brand_primary             = EXCLUDED.brand_primary,
+           brand_accent              = EXCLUDED.brand_accent,
+           welcome_heading           = EXCLUDED.welcome_heading,
+           welcome_subtext           = EXCLUDED.welcome_subtext,
+           footer_text               = EXCLUDED.footer_text,
+           show_powered_by           = EXCLUDED.show_powered_by,
+           public_profiles_enabled   = EXCLUDED.public_profiles_enabled,
+           referral_tracking_enabled = EXCLUDED.referral_tracking_enabled,
+           updated_at                = NOW()`,
+        [
+          req.orgId,
+          (portalName    || '').trim().slice(0, 200),
+          (subdomain     || '').trim().slice(0, 100),
+          (primaryColor  || '#10b981').trim().slice(0, 20),
+          (accentColor   || '#0d9488').trim().slice(0, 20),
+          (welcomeHeading || '').trim().slice(0, 500),
+          (welcomeSubtext || '').trim().slice(0, 2000),
+          (footerText    || '').trim().slice(0, 500),
+          showPoweredBy !== false,
+          publicProfilesEnabled === true,
+          referralTrackingEnabled === true,
+        ]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  // ── Org goals ─────────────────────────────────────────────────────────────────
+
+  function mapGoal(r) {
+    return { id: r.id, title: r.title, targetHours: r.target_hours, period: r.period, isActive: r.is_active };
+  }
+
+  router.get('/settings/goals', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT * FROM org_goals WHERE org_id = $1 ORDER BY sort_order, created_at',
+        [req.orgId]
+      );
+      res.json({ success: true, data: rows.map(mapGoal) });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  router.post('/settings/goals', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { title, targetHours, period } = req.body;
+      if (!title?.trim()) return res.status(400).json({ success: false, error: 'Title required' });
+      const hours = parseInt(targetHours, 10);
+      if (!hours || hours <= 0) return res.status(400).json({ success: false, error: 'Target hours must be positive' });
+      const { rows: cnt } = await pool.query('SELECT COUNT(*) FROM org_goals WHERE org_id = $1', [req.orgId]);
+      const sortOrder = parseInt(cnt[0].count, 10);
+      const id = crypto.randomUUID();
+      const { rows } = await pool.query(
+        `INSERT INTO org_goals (id, org_id, title, target_hours, period, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [id, req.orgId, title.trim().slice(0, 200), hours, (period || 'all_time').trim(), sortOrder]
+      );
+      res.status(201).json({ success: true, data: mapGoal(rows[0]) });
+    } catch (err) {
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
+  router.delete('/settings/goals/:id', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      await pool.query('DELETE FROM org_goals WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+      res.json({ success: true });
     } catch (err) {
       res.status(500).json({ success: false, error: 'Internal server error' });
     }

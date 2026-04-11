@@ -37,7 +37,7 @@ const cspDirectives = [
   // Styles: self + inline (Tailwind / emotion)
   "style-src 'self' 'unsafe-inline'",
   // Images: self + data URIs (inline images, QR codes) + Supabase Storage
-  "img-src 'self' data: blob: https://*.supabase.co",
+  "img-src 'self' data: blob: https://*.supabase.co https://www.paypalobjects.com",
   // Fonts: self only (next/font self-hosts all fonts)
   "font-src 'self'",
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry

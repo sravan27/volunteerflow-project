@@ -259,7 +259,7 @@ export function BillingTab() {
     setBillingData({ ...billingData, billingCycle: cycle });
     setCycleUpdating(true);
     try {
-      await api.put('/billing/plan', { plan: billingData.plan, billingCycle: cycle });
+      await api.put('/billing/plan', { plan: resolvedPlanId, billingCycle: cycle });
     } catch {
       setBillingData(prev);
     } finally {
