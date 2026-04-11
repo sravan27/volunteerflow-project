@@ -1204,6 +1204,132 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
 });
 
 
+// ── Square OAuth ─────────────────────────────────────────────────────────────
+
+  const SQUARE_BASE = process.env.SQUARE_ENVIRONMENT === 'production'
+    ? 'https://connect.squareup.com'
+    : 'https://connect.squareupsandbox.com';
+
+  router.get('/square/oauth-url', requireAuth, async (req, res) => {
+    const appId = process.env.SQUARE_APP_ID;
+    if (!appId) return res.status(500).json({ success: false, error: 'Square not configured' });
+    const scopes = ['PAYMENTS_WRITE', 'ORDERS_READ', 'MERCHANT_PROFILE_READ'].join('+');
+    const url = `${SQUARE_BASE}/oauth2/authorize?client_id=${encodeURIComponent(appId)}&scope=${scopes}&session=false&state=${encodeURIComponent(req.orgId)}`;
+    res.json({ success: true, data: { url } });
+  });
+
+  router.get('/square/callback', async (req, res) => {
+    try {
+      const { code, state: orgId } = req.query;
+      if (!code || !orgId) return res.status(400).json({ success: false, error: 'Missing code or state' });
+
+      const tokenRes = await fetch(`${SQUARE_BASE}/oauth2/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Square-Version': '2024-01-18' },
+        body: JSON.stringify({
+          client_id: process.env.SQUARE_APP_ID,
+          client_secret: process.env.SQUARE_APP_SECRET,
+          code,
+          grant_type: 'authorization_code',
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!tokenRes.ok) {
+        const err = await tokenRes.json().catch(() => ({}));
+        console.error('Square OAuth token error:', err);
+        return res.redirect(`/portal?tab=sales&error=square_oauth_failed`);
+      }
+
+      const tokenData = await tokenRes.json();
+      const accessToken = tokenData.access_token;
+      const merchantId = tokenData.merchant_id;
+
+      // Fetch the location ID
+      let locationId = null;
+      try {
+        const locRes = await fetch(`${SQUARE_BASE}/v2/locations`, {
+          headers: { Authorization: `Bearer ${accessToken}`, 'Square-Version': '2024-01-18' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (locRes.ok) {
+          const locData = await locRes.json();
+          locationId = locData?.locations?.[0]?.id ?? null;
+        }
+      } catch (_) { /* non-fatal */ }
+
+      const { encryptField } = require('../services/encryption');
+      const encryptedToken = encryptField(orgId, accessToken);
+
+      await pool.query(
+        `INSERT INTO org_settings (id, square_access_token, square_location_id, square_merchant_id)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET
+           square_access_token = EXCLUDED.square_access_token,
+           square_location_id  = EXCLUDED.square_location_id,
+           square_merchant_id  = EXCLUDED.square_merchant_id`,
+        [orgId, encryptedToken, locationId, merchantId]
+      );
+
+      res.redirect(`/portal?tab=sales&connected=1`);
+    } catch (err) {
+      console.error('Square callback error:', err.message);
+      res.redirect(`/portal?tab=sales&error=square_oauth_failed`);
+    }
+  });
+
+  router.delete('/square/disconnect', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      await pool.query(
+        `UPDATE org_settings SET square_access_token = NULL, square_location_id = NULL, square_merchant_id = NULL WHERE id = $1`,
+        [req.orgId]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      console.error('DELETE /portal/square/disconnect error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to disconnect Square' });
+    }
+  });
+
+  router.get('/square/status', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT square_access_token, square_merchant_id, kiosk_signup_mode FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const row = rows[0] || {};
+      res.json({
+        success: true,
+        data: {
+          connected: !!row.square_access_token,
+          merchantId: row.square_merchant_id || null,
+          signupMode: row.kiosk_signup_mode || 'apply',
+        },
+      });
+    } catch (err) {
+      console.error('GET /portal/square/status error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch Square status' });
+    }
+  });
+
+  router.put('/square/signup-mode', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { signupMode } = req.body || {};
+      if (!['apply', 'qr'].includes(signupMode)) {
+        return res.status(400).json({ success: false, error: 'signupMode must be apply or qr' });
+      }
+      await pool.query(
+        `INSERT INTO org_settings (id, kiosk_signup_mode) VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET kiosk_signup_mode = EXCLUDED.kiosk_signup_mode`,
+        [req.orgId, signupMode]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      console.error('PUT /portal/square/signup-mode error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save signup mode' });
+    }
+  });
+
 // ── Kiosk Product Catalog ────────────────────────────────────────────────────
 
 function mapProduct(row) {

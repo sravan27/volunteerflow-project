@@ -185,3 +185,81 @@ describe('DELETE /api/portal/products/:id', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('GET /api/portal/square/oauth-url', () => {
+  test('returns 401 without auth', async () => {
+    process.env.SQUARE_APP_ID = 'sq_app_123';
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool)).get('/api/portal/square/oauth-url');
+    expect(res.status).toBe(401);
+  });
+
+  test('returns url with app_id and state', async () => {
+    process.env.SQUARE_APP_ID = 'sq_app_123';
+    process.env.SQUARE_ENVIRONMENT = 'sandbox';
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .get('/api/portal/square/oauth-url')
+      .set('Authorization', `Bearer ${makeToken('orgABC')}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.url).toContain('sq_app_123');
+    expect(res.body.data.url).toContain('orgABC');
+  });
+});
+
+describe('DELETE /api/portal/square/disconnect', () => {
+  test('clears square credentials', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    const res = await request(buildPortalApp(pool))
+      .delete('/api/portal/square/disconnect')
+      .set('Authorization', `Bearer ${makeToken()}`);
+    expect(res.status).toBe(200);
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('square_access_token'),
+      expect.arrayContaining(['org1'])
+    );
+  });
+});
+
+describe('GET /api/portal/square/status', () => {
+  test('returns connected false when no token', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [{ square_access_token: null, square_merchant_id: null, kiosk_signup_mode: 'apply' }] }) };
+    const res = await request(buildPortalApp(pool))
+      .get('/api/portal/square/status')
+      .set('Authorization', `Bearer ${makeToken()}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.connected).toBe(false);
+    expect(res.body.data.signupMode).toBe('apply');
+  });
+
+  test('returns connected true when token present', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [{ square_access_token: 'tok_abc', square_merchant_id: 'merch1', kiosk_signup_mode: 'qr' }] }) };
+    const res = await request(buildPortalApp(pool))
+      .get('/api/portal/square/status')
+      .set('Authorization', `Bearer ${makeToken()}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.connected).toBe(true);
+    expect(res.body.data.merchantId).toBe('merch1');
+    expect(res.body.data.signupMode).toBe('qr');
+  });
+});
+
+describe('PUT /api/portal/square/signup-mode', () => {
+  test('saves valid signupMode', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    const res = await request(buildPortalApp(pool))
+      .put('/api/portal/square/signup-mode')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ signupMode: 'qr' });
+    expect(res.status).toBe(200);
+  });
+
+  test('rejects invalid signupMode', async () => {
+    const pool = { query: jest.fn() };
+    const res = await request(buildPortalApp(pool))
+      .put('/api/portal/square/signup-mode')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ signupMode: 'invalid' });
+    expect(res.status).toBe(400);
+  });
+});
