@@ -485,9 +485,21 @@ function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
 
     async function initSquare() {
       try {
+        // Wait up to 6 s for the SDK script to finish loading
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sq = (window as any).Square;
-        if (!sq) throw new Error('Square SDK not loaded');
+        let sq = (window as any).Square;
+        if (!sq) {
+          await new Promise<void>((resolve, reject) => {
+            const deadline = Date.now() + 6_000;
+            const check = setInterval(() => {
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              if ((window as any).Square) { clearInterval(check); resolve(); }
+              else if (Date.now() > deadline) { clearInterval(check); reject(new Error('Square SDK not loaded')); }
+            }, 200);
+          });
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          sq = (window as any).Square;
+        }
         const payments = sq.payments(appId);
         const card = await payments.card();
         if (!mounted) return;
@@ -564,6 +576,10 @@ function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
 }
 
 function SalesSuccessScreen({ amountCents, onDone }: { amountCents: number; onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 30_000);
+    return () => clearTimeout(t);
+  }, [onDone]);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24, padding: 32, textAlign: 'center' }}>
       <div style={{ width: 80, height: 80, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
