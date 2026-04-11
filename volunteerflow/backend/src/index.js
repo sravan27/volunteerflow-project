@@ -2651,6 +2651,94 @@ app.get('/api/checkin/public/:token/products', async (req, res) => {
   }
 });
 
+// ── Kiosk: process Square payment (public, authenticated by kiosk token) ────────
+app.post('/api/kiosk/payment', async (req, res) => {
+  try {
+    const { kioskToken, cardNonce, amountCents, items, eventId } = req.body || {};
+
+    // Validate inputs
+    if (!kioskToken || typeof kioskToken !== 'string') {
+      return res.status(400).json({ success: false, error: 'kioskToken is required' });
+    }
+    if (typeof amountCents !== 'number' || !Number.isInteger(amountCents) || amountCents <= 0) {
+      return res.status(400).json({ success: false, error: 'amountCents must be a positive integer' });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, error: 'items must be a non-empty array' });
+    }
+    if (!cardNonce || typeof cardNonce !== 'string') {
+      return res.status(400).json({ success: false, error: 'cardNonce is required' });
+    }
+
+    // Resolve org from token — use the same table/column as existing kiosk endpoints
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [kioskToken]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid kiosk token' });
+    const orgId = tokenRows[0].org_id;
+
+    // Fetch Square credentials
+    const { rows: settingsRows } = await pool.query(
+      'SELECT square_access_token, square_location_id FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    const settings = settingsRows[0];
+    if (!settings?.square_access_token) {
+      return res.status(400).json({ success: false, error: 'Square not connected for this organization' });
+    }
+
+    const { decryptField } = require('./services/encryption');
+    const accessToken = decryptField(orgId, settings.square_access_token);
+    const locationId = settings.square_location_id;
+
+    const squareBase = process.env.SQUARE_ENVIRONMENT === 'production'
+      ? 'https://connect.squareup.com'
+      : 'https://connect.squareupsandbox.com';
+
+    // Create payment via Square API
+    const paymentBody = {
+      source_id: cardNonce,
+      idempotency_key: crypto.randomUUID(),
+      amount_money: { amount: amountCents, currency: 'USD' },
+      location_id: locationId,
+    };
+
+    const payRes = await fetch(`${squareBase}/v2/payments`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'Square-Version': '2024-01-18',
+      },
+      body: JSON.stringify(paymentBody),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const payData = await payRes.json();
+    if (!payRes.ok || payData.errors) {
+      const errMsg = payData.errors?.[0]?.detail || 'Payment failed';
+      console.error('Square payment error:', errMsg);
+      return res.status(402).json({ success: false, error: errMsg });
+    }
+
+    const squarePaymentId = payData.payment?.id;
+
+    // Record transaction
+    const txId = crypto.randomUUID();
+    await pool.query(
+      `INSERT INTO kiosk_transactions (id, org_id, event_id, square_payment_id, amount_cents, items_json)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [txId, orgId, eventId || null, squarePaymentId, amountCents, JSON.stringify(items)]
+    );
+
+    res.json({ success: true, data: { transactionId: txId, squarePaymentId, amountCents } });
+  } catch (err) {
+    console.error('POST /api/kiosk/payment error:', err.message);
+    res.status(500).json({ success: false, error: 'Payment processing failed' });
+  }
+});
+
 // ── Kiosk: search volunteers by name/email/phone (public, scoped to token's org) ──
 
 // ── Kiosk: register a new volunteer then immediately check them in ──

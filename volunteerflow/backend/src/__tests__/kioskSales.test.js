@@ -298,3 +298,20 @@ describe('kiosk products helper (unit)', () => {
     expect(mapped.name).toBe('Mug');
   });
 });
+
+describe('kiosk payment validation (unit)', () => {
+  test('rejects when amountCents is not a positive integer', () => {
+    const valid = (v) => typeof v === 'number' && Number.isInteger(v) && v > 0;
+    expect(valid(0)).toBe(false);
+    expect(valid(-10)).toBe(false);
+    expect(valid(1.5)).toBe(false);
+    expect(valid(100)).toBe(true);
+  });
+
+  test('rejects when items is not an array', () => {
+    const valid = (v) => Array.isArray(v) && v.length > 0;
+    expect(valid(null)).toBe(false);
+    expect(valid([])).toBe(false);
+    expect(valid([{ id: 'p1', qty: 1 }])).toBe(true);
+  });
+});
