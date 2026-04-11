@@ -2908,6 +2908,10 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ein_number    TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tax_form_path TEXT`);
 
+    // Fix: plan column default was 'discover' before billing refactor renamed plans to launch/flow/impact.
+    // CREATE TABLE IF NOT EXISTS never updates existing column defaults, so this ALTER is required.
+    await client.query(`ALTER TABLE users ALTER COLUMN plan SET DEFAULT 'launch'`);
+
     await runMigrations(client);
     console.log('[DB] Schema ready.');
   } finally {
