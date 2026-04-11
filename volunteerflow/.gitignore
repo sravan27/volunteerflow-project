@@ -12,7 +12,7 @@ dist/
 npm-debug.log*
 .DS_Store
 uploads/
-!backend/uploads/tax-forms/.gitkeep
+# .gitkeep is tracked via root .gitignore negation (volunteerflow/backend/uploads/tax-forms/.gitkeep)
 .cache/
 # Sentry Config File
 .env.sentry-build-plugin

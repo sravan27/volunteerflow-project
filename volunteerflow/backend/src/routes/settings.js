@@ -189,12 +189,15 @@ module.exports = function createSettingsRouter({ pool, requireAuth, writeLimiter
   // ── Nonprofit 501(c) document upload ─────────────────────────────────────────
 
   const UPLOAD_DIR = path.join(__dirname, '../../uploads/tax-forms');
+  // TODO: Migrate to cloud storage (e.g. Supabase Storage) before scaling to multiple instances.
+  // tax_form_path currently stores an absolute local filesystem path, which is invalid on replicas.
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
   const _taxStorage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
     filename:    (req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase() || '.bin';
+      const rawExt = path.extname(file.originalname).toLowerCase();
+      const ext = /^\.[a-z0-9]{1,5}$/.test(rawExt) ? rawExt : '.bin';
       cb(null, `${req.orgId}-${Date.now()}${ext}`);
     },
   });
@@ -238,6 +241,16 @@ module.exports = function createSettingsRouter({ pool, requireAuth, writeLimiter
       }
 
       try {
+        // Delete old file from disk if we're replacing it
+        if (filePath) {
+          const { rows: existing } = await pool.query(
+            'SELECT tax_form_path FROM users WHERE id = $1',
+            [req.orgId],
+          );
+          const oldPath = existing[0]?.tax_form_path;
+          if (oldPath && oldPath !== filePath) fs.unlink(oldPath, () => {});
+        }
+
         if (einNumber && filePath) {
           await pool.query(
             'UPDATE users SET ein_number = $1, tax_form_path = $2 WHERE id = $3',
@@ -256,6 +269,7 @@ module.exports = function createSettingsRouter({ pool, requireAuth, writeLimiter
         }
         res.json({ success: true });
       } catch (err) {
+        if (filePath) fs.unlink(filePath, () => {});
         console.error('[settings] nonprofit-docs error:', err.message);
         res.status(500).json({ success: false, error: 'Server error' });
       }

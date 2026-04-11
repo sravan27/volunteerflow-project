@@ -122,8 +122,9 @@ function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string, einNum
           <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide">501(c) Nonprofit Details</p>
 
           <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">EIN / 501(c) Number</label>
+            <label htmlFor="ein-number" className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">EIN / 501(c) Number</label>
             <input
+              id="ein-number"
               value={einNumber}
               onChange={e => setEinNumber(e.target.value)}
               placeholder="e.g. 12-3456789"
@@ -490,6 +491,7 @@ export default function OnboardingPage() {
         <div className="flex-1 flex items-start justify-center px-4 py-12">
           <div className="w-full max-w-lg bg-white rounded-2xl shadow-sm border border-neutral-200 p-8">
             {step === 'org' && (
+              // einNumber and taxFile are uploaded inside OrgStep's handleNext before onNext fires — unused here
               <OrgStep onNext={(name, _type, _ein, _file) => { setOrgName(name); setStep('branding'); }} />
             )}
             {step === 'branding' && (

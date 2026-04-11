@@ -53,6 +53,15 @@ beforeAll(async () => {
 afterAll(async () => {
   await pool.query('DELETE FROM users WHERE id = $1', [TEST_ORG_ID]);
   await pool.end();
+  // Clean up any files written to disk during tests
+  const fs   = require('fs');
+  const path = require('path');
+  const uploadDir = path.join(__dirname, '../../../uploads/tax-forms');
+  if (fs.existsSync(uploadDir)) {
+    for (const f of fs.readdirSync(uploadDir)) {
+      if (f.startsWith(TEST_ORG_ID)) fs.unlinkSync(path.join(uploadDir, f));
+    }
+  }
 });
 
 describe('POST /settings/nonprofit-docs', () => {
