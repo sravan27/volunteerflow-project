@@ -59,22 +59,42 @@ type SettingsTab =
 
 // ─── Tab Config ───────────────────────────────────────────────────────────────
 
-const TABS: { id: SettingsTab; label: string; icon: typeof Building2; featureKey?: FeatureKey }[] = [
-  { id: 'organization', label: 'Organization',          icon: Building2  },
-  { id: 'team',         label: 'Team',                  icon: Users      },
-  { id: 'roles',        label: 'Roles & Perms',         icon: Shield     },
-  { id: 'locations',    label: 'Locations',             icon: MapPin,    featureKey: 'locations' },
-  { id: 'notifications',label: 'Notifications',         icon: Bell       },
-  { id: 'messaging',    label: 'Messaging',             icon: Mail       },
-  { id: 'appearance',   label: 'Appearance & Branding', icon: Palette    },
-  { id: 'security',     label: 'Security',              icon: Shield     },
-  { id: 'billing',      label: 'Billing',               icon: CreditCard },
-  { id: 'data',         label: 'Data & Privacy',        icon: Database   },
-  { id: 'integrations', label: 'Integrations',          icon: Puzzle     },
-  { id: 'api',          label: 'API Access',            icon: Code,      featureKey: 'api_access' },
-  { id: 'waivers',      label: 'Waivers',               icon: FileCheck2, featureKey: 'waivers' },
-  { id: 'sso',          label: 'SSO',                   icon: LogIn,     featureKey: 'sso_saml' },
+type TabDef = { id: SettingsTab; label: string; icon: typeof Building2; featureKey?: FeatureKey };
+type TabSection = { label: string | null; tabs: TabDef[] };
+
+const TAB_SECTIONS: TabSection[] = [
+  {
+    label: null,
+    tabs: [
+      { id: 'organization',  label: 'Organization',          icon: Building2  },
+      { id: 'team',          label: 'Team',                  icon: Users      },
+      { id: 'notifications', label: 'Notifications',         icon: Bell       },
+      { id: 'messaging',     label: 'Messaging',             icon: Mail       },
+      { id: 'security',      label: 'Security',              icon: Shield     },
+      { id: 'billing',       label: 'Billing',               icon: CreditCard },
+      { id: 'data',          label: 'Data & Privacy',        icon: Database   },
+    ],
+  },
+  {
+    label: 'Flow',
+    tabs: [
+      { id: 'roles',        label: 'Roles & Perms',         icon: Shield,    featureKey: 'role_permissions' },
+      { id: 'appearance',   label: 'Appearance & Branding', icon: Palette,   featureKey: 'custom_branding'  },
+      { id: 'waivers',      label: 'Waivers',               icon: FileCheck2, featureKey: 'waivers'         },
+      { id: 'integrations', label: 'Integrations',          icon: Puzzle,    featureKey: 'integrations_flow' },
+    ],
+  },
+  {
+    label: 'Impact',
+    tabs: [
+      { id: 'locations', label: 'Locations',  icon: MapPin,  featureKey: 'locations'  },
+      { id: 'api',       label: 'API Access', icon: Code,    featureKey: 'api_access'  },
+      { id: 'sso',       label: 'SSO',        icon: LogIn,   featureKey: 'sso_saml'   },
+    ],
+  },
 ];
+
+const TABS: TabDef[] = TAB_SECTIONS.flatMap((s) => s.tabs);
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
@@ -115,40 +135,52 @@ export default function Settings() {
         <div className="flex flex-col sm:flex-row gap-6">
           {/* Sidebar Nav */}
           <aside className="w-full sm:w-52 sm:flex-shrink-0">
-            <nav className="flex sm:flex-col gap-1 sm:gap-0 sm:space-y-1 overflow-x-auto pb-1 sm:pb-0 sm:sticky sm:top-20">
-              {TABS.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                const isLocked = !!tab.featureKey && !can(tab.featureKey);
-                if (isLocked) {
-                  return (
-                    <div
-                      key={tab.id}
-                      title="Upgrade to Impact to unlock this feature"
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-400 dark:text-neutral-600 cursor-not-allowed select-none shrink-0 sm:w-full"
-                    >
-                      <Icon className="w-4 h-4 flex-shrink-0" />
-                      {tab.label}
-                      <Lock className="w-3 h-3 ml-auto flex-shrink-0" />
-                    </div>
-                  );
-                }
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left shrink-0 sm:w-full ${
-                      isActive
-                        ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
-                        : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-neutral-200'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-primary-600 dark:text-primary-400' : ''}`} />
-                    {tab.label}
-                    {isActive && <ChevronRight className="w-3.5 h-3.5 ml-auto text-primary-500" />}
-                  </button>
-                );
-              })}
+            <nav className="flex sm:flex-col gap-1 sm:gap-0 overflow-x-auto pb-1 sm:pb-0 sm:sticky sm:top-20">
+              {TAB_SECTIONS.map((section, sIdx) => (
+                <div
+                  key={sIdx}
+                  className={`flex sm:flex-col gap-1 sm:gap-0 sm:space-y-0.5 shrink-0 sm:w-full ${sIdx > 0 ? 'sm:mt-3 sm:pt-3 sm:border-t sm:border-neutral-100 sm:dark:border-neutral-800' : ''}`}
+                >
+                  {section.label && (
+                    <p className="hidden sm:block px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                      {section.label}
+                    </p>
+                  )}
+                  {section.tabs.map((tab) => {
+                    const Icon = tab.icon;
+                    const isActive = activeTab === tab.id;
+                    const isLocked = !!tab.featureKey && !can(tab.featureKey);
+                    if (isLocked) {
+                      return (
+                        <div
+                          key={tab.id}
+                          title={`Upgrade to ${section.label ?? 'a higher'} plan to unlock`}
+                          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-400 dark:text-neutral-600 cursor-not-allowed select-none shrink-0 sm:w-full"
+                        >
+                          <Icon className="w-4 h-4 flex-shrink-0" />
+                          <span className="hidden sm:inline">{tab.label}</span>
+                          <Lock className="w-3 h-3 ml-auto flex-shrink-0" />
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left shrink-0 sm:w-full ${
+                          isActive
+                            ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
+                            : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-neutral-200'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-primary-600 dark:text-primary-400' : ''}`} />
+                        <span className="hidden sm:inline">{tab.label}</span>
+                        {isActive && <ChevronRight className="w-3.5 h-3.5 ml-auto text-primary-500 hidden sm:block" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
           </aside>
 
