@@ -170,6 +170,7 @@ const SCHEMA_SQL = `
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS orientation_tracking_enabled BOOLEAN NOT NULL DEFAULT FALSE;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_access_token TEXT; -- stored encrypted via encryptField(); never write plaintext
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_location_id TEXT;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_location_name TEXT;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_merchant_id TEXT;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS kiosk_signup_mode TEXT NOT NULL DEFAULT 'apply';
 

@@ -627,6 +627,7 @@ type KioskSettings = {
 type SquareStatus = {
   connected: boolean;
   merchantId: string | null;
+  locationName: string | null;
   signupMode: 'apply' | 'qr';
 };
 
@@ -677,7 +678,7 @@ export default function PortalDesignerPage() {
   const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
   const [kiosk, setKiosk] = useState<KioskSettings>(DEFAULT_KIOSK);
   const [kioskSaving, setKioskSaving] = useState(false);
-  const [squareStatus, setSquareStatus] = useState<SquareStatus>({ connected: false, merchantId: null, signupMode: 'apply' });
+  const [squareStatus, setSquareStatus] = useState<SquareStatus>({ connected: false, merchantId: null, locationName: null, signupMode: 'apply' });
   const [products, setProducts] = useState<KioskProduct[]>([]);
   const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT_FORM);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -930,10 +931,35 @@ export default function PortalDesignerPage() {
     }
   }
 
+  async function handleProductReorder(id: string, direction: 'up' | 'down') {
+    const idx = products.findIndex(p => p.id === id);
+    if (idx === -1) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= products.length) return;
+    const reordered = [...products];
+    const aSort = reordered[idx].sortOrder;
+    const bSort = reordered[swapIdx].sortOrder;
+    // Swap sort orders (use index-based if equal)
+    const newASort = aSort !== bSort ? bSort : direction === 'up' ? idx - 1 : idx + 1;
+    const newBSort = aSort !== bSort ? aSort : direction === 'up' ? idx : idx - 2;
+    try {
+      await Promise.all([
+        api.put(`/portal/products/${reordered[idx].id}`, { ...reordered[idx], sortOrder: newASort }),
+        api.put(`/portal/products/${reordered[swapIdx].id}`, { ...reordered[swapIdx], sortOrder: newBSort }),
+      ]);
+      reordered[idx] = { ...reordered[idx], sortOrder: newASort };
+      reordered[swapIdx] = { ...reordered[swapIdx], sortOrder: newBSort };
+      const sorted = [...reordered].sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+      setProducts(sorted);
+    } catch {
+      toast.error('Failed to reorder products');
+    }
+  }
+
   async function handleSquareDisconnect() {
     try {
       await api.delete('/portal/square/disconnect');
-      setSquareStatus({ connected: false, merchantId: null, signupMode: squareStatus.signupMode });
+      setSquareStatus({ connected: false, merchantId: null, locationName: null, signupMode: squareStatus.signupMode });
       toast.success('Square disconnected');
     } catch {
       toast.error('Failed to disconnect Square');
@@ -1518,7 +1544,7 @@ export default function PortalDesignerPage() {
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-500" />
                     <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-                      Connected {squareStatus.merchantId ? `· ${squareStatus.merchantId}` : ''}
+                      Connected{squareStatus.locationName ? ` · ${squareStatus.locationName}` : squareStatus.merchantId ? ` · ${squareStatus.merchantId}` : ''}
                     </span>
                   </div>
                   <button
@@ -1576,6 +1602,10 @@ export default function PortalDesignerPage() {
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${p.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'}`}>
                       {p.enabled ? 'Active' : 'Hidden'}
                     </span>
+                    <div className="flex gap-0.5">
+                      <button onClick={() => handleProductReorder(p.id, 'up')} className="p-1 rounded text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-20" disabled={products.indexOf(p) === 0} title="Move up">↑</button>
+                      <button onClick={() => handleProductReorder(p.id, 'down')} className="p-1 rounded text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700 disabled:opacity-20" disabled={products.indexOf(p) === products.length - 1} title="Move down">↓</button>
+                    </div>
                     <button
                       onClick={() => { setProductForm({ name: p.name, description: p.description, priceCents: (p.priceCents / 100).toFixed(2), enabled: p.enabled }); setEditingProductId(p.id); setProductFormOpen(true); }}
                       className="text-xs text-blue-600 dark:text-blue-400 hover:underline"

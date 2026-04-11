@@ -1254,6 +1254,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
 
       // Fetch the location ID
       let locationId = null;
+      let locationName = null;
       try {
         const locRes = await fetch(`${SQUARE_BASE}/v2/locations`, {
           headers: { Authorization: `Bearer ${accessToken}`, 'Square-Version': '2024-01-18' },
@@ -1261,20 +1262,22 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
         });
         if (locRes.ok) {
           const locData = await locRes.json();
-          locationId = locData?.locations?.[0]?.id ?? null;
+          locationId   = locData?.locations?.[0]?.id   ?? null;
+          locationName = locData?.locations?.[0]?.name ?? null;
         }
       } catch (_) { /* non-fatal */ }
 
       const encryptedToken = encryptField(orgId, accessToken);
 
       await pool.query(
-        `INSERT INTO org_settings (id, square_access_token, square_location_id, square_merchant_id)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO org_settings (id, square_access_token, square_location_id, square_location_name, square_merchant_id)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (id) DO UPDATE SET
-           square_access_token = EXCLUDED.square_access_token,
-           square_location_id  = EXCLUDED.square_location_id,
-           square_merchant_id  = EXCLUDED.square_merchant_id`,
-        [orgId, encryptedToken, locationId, merchantId]
+           square_access_token  = EXCLUDED.square_access_token,
+           square_location_id   = EXCLUDED.square_location_id,
+           square_location_name = EXCLUDED.square_location_name,
+           square_merchant_id   = EXCLUDED.square_merchant_id`,
+        [orgId, encryptedToken, locationId, locationName, merchantId]
       );
 
       res.redirect(`/portal?tab=sales&connected=1`);
@@ -1287,7 +1290,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
   router.delete('/square/disconnect', requireAuth, writeLimiter, async (req, res) => {
     try {
       await pool.query(
-        `UPDATE org_settings SET square_access_token = NULL, square_location_id = NULL, square_merchant_id = NULL WHERE id = $1`,
+        `UPDATE org_settings SET square_access_token = NULL, square_location_id = NULL, square_location_name = NULL, square_merchant_id = NULL WHERE id = $1`,
         [req.orgId]
       );
       res.json({ success: true });
@@ -1300,7 +1303,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
   router.get('/square/status', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
-        'SELECT square_access_token, square_merchant_id, kiosk_signup_mode FROM org_settings WHERE id = $1',
+        'SELECT square_access_token, square_merchant_id, square_location_name, kiosk_signup_mode FROM org_settings WHERE id = $1',
         [req.orgId]
       );
       const row = rows[0] || {};
@@ -1309,6 +1312,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
         data: {
           connected: !!row.square_access_token,
           merchantId: row.square_merchant_id || null,
+          locationName: row.square_location_name || null,
           signupMode: row.kiosk_signup_mode || 'apply',
         },
       });

@@ -64,7 +64,7 @@ The Sales tab has three sections:
 
 ### 2c. Volunteer Sign-Up Mode
 - Radio group: **Full Application** (default) | **QR Code**
-- Saved as `kiosk_signup_mode` on org settings via existing `PUT /api/portal/settings`
+- Saved as `kiosk_signup_mode` on org settings via `PUT /api/portal/square/signup-mode`
 - Descriptive label explains the difference
 
 ---
