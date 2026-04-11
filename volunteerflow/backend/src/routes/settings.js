@@ -1,5 +1,8 @@
 const express = require('express');
 const crypto = require('crypto');
+const multer = require('multer');
+const path   = require('path');
+const fs     = require('fs');
 
 module.exports = function createSettingsRouter({ pool, requireAuth, writeLimiter }) {
   const router = express.Router();
@@ -182,6 +185,81 @@ module.exports = function createSettingsRouter({ pool, requireAuth, writeLimiter
       res.status(500).json({ success: false, error: 'Internal server error' });
     }
   });
+
+  // ── Nonprofit 501(c) document upload ─────────────────────────────────────────
+
+  const UPLOAD_DIR = path.join(__dirname, '../../uploads/tax-forms');
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+  const _taxStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+    filename:    (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.bin';
+      cb(null, `${req.orgId}-${Date.now()}${ext}`);
+    },
+  });
+
+  const ALLOWED_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+
+  const _taxUpload = multer({
+    storage: _taxStorage,
+    limits:  { fileSize: 10 * 1024 * 1024 },  // 10 MB
+    fileFilter: (_req, file, cb) => {
+      if (ALLOWED_MIME.has(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(Object.assign(new Error('Invalid file type'), { code: 'INVALID_TYPE' }));
+      }
+    },
+  });
+
+  router.post(
+    '/settings/nonprofit-docs',
+    requireAuth,
+    (req, res, next) => {
+      _taxUpload.single('taxForm')(req, res, (err) => {
+        if (err?.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({ success: false, error: 'File too large (max 10 MB)' });
+        }
+        if (err?.code === 'INVALID_TYPE') {
+          return res.status(400).json({ success: false, error: 'Only PDF, JPG, and PNG files are accepted' });
+        }
+        if (err) return next(err);
+        next();
+      });
+    },
+    async (req, res) => {
+      const einNumber = typeof req.body?.einNumber === 'string' ? req.body.einNumber.trim() : '';
+      const filePath  = req.file?.path ?? null;
+
+      if (!einNumber && !filePath) {
+        return res.status(400).json({ success: false, error: 'Provide einNumber or taxForm' });
+      }
+
+      try {
+        if (einNumber && filePath) {
+          await pool.query(
+            'UPDATE users SET ein_number = $1, tax_form_path = $2 WHERE id = $3',
+            [einNumber, filePath, req.orgId],
+          );
+        } else if (einNumber) {
+          await pool.query(
+            'UPDATE users SET ein_number = $1 WHERE id = $2',
+            [einNumber, req.orgId],
+          );
+        } else {
+          await pool.query(
+            'UPDATE users SET tax_form_path = $1 WHERE id = $2',
+            [filePath, req.orgId],
+          );
+        }
+        res.json({ success: true });
+      } catch (err) {
+        console.error('[settings] nonprofit-docs error:', err.message);
+        res.status(500).json({ success: false, error: 'Server error' });
+      }
+    },
+  );
 
   return router;
 };
