@@ -368,7 +368,7 @@ function DetailPanel({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function VettingPage() {
-  const { can } = usePlan();
+  const { can, planReady } = usePlan();
   const [applicants, setApplicants] = useState<VettingApplicant[]>([]);
   const [loading, setLoading] = useState(true);
   const [usingMockData, setUsingMockData] = useState(false);
@@ -378,6 +378,7 @@ export default function VettingPage() {
   const [bgStatuses, setBgStatuses] = useState<Record<string, BgCheckData>>({});
 
   useEffect(() => {
+    if (!planReady) return;
     if (!can('applicant_vetting')) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
@@ -393,7 +394,7 @@ export default function VettingPage() {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [planReady]);
 
   // Fetch bg check statuses for background-stage applicants
   useEffect(() => {

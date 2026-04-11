@@ -346,7 +346,7 @@ function CertificateModal({ entries, volunteers, onClose }: CertProps) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function HoursPage() {
-  const { can } = usePlan();
+  const { can, planReady } = usePlan();
   const router = useRouter();
   const [entries, setEntries]               = useState<HoursEntry[]>([]);
   const [volunteers, setVolunteers]         = useState<VolunteerOption[]>([]);
@@ -372,6 +372,7 @@ export default function HoursPage() {
   };
 
   useEffect(() => {
+    if (!planReady) return;
     Promise.all([
       api.get<{ volunteers: { id: string; first_name: string; last_name: string; avatar: string }[] }>('/volunteers?limit=500'),
       api.get<{ events: { id: string; title: string }[] }>('/events?limit=500'),
@@ -382,7 +383,7 @@ export default function HoursPage() {
       setEvents((evtData as any).events?.map((e: any) => ({ id: e.id, name: e.title })) ?? []);
       setPrograms((progData as any).data ?? []);
     }).finally(() => setLoading(false));
-  }, []);
+  }, [planReady]);
 
   const filtered = useMemo(() => entries.filter((e) => {
     if (search && !e.volunteer_name?.toLowerCase().includes(search.toLowerCase()) && !e.event_name?.toLowerCase().includes(search.toLowerCase())) return false;

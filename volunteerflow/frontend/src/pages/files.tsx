@@ -392,7 +392,7 @@ function AddFileModal({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function FilesPage() {
-  const { can } = usePlan();
+  const { can, planReady } = usePlan();
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -407,6 +407,7 @@ export default function FilesPage() {
 
   // ── Fetch on mount ──────────────────────────────────────────────────────────
   useEffect(() => {
+    if (!planReady) return;
     let cancelled = false;
     setLoading(true);
     Promise.all([
@@ -425,7 +426,7 @@ export default function FilesPage() {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [planReady]);
 
   // ── Derived state ───────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
