@@ -224,8 +224,12 @@ export function BillingTab() {
     }
   }, [refresh]);
 
-  const plan = billingData ? PLANS[billingData.plan] : null;
-  const isEnterprise = billingData?.plan === 'impact';
+  const VALID_PLAN_IDS = Object.keys(PLANS) as PlanId[];
+  const resolvedPlanId: PlanId = (billingData?.plan && VALID_PLAN_IDS.includes(billingData.plan as PlanId))
+    ? billingData.plan as PlanId
+    : 'launch';
+  const plan = billingData ? PLANS[resolvedPlanId] : null;
+  const isEnterprise = resolvedPlanId === 'impact';
   const enterprisePriceDollars = customPriceCents != null
     ? (billingData?.billingCycle === 'yearly' ? (customPriceCents * 12) / 100 : customPriceCents / 100)
     : null;
@@ -564,7 +568,7 @@ export function BillingTab() {
       <ChangePlanModal
         isOpen={isChangePlanOpen}
         onClose={() => setIsChangePlanOpen(false)}
-        currentPlan={(billingData?.plan ?? 'launch') as PlanId}
+        currentPlan={resolvedPlanId}
         currentCycle={billingData?.billingCycle ?? 'monthly'}
         onSelectPlan={handleSelectPlan}
         getDisplayPrice={getDisplayPrice}
@@ -580,7 +584,7 @@ export function BillingTab() {
             ? (pendingPlan.billingCycle === 'yearly' ? PLANS[pendingPlan.plan].yearlyPrice : PLANS[pendingPlan.plan].monthlyPrice) ?? 0
             : price ?? 0
         }
-        plan={pendingPlan?.plan ?? billingData?.plan ?? ''}
+        plan={pendingPlan?.plan ?? resolvedPlanId}
         onStripeClick={handleStripeCheckout}
         onPayPalApprove={handlePayPalApprove}
         onPayPalError={() => setPaypalError('PayPal encountered an error. Please try again or use card payment.')}
