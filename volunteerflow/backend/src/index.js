@@ -2806,6 +2806,93 @@ function cacheSet(key, data, ttlMs) {
 
 
 
+// GET /api/analytics/sales?from=&to= — sales analytics for the org
+app.get('/api/analytics/sales', requireAuth, async (req, res) => {
+  try {
+    const orgId = req.orgId;
+    const cacheKey = `sales:${orgId}:${req.query.from || ''}:${req.query.to || ''}`;
+    const cached = cacheGet(cacheKey);
+    if (cached) return res.json({ success: true, data: cached });
+
+    const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const to   = req.query.to   ? new Date(req.query.to)   : new Date();
+
+    if (isNaN(from.getTime()) || isNaN(to.getTime())) {
+      return res.status(400).json({ success: false, error: 'Invalid date range' });
+    }
+
+    // Summary stats
+    const { rows: summaryRows } = await pool.query(
+      `SELECT
+         COUNT(*)::int                         AS transaction_count,
+         COALESCE(SUM(amount_cents), 0)::int   AS total_cents,
+         COALESCE(AVG(amount_cents), 0)::int   AS avg_cents
+       FROM kiosk_transactions
+       WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3`,
+      [orgId, from, to]
+    );
+    const summary = summaryRows[0];
+
+    // Sales over time (daily)
+    const { rows: timelineRows } = await pool.query(
+      `SELECT
+         DATE_TRUNC('day', created_at)::date  AS day,
+         COUNT(*)::int                         AS count,
+         COALESCE(SUM(amount_cents), 0)::int  AS total_cents
+       FROM kiosk_transactions
+       WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
+       GROUP BY 1 ORDER BY 1 ASC`,
+      [orgId, from, to]
+    );
+
+    // Top products by revenue (from items_json JSONB)
+    const { rows: productRows } = await pool.query(
+      `SELECT
+         item->>'id'   AS product_id,
+         item->>'name' AS product_name,
+         SUM((item->>'qty')::int * (item->>'priceCents')::int)::int AS revenue_cents,
+         SUM((item->>'qty')::int)::int AS units_sold
+       FROM kiosk_transactions,
+            jsonb_array_elements(items_json) AS item
+       WHERE org_id = $1 AND created_at >= $2 AND created_at <= $3
+       GROUP BY 1, 2
+       ORDER BY revenue_cents DESC
+       LIMIT 10`,
+      [orgId, from, to]
+    );
+
+    // Per-event breakdown
+    const { rows: eventRows } = await pool.query(
+      `SELECT
+         t.event_id,
+         e.title                               AS event_title,
+         COUNT(t.id)::int                      AS transaction_count,
+         COALESCE(SUM(t.amount_cents), 0)::int AS total_cents
+       FROM kiosk_transactions t
+       LEFT JOIN events e ON e.id = t.event_id
+       WHERE t.org_id = $1 AND t.created_at >= $2 AND t.created_at <= $3
+       GROUP BY t.event_id, e.title
+       ORDER BY total_cents DESC`,
+      [orgId, from, to]
+    );
+
+    const data = {
+      transactionCount:  summary.transaction_count,
+      totalCents:        summary.total_cents,
+      avgTransactionCents: summary.avg_cents,
+      timeline:  timelineRows.map(r => ({ day: r.day, count: r.count, totalCents: r.total_cents })),
+      topProducts: productRows.map(r => ({ productId: r.product_id, name: r.product_name, revenueCents: r.revenue_cents, unitsSold: r.units_sold })),
+      byEvent: eventRows.map(r => ({ eventId: r.event_id, eventTitle: r.event_title || 'Unknown event', transactionCount: r.transaction_count, totalCents: r.total_cents })),
+    };
+
+    cacheSet(cacheKey, data, 2 * 60 * 1000); // 2 min TTL
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('GET /api/analytics/sales error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch sales analytics' });
+  }
+});
+
 // ─── Push notification routes ─────────────────────────────────────────────────
 
 
