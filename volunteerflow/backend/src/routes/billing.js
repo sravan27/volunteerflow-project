@@ -199,6 +199,8 @@ module.exports = function createBillingRouter({
         customer: stripe_customer_id,
         mode: 'subscription',
         line_items: [lineItem],
+        automatic_tax: { enabled: true },
+        customer_update: { address: 'auto' },
         success_url: `${FRONTEND_URL}/settings?tab=billing&stripe=success`,
         cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
         metadata:    { userId: req.user.sub, plan, billingCycle },

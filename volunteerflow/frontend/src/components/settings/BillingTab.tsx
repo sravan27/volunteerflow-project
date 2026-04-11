@@ -395,178 +395,40 @@ export function BillingTab() {
                 </div>
               ))}
             </div>
+
+            {/* Subscription actions inline */}
+            {(hasPaidPlan || isEnterprise) && (
+              <div className="mt-4 pt-4 border-t border-primary-200 dark:border-primary-800">
+                {paypalError && (
+                  <div className="mb-3 flex items-center gap-2 p-3 bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 rounded-lg text-sm text-danger-700 dark:text-danger-300">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />{paypalError}
+                    <button onClick={() => setPaypalError('')} className="ml-auto"><X className="w-4 h-4" /></button>
+                  </div>
+                )}
+                {isSubscribed ? (
+                  billingData?.billingProvider !== 'paypal' && (
+                    <Button variant="outline" size="sm" onClick={handleStripePortal} disabled={portalLoading}>
+                      <ExternalLink className="w-4 h-4 mr-2" />
+                      {portalLoading ? 'Opening…' : 'Manage billing & payment method'}
+                    </Button>
+                  )
+                ) : isEnterprise && customPriceCents == null ? (
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                    Enterprise pricing is being finalized.{' '}
+                    <a href="mailto:hello@volunteerflow.us" className="text-primary-600 dark:text-primary-400 hover:underline">Contact us</a>
+                  </p>
+                ) : (
+                  <Button variant="primary" size="sm" onClick={() => setIsGatewayOpen(true)}>
+                    Subscribe
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-sm text-neutral-500">No active plan found.</p>
         )}
       </Card>
-
-      {/* Billing Cycle (unsubscribed paid plans only — subscribed users change cycle via Stripe portal) */}
-      {hasPaidPlan && !isEnterprise && !isSubscribed && (
-        <Card className="p-6">
-          <SectionTitle title="Billing Cycle" subtitle="Switch between monthly and yearly — yearly saves you money" />
-          <div className="flex gap-3 mt-1">
-            {(['monthly', 'yearly'] as BillingCycle[]).map((cycle) => {
-              const active = billingData?.billingCycle === cycle;
-              const savings = cycle === 'yearly' && plan ? getYearlySavings(plan) : 0;
-              return (
-                <button
-                  key={cycle}
-                  disabled={cycleUpdating}
-                  onClick={() => switchCycle(cycle)}
-                  className={`flex-1 max-w-[14rem] p-4 rounded-xl border-2 text-left transition-all ${
-                    active
-                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                      : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 cursor-pointer'
-                  }`}
-                >
-                  <p className={`text-sm font-semibold ${active ? 'text-primary-700 dark:text-primary-300' : 'text-neutral-700 dark:text-neutral-300'}`}>
-                    {cycle === 'monthly' ? 'Monthly' : 'Yearly'}
-                  </p>
-                  <p className="text-xs mt-0.5 text-neutral-500 dark:text-neutral-400">
-                    {cycle === 'yearly' && savings > 0
-                      ? <span className="text-success-600 dark:text-success-400 font-medium">Save {savings}% vs monthly</span>
-                      : 'Pay month-to-month'}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {/* Enterprise billing cycle selector */}
-      {isEnterprise && customPriceCents != null && !isSubscribed && (
-        <Card className="p-6">
-          <SectionTitle title="Billing Cycle" subtitle="Choose how often you'd like to be billed" />
-          <div className="flex gap-3 mt-1">
-            {(['monthly', 'yearly'] as BillingCycle[]).map((cycle) => {
-              const active = billingData?.billingCycle === cycle;
-              const dollars = cycle === 'yearly' ? (customPriceCents * 12) / 100 : customPriceCents / 100;
-              return (
-                <button
-                  key={cycle}
-                  disabled={cycleUpdating}
-                  onClick={() => switchCycle(cycle)}
-                  className={`flex-1 max-w-[14rem] p-4 rounded-xl border-2 text-left transition-all ${
-                    active
-                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                      : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 cursor-pointer'
-                  }`}
-                >
-                  <p className={`text-sm font-semibold ${active ? 'text-primary-700 dark:text-primary-300' : 'text-neutral-700 dark:text-neutral-300'}`}>
-                    {cycle === 'monthly' ? 'Monthly' : 'Yearly'}
-                  </p>
-                  <p className="text-xs mt-0.5 text-neutral-500 dark:text-neutral-400">
-                    ${dollars.toLocaleString('en-US', { minimumFractionDigits: 0 })}/{cycle === 'yearly' ? 'year' : 'month'}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {/* Payment / Subscription */}
-      {(hasPaidPlan || isEnterprise) && (
-        <Card className="p-6">
-          <SectionTitle
-            title={isSubscribed ? 'Subscription' : 'Subscribe'}
-            subtitle={isSubscribed ? 'Manage your payment method and subscription' : 'Choose a payment method to activate your plan'}
-          />
-
-          {paypalError && (
-            <div className="mb-4 flex items-center gap-2 p-3 bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 rounded-lg text-sm text-danger-700 dark:text-danger-300">
-              <AlertTriangle className="w-4 h-4 shrink-0" />{paypalError}
-              <button onClick={() => setPaypalError('')} className="ml-auto"><X className="w-4 h-4" /></button>
-            </div>
-          )}
-
-          {isSubscribed ? (
-            /* ── Manage existing subscription ── */
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <div className="w-10 h-10 rounded-full bg-success-100 dark:bg-success-900/30 flex items-center justify-center shrink-0">
-                  <Check className="w-5 h-5 text-success-600 dark:text-success-400" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Subscription active</p>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    via {billingData?.billingProvider === 'paypal' ? 'PayPal' : 'Stripe'} · renews {formatDate(billingData!.renewsAt)}
-                  </p>
-                </div>
-              </div>
-
-              {billingData?.billingProvider !== 'paypal' && (
-                <Button
-                  variant="outline"
-                  onClick={handleStripePortal}
-                  disabled={portalLoading}
-                  className="w-full sm:w-auto"
-                >
-                  <ExternalLink className="w-4 h-4 mr-2" />
-                  {portalLoading ? 'Opening…' : 'Manage billing & payment method'}
-                </Button>
-              )}
-            </div>
-          ) : isEnterprise && customPriceCents == null ? (
-            /* ── Enterprise: price not configured yet ── */
-            <div className="p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-neutral-200 dark:border-neutral-700">
-              <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                Your Enterprise pricing is being finalized. Once configured, you'll be able to pay directly from this page.
-              </p>
-              <p className="text-sm text-neutral-500 dark:text-neutral-500 mt-2">
-                Questions?{' '}
-                <a href="mailto:hello@volunteerflow.us" className="text-primary-600 dark:text-primary-400 hover:underline">
-                  hello@volunteerflow.us
-                </a>
-              </p>
-            </div>
-          ) : (
-            /* ── Subscribe UI ── */
-            <div className="space-y-4">
-              {/* Billing cycle picker */}
-              {!isEnterprise && plan && (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-neutral-500 dark:text-neutral-400">Billing:</span>
-                  {(['monthly', 'yearly'] as BillingCycle[]).map((c) => {
-                    const active = (billingData?.billingCycle ?? 'monthly') === c;
-                    const savings = getYearlySavings(plan);
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        disabled={cycleUpdating}
-                        onClick={() => switchCycle(c)}
-                        className={`px-4 py-1.5 rounded-full text-sm font-medium transition ${
-                          active
-                            ? 'bg-primary-600 text-white'
-                            : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700'
-                        }`}
-                      >
-                        {c === 'monthly' ? 'Monthly' : (
-                          <span>Yearly {savings > 0 && <span className="text-xs opacity-80">save ~{savings}%</span>}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                Activate your <strong>{plan?.name}</strong> plan for{' '}
-                <strong>${price}/{billingData?.billingCycle === 'yearly' ? 'year' : 'month'}</strong>.
-              </p>
-              <Button
-                variant="primary"
-                onClick={() => setIsGatewayOpen(true)}
-                className="w-full sm:w-auto"
-              >
-                Subscribe
-              </Button>
-            </div>
-          )}
-        </Card>
-      )}
 
       <ChangePlanModal
         isOpen={isChangePlanOpen}
