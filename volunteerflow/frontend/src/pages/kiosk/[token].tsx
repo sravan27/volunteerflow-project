@@ -17,6 +17,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { QRCodeSVG } from 'qrcode.react';
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 
@@ -44,6 +45,9 @@ interface EventInfo {
   location: string;
   orgName: string;
   label: string;
+  squareConnected: boolean;
+  signupMode: 'apply' | 'qr';
+  orgId: string | null;
 }
 
 interface VolunteerResult {
@@ -73,6 +77,17 @@ interface CheckoutResult {
   hours_logged: number;
 }
 
+interface KioskProduct {
+  id: string;
+  name: string;
+  description: string;
+  priceCents: number;
+}
+
+interface CartItem extends KioskProduct {
+  qty: number;
+}
+
 type Screen =
   | 'home'
   | 'search'
@@ -80,7 +95,12 @@ type Screen =
   | 'success'
   | 'checkout-confirm'
   | 'checkout-success'
-  | 'register';
+  | 'register'
+  | 'sales-menu'
+  | 'sales-cart'
+  | 'sales-pay'
+  | 'sales-success'
+  | 'signup-qr';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -114,7 +134,7 @@ function Avatar({ vol, size = 56 }: { vol: VolunteerResult; size?: number }) {
 
 function HomeScreen({ event, onAction }: {
   event: EventInfo;
-  onAction: (mode: 'checkin' | 'checkout' | 'register') => void;
+  onAction: (mode: 'checkin' | 'checkout' | 'register' | 'sales' | 'signup') => void;
 }) {
   const now = new Date();
   return (
@@ -177,6 +197,26 @@ function HomeScreen({ event, onAction }: {
           onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
         >
           New Volunteer? Register Here
+        </button>
+
+        {event.squareConnected && (
+          <button
+            onClick={() => onAction('sales')}
+            style={{ height: 56, borderRadius: 14, border: 'none', background: '#1e293b', color: 'white', fontSize: 16, fontWeight: 600, cursor: 'pointer', transition: 'transform 0.12s, background 0.12s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.97)')}
+            onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+          >
+            🛒 Sales
+          </button>
+        )}
+
+        <button
+          onClick={() => onAction('signup')}
+          style={{ height: 56, borderRadius: 14, border: '1.5px solid #e2e8f0', background: 'white', color: '#475569', fontSize: 15, fontWeight: 600, cursor: 'pointer', transition: 'transform 0.12s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+          onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.97)')}
+          onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+        >
+          📋 Volunteer Sign-Up
         </button>
       </div>
     </div>
@@ -301,6 +341,266 @@ function SearchScreen({ token, mode, onSelect, onBack }: {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+function SalesMenuScreen({ token, onAddToCart, cart, onViewCart, onBack }: {
+  token: string;
+  onAddToCart: (product: KioskProduct) => void;
+  cart: CartItem[];
+  onViewCart: () => void;
+  onBack: () => void;
+}) {
+  const [products, setProducts] = useState<KioskProduct[]>([]);
+  const [loading, setLoading]   = useState(true);
+  const [error, setError]       = useState<string | null>(null);
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+
+  useEffect(() => {
+    publicFetch<KioskProduct[]>('GET', `/checkin/public/${token}/products`)
+      .then(setProducts)
+      .catch(e => setError((e as Error).message))
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 24px 32px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        <button onClick={onBack} style={{ width: 44, height: 44, borderRadius: 12, border: '1.5px solid #e2e8f0', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+        </button>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>Sales</div>
+          <div style={{ fontSize: 13, color: '#94a3b8' }}>Tap items to add to cart</div>
+        </div>
+        {cartCount > 0 && (
+          <button onClick={onViewCart} style={{ height: 44, paddingInline: 18, borderRadius: 12, border: 'none', background: '#0f172a', color: 'white', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+            🛒 {cartCount} · View Cart
+          </button>
+        )}
+      </div>
+
+      {loading && <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Loading products…</div>}
+      {error && <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14 }}>{error}</div>}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, flex: 1, overflowY: 'auto' }}>
+        {products.map(p => (
+          <button
+            key={p.id}
+            onClick={() => onAddToCart(p)}
+            style={{ borderRadius: 16, border: '2px solid #e2e8f0', background: 'white', padding: '18px 14px', cursor: 'pointer', textAlign: 'center', transition: 'border-color 0.15s, box-shadow 0.15s', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}
+            onPointerEnter={e => { e.currentTarget.style.borderColor = '#10b981'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(16,185,129,0.12)'; }}
+            onPointerLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.04)'; }}
+          >
+            <div style={{ fontSize: 36, marginBottom: 10 }}>🛍️</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{p.name}</div>
+            {p.description && <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 6 }}>{p.description}</div>}
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#10b981' }}>${(p.priceCents / 100).toFixed(2)}</div>
+          </button>
+        ))}
+      </div>
+
+      {cartCount > 0 && (
+        <button
+          onClick={onViewCart}
+          style={{ marginTop: 20, height: 64, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+        >
+          View Cart ({cartCount} item{cartCount !== 1 ? 's' : ''})
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SalesCartScreen({ cart, onUpdateQty, onCharge, onBack }: {
+  cart: CartItem[];
+  onUpdateQty: (id: string, delta: number) => void;
+  onCharge: () => void;
+  onBack: () => void;
+}) {
+  const total = cart.reduce((s, i) => s + i.priceCents * i.qty, 0);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 24px 32px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        <button onClick={onBack} style={{ width: 44, height: 44, borderRadius: 12, border: '1.5px solid #e2e8f0', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+        </button>
+        <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>Your Cart</div>
+      </div>
+
+      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {cart.map(item => (
+          <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px', background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{item.name}</div>
+              <div style={{ fontSize: 14, color: '#64748b' }}>${(item.priceCents / 100).toFixed(2)} each</div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button onClick={() => onUpdateQty(item.id, -1)} style={{ width: 36, height: 36, borderRadius: 10, border: '1.5px solid #e2e8f0', background: 'white', fontSize: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>−</button>
+              <span style={{ fontSize: 18, fontWeight: 700, width: 24, textAlign: 'center' }}>{item.qty}</span>
+              <button onClick={() => onUpdateQty(item.id, 1)} style={{ width: 36, height: 36, borderRadius: 10, border: '1.5px solid #e2e8f0', background: 'white', fontSize: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>+</button>
+            </div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', width: 72, textAlign: 'right' }}>
+              ${((item.priceCents * item.qty) / 100).toFixed(2)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ borderTop: '1.5px solid #e2e8f0', paddingTop: 20, marginTop: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+          <span style={{ fontSize: 18, fontWeight: 600, color: '#475569' }}>Total</span>
+          <span style={{ fontSize: 24, fontWeight: 800, color: '#0f172a' }}>${(total / 100).toFixed(2)}</span>
+        </div>
+        <button
+          onClick={onCharge}
+          style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: 'pointer', boxShadow: '0 6px 20px rgba(16,185,129,0.35)' }}
+        >
+          Charge ${(total / 100).toFixed(2)}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
+  token: string;
+  cart: CartItem[];
+  eventId: string;
+  onSuccess: (amountCents: number) => void;
+  onBack: () => void;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const paymentRef = useRef<{ card: unknown } | null>(null);
+  const [loading, setLoading]   = useState(true);
+  const [paying, setPaying]     = useState(false);
+  const [error, setError]       = useState<string | null>(null);
+  const amountCents = cart.reduce((s, i) => s + i.priceCents * i.qty, 0);
+
+  useEffect(() => {
+    let mounted = true;
+    const appId = process.env.NEXT_PUBLIC_SQUARE_APP_ID;
+    if (!appId || !cardRef.current) { setLoading(false); return; }
+
+    async function initSquare() {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const sq = (window as any).Square;
+        if (!sq) throw new Error('Square SDK not loaded');
+        const payments = sq.payments(appId);
+        const card = await payments.card();
+        if (!mounted) return;
+        await card.attach(cardRef.current);
+        paymentRef.current = { card };
+        setLoading(false);
+      } catch (e) {
+        if (mounted) { setError((e as Error).message); setLoading(false); }
+      }
+    }
+    initSquare();
+    return () => { mounted = false; };
+  }, []);
+
+  const handlePay = async () => {
+    if (!paymentRef.current?.card) return;
+    setPaying(true);
+    setError(null);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = await (paymentRef.current.card as any).tokenize();
+      if (result.status !== 'OK') throw new Error(result.errors?.[0]?.message || 'Card tokenization failed');
+
+      await publicFetch('POST', '/kiosk/payment', {
+        kioskToken: token,
+        cardNonce: result.token,
+        amountCents,
+        eventId,
+        items: cart.map(i => ({ id: i.id, name: i.name, qty: i.qty, priceCents: i.priceCents })),
+      });
+      onSuccess(amountCents);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px', alignItems: 'center', justifyContent: 'center', gap: 24 }}>
+      <div style={{ width: '100%', maxWidth: 440 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 28 }}>
+          <button onClick={onBack} style={{ width: 44, height: 44, borderRadius: 12, border: '1.5px solid #e2e8f0', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>Pay</div>
+            <div style={{ fontSize: 14, color: '#94a3b8' }}>Total: <strong style={{ color: '#0f172a' }}>${(amountCents / 100).toFixed(2)}</strong></div>
+          </div>
+        </div>
+
+        {loading && <div style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>Loading payment form…</div>}
+
+        {error && (
+          <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14, marginBottom: 16 }}>
+            {error}
+          </div>
+        )}
+
+        <div ref={cardRef} style={{ marginBottom: 20 }} />
+
+        {!loading && (
+          <button
+            onClick={handlePay}
+            disabled={paying}
+            style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: paying ? '#94a3b8' : 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: paying ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+          >
+            {paying ? 'Processing…' : `Pay $${(amountCents / 100).toFixed(2)}`}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SalesSuccessScreen({ amountCents, onDone }: { amountCents: number; onDone: () => void }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24, padding: 32, textAlign: 'center' }}>
+      <div style={{ width: 80, height: 80, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <svg width="40" height="40" fill="none" viewBox="0 0 24 24" stroke="#10b981" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+      </div>
+      <div>
+        <div style={{ fontSize: 28, fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>Payment Successful!</div>
+        <div style={{ fontSize: 18, color: '#64748b' }}>Total charged: <strong style={{ color: '#0f172a' }}>${(amountCents / 100).toFixed(2)}</strong></div>
+      </div>
+      <button
+        onClick={onDone}
+        style={{ height: 56, paddingInline: 40, borderRadius: 16, border: 'none', background: '#10b981', color: 'white', fontSize: 18, fontWeight: 700, cursor: 'pointer' }}
+      >
+        Done
+      </button>
+    </div>
+  );
+}
+
+function SignupQrScreen({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+  const url = typeof window !== 'undefined'
+    ? `${window.location.origin}/apply?orgId=${encodeURIComponent(orgId)}`
+    : `/apply?orgId=${encodeURIComponent(orgId)}`;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24, padding: 32, textAlign: 'center' }}>
+      <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a' }}>Volunteer Sign-Up</div>
+      <p style={{ fontSize: 16, color: '#64748b', maxWidth: 320 }}>Scan this QR code with your phone to open the volunteer application.</p>
+      <div style={{ background: 'white', padding: 20, borderRadius: 20, border: '2px solid #e2e8f0', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
+        <QRCodeSVG value={url} size={220} />
+      </div>
+      <button
+        onClick={onClose}
+        style={{ height: 52, paddingInline: 36, borderRadius: 14, border: '1.5px solid #e2e8f0', background: 'white', color: '#475569', fontSize: 16, fontWeight: 600, cursor: 'pointer' }}
+      >
+        Close
+      </button>
     </div>
   );
 }
@@ -637,6 +937,8 @@ export default function KioskPage() {
   const [checkoutResult, setCheckoutResult] = useState<CheckoutResult | null>(null);
   // For register flow where we create a synthetic vol object for success screen
   const [registerName, setRegisterName] = useState('');
+  const [cart, setCart]                     = useState<CartItem[]>([]);
+  const [paidAmountCents, setPaidAmountCents] = useState(0);
 
   // Idle reset
   const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -658,6 +960,23 @@ export default function KioskPage() {
     resetIdle();
     return () => { if (idleRef.current) clearTimeout(idleRef.current); };
   }, [resetIdle, screen]);
+
+  // Load Square Web Payments SDK when Square is connected
+  useEffect(() => {
+    if (!eventInfo?.squareConnected) return;
+    if (document.getElementById('square-web-payments-sdk')) return;
+    const script = document.createElement('script');
+    script.id = 'square-web-payments-sdk';
+    script.src = process.env.NEXT_PUBLIC_SQUARE_ENVIRONMENT === 'production'
+      ? 'https://web.squarecdn.com/v1/square.js'
+      : 'https://sandbox.web.squarecdn.com/v1/square.js';
+    script.async = true;
+    document.head.appendChild(script);
+    return () => {
+      const el = document.getElementById('square-web-payments-sdk');
+      if (el) el.remove();
+    };
+  }, [eventInfo?.squareConnected]);
 
   // Live clock ticker for home screen
   const [, setTick] = useState(0);
@@ -681,10 +1000,17 @@ export default function KioskPage() {
     setCheckinResult(null);
     setCheckoutResult(null);
     setRegisterName('');
+    setCart([]);
   }, []);
 
-  const handleAction = (m: 'checkin' | 'checkout' | 'register') => {
+  const handleAction = (m: 'checkin' | 'checkout' | 'register' | 'sales' | 'signup') => {
     if (m === 'register') { setScreen('register'); return; }
+    if (m === 'sales') { setCart([]); setScreen('sales-menu'); return; }
+    if (m === 'signup') {
+      if (eventInfo?.signupMode === 'qr') { setScreen('signup-qr'); return; }
+      window.location.href = `/apply?orgId=${encodeURIComponent(eventInfo?.orgId ?? '')}`;
+      return;
+    }
     setMode(m);
     setScreen('search');
   };
@@ -709,6 +1035,21 @@ export default function KioskPage() {
     setCheckinResult(result);
     setScreen('success');
   };
+
+  function addToCart(product: KioskProduct) {
+    setCart(c => {
+      const existing = c.find(i => i.id === product.id);
+      if (existing) return c.map(i => i.id === product.id ? { ...i, qty: i.qty + 1 } : i);
+      return [...c, { ...product, qty: 1 }];
+    });
+  }
+
+  function updateCartQty(id: string, delta: number) {
+    setCart(c => {
+      const updated = c.map(i => i.id === id ? { ...i, qty: Math.max(0, i.qty + delta) } : i);
+      return updated.filter(i => i.qty > 0);
+    });
+  }
 
   // Build synthetic vol for success screen when coming from register
   const successVol: VolunteerResult = selectedVol ?? {
@@ -830,6 +1171,49 @@ export default function KioskPage() {
                   eventTitle={eventInfo.eventTitle}
                   onDone={handleRegisterDone}
                   onBack={goHome}
+                />
+              )}
+
+              {screen === 'sales-menu' && (
+                <SalesMenuScreen
+                  token={token!}
+                  cart={cart}
+                  onAddToCart={addToCart}
+                  onViewCart={() => setScreen('sales-cart')}
+                  onBack={goHome}
+                />
+              )}
+
+              {screen === 'sales-cart' && (
+                <SalesCartScreen
+                  cart={cart}
+                  onUpdateQty={updateCartQty}
+                  onCharge={() => setScreen('sales-pay')}
+                  onBack={() => setScreen('sales-menu')}
+                />
+              )}
+
+              {screen === 'sales-pay' && (
+                <SalesPayScreen
+                  token={token!}
+                  cart={cart}
+                  eventId={eventInfo.eventId}
+                  onSuccess={(cents) => { setPaidAmountCents(cents); setCart([]); setScreen('sales-success'); }}
+                  onBack={() => setScreen('sales-cart')}
+                />
+              )}
+
+              {screen === 'sales-success' && (
+                <SalesSuccessScreen
+                  amountCents={paidAmountCents}
+                  onDone={goHome}
+                />
+              )}
+
+              {screen === 'signup-qr' && (
+                <SignupQrScreen
+                  orgId={eventInfo.orgId ?? ''}
+                  onClose={goHome}
                 />
               )}
 

@@ -2604,6 +2604,7 @@ app.get('/api/checkin/public/:token', async (req, res) => {
         endDate: row.end_date,
         location: row.location,
         orgName: row.org_name,
+        orgId: row.org_id,
         squareConnected,
         signupMode,
       }
