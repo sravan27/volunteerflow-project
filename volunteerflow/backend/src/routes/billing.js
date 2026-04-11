@@ -130,7 +130,8 @@ module.exports = function createBillingRouter({
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
 
-      // Resolve price: Enterprise uses org-specific custom_price_cents; others use a Stripe price ID.
+      // Resolve price: Enterprise uses org-specific custom_price_cents.
+      // Others use a Stripe price ID if configured, otherwise fall back to price_data from DB.
       let lineItem;
       if (plan === 'impact') {
         const customPriceCents = rows[0].custom_price_cents;
@@ -150,8 +151,29 @@ module.exports = function createBillingRouter({
         };
       } else {
         const priceId = await billingService.resolveStripePrice(pool, plan, billingCycle);
-        if (!priceId) return res.status(400).json({ success: false, error: 'No Stripe price configured for this plan/cycle' });
-        lineItem = { price: priceId, quantity: 1 };
+        if (priceId) {
+          lineItem = { price: priceId, quantity: 1 };
+        } else {
+          // Fall back to price_data using DB prices
+          const allPlans = await billingService.getPlans(pool);
+          const planRow  = allPlans.find(p => p.id === plan);
+          if (!planRow) return res.status(400).json({ success: false, error: 'Plan not found' });
+          const interval   = billingCycle === 'yearly' ? 'year' : 'month';
+          const unitAmount = billingCycle === 'yearly' ? planRow.price_yearly : planRow.price_monthly;
+          if (!unitAmount || unitAmount <= 0) {
+            return res.status(400).json({ success: false, error: 'No price configured for this plan/cycle' });
+          }
+          const planNames = { launch: 'VolunteerFlow Launch', flow: 'VolunteerFlow Flow', impact: 'VolunteerFlow Impact' };
+          lineItem = {
+            price_data: {
+              currency: 'usd',
+              unit_amount: unitAmount,
+              recurring: { interval },
+              product_data: { name: planNames[plan] || `VolunteerFlow ${plan}` },
+            },
+            quantity: 1,
+          };
+        }
       }
 
       let { stripe_customer_id } = rows[0];
