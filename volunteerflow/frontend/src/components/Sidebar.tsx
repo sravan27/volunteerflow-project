@@ -66,33 +66,49 @@ function setStoredLocation(loc: Location | null) {
   } catch { /* ignore */ }
 }
 
-const navigation: { name: string; href: string; icon: typeof LayoutDashboard; featureKey?: FeatureKey }[] = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'People', href: '/people', icon: Users },
-  { name: 'Events', href: '/events', icon: Calendar },
-  { name: 'Applications', href: '/applications', icon: FileText },
-  { name: 'Vetting', href: '/vetting', icon: ShieldCheck, featureKey: 'applicant_vetting' as FeatureKey },
-  { name: 'Files', href: '/files', icon: Folder, featureKey: 'file_library' as FeatureKey },
-  { name: 'Training', href: '/training', icon: GraduationCap },
-  { name: 'QR Codes', href: '/qr', icon: QrCode },
-  { name: 'Hours', href: '/hours', icon: Clock, featureKey: 'hours_tracking' as FeatureKey },
-  { name: 'Analytics', href: '/analytics', icon: BarChart2, featureKey: 'advanced_analytics' as FeatureKey },
-  { name: 'Sales', href: '/analytics/sales', icon: ShoppingCart },
-  { name: 'Reports', href: '/grant-report', icon: BarChart2 },
-  { name: 'Messages', href: '/messages', icon: MessageSquare },
-  { name: 'Chat', href: '/chat', icon: MessageCircle },
-  { name: 'Portal Designer', href: '/portal', icon: Globe, featureKey: 'custom_branding' as FeatureKey },
-  { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' },
-  { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' },
-  { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight, featureKey: 'shift_swapping' },
-  { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' },
-  { name: 'Certifications', href: '/certifications', icon: BadgeCheck, featureKey: 'certifications_tracking' as FeatureKey },
-  { name: 'Programs', href: '/programs', icon: Layers, featureKey: 'programs' },
-  { name: 'Incidents', href: '/incidents', icon: AlertTriangle, featureKey: 'incidents' },
-  { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' },
-  { name: 'Settings', href: '/settings', icon: Settings },
-  // ── AI & Automation (Enterprise) ──
-  { name: 'AI Hub', href: '/ai', icon: Sparkles, featureKey: 'ai_matching' },
+type NavItem = { name: string; href: string; icon: typeof LayoutDashboard; featureKey?: FeatureKey };
+type NavSection = { label: string | null; items: NavItem[] };
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    label: null,
+    items: [
+      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      { name: 'People', href: '/people', icon: Users },
+      { name: 'Events', href: '/events', icon: Calendar },
+      { name: 'Applications', href: '/applications', icon: FileText },
+      { name: 'Training', href: '/training', icon: GraduationCap },
+      { name: 'QR Codes', href: '/qr', icon: QrCode },
+      { name: 'Messages', href: '/messages', icon: MessageSquare },
+      { name: 'Chat', href: '/chat', icon: MessageCircle },
+      { name: 'Sales', href: '/analytics/sales', icon: ShoppingCart },
+      { name: 'Reports', href: '/grant-report', icon: BarChart2 },
+    ],
+  },
+  {
+    label: 'Flow',
+    items: [
+      { name: 'Vetting', href: '/vetting', icon: ShieldCheck, featureKey: 'applicant_vetting' as FeatureKey },
+      { name: 'Files', href: '/files', icon: Folder, featureKey: 'file_library' as FeatureKey },
+      { name: 'Hours', href: '/hours', icon: Clock, featureKey: 'hours_tracking' as FeatureKey },
+      { name: 'Analytics', href: '/analytics', icon: BarChart2, featureKey: 'advanced_analytics' as FeatureKey },
+      { name: 'Portal Designer', href: '/portal', icon: Globe, featureKey: 'custom_branding' as FeatureKey },
+      { name: 'Waivers', href: '/waivers', icon: FileCheck2, featureKey: 'waivers' as FeatureKey },
+      { name: 'Surveys', href: '/surveys', icon: ClipboardList, featureKey: 'surveys' as FeatureKey },
+      { name: 'Shift Swaps', href: '/swaps', icon: ArrowLeftRight, featureKey: 'shift_swapping' as FeatureKey },
+      { name: 'Badges', href: '/badges', icon: Award, featureKey: 'credentials_badges' as FeatureKey },
+      { name: 'Certifications', href: '/certifications', icon: BadgeCheck, featureKey: 'certifications_tracking' as FeatureKey },
+      { name: 'Programs', href: '/programs', icon: Layers, featureKey: 'programs' as FeatureKey },
+      { name: 'Incidents', href: '/incidents', icon: AlertTriangle, featureKey: 'incidents' as FeatureKey },
+    ],
+  },
+  {
+    label: 'Impact',
+    items: [
+      { name: 'Logs', href: '/audit', icon: ScrollText, featureKey: 'audit_logs' as FeatureKey },
+      { name: 'AI Hub', href: '/ai', icon: Sparkles, featureKey: 'ai_matching' as FeatureKey },
+    ],
+  },
 ];
 
 const devNavigation = [
@@ -169,69 +185,94 @@ export default function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav ref={navRef} onScroll={handleNavScroll} aria-label="Main navigation" className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
-        {navigation.map((item) => {
-          const isActive = router.pathname === item.href;
-          const Icon = item.icon;
-          const isLocked = !!item.featureKey && !can(item.featureKey);
-          if (isLocked) {
+      <nav ref={navRef} onScroll={handleNavScroll} aria-label="Main navigation" className="flex-1 px-3 py-2 overflow-y-auto">
+        {NAV_SECTIONS.map((section, sIdx) => (
+          <div key={sIdx} className={sIdx > 0 ? 'mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800' : ''}>
+            {section.label && (
+              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                {section.label}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {section.items.map((item) => {
+                const isActive = router.pathname === item.href;
+                const Icon = item.icon;
+                const isLocked = !!item.featureKey && !can(item.featureKey);
+                if (isLocked) {
+                  return (
+                    <div
+                      key={item.name}
+                      title={`Upgrade to ${section.label ?? 'a higher'} plan to unlock`}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-neutral-300 dark:text-neutral-600 cursor-not-allowed select-none"
+                    >
+                      <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                      <span className="text-sm font-medium">{item.name}</span>
+                      <Lock className="w-3 h-3 ml-auto shrink-0" />
+                    </div>
+                  );
+                }
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
+                      isActive
+                        ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-800 dark:hover:text-neutral-100'
+                    }`}
+                  >
+                    <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                    <span className={`text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}>
+                      {item.name}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {/* Settings — always at the bottom of nav */}
+        <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800 space-y-0.5">
+          <Link
+            href="/settings"
+            aria-current={router.pathname === '/settings' ? 'page' : undefined}
+            className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
+              router.pathname === '/settings'
+                ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
+                : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-800 dark:hover:text-neutral-100'
+            }`}
+          >
+            <Settings className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            <span className={`text-sm ${router.pathname === '/settings' ? 'font-semibold' : 'font-medium'}`}>
+              Settings
+            </span>
+          </Link>
+
+          {showDev && devNavigation.map((item) => {
+            const isActive = router.pathname.startsWith(item.href);
+            const Icon = item.icon;
             return (
-              <div
+              <Link
                 key={item.name}
-                title="Upgrade to Enterprise to unlock this feature"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-neutral-300 dark:text-neutral-600 cursor-not-allowed select-none"
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
+                  isActive
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-700 dark:hover:text-neutral-200'
+                }`}
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                 <span className="text-sm font-medium">{item.name}</span>
-                <Lock className="w-3 h-3 ml-auto shrink-0" />
-              </div>
+                <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 uppercase tracking-wide">
+                  Dev
+                </span>
+              </Link>
             );
-          }
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              aria-current={isActive ? 'page' : undefined}
-              className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
-                isActive
-                  ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
-                  : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-800 dark:hover:text-neutral-100'
-              }`}
-            >
-              <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-              <span className={`text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}>
-                {item.name}
-              </span>
-            </Link>
-          );
-        })}
-
-        {showDev && (
-          <div className="pt-2 mt-2 border-t border-neutral-100 dark:border-neutral-800">
-            {devNavigation.map((item) => {
-              const isActive = router.pathname.startsWith(item.href);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
-                    isActive
-                      ? 'bg-amber-500 text-white shadow-sm'
-                      : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-700 dark:hover:text-neutral-200'
-                  }`}
-                >
-                  <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-                  <span className="text-sm font-medium">{item.name}</span>
-                  <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-                    Dev
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
+          })}
+        </div>
       </nav>
 
       {/* Location switcher — only shown when org has locations */}
