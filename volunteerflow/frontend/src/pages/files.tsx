@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import { PlanGate } from '@/components/PlanGate';
+import { usePlan } from '@/context/usePlan';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { api } from '@/lib/api';
@@ -391,6 +392,7 @@ function AddFileModal({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function FilesPage() {
+  const { can } = usePlan();
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -408,8 +410,8 @@ export default function FilesPage() {
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      api.get<ApiFolder[]>('/folders'),
-      api.get<ApiFile[]>('/files'),
+      can('file_library') ? api.get<ApiFolder[]>('/folders') : Promise.resolve([]),
+      can('file_library') ? api.get<ApiFile[]>('/files') : Promise.resolve([]),
     ])
       .then(([folderData, fileData]) => {
         if (!cancelled) {

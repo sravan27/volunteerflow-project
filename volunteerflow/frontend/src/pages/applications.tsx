@@ -1,6 +1,7 @@
 // frontend/src/pages/applications.tsx
 import { useState, useEffect, useMemo } from 'react';
 import { api } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
@@ -486,6 +487,7 @@ function mapApiApplication(a: ApiFormSubmission): Submission {
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
 export default function Applications() {
+  const { can } = usePlan();
   // State
   const [view, setView] = useState<PageView>('templates');
   const [templates, setTemplates] = useState<ApplicationTemplate[]>([]);
@@ -537,7 +539,7 @@ export default function Applications() {
     setLoadingTemplates(true);
     Promise.allSettled([
       api.get<ApplicationTemplate[]>('/application-templates'),
-      api.get<GroupItem[]>('/people/groups'),
+      can('group_registration') ? api.get<GroupItem[]>('/people/groups') : Promise.resolve([]),
       api.get<{ volunteerFormId: string | null }>('/settings/volunteer-form'),
     ])
       .then(([tmplResult, groupResult, volFormResult]) => {

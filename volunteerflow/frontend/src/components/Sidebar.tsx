@@ -123,6 +123,7 @@ export default function Sidebar() {
   useEffect(() => {
     setShowDev(isDevUser());
     setSelectedLoc(getStoredLocation());
+    if (!can('locations')) return;
     api.get<{ data: Location[] }>('/locations')
       .then((r) => { if (r.data?.length) setLocations(r.data); })
       .catch(() => {});
