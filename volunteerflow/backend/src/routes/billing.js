@@ -150,7 +150,8 @@ module.exports = function createBillingRouter({
           quantity: 1,
         };
       } else {
-        const priceId = await billingService.resolveStripePrice(pool, plan, billingCycle);
+        const rawPriceId = await billingService.resolveStripePrice(pool, plan, billingCycle);
+        const priceId = rawPriceId && rawPriceId.startsWith('price_') ? rawPriceId : null;
         if (priceId) {
           lineItem = { price: priceId, quantity: 1 };
         } else {
