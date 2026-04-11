@@ -33,11 +33,12 @@ import {
   LogIn,
   LogOut,
   ArrowLeftRight,
+  ShoppingCart,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type PortalTab = 'themes' | 'settings' | 'custom' | 'preview' | 'announcements' | 'kiosk';
+type PortalTab = 'themes' | 'settings' | 'custom' | 'preview' | 'announcements' | 'kiosk' | 'sales';
 
 interface Announcement {
   id: string;
@@ -623,6 +624,30 @@ type KioskSettings = {
   timeoutSeconds: number;
 };
 
+type SquareStatus = {
+  connected: boolean;
+  merchantId: string | null;
+  signupMode: 'apply' | 'qr';
+};
+
+type KioskProduct = {
+  id: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  enabled: boolean;
+  sortOrder: number;
+};
+
+type ProductForm = {
+  name: string;
+  description: string;
+  priceCents: string; // string for input, parsed on save
+  enabled: boolean;
+};
+
+const EMPTY_PRODUCT_FORM: ProductForm = { name: '', description: '', priceCents: '', enabled: true };
+
 const DEFAULT_SETTINGS: PortalSettings = {
   selectedThemeId: 'default',
   customHtml: DEFAULT_CUSTOM_HTML,
@@ -652,6 +677,12 @@ export default function PortalDesignerPage() {
   const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
   const [kiosk, setKiosk] = useState<KioskSettings>(DEFAULT_KIOSK);
   const [kioskSaving, setKioskSaving] = useState(false);
+  const [squareStatus, setSquareStatus] = useState<SquareStatus>({ connected: false, merchantId: null, signupMode: 'apply' });
+  const [products, setProducts] = useState<KioskProduct[]>([]);
+  const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT_FORM);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productFormOpen, setProductFormOpen] = useState(false);
+  const [salesLoading, setSalesLoading] = useState(false);
   const loadedRef = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -712,6 +743,32 @@ export default function PortalDesignerPage() {
   }, []);
 
   useEffect(() => { loadSettings(); }, [loadSettings]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'sales') {
+      setActiveTab('sales');
+      if (params.get('connected') === '1') toast.success('Square connected successfully!');
+      if (params.get('error') === 'square_oauth_failed') toast.error('Failed to connect Square. Please try again.');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  // Load sales data when tab opened
+  useEffect(() => {
+    if (activeTab !== 'sales') return;
+    setSalesLoading(true);
+    Promise.all([
+      api.get<SquareStatus>('/portal/square/status'),
+      api.get<KioskProduct[]>('/portal/products'),
+    ])
+      .then(([status, prods]) => {
+        setSquareStatus(status as unknown as SquareStatus);
+        setProducts(prods as unknown as KioskProduct[]);
+      })
+      .catch(() => toast.error('Failed to load sales settings'))
+      .finally(() => setSalesLoading(false));
+  }, [activeTab]);
 
   // Load announcements when tab first opened
   useEffect(() => {
@@ -825,6 +882,64 @@ export default function PortalDesignerPage() {
     }
   }
 
+  async function handleProductSave() {
+    const name = productForm.name.trim();
+    const priceCents = Math.round(parseFloat(productForm.priceCents) * 100);
+    if (!name) return toast.error('Product name is required');
+    if (isNaN(priceCents) || priceCents < 0) return toast.error('Invalid price');
+
+    try {
+      if (editingProductId) {
+        const updated = await api.put<KioskProduct>(`/portal/products/${editingProductId}`, {
+          name, description: productForm.description, priceCents, enabled: productForm.enabled,
+        });
+        setProducts(ps => ps.map(p => p.id === editingProductId ? updated as unknown as KioskProduct : p));
+        toast.success('Product updated');
+      } else {
+        const created = await api.post<KioskProduct>('/portal/products', {
+          name, description: productForm.description, priceCents, enabled: productForm.enabled,
+        });
+        setProducts(ps => [...ps, created as unknown as KioskProduct]);
+        toast.success('Product added');
+      }
+      setProductFormOpen(false);
+      setProductForm(EMPTY_PRODUCT_FORM);
+      setEditingProductId(null);
+    } catch {
+      toast.error('Failed to save product');
+    }
+  }
+
+  async function handleProductDelete(id: string) {
+    try {
+      await api.delete(`/portal/products/${id}`);
+      setProducts(ps => ps.filter(p => p.id !== id));
+      toast.success('Product removed');
+    } catch {
+      toast.error('Failed to delete product');
+    }
+  }
+
+  async function handleSignupModeChange(mode: 'apply' | 'qr') {
+    try {
+      await api.put('/portal/square/signup-mode', { signupMode: mode });
+      setSquareStatus(s => ({ ...s, signupMode: mode }));
+      toast.success('Sign-up mode saved');
+    } catch {
+      toast.error('Failed to save sign-up mode');
+    }
+  }
+
+  async function handleSquareDisconnect() {
+    try {
+      await api.delete('/portal/square/disconnect');
+      setSquareStatus({ connected: false, merchantId: null, signupMode: squareStatus.signupMode });
+      toast.success('Square disconnected');
+    } catch {
+      toast.error('Failed to disconnect Square');
+    }
+  }
+
   function handleCopyHtml() {
     navigator.clipboard.writeText(customHtml).then(() => {
       setCopied(true);
@@ -854,6 +969,7 @@ export default function PortalDesignerPage() {
     { id: 'preview',       label: 'Preview',       icon: Eye },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'kiosk',         label: 'Kiosk Portal',  icon: Monitor },
+    { id: 'sales',         label: 'Sales',          icon: ShoppingCart },
   ];
 
   return (
@@ -1383,6 +1499,160 @@ export default function PortalDesignerPage() {
                 </p>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ── SALES TAB ────────────────────────────────────────────────────── */}
+        {activeTab === 'sales' && (
+          <div className="space-y-6 max-w-2xl">
+            {salesLoading && <p className="text-sm text-neutral-400">Loading…</p>}
+
+            {/* Square Connect */}
+            <Card className="p-5 space-y-4">
+              <div>
+                <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-0.5">Square Integration</p>
+                <p className="text-xs text-neutral-400">Connect your Square account to accept card payments at events.</p>
+              </div>
+              {squareStatus.connected ? (
+                <div className="flex items-center justify-between gap-4 p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                      Connected {squareStatus.merchantId ? `· ${squareStatus.merchantId}` : ''}
+                    </span>
+                  </div>
+                  <button
+                    onClick={handleSquareDisconnect}
+                    className="text-xs text-red-600 dark:text-red-400 hover:underline font-medium"
+                  >
+                    Disconnect
+                  </button>
+                </div>
+              ) : (
+                <a
+                  href="/api/portal/square/oauth-url"
+                  onClick={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const data = await api.get<{ url: string }>('/portal/square/oauth-url');
+                      window.location.href = (data as unknown as { url: string }).url;
+                    } catch {
+                      toast.error('Failed to start Square connection');
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"
+                >
+                  Connect with Square
+                </a>
+              )}
+            </Card>
+
+            {/* Product Catalog */}
+            <Card className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-0.5">Product Catalog</p>
+                  <p className="text-xs text-neutral-400">Items shown on the kiosk sales screen.</p>
+                </div>
+                <Button size="sm" onClick={() => { setProductForm(EMPTY_PRODUCT_FORM); setEditingProductId(null); setProductFormOpen(true); }}>
+                  + Add Item
+                </Button>
+              </div>
+
+              {products.length === 0 && !salesLoading && (
+                <p className="text-sm text-neutral-400 text-center py-4">No products yet. Add items to enable sales on the kiosk.</p>
+              )}
+
+              <div className="space-y-2">
+                {products.map(p => (
+                  <div key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+                    <div className="flex-1 min-w-0">
+                      <span className="text-sm font-medium text-neutral-800 dark:text-neutral-200">{p.name}</span>
+                      {p.description && <span className="text-xs text-neutral-400 ml-2">{p.description}</span>}
+                    </div>
+                    <span className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 tabular-nums">
+                      ${(p.priceCents / 100).toFixed(2)}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${p.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'}`}>
+                      {p.enabled ? 'Active' : 'Hidden'}
+                    </span>
+                    <button
+                      onClick={() => { setProductForm({ name: p.name, description: p.description, priceCents: (p.priceCents / 100).toFixed(2), enabled: p.enabled }); setEditingProductId(p.id); setProductFormOpen(true); }}
+                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                    >Edit</button>
+                    <button onClick={() => handleProductDelete(p.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Inline product form */}
+              {productFormOpen && (
+                <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
+                  <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-200">{editingProductId ? 'Edit Product' : 'New Product'}</p>
+                  <input
+                    className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="Product name"
+                    value={productForm.name}
+                    onChange={e => setProductForm(f => ({ ...f, name: e.target.value }))}
+                  />
+                  <input
+                    className="w-full px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    placeholder="Description (optional)"
+                    value={productForm.description}
+                    onChange={e => setProductForm(f => ({ ...f, description: e.target.value }))}
+                  />
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-neutral-600 dark:text-neutral-400">$</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      className="w-32 px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="0.00"
+                      value={productForm.priceCents}
+                      onChange={e => setProductForm(f => ({ ...f, priceCents: e.target.value }))}
+                    />
+                    <label className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400 cursor-pointer ml-auto">
+                      <input type="checkbox" checked={productForm.enabled} onChange={e => setProductForm(f => ({ ...f, enabled: e.target.checked }))} />
+                      Active
+                    </label>
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <Button size="sm" onClick={handleProductSave}>Save</Button>
+                    <button className="text-sm text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200" onClick={() => { setProductFormOpen(false); setEditingProductId(null); }}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </Card>
+
+            {/* Volunteer Sign-Up Mode */}
+            <Card className="p-5 space-y-4">
+              <div>
+                <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-0.5">Volunteer Sign-Up Button</p>
+                <p className="text-xs text-neutral-400">Controls what happens when someone taps "Volunteer Sign-Up" on the kiosk.</p>
+              </div>
+              <div className="space-y-2">
+                {([
+                  { value: 'apply', label: 'Full Application', desc: 'Opens the volunteer application form directly on this device.' },
+                  { value: 'qr',    label: 'QR Code',          desc: 'Shows a QR code the person scans with their own phone, keeping the kiosk free.' },
+                ] as const).map(opt => (
+                  <label key={opt.value} className="flex items-start gap-3 cursor-pointer p-3 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-primary-400 transition-colors">
+                    <input
+                      type="radio"
+                      name="signupMode"
+                      value={opt.value}
+                      checked={squareStatus.signupMode === opt.value}
+                      onChange={() => handleSignupModeChange(opt.value)}
+                      className="mt-0.5 accent-primary-600"
+                    />
+                    <div>
+                      <p className="text-sm font-medium text-neutral-800 dark:text-neutral-200">{opt.label}</p>
+                      <p className="text-xs text-neutral-400 mt-0.5">{opt.desc}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </Card>
           </div>
         )}
 
