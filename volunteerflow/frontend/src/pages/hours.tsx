@@ -3,6 +3,7 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
 import { PlanGate } from '@/components/PlanGate';
+import { usePlan } from '@/context/usePlan';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { api } from '@/lib/api';
@@ -345,6 +346,7 @@ function CertificateModal({ entries, volunteers, onClose }: CertProps) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function HoursPage() {
+  const { can } = usePlan();
   const router = useRouter();
   const [entries, setEntries]               = useState<HoursEntry[]>([]);
   const [volunteers, setVolunteers]         = useState<VolunteerOption[]>([]);
@@ -373,7 +375,7 @@ export default function HoursPage() {
     Promise.all([
       api.get<{ volunteers: { id: string; first_name: string; last_name: string; avatar: string }[] }>('/volunteers?limit=500'),
       api.get<{ events: { id: string; title: string }[] }>('/events?limit=500'),
-      api.get<{ data: { id: string; name: string }[] }>('/programs'),
+      can('programs') ? api.get<{ data: { id: string; name: string }[] }>('/programs') : Promise.resolve({ data: [] }),
       loadHours(),
     ]).then(([volData, evtData, progData]) => {
       setVolunteers((volData as any).volunteers?.map((v: any) => ({ id: v.id, name: `${v.first_name} ${v.last_name}`, avatar: v.avatar })) ?? []);

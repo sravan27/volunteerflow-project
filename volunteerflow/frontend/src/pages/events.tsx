@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
 import { api, ApiError } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
@@ -289,6 +290,7 @@ type PageView = 'list' | 'builder' | 'detail';
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
 export default function Events() {
+  const { can } = usePlan();
   const [view, setView] = useState<PageView>('list');
   const [listViewMode, setListViewMode] = useState<'cards' | 'month' | 'week'>('cards');
   const [events, setEvents] = useState<VolunteerEvent[]>([]);
@@ -357,6 +359,7 @@ export default function Events() {
 
   // Fetch locations for badge display
   useEffect(() => {
+    if (!can('locations')) return;
     api.get<{ data: { id: string; name: string; color: string }[] }>('/locations')
       .then((r) => {
         const map: Record<string, { name: string; color: string }> = {};
@@ -391,6 +394,7 @@ export default function Events() {
   }, []);
 
   useEffect(() => {
+    if (!can('programs')) return;
     api.get<{ data: { id: string; name: string; color: string; icon: string }[] }>('/programs')
       .then(res => setPrograms((res as any).data ?? []))
       .catch(() => {});

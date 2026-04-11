@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import { PlanGate } from '@/components/PlanGate';
+import { usePlan } from '@/context/usePlan';
 import { api } from '@/lib/api';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
@@ -367,6 +368,7 @@ function DetailPanel({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function VettingPage() {
+  const { can } = usePlan();
   const [applicants, setApplicants] = useState<VettingApplicant[]>([]);
   const [loading, setLoading] = useState(true);
   const [usingMockData, setUsingMockData] = useState(false);
@@ -376,6 +378,7 @@ export default function VettingPage() {
   const [bgStatuses, setBgStatuses] = useState<Record<string, BgCheckData>>({});
 
   useEffect(() => {
+    if (!can('applicant_vetting')) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
     api.get<ApiApplication[]>('/applications?limit=100')

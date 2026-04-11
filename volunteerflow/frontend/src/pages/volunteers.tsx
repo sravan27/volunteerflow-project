@@ -4,6 +4,7 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import dynamic from 'next/dynamic';
 import { api, ApiError } from '@/lib/api';
+import { usePlan } from '@/context/usePlan';
 import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
@@ -207,6 +208,7 @@ function mapApiVolunteer(v: ApiVolunteer): Volunteer {
 }
 
 export default function Volunteers() {
+  const { can } = usePlan();
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [loading, setLoading] = useState(true);
   const [usingMockData, setUsingMockData] = useState(false);
@@ -319,6 +321,7 @@ export default function Volunteers() {
 
   // Fetch locations for badge display
   useEffect(() => {
+    if (!can('locations')) return;
     api.get<{ data: { id: string; name: string; color: string }[] }>('/locations')
       .then((r) => {
         const map: Record<string, { name: string; color: string }> = {};
