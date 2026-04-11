@@ -11,3 +11,7 @@ create-zip.js
 generate-complete.js
 generate-fixed.js
 generate-*.js
+
+# Uploaded files — keep directory, ignore contents
+volunteerflow/backend/uploads/tax-forms/*
+!volunteerflow/backend/uploads/tax-forms/.gitkeep
