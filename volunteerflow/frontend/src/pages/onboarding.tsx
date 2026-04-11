@@ -36,11 +36,13 @@ function ProgressBar({ step }: { step: Step }) {
 
 // ─── Step 1: Org Setup ────────────────────────────────────────────────────────
 
-function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string) => void }) {
+function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string, einNumber: string, taxFile: File | null) => void }) {
   const stored = typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem('vf_user') || '{}') : {};
-  const [orgName, setOrgName] = useState(stored.orgName || '');
-  const [orgType, setOrgType] = useState('nonprofit');
-  const [saving, setSaving]   = useState(false);
+  const [orgName,   setOrgName]   = useState(stored.orgName || '');
+  const [orgType,   setOrgType]   = useState('nonprofit');
+  const [einNumber, setEinNumber] = useState('');
+  const [taxFile,   setTaxFile]   = useState<File | null>(null);
+  const [saving,    setSaving]    = useState(false);
 
   const ORG_TYPES = [
     { value: 'nonprofit',  label: '🏛️  Nonprofit',         desc: 'Registered 501(c)(3) or charitable organization' },
@@ -56,8 +58,17 @@ function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string) => voi
     setSaving(true);
     try {
       await api.put('/settings', { orgName: orgName.trim(), orgType });
-    } catch { /* non-blocking */ } finally { setSaving(false); }
-    onNext(orgName.trim(), orgType);
+    } catch { /* non-blocking */ }
+    if (orgType === 'nonprofit' && (einNumber.trim() || taxFile)) {
+      try {
+        const fd = new FormData();
+        if (einNumber.trim()) fd.append('einNumber', einNumber.trim());
+        if (taxFile)          fd.append('taxForm', taxFile);
+        await api.upload('/settings/nonprofit-docs', fd);
+      } catch { /* non-blocking */ }
+    }
+    setSaving(false);
+    onNext(orgName.trim(), orgType, einNumber, taxFile);
   };
 
   return (
@@ -85,7 +96,13 @@ function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string) => voi
             <button
               key={t.value}
               type="button"
-              onClick={() => setOrgType(t.value)}
+              onClick={() => {
+                setOrgType(t.value);
+                if (t.value !== 'nonprofit') {
+                  setEinNumber('');
+                  setTaxFile(null);
+                }
+              }}
               className={`flex flex-col items-start px-3 py-2.5 rounded-xl border text-left transition-all text-sm ${
                 orgType === t.value
                   ? 'border-blue-500 bg-blue-50 text-blue-800'
@@ -98,6 +115,40 @@ function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string) => voi
           ))}
         </div>
       </div>
+
+      {orgType === 'nonprofit' && (
+        <div className="space-y-3 border border-blue-100 bg-blue-50 rounded-xl p-4">
+          <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide">501(c) Nonprofit Details</p>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">EIN / 501(c) Number</label>
+            <input
+              value={einNumber}
+              onChange={e => setEinNumber(e.target.value)}
+              placeholder="e.g. 12-3456789"
+              className={inputCls}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">IRS Determination Letter</label>
+            <label className="flex items-center gap-3 cursor-pointer w-full px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-500 hover:bg-neutral-50 transition-colors">
+              <svg className="w-4 h-4 shrink-0 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              <span className="truncate">{taxFile ? taxFile.name : 'Choose file (PDF, JPG, PNG)'}</span>
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                className="sr-only"
+                onChange={e => setTaxFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </div>
+
+          <p className="text-xs text-neutral-400">You can also upload this later in Settings.</p>
+        </div>
+      )}
 
       <button
         onClick={handleNext}
@@ -437,7 +488,7 @@ export default function OnboardingPage() {
         <div className="flex-1 flex items-start justify-center px-4 py-12">
           <div className="w-full max-w-lg bg-white rounded-2xl shadow-sm border border-neutral-200 p-8">
             {step === 'org' && (
-              <OrgStep onNext={(name, _type) => { setOrgName(name); setStep('branding'); }} />
+              <OrgStep onNext={(name, _type, _ein, _file) => { setOrgName(name); setStep('branding'); }} />
             )}
             {step === 'branding' && (
               <BrandingStep
