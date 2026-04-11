@@ -22,7 +22,7 @@ export default function KioskIndex() {
           <img
             src="/vf-logo-full.png"
             alt="VolunteerFlow"
-            style={{ height: 56, width: 250, objectFit: 'contain', objectPosition: 'left', display: 'block' }}
+            style={{ height: 80, width: 320, objectFit: 'contain', objectPosition: 'left', display: 'block' }}
           />
         </div>
 
