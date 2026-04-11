@@ -33,6 +33,7 @@ import {
   Layers,
   Sparkles,
   BadgeCheck,
+  ShoppingCart,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
@@ -76,6 +77,7 @@ const navigation: { name: string; href: string; icon: typeof LayoutDashboard; fe
   { name: 'QR Codes', href: '/qr', icon: QrCode },
   { name: 'Hours', href: '/hours', icon: Clock },
   { name: 'Analytics', href: '/analytics', icon: BarChart2, featureKey: 'advanced_analytics' as FeatureKey },
+  { name: 'Sales', href: '/analytics/sales', icon: ShoppingCart },
   { name: 'Reports', href: '/grant-report', icon: BarChart2 },
   { name: 'Messages', href: '/messages', icon: MessageSquare },
   { name: 'Chat', href: '/chat', icon: MessageCircle },
