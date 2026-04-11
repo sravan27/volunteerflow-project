@@ -2559,6 +2559,60 @@ const SWAP_SELECT = `
 // Deactivate a token
 
 // Public: get event info for check-in page (no auth)
+app.get('/api/checkin/public/:token', async (req, res) => {
+  try {
+    const r = await pool.query(`
+      SELECT t.id AS token_id, t.org_id, t.event_id, t.shift_id, t.label, t.expires_at, t.is_active,
+             e.title, e.start_date, e.end_date, e.location, e.description,
+             u.org_name
+      FROM event_checkin_tokens t
+      JOIN events e ON e.id = t.event_id
+      JOIN staff_users u ON u.org_id = t.org_id AND u.role = 'admin'
+      WHERE t.token=$1
+      LIMIT 1
+    `, [req.params.token]);
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Invalid check-in link' });
+    const row = r.rows[0];
+    if (!row.is_active) return res.status(410).json({ success: false, error: 'This check-in link is no longer active' });
+    if (row.expires_at && new Date(row.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'This check-in link has expired' });
+    }
+
+    // Fetch Square connection state + signup mode for this org
+    let squareConnected = false;
+    let signupMode = 'apply';
+    try {
+      const { rows: settingsRows } = await pool.query(
+        'SELECT square_access_token, kiosk_signup_mode FROM org_settings WHERE id = $1',
+        [row.org_id]
+      );
+      const s = settingsRows[0];
+      if (s) {
+        squareConnected = !!s.square_access_token;
+        signupMode = s.kiosk_signup_mode || 'apply';
+      }
+    } catch (_) { /* non-fatal */ }
+
+    res.json({
+      success: true, data: {
+        tokenId: row.token_id,
+        eventId: row.event_id,
+        shiftId: row.shift_id,
+        label: row.label,
+        eventTitle: row.title,
+        startDate: row.start_date,
+        endDate: row.end_date,
+        location: row.location,
+        orgName: row.org_name,
+        squareConnected,
+        signupMode,
+      }
+    });
+  } catch (err) {
+    console.error('GET /api/checkin/public/:token error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to load event info' });
+  }
+});
 
 // Public: check in with email + name (no auth)
 
