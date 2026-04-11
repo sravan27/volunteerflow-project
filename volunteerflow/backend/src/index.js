@@ -2618,6 +2618,39 @@ app.get('/api/checkin/public/:token', async (req, res) => {
 
 // Public: check out by checkinId
 
+// ── Kiosk: list enabled products for sale (public, scoped to token's org) ──────
+app.get('/api/checkin/public/:token/products', async (req, res) => {
+  try {
+    const { token } = req.params;
+    // Resolve org from token — use the same query pattern as the existing public checkin handler
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [token]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid token' });
+    const orgId = tokenRows[0].org_id;
+
+    const { rows } = await pool.query(
+      `SELECT id, name, description, price_cents, sort_order FROM kiosk_products
+       WHERE org_id = $1 AND enabled = true ORDER BY sort_order ASC, created_at ASC`,
+      [orgId]
+    );
+    res.json({
+      success: true,
+      data: rows.map(r => ({
+        id: r.id,
+        name: r.name,
+        description: r.description || '',
+        priceCents: r.price_cents,
+        sortOrder: r.sort_order,
+      })),
+    });
+  } catch (err) {
+    console.error('GET /checkin/public/:token/products error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch products' });
+  }
+});
+
 // ── Kiosk: search volunteers by name/email/phone (public, scoped to token's org) ──
 
 // ── Kiosk: register a new volunteer then immediately check them in ──

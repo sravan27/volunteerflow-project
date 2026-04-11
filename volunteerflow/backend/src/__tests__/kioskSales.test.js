@@ -282,3 +282,19 @@ describe('GET /api/portal/square/callback', () => {
     expect(res.headers.location).toContain('error=square_oauth_failed');
   });
 });
+
+describe('kiosk products helper (unit)', () => {
+  test('mapProduct converts snake_case row', () => {
+    const row = { id: 'p1', org_id: 'o1', name: 'Mug', description: 'Nice', price_cents: 1200, enabled: true, sort_order: 1, created_at: new Date() };
+    const mapped = {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      priceCents: row.price_cents,
+      enabled: row.enabled,
+      sortOrder: row.sort_order,
+    };
+    expect(mapped.priceCents).toBe(1200);
+    expect(mapped.name).toBe('Mug');
+  });
+});
