@@ -1350,9 +1350,126 @@ function mapGroupMember(r) {
 
 
 
+app.get('/api/application-templates', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      'SELECT * FROM application_templates WHERE org_id = $1 ORDER BY created_at DESC', [req.orgId]
+    );
+    res.json({ success: true, data: rows.map(mapApplicationTemplate) });
+  } catch (err) {
+    console.error('GET /api/application-templates error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch templates' });
+  }
+});
+
+app.post('/api/application-templates', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { name, description, questions, status } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'name is required' });
+    }
+    const id = generateId();
+    const { rows } = await pool.query(
+      'INSERT INTO application_templates (id, org_id, name, description, questions, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [
+        id,
+        req.orgId,
+        name.trim().slice(0, 200),
+        typeof description === 'string' ? description.trim().slice(0, 1000) : '',
+        JSON.stringify(Array.isArray(questions) ? questions : []),
+        ['active', 'draft', 'archived'].includes(status) ? status : 'active',
+      ]
+    );
+    logAudit({ req, category: 'settings', verb: 'created', resource: 'Application Template', detail: rows[0].name });
+    res.status(201).json({ success: true, data: mapApplicationTemplate(rows[0]) });
+  } catch (err) {
+    console.error('POST /api/application-templates error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create template' });
+  }
+});
+
+app.put('/api/application-templates/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { name, description, questions, status } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'name is required' });
+    }
+    const { rows } = await pool.query(
+      'UPDATE application_templates SET name=$1, description=$2, questions=$3, status=$4, updated_at=NOW() WHERE id=$5 AND org_id=$6 RETURNING *',
+      [
+        name.trim().slice(0, 200),
+        typeof description === 'string' ? description.trim().slice(0, 1000) : '',
+        JSON.stringify(Array.isArray(questions) ? questions : []),
+        ['active', 'draft', 'archived'].includes(status) ? status : 'active',
+        req.params.id,
+        req.orgId,
+      ]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Template not found' });
+    logAudit({ req, category: 'settings', verb: 'updated', resource: 'Application Template', detail: rows[0].name });
+    res.json({ success: true, data: mapApplicationTemplate(rows[0]) });
+  } catch (err) {
+    console.error('PUT /api/application-templates/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to update template' });
+  }
+});
+
+app.delete('/api/application-templates/:id', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM application_templates WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    logAudit({ req, category: 'settings', verb: 'deleted', resource: 'Application Template', detail: req.params.id });
+    res.json({ success: true, message: 'Template deleted' });
+  } catch (err) {
+    console.error('DELETE /api/application-templates/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete template' });
+  }
+});
+
 // Public endpoint — no auth — used by signup form
+app.get('/api/application-templates/:id/public', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT * FROM application_templates WHERE id = $1 AND status = 'active'",
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Template not found' });
+    res.json({ success: true, data: mapApplicationTemplate(rows[0]) });
+  } catch (err) {
+    console.error('GET /api/application-templates/:id/public error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch template' });
+  }
+});
 
 // POST /api/application-templates/:id/invite — email an application link to an external address
+app.post('/api/application-templates/:id/invite', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { to, message } = req.body;
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      return res.status(400).json({ success: false, error: 'A valid recipient email is required' });
+    }
+    const { rows } = await pool.query(
+      "SELECT id, name FROM application_templates WHERE id = $1 AND org_id = $2 AND status = 'active'",
+      [req.params.id, req.orgId]
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Template not found' });
+
+    const tmpl = rows[0];
+    const appUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/apply?id=${tmpl.id}`;
+    const orgRow = await pool.query('SELECT org_name, email_from, email_from_name FROM users WHERE id = $1', [req.user.sub]);
+    const org = orgRow.rows[0] || {};
+    const from = buildFrom({ org_name: org.org_name, email_from: org.email_from, email_from_name: org.email_from_name });
+    const subject = `You're invited to apply: ${tmpl.name}`;
+    const body = `${message ? message + '\n\n' : ''}Apply here: ${appUrl}`;
+
+    await sendEmail(to, subject, body, from);
+    logAudit({ req, category: 'application', verb: 'invited',
+      resource: tmpl.name, detail: `Invite sent to ${to}` });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('POST /api/application-templates/:id/invite error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to send invite' });
+  }
+});
 
 // ─── Form Submissions ─────────────────────────────────────────────────────────
 
