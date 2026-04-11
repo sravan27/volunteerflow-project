@@ -12,6 +12,7 @@ dist/
 npm-debug.log*
 .DS_Store
 uploads/
+!backend/uploads/tax-forms/.gitkeep
 .cache/
 # Sentry Config File
 .env.sentry-build-plugin
