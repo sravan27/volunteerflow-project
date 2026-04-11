@@ -518,6 +518,33 @@ export function BillingTab() {
           ) : (
             /* ── Subscribe UI ── */
             <div className="space-y-4">
+              {/* Billing cycle picker */}
+              {!isEnterprise && plan && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-neutral-500 dark:text-neutral-400">Billing:</span>
+                  {(['monthly', 'yearly'] as BillingCycle[]).map((c) => {
+                    const active = (billingData?.billingCycle ?? 'monthly') === c;
+                    const savings = getYearlySavings(plan);
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        disabled={cycleUpdating}
+                        onClick={() => switchCycle(c)}
+                        className={`px-4 py-1.5 rounded-full text-sm font-medium transition ${
+                          active
+                            ? 'bg-primary-600 text-white'
+                            : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700'
+                        }`}
+                      >
+                        {c === 'monthly' ? 'Monthly' : (
+                          <span>Yearly {savings > 0 && <span className="text-xs opacity-80">save ~{savings}%</span>}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <p className="text-sm text-neutral-600 dark:text-neutral-400">
                 Activate your <strong>{plan?.name}</strong> plan for{' '}
                 <strong>${price}/{billingData?.billingCycle === 'yearly' ? 'year' : 'month'}</strong>.
@@ -529,22 +556,6 @@ export function BillingTab() {
               >
                 Subscribe
               </Button>
-              <PaymentGatewayModal
-                isOpen={isGatewayOpen}
-                onClose={() => { setIsGatewayOpen(false); setPendingPlan(null); }}
-                planName={pendingPlan ? PLANS[pendingPlan.plan].name : (plan?.name ?? '')}
-                billingCycle={pendingPlan?.billingCycle ?? billingData?.billingCycle ?? 'monthly'}
-                price={
-                  pendingPlan
-                    ? (pendingPlan.billingCycle === 'yearly' ? PLANS[pendingPlan.plan].yearlyPrice : PLANS[pendingPlan.plan].monthlyPrice) ?? 0
-                    : price ?? 0
-                }
-                plan={pendingPlan?.plan ?? billingData?.plan ?? ''}
-                onStripeClick={handleStripeCheckout}
-                onPayPalApprove={handlePayPalApprove}
-                onPayPalError={() => setPaypalError('PayPal encountered an error. Please try again or use card payment.')}
-                stripeLoading={checkoutLoading}
-              />
             </div>
           )}
         </Card>
@@ -557,6 +568,23 @@ export function BillingTab() {
         currentCycle={billingData?.billingCycle ?? 'monthly'}
         onSelectPlan={handleSelectPlan}
         getDisplayPrice={getDisplayPrice}
+      />
+
+      <PaymentGatewayModal
+        isOpen={isGatewayOpen}
+        onClose={() => { setIsGatewayOpen(false); setPendingPlan(null); }}
+        planName={pendingPlan ? PLANS[pendingPlan.plan].name : (plan?.name ?? '')}
+        billingCycle={pendingPlan?.billingCycle ?? billingData?.billingCycle ?? 'monthly'}
+        price={
+          pendingPlan
+            ? (pendingPlan.billingCycle === 'yearly' ? PLANS[pendingPlan.plan].yearlyPrice : PLANS[pendingPlan.plan].monthlyPrice) ?? 0
+            : price ?? 0
+        }
+        plan={pendingPlan?.plan ?? billingData?.plan ?? ''}
+        onStripeClick={handleStripeCheckout}
+        onPayPalApprove={handlePayPalApprove}
+        onPayPalError={() => setPaypalError('PayPal encountered an error. Please try again or use card payment.')}
+        stripeLoading={checkoutLoading}
       />
 
       {/* Billing History */}
