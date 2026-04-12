@@ -2907,6 +2907,9 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     `);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ein_number    TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tax_form_path TEXT`);
+    // users: 2FA pending TOTP setup (Packet 0 — prerequisite for Packet 4)
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_secret  TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_expires TIMESTAMPTZ`);
 
     // Fix: plan column default was 'discover' before billing refactor renamed plans to launch/flow/impact.
     // CREATE TABLE IF NOT EXISTS never updates existing column defaults, so this ALTER is required.
