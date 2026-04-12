@@ -341,7 +341,7 @@ app.use((req, res, next) => {
 });
 
 const { createMiddleware, parseUserAgent, PLAN_FEATURES } = require('./middleware');
-const { requireAuth, requirePlan, requireOrgContext } = createMiddleware(pool);
+const { requireAuth, requirePlan, requireOrgContext, requireActiveSubscription } = createMiddleware(pool);
 const createApprovalsRouter    = require('./routes/approvals');
 const createSecurityRouter     = require('./routes/security');
 const { createAutomationsRouter } = require('./routes/automations');
@@ -883,6 +883,14 @@ staffNs.use((socket, next) => {
 });
 staffNs.on('connection', (socket) => {
   socket.join('staff');
+});
+
+// Block expired-trial users from all data routes. Auth/billing/onboarding are exempt.
+// NOTE: mounted at /api, so req.path is relative — '/auth/...' not '/api/auth/...'
+app.use('/api', (req, res, next) => {
+  const exempt = ['/auth', '/billing', '/onboarding', '/portal', '/public', '/push', '/staff'];
+  if (exempt.some(p => req.path.startsWith(p))) return next();
+  requireActiveSubscription(req, res, next);
 });
 
 // ===== AUTH ROUTES (mounted via routes/auth.js) =====
