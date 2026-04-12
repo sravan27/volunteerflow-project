@@ -80,11 +80,32 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
       { sub: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer', orgId: vol.org_id },
       JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
     );
-    res.json({ success: true, data: { token, user: { id: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim() } } });
+    res.cookie('vf_portal_token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/',
+    });
+    res.json({
+      success: true,
+      data: {
+        user: {
+          id: vol.id,
+          email: vol.email,
+          fullName: `${vol.first_name} ${vol.last_name}`.trim(),
+        },
+      },
+    });
   } catch (err) {
     console.error('Portal login error:', err.message, err.stack);
     res.status(500).json({ success: false, error: 'Login failed' });
   }
+});
+
+router.post('/logout', (req, res) => {
+  res.clearCookie('vf_portal_token', { path: '/' });
+  res.json({ success: true });
 });
 
 router.post('/setup-password', writeLimiter, validate(schemas.portal.setupPassword), async (req, res) => {
