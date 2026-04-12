@@ -64,7 +64,7 @@ module.exports = function staffOrgsRouter(pool) {
         category: 'orgs', action: 'search',
         metadata: { q, plan, status, rep, page, limit },
         ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-      }).catch(() => {});
+      }).catch(e => console.error('[staff/audit] failed:', e.message));
 
       // Issue 2: include pages in response
       res.json({ orgs: orgsResult.rows, total, page, limit, pages: Math.ceil(total / limit) });
@@ -78,16 +78,32 @@ module.exports = function staffOrgsRouter(pool) {
   router.get('/:id', requireStaffAuth(pool), requirePermission('orgs.view', pool), async (req, res) => {
     try {
       const { id } = req.params;
-      const result = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+      const result = await pool.query(`
+        SELECT
+          id, email, full_name, org_name, contact_name, contact_email,
+          plan, billing_cycle, plan_updated_at, subscription_status, billing_provider,
+          stripe_customer_id, paypal_subscription_id,
+          status, role, org_id, location_id, location_restricted,
+          onboarding_completed, created_at, last_login, activity_score,
+          trial_end_date, trial_extended_count, trial_extended_at, trial_extended_by,
+          lifetime_access, lifetime_access_granted_at, lifetime_access_granted_by,
+          lifetime_access_revoked_at, lifetime_access_revoked_by,
+          assigned_rep, referral_source, paid_status,
+          two_factor_enabled,
+          billing_info, payment_method, tax_id, internal_notes, custom_price_cents
+        FROM users WHERE id = $1
+      `, [id]);
       if (!result.rows[0]) return res.status(404).json({ error: 'Org not found' });
 
       const org = { ...result.rows[0] };
-      // Issue 4: strip the correct sensitive fields
       if (!req.staff.permissions.includes('orgs.view_sensitive')) {
         delete org.billing_info;
         delete org.payment_method;
         delete org.tax_id;
         delete org.internal_notes;
+        delete org.stripe_customer_id;
+        delete org.paypal_subscription_id;
+        delete org.custom_price_cents;
       }
 
       logStaffAudit(pool, {
@@ -95,7 +111,7 @@ module.exports = function staffOrgsRouter(pool) {
         targetOrgId: id, targetOrgName: org.org_name,
         category: 'orgs', action: 'viewed',
         ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-      }).catch(() => {});
+      }).catch(e => console.error('[staff/audit] failed:', e.message));
 
       res.json({ org });
     } catch (err) {
@@ -108,7 +124,10 @@ module.exports = function staffOrgsRouter(pool) {
   router.patch('/:id', requireStaffAuth(pool), requirePermission('orgs.edit_basic', pool), async (req, res) => {
     try {
       const { id } = req.params;
-      const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+      const orgResult = await pool.query(
+        'SELECT id, org_name, plan, status, contact_name, contact_email, custom_price_cents FROM users WHERE id = $1',
+        [id]
+      );
       if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
       const before = orgResult.rows[0];
 
@@ -137,13 +156,6 @@ module.exports = function staffOrgsRouter(pool) {
       }
       if (Object.keys(updates).length === 0) return res.status(400).json({ error: 'No valid fields to update' });
 
-      const ALLOWED_COLUMNS = new Set(allowed);
-      for (const key of Object.keys(updates)) {
-        if (!ALLOWED_COLUMNS.has(key)) {
-          return res.status(400).json({ error: `Invalid field: ${key}` });
-        }
-      }
-
       const setClauses = Object.keys(updates).map((k, i) => `${k} = $${i + 2}`).join(', ');
       const values = [id, ...Object.values(updates)];
       await pool.query(`UPDATE users SET ${setClauses} WHERE id = $1`, values);
@@ -158,11 +170,24 @@ module.exports = function staffOrgsRouter(pool) {
         targetOrgId: id, targetOrgName: before.org_name,
         category: 'orgs', action: 'edited', fieldChanges,
         ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-      }).catch(() => {});
+      }).catch(e => console.error('[staff/audit] failed:', e.message));
 
-      // Issue 7: return updated org row
-      const updatedResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
-      res.json({ org: updatedResult.rows[0] });
+      const updatedResult = await pool.query(`
+        SELECT
+          id, email, full_name, org_name, contact_name, contact_email,
+          plan, billing_cycle, plan_updated_at, subscription_status, billing_provider,
+          status, role, org_id, created_at, last_login, activity_score,
+          trial_end_date, trial_extended_count, lifetime_access,
+          assigned_rep, referral_source, paid_status,
+          two_factor_enabled, custom_price_cents
+        FROM users WHERE id = $1
+      `, [id]);
+      if (!updatedResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
+      const responseOrg = { ...updatedResult.rows[0] };
+      if (!req.staff.permissions.includes('orgs.view_sensitive')) {
+        delete responseOrg.custom_price_cents;
+      }
+      res.json({ org: responseOrg });
     } catch (err) {
       console.error('[staff/orgs] error:', err.message);
       return res.status(500).json({ error: 'Internal server error' });
@@ -171,21 +196,43 @@ module.exports = function staffOrgsRouter(pool) {
 
   // DELETE /:id — permanently delete an org (system owner only)
   router.delete('/:id', requireStaffAuth(pool), async (req, res) => {
-    const isOwner = req.staff.isSystemOwner === true || req.staff.roleId === 'role_owner';
-    if (!isOwner) {
-      return res.status(403).json({ error: 'Only an Owner can delete organizations.' });
+    // M-1 fix: role_owner is not sufficient — only isSystemOwner confers irreversible delete power.
+    if (req.staff.isSystemOwner !== true) {
+      return res.status(403).json({ error: 'Only the system owner can delete organizations.' });
     }
     const { id } = req.params;
+    const client = await pool.connect();
     try {
-      const { rows } = await pool.query('SELECT org_name, email FROM users WHERE id = $1', [id]);
+      const { rows } = await client.query('SELECT org_name, email FROM users WHERE id = $1', [id]);
       if (!rows.length) return res.status(404).json({ error: 'Organization not found.' });
       const { org_name, email } = rows[0];
 
-      // org_settings has no FK cascade — delete manually first.
-      // All other org-linked tables (volunteers, events, applications, invoices,
-      // sessions, org_notes) have ON DELETE CASCADE from users(id).
-      await pool.query('DELETE FROM org_settings WHERE id = $1', [id]);
-      await pool.query('DELETE FROM users WHERE id = $1', [id]);
+      await client.query('BEGIN');
+
+      // Core business data — org_id column has no REFERENCES/CASCADE FK on volunteers, events, applications.
+      // org_notes has ON DELETE CASCADE via staff schema but is included here for explicitness.
+      await client.query('DELETE FROM volunteers          WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM events              WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM applications        WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM org_notes           WHERE org_id = $1', [id]);
+
+      // Phase 3 tables — no CASCADE FK on org_id; orphan rows would remain otherwise.
+      // approval_workflows cascades to approval_steps; approval_requests cascades to approval_request_steps.
+      await client.query('DELETE FROM user_devices        WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM forced_logouts      WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM field_permissions   WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM user_access_scopes  WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM approval_requests   WHERE org_id = $1', [id]);
+      await client.query('DELETE FROM approval_workflows  WHERE org_id = $1', [id]);
+
+      // C-3 fix: delete team member rows (users whose org_id = this org's owner id) before the owner row.
+      await client.query('DELETE FROM users               WHERE org_id = $1', [id]);
+
+      // Org settings row (id = org owner id) and the owner user row itself.
+      await client.query('DELETE FROM org_settings        WHERE id     = $1', [id]);
+      await client.query('DELETE FROM users               WHERE id     = $1', [id]);
+
+      await client.query('COMMIT');
 
       logStaffAudit(pool, {
         staffUserId:   req.staff.staffId,
@@ -198,12 +245,15 @@ module.exports = function staffOrgsRouter(pool) {
         fieldChanges:  { deleted: { before: { org_name, email }, after: null } },
         ipAddress:     req.ip,
         staffSessionId: req.staff.sessionId,
-      }).catch(() => {});
+      }).catch(e => console.error('[staff/audit] failed:', e.message));
 
-      res.json({ ok: true });
+      res.json({ ok: true, deleted: { orgId: id, orgName: org_name } });
     } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
       console.error('[staff/orgs] delete error:', err.message);
       res.status(500).json({ error: 'Internal server error' });
+    } finally {
+      client.release();
     }
   });
 
@@ -235,6 +285,7 @@ module.exports = function staffOrgsRouter(pool) {
       const { id } = req.params;
       const { content, is_important = false, tags = [] } = req.body;
       if (!content?.trim()) return res.status(400).json({ error: 'content is required' });
+      if (content.trim().length > 10000) return res.status(400).json({ error: 'content must be 10,000 characters or fewer' });
       const noteId = `note_${randomUUID()}`;
       await pool.query(
         'INSERT INTO org_notes (id, org_id, created_by, content, is_important, tags) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -245,7 +296,7 @@ module.exports = function staffOrgsRouter(pool) {
         targetOrgId: id, category: 'notes', action: 'created',
         resourceType: 'note', resourceId: noteId,
         ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-      }).catch(() => {});
+      }).catch(e => console.error('[staff/audit] failed:', e.message));
       res.json({ ok: true, noteId });
     } catch (err) {
       console.error('[staff/orgs] error:', err.message);
@@ -281,6 +332,10 @@ module.exports = function staffOrgsRouter(pool) {
         }
 
         const { content, is_important, tags } = req.body;
+        if (content !== undefined && content !== null) {
+          if (!content.trim()) return res.status(400).json({ error: 'content cannot be empty' });
+          if (content.trim().length > 10000) return res.status(400).json({ error: 'content must be 10,000 characters or fewer' });
+        }
         await pool.query(
           'UPDATE org_notes SET content = COALESCE($1, content), is_important = COALESCE($2, is_important), tags = COALESCE($3, tags), updated_at = NOW(), updated_by = $4 WHERE id = $5',
           [content ?? null, is_important ?? null, tags ?? null, req.staff.staffId, nid]
@@ -304,7 +359,7 @@ module.exports = function staffOrgsRouter(pool) {
         staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
         category: 'notes', action: 'deleted', resourceType: 'note', resourceId: nid,
         ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-      }).catch(() => {});
+      }).catch(e => console.error('[staff/audit] failed:', e.message));
       res.json({ ok: true });
     } catch (err) {
       console.error('[staff/orgs] error:', err.message);
@@ -350,10 +405,18 @@ module.exports = function staffOrgsRouter(pool) {
     requireStaffAuth(pool), requirePermission('orgs.view', pool), validateSupportSession(pool),
     async (req, res) => {
       try {
-        const result = await pool.query(
-          'SELECT * FROM volunteers WHERE org_id = $1 ORDER BY created_at DESC',
-          [req.params.id]
-        );
+        const result = await pool.query(`
+          SELECT
+            id, org_id, first_name, last_name, email, phone, skills, hours_contributed,
+            status, created_at, updated_at, tags, is_leader, location_id,
+            checkr_candidate_id, checkr_report_id, checkr_status, checkr_report_url, background_checked_at,
+            sterling_candidate_id, sterling_order_id, sterling_status, sterling_report_url,
+            bgc_invited_at, adverse_action_pre_sent_at, adverse_action_final_sent_at,
+            availability, referred_by, personal_hours_goal,
+            emergency_contact_name, emergency_contact_phone, emergency_contact_relationship,
+            share_token, login_attempts, locked_until, embedded_at
+          FROM volunteers WHERE org_id = $1 ORDER BY created_at DESC
+        `, [req.params.id]);
         const sessionId = req.headers['x-support-session-id'];
         if (sessionId) {
           pool.query(
@@ -422,10 +485,18 @@ module.exports = function staffOrgsRouter(pool) {
     requireStaffAuth(pool), requirePermission('orgs.view', pool), validateSupportSession(pool),
     async (req, res) => {
       try {
-        const result = await pool.query(
-          'SELECT * FROM volunteers WHERE org_id = $1',
-          [req.params.id]
-        );
+        const result = await pool.query(`
+          SELECT
+            id, org_id, first_name, last_name, email, phone, skills, hours_contributed,
+            status, created_at, updated_at, tags, is_leader, location_id,
+            checkr_candidate_id, checkr_report_id, checkr_status, checkr_report_url, background_checked_at,
+            sterling_candidate_id, sterling_order_id, sterling_status, sterling_report_url,
+            bgc_invited_at, adverse_action_pre_sent_at, adverse_action_final_sent_at,
+            availability, referred_by, personal_hours_goal,
+            emergency_contact_name, emergency_contact_phone, emergency_contact_relationship,
+            share_token, login_attempts, locked_until, embedded_at
+          FROM volunteers WHERE org_id = $1
+        `, [req.params.id]);
         const sessionId = req.headers['x-support-session-id'];
         if (sessionId) {
           pool.query(
@@ -471,12 +542,20 @@ module.exports = function staffOrgsRouter(pool) {
   router.get('/:id/activity', requireStaffAuth(pool), requirePermission('audit.view_org', pool), async (req, res) => {
     try {
       const { id } = req.params;
+      const limit = Math.min(parseInt(req.query.limit) || 50, 200);
+      const page = parseInt(req.query.page) || 1;
+      const offset = (page - 1) * limit;
       const result = await pool.query(`
         SELECT id, timestamp, staff_user_name as actor, action, category, outcome, metadata
         FROM staff_audit_logs WHERE target_org_id = $1
-        ORDER BY timestamp DESC LIMIT 50
-      `, [id]);
-      res.json({ activity: result.rows });
+        ORDER BY timestamp DESC LIMIT $2 OFFSET $3
+      `, [id, limit, offset]);
+      const countResult = await pool.query(
+        'SELECT COUNT(*) as total FROM staff_audit_logs WHERE target_org_id = $1',
+        [id]
+      );
+      const total = Number(countResult.rows[0].total);
+      res.json({ activity: result.rows, total, page, limit, pages: Math.ceil(total / limit) });
     } catch (err) {
       console.error('[staff/orgs] error:', err.message);
       return res.status(500).json({ error: 'Internal server error' });
@@ -514,9 +593,20 @@ module.exports = function staffOrgsRouter(pool) {
           return res.status(400).json({ error: `days cannot exceed ${MAX_DAYS}` });
         }
 
-        const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        const orgResult = await pool.query(
+          'SELECT id, org_name, status, trial_end_date, trial_extended_count FROM users WHERE id = $1',
+          [id]
+        );
         if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
         const org = orgResult.rows[0];
+
+        if (org.status !== 'trial') {
+          return res.status(409).json({ error: 'Trial can only be extended for orgs with status "trial"', status: org.status });
+        }
+
+        if (org.trial_end_date !== null && isNaN(new Date(org.trial_end_date).getTime())) {
+          return res.status(422).json({ error: 'Org has an invalid trial_end_date; contact engineering.' });
+        }
 
         // Compute new trial_end_date: extend from today or existing end, whichever is later
         const baseline = org.trial_end_date
@@ -541,10 +631,10 @@ module.exports = function staffOrgsRouter(pool) {
           reason: reason || null,
           fieldChanges: {
             trial_end_date: { before: org.trial_end_date, after: newEnd.toISOString() },
-            days_added: parsedDays,
+            days_added: { before: null, after: parsedDays },
           },
           ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-        }).catch(() => {});
+        }).catch(e => console.error('[staff/audit] failed:', e.message));
 
         res.json({ ok: true, trial_end_date: newEnd.toISOString() });
       } catch (err) {
@@ -570,7 +660,10 @@ module.exports = function staffOrgsRouter(pool) {
         const { id }     = req.params;
         const { reason } = req.body;
 
-        const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        const orgResult = await pool.query(
+          'SELECT id, org_name, lifetime_access FROM users WHERE id = $1',
+          [id]
+        );
         if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
         const org = orgResult.rows[0];
 
@@ -595,7 +688,7 @@ module.exports = function staffOrgsRouter(pool) {
           category: 'orgs', action: 'lifetime_access_granted',
           reason: reason || null,
           ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-        }).catch(() => {});
+        }).catch(e => console.error('[staff/audit] failed:', e.message));
 
         res.json({ ok: true });
       } catch (err) {
@@ -621,7 +714,10 @@ module.exports = function staffOrgsRouter(pool) {
         const { id }     = req.params;
         const { reason } = req.body;
 
-        const orgResult = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        const orgResult = await pool.query(
+          'SELECT id, org_name, lifetime_access FROM users WHERE id = $1',
+          [id]
+        );
         if (!orgResult.rows[0]) return res.status(404).json({ error: 'Org not found' });
         const org = orgResult.rows[0];
 
@@ -634,7 +730,8 @@ module.exports = function staffOrgsRouter(pool) {
           SET
             lifetime_access             = false,
             lifetime_access_revoked_at  = NOW(),
-            lifetime_access_revoked_by  = $1
+            lifetime_access_revoked_by  = $1,
+            subscription_status         = 'none'
           WHERE id = $2
         `, [req.staff.staffId, id]);
 
@@ -644,9 +741,9 @@ module.exports = function staffOrgsRouter(pool) {
           category: 'orgs', action: 'lifetime_access_revoked',
           reason: reason || null,
           ipAddress: req.ip, staffSessionId: req.staff.sessionId,
-        }).catch(() => {});
+        }).catch(e => console.error('[staff/audit] failed:', e.message));
 
-        res.json({ ok: true });
+        res.json({ ok: true, warning: 'Lifetime access revoked. Plan and subscription_status must be set manually.' });
       } catch (err) {
         console.error('[staff/orgs] lifetime-access DELETE error:', err.message);
         res.status(500).json({ error: 'Internal server error' });

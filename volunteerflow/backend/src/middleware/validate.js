@@ -84,6 +84,10 @@ const authSchemas = {
     twoFactorEnabled : z.boolean().optional(),
     sessionTimeout   : z.number().int().min(300).max(86400).optional(), // 5 min – 24 hr in seconds
   }),
+
+  verifyTotp: z.object({
+    token: z.string().regex(/^\d{6}$|^\d{3}\s\d{3}$/, 'Token must be 6 digits'),
+  }),
 };
 
 // ─── Volunteer schemas ────────────────────────────────────────────────────────

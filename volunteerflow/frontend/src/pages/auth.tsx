@@ -567,7 +567,11 @@ function LandingPage({ onSignIn, onSignUp }: { onSignIn: () => void; onSignUp: (
 
 // ─── SIGN IN ──────────────────────────────────────────────────────────────────
 
-function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSignUp: () => void }) {
+function SignInPage({ onSuccess, onGoSignUp, initialTfaRequired = false }: {
+  onSuccess: () => void;
+  onGoSignUp: () => void;
+  initialTfaRequired?: boolean;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
@@ -577,6 +581,11 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
   const [forgotMsg, setForgotMsg] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
   const [unverified, setUnverified] = useState(false);
+
+  // 2FA challenge step — starts in challenge mode when redirected from modal with pending cookie
+  const [tfaRequired, setTfaRequired] = useState(initialTfaRequired);
+  const [tfaCode, setTfaCode] = useState('');
+  const [tfaError, setTfaError] = useState('');
 
   const validate = (): FormErrors => {
     const e: FormErrors = {};
@@ -593,11 +602,17 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
     setLoading(true);
     setUnverified(false);
     try {
-      const data = await api.post<{ token: string; user: { email: string; fullName: string; orgName: string; role: string } }>(
+      const data = await api.post<{ requiresTwoFactor?: boolean; user?: { email: string; fullName: string; orgName: string; role: string; onboardingCompleted?: boolean } }>(
         '/auth/login', { email, password, remember }
       );
+      if (data.requiresTwoFactor) {
+        setTfaRequired(true);
+        setTfaCode('');
+        setTfaError('');
+        return;
+      }
       // Token is set as httpOnly cookie by the server — do not store in sessionStorage
-      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName, onboardingCompleted: (data.user as any).onboardingCompleted ?? true }));
+      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user!.email, name: data.user!.fullName, orgName: data.user!.orgName, onboardingCompleted: data.user!.onboardingCompleted ?? true }));
       onSuccess();
     } catch (err) {
       if (err instanceof ApiError && err.message === 'email_not_verified') {
@@ -606,6 +621,24 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
         const msg = err instanceof ApiError ? err.message : 'Login failed. Please try again.';
         setErrors({ general: msg });
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChallenge = async () => {
+    if (tfaCode.replace(/\s/g, '').length < 6) return;
+    setLoading(true);
+    setTfaError('');
+    try {
+      const data = await api.post<{ user: { email: string; fullName: string; orgName: string; role: string; onboardingCompleted?: boolean } }>(
+        '/auth/2fa/challenge', { token: tfaCode }
+      );
+      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, orgName: data.user.orgName, onboardingCompleted: data.user.onboardingCompleted ?? true }));
+      onSuccess();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Verification failed. Please try again.';
+      setTfaError(msg);
     } finally {
       setLoading(false);
     }
@@ -657,58 +690,92 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
       </div>
       <div className="auth-panel-right">
         <div className="auth-card vf-fade-up">
-          <div className="auth-card-header">
-            <div className="auth-card-eyebrow"><HeartIcon size={12} /> Returning User</div>
-            <h1 className="auth-card-title">Sign in to your account</h1>
-            <p className="auth-card-sub">Enter your credentials to access your nonprofit dashboard.</p>
-          </div>
-          <FormField label="Email Address" type="email" placeholder="you@nonprofit.org" value={email} onChange={setEmail} error={errors.email} />
-          <div className="auth-form-group">
-            <div className="forgot-row">
-              <label className="auth-form-label" style={{ margin: 0 }}>Password</label>
-              <button className="forgot-link" type="button" onClick={handleForgotPassword} disabled={forgotLoading}>{forgotLoading ? 'Sending…' : 'Forgot password?'}</button>
-            </div>
-            {forgotMsg && <p role="status" className="auth-field-hint" style={{ color: forgotMsg.startsWith('Enter') ? 'var(--gray-500, #6b7280)' : 'var(--success-600, #16a34a)', fontSize: 12, marginBottom: 4 }}>{forgotMsg}</p>}
-            <div className="auth-input-wrap">
-              <input
-                className={`auth-input${errors.password ? " is-error" : ""}`}
-                type={showPw ? "text" : "password"}
-                placeholder="Enter your password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                style={{ paddingRight: 44 }}
-              />
-              <button className="auth-input-icon-right" type="button" onClick={() => setShowPw(v => !v)}>
-                <EyeIcon open={showPw} />
-              </button>
-            </div>
-            {errors.password && <div className="auth-field-error">{errors.password}</div>}
-          </div>
-          <div className="auth-form-group">
-            <label className="auth-checkbox-row" onClick={() => setRemember(v => !v)}>
-              <div className={`auth-checkbox${remember ? " is-checked" : ""}`}>
-                {remember && <CheckIcon size={11} />}
+          {!tfaRequired ? (
+            <>
+              <div className="auth-card-header">
+                <div className="auth-card-eyebrow"><HeartIcon size={12} /> Returning User</div>
+                <h1 className="auth-card-title">Sign in to your account</h1>
+                <p className="auth-card-sub">Enter your credentials to access your nonprofit dashboard.</p>
               </div>
-              <span className="auth-checkbox-label">Keep me signed in for 30 days</span>
-            </label>
-          </div>
-          {errors.general && <div className="auth-field-error" style={{ marginBottom: 12 }}>{errors.general}</div>}
-          {unverified && (
-            <div style={{ fontSize: 13, background: '#fefce8', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 14px', marginBottom: 12, color: '#92400e', lineHeight: 1.5 }}>
-              Please verify your email before signing in.{' '}
-              <button type="button" style={{ background: 'none', border: 'none', color: '#d97706', fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 13, textDecoration: 'underline' }}
-                onClick={() => api.post('/auth/resend-verification', { email }).then(() => setForgotMsg('Verification email resent!')).catch(() => {})}>
-                Resend verification email
+              <FormField label="Email Address" type="email" placeholder="you@nonprofit.org" value={email} onChange={setEmail} error={errors.email} />
+              <div className="auth-form-group">
+                <div className="forgot-row">
+                  <label className="auth-form-label" style={{ margin: 0 }}>Password</label>
+                  <button className="forgot-link" type="button" onClick={handleForgotPassword} disabled={forgotLoading}>{forgotLoading ? 'Sending…' : 'Forgot password?'}</button>
+                </div>
+                {forgotMsg && <p role="status" className="auth-field-hint" style={{ color: forgotMsg.startsWith('Enter') ? 'var(--gray-500, #6b7280)' : 'var(--success-600, #16a34a)', fontSize: 12, marginBottom: 4 }}>{forgotMsg}</p>}
+                <div className="auth-input-wrap">
+                  <input
+                    className={`auth-input${errors.password ? " is-error" : ""}`}
+                    type={showPw ? "text" : "password"}
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    style={{ paddingRight: 44 }}
+                  />
+                  <button className="auth-input-icon-right" type="button" onClick={() => setShowPw(v => !v)}>
+                    <EyeIcon open={showPw} />
+                  </button>
+                </div>
+                {errors.password && <div className="auth-field-error">{errors.password}</div>}
+              </div>
+              <div className="auth-form-group">
+                <label className="auth-checkbox-row" onClick={() => setRemember(v => !v)}>
+                  <div className={`auth-checkbox${remember ? " is-checked" : ""}`}>
+                    {remember && <CheckIcon size={11} />}
+                  </div>
+                  <span className="auth-checkbox-label">Keep me signed in for 30 days</span>
+                </label>
+              </div>
+              {errors.general && <div className="auth-field-error" style={{ marginBottom: 12 }}>{errors.general}</div>}
+              {unverified && (
+                <div style={{ fontSize: 13, background: '#fefce8', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 14px', marginBottom: 12, color: '#92400e', lineHeight: 1.5 }}>
+                  Please verify your email before signing in.{' '}
+                  <button type="button" style={{ background: 'none', border: 'none', color: '#d97706', fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 13, textDecoration: 'underline' }}
+                    onClick={() => api.post('/auth/resend-verification', { email }).then(() => setForgotMsg('Verification email resent!')).catch(() => {})}>
+                    Resend verification email
+                  </button>
+                </div>
+              )}
+              <button className="auth-btn-primary" type="button" onClick={handleSubmit} disabled={loading}>
+                {loading ? "Signing in…" : "Sign In →"}
               </button>
-            </div>
+              <div className="auth-switch">
+                New to VolunteerFlow?{" "}
+                <button type="button" onClick={onGoSignUp}>Create a free account</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="auth-card-header">
+                <div className="auth-card-eyebrow"><HeartIcon size={12} /> Two-Factor Auth</div>
+                <h1 className="auth-card-title">Check your authenticator</h1>
+                <p className="auth-card-sub">Enter the 6-digit code from your authenticator app to complete sign-in.</p>
+              </div>
+              <div className="auth-form-group">
+                <label className="auth-form-label">Verification code</label>
+                <input
+                  className={`auth-input${tfaError ? " is-error" : ""}`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={7}
+                  placeholder="000 000"
+                  value={tfaCode}
+                  onChange={e => setTfaCode(e.target.value.replace(/[^0-9\s]/g, ''))}
+                  onKeyDown={e => e.key === 'Enter' && handleChallenge()}
+                  autoFocus
+                  style={{ letterSpacing: '0.35em', textAlign: 'center', fontFamily: 'monospace', fontSize: 22 }}
+                />
+                {tfaError && <div className="auth-field-error" role="alert">{tfaError}</div>}
+              </div>
+              <button className="auth-btn-primary" type="button" onClick={handleChallenge} disabled={loading || tfaCode.replace(/\s/g, '').length < 6}>
+                {loading ? "Verifying…" : "Verify →"}
+              </button>
+              <div className="auth-switch">
+                <button type="button" onClick={() => setTfaRequired(false)}>← Back to sign in</button>
+              </div>
+            </>
           )}
-          <button className="auth-btn-primary" type="button" onClick={handleSubmit} disabled={loading}>
-            {loading ? "Signing in…" : "Sign In →"}
-          </button>
-          <div className="auth-switch">
-            New to VolunteerFlow?{" "}
-            <button type="button" onClick={onGoSignUp}>Create a free account</button>
-          </div>
         </div>
       </div>
     </div>
@@ -1091,6 +1158,7 @@ export default function AuthPage() {
   const [selectedPlan, setSelectedPlan] = useState<PlanKey>("launch");
   const [yearly, setYearly] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [signinInitTfa, setSigninInitTfa] = useState(false);
 
   // Auto-open sign-in modal when redirected here with ?mode=signin (e.g. from 401 handler)
   useEffect(() => {
@@ -1101,6 +1169,17 @@ export default function AuthPage() {
       router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
     }
   }, [router.isReady, router.query.mode]);
+
+  // Show the full sign-in page with 2FA challenge step pre-selected when redirected with ?tfa=1.
+  // This handles org users who sign in via SignInModal — the pending cookie is already set.
+  useEffect(() => {
+    if (router.isReady && router.query.tfa === "1") {
+      setSigninInitTfa(true);
+      setScreen("signin");
+      const { tfa: _tfa, ...rest } = router.query;
+      router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+    }
+  }, [router.isReady, router.query.tfa]);
 
   const handleAuthSuccess = () => {
     router.push("/dashboard");
@@ -1117,6 +1196,13 @@ export default function AuthPage() {
         <LandingPage
           onSignIn={() => setSignInOpen(true)}
           onSignUp={() => setScreen("signup")}
+        />
+      )}
+      {screen === "signin" && (
+        <SignInPage
+          onSuccess={handleAuthSuccess}
+          onGoSignUp={() => setScreen("signup")}
+          initialTfaRequired={signinInitTfa}
         />
       )}
       {screen === "signup" && (

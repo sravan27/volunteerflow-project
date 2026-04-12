@@ -10,6 +10,7 @@ const crypto    = require('crypto');
 const rateLimit = require('express-rate-limit');
 
 const { generateSecret, generateURI, verifySync } = require('../services/totp');
+const { encryptField, decryptField }               = require('../services/encryption');
 const { generateId, logAudit: _logAudit }          = require('../helpers');
 const { parseUserAgent }                            = require('../middleware');
 
@@ -149,7 +150,8 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       }
       const { rows } = await pool.query(
         `SELECT id, email, password_hash, full_name, org_name, role, org_id, location_id, location_restricted,
-                onboarding_completed, email_verified, login_attempts, locked_until
+                onboarding_completed, email_verified, login_attempts, locked_until,
+                two_factor_enabled
          FROM users WHERE email = $1`,
         [email.trim().toLowerCase()]
       );
@@ -187,6 +189,24 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       // Successful login — reset lockout counters
       await pool.query('UPDATE users SET login_attempts = 0, locked_until = NULL, last_login = NOW() WHERE id = $1', [user.id]);
 
+      // If 2FA is enabled, issue a short-lived pending cookie and defer full session creation
+      // to POST /2fa/challenge (once the TOTP code is verified).
+      if (user.two_factor_enabled) {
+        const pendingToken = jwt.sign(
+          { sub: user.id, type: 'two_factor_pending', orgId: user.org_id || user.id, remember: !!remember },
+          JWT_SECRET,
+          { expiresIn: '5m' }
+        );
+        res.cookie('vf_2fa_pending', pendingToken, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+          maxAge: 5 * 60 * 1000,
+          path: '/',
+        });
+        return res.json({ success: true, data: { requiresTwoFactor: true } });
+      }
+
       const sid = crypto.randomUUID();
       await pool.query(
         'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
@@ -220,6 +240,124 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
     } catch (err) {
       console.error('Login error:', err.message);
       res.status(500).json({ success: false, error: 'Login failed' });
+    }
+  });
+
+  // POST /api/auth/2fa/challenge
+  // Second step of login when two_factor_enabled = TRUE.
+  // Reads the vf_2fa_pending httpOnly cookie set by /login, verifies the TOTP code,
+  // then creates the session and issues the full vf_token cookie.
+  router.post('/2fa/challenge', loginLimiter, validate(schemas.auth.verifyTotp), async (req, res) => {
+    try {
+      const pendingToken = req.cookies?.vf_2fa_pending;
+      if (!pendingToken) {
+        return res.status(401).json({ success: false, error: 'No pending 2FA session. Please sign in again.' });
+      }
+
+      let pending;
+      try {
+        pending = jwt.verify(pendingToken, JWT_SECRET);
+      } catch {
+        res.clearCookie('vf_2fa_pending', {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+          path: '/',
+        });
+        return res.status(401).json({ success: false, error: '2FA session expired. Please sign in again.' });
+      }
+
+      if (pending.type !== 'two_factor_pending') {
+        res.clearCookie('vf_2fa_pending', {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+          path: '/',
+        });
+        return res.status(401).json({ success: false, error: 'Invalid 2FA session.' });
+      }
+
+      const { token } = req.body;
+      const { rows } = await pool.query(
+        `SELECT id, email, full_name, org_name, role, org_id, location_id, location_restricted,
+                onboarding_completed, two_factor_enabled, two_factor_secret, totp_last_used
+         FROM users WHERE id = $1`,
+        [pending.sub]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
+      const user = rows[0];
+
+      if (!user.two_factor_enabled || !user.two_factor_secret) {
+        return res.status(400).json({ success: false, error: '2FA is not configured for this account.' });
+      }
+
+      const cleanToken = String(token).replace(/\s/g, '');
+
+      // Atomic replay prevention: claim the token in a single conditional UPDATE.
+      // If rowCount === 0, another concurrent request already claimed it (TOCTOU-safe).
+      const { rowCount: claimCount } = await pool.query(
+        `UPDATE users SET totp_last_used = $1
+         WHERE id = $2 AND (totp_last_used IS DISTINCT FROM $1)`,
+        [cleanToken, user.id]
+      );
+      if (!claimCount) {
+        logAudit({ req, category: 'security', verb: 'challenge_replay', resource: '2FA' });
+        return res.status(400).json({ success: false, error: 'Code already used. Wait for the next code.' });
+      }
+
+      const decryptedSecret = decryptField(user.org_id || user.id, user.two_factor_secret);
+      const result = verifySync({ token: cleanToken, secret: decryptedSecret });
+      if (!result?.valid) {
+        // Restore the previous value so the user can retry with a correct code in the same window
+        await pool.query(
+          'UPDATE users SET totp_last_used = $1 WHERE id = $2',
+          [user.totp_last_used, user.id]
+        );
+        logAudit({ req, category: 'security', verb: 'challenge_failed', resource: '2FA' });
+        return res.status(400).json({ success: false, error: 'Invalid code. Check your authenticator app and try again.' });
+      }
+
+      // totp_last_used already set atomically above — no second UPDATE needed
+      res.clearCookie('vf_2fa_pending', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+        path: '/',
+      });
+
+      // Create session and issue full JWT — honouring the original remember preference
+      const sid = crypto.randomUUID();
+      await pool.query(
+        'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
+        [sid, user.id, req.headers['user-agent'] || '', req.ip || '']
+      );
+      const fullToken = jwt.sign(
+        {
+          sub: user.id, email: user.email, fullName: user.full_name, role: user.role, sid,
+          orgId: user.org_id || user.id,
+          locationId: user.location_id || null,
+          locationRestricted: user.location_restricted || false,
+        },
+        JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
+      );
+      logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
+        detail: `2FA login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
+
+      res.cookie('vf_token', fullToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+        maxAge: pending.remember ? 30 * 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000,
+        path: '/',
+      });
+
+      res.json({
+        success: true,
+        data: { user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: !!user.onboarding_completed } },
+      });
+    } catch (err) {
+      console.error('POST /api/auth/2fa/challenge error:', err.message);
+      res.status(500).json({ success: false, error: '2FA verification failed' });
     }
   });
 
@@ -335,14 +473,28 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/2fa/setup
-  router.post('/2fa/setup', requireAuth, async (req, res) => {
+  // Generates a TOTP secret server-side, stores it as pending, and returns only the otpauth URI.
+  // Secret is embedded in the otpauth URI for QR scanning but not returned as a discrete JSON field.
+  router.post('/2fa/setup', requireAuth, writeLimiter, async (req, res) => {
     try {
-      const { rows } = await pool.query('SELECT email, two_factor_enabled FROM users WHERE id = $1', [req.user.sub]);
+      const { rows } = await pool.query(
+        'SELECT email, two_factor_enabled FROM users WHERE id = $1',
+        [req.user.sub]
+      );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
       if (rows[0].two_factor_enabled) return res.status(400).json({ success: false, error: '2FA is already enabled' });
-      const secret = generateSecret();
+
+      const secret  = generateSecret();
       const otpauth = generateURI({ secret, label: rows[0].email, issuer: 'VolunteerFlow' });
-      res.json({ success: true, data: { secret, otpauth } });
+      const expires = new Date(Date.now() + 15 * 60 * 1000); // 15-minute window to complete setup
+
+      // Secret embedded in otpauth URI for QR scan; not returned as a separate JSON field.
+      await pool.query(
+        'UPDATE users SET pending_totp_secret = $1, pending_totp_expires = $2 WHERE id = $3',
+        [secret, expires, req.user.sub]
+      );
+
+      res.json({ success: true, data: { otpauth } });
     } catch (err) {
       console.error('POST /api/auth/2fa/setup error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to initiate 2FA setup' });
@@ -350,21 +502,74 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   });
 
   // POST /api/auth/2fa/verify
-  router.post('/2fa/verify', requireAuth, async (req, res) => {
+  // Client sends only the 6-digit token — secret is read from DB, never from request body.
+  router.post('/2fa/verify', requireAuth, writeLimiter, validate(schemas.auth.verifyTotp), async (req, res) => {
     try {
-      const { secret, token } = req.body;
-      if (!secret || !token) return res.status(400).json({ success: false, error: 'secret and token are required' });
-      const result = verifySync({ token: String(token).replace(/\s/g, ''), secret });
-      if (!result?.valid) return res.status(400).json({ success: false, error: 'Invalid code. Check your authenticator app and try again.' });
-      await pool.query(
-        'UPDATE users SET two_factor_enabled = TRUE, two_factor_secret = $1 WHERE id = $2',
-        [secret, req.user.sub]
+      const { token } = req.body;
+
+      const { rows } = await pool.query(
+        'SELECT pending_totp_secret, pending_totp_expires, two_factor_enabled, org_id FROM users WHERE id = $1',
+        [req.user.sub]
       );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
+      const user = rows[0];
+
+      if (user.two_factor_enabled) return res.status(400).json({ success: false, error: '2FA is already enabled' });
+      if (!user.pending_totp_secret || !user.pending_totp_expires) {
+        return res.status(400).json({ success: false, error: 'No pending 2FA setup found. Please start setup again.' });
+      }
+      if (new Date(user.pending_totp_expires) < new Date()) {
+        await pool.query('UPDATE users SET pending_totp_secret = NULL, pending_totp_expires = NULL WHERE id = $1', [req.user.sub]);
+        return res.status(400).json({ success: false, error: '2FA setup session expired. Please start setup again.' });
+      }
+
+      const result = verifySync({ token: String(token).replace(/\s/g, ''), secret: user.pending_totp_secret });
+      if (!result?.valid) {
+        logAudit({ req, category: 'security', verb: 'verify_failed', resource: '2FA' });
+        return res.status(400).json({ success: false, error: 'Invalid code. Check your authenticator app and try again.' });
+      }
+
+      // Encrypt the secret at rest before promotion (no-op if FIELD_ENCRYPTION_MASTER_KEY is unset).
+      const secretToStore = encryptField(user.org_id || req.user.sub, user.pending_totp_secret);
+
+      // Promote pending → active; clear pending columns atomically.
+      // Secret passed as explicit $2 — avoids race where a concurrent verify reads NULL pending_totp_secret
+      // after another request already promoted. AND guards act as an optimistic lock.
+      const { rowCount } = await pool.query(
+        `UPDATE users
+         SET two_factor_enabled   = TRUE,
+             two_factor_secret    = $2,
+             pending_totp_secret  = NULL,
+             pending_totp_expires = NULL
+         WHERE id = $1
+           AND pending_totp_secret IS NOT NULL
+           AND two_factor_enabled = FALSE`,
+        [req.user.sub, secretToStore]
+      );
+      if (!rowCount) {
+        return res.status(400).json({ success: false, error: '2FA setup was already completed or has expired. Please start setup again.' });
+      }
       logAudit({ req, category: 'security', verb: 'enable', resource: '2FA' });
       res.json({ success: true });
     } catch (err) {
       console.error('POST /api/auth/2fa/verify error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to enable 2FA' });
+    }
+  });
+
+  // POST /api/auth/2fa/cancel
+  // Clears pending TOTP setup state when the user cancels setup before verifying.
+  // Prevents a stale pending secret from being usable until it naturally expires in 15 minutes.
+  router.post('/2fa/cancel', requireAuth, async (req, res) => {
+    try {
+      await pool.query(
+        'UPDATE users SET pending_totp_secret = NULL, pending_totp_expires = NULL WHERE id = $1',
+        [req.user.sub]
+      );
+      res.json({ success: true });
+    } catch (err) {
+      console.error('POST /api/auth/2fa/cancel error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to cancel 2FA setup' });
     }
   });
 
@@ -379,7 +584,10 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       if (!(await bcrypt.compare(password, rows[0].password_hash))) {
         return res.status(401).json({ success: false, error: 'Incorrect password' });
       }
-      await pool.query('UPDATE users SET two_factor_enabled = FALSE, two_factor_secret = NULL WHERE id = $1', [req.user.sub]);
+      await pool.query(
+        'UPDATE users SET two_factor_enabled = FALSE, two_factor_secret = NULL, totp_last_used = NULL WHERE id = $1',
+        [req.user.sub]
+      );
       logAudit({ req, category: 'security', verb: 'disable', resource: '2FA' });
       res.json({ success: true });
     } catch (err) {

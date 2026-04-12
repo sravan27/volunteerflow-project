@@ -42,7 +42,7 @@ export function SecurityTab() {
 
   const [twoFactor, setTwoFactor] = useState(false);
   const [tfaPhase, setTfaPhase] = useState<'idle' | 'setup' | 'disable'>('idle');
-  const [tfaData, setTfaData] = useState<{ secret: string; otpauth: string } | null>(null);
+  const [tfaData, setTfaData] = useState<{ otpauth: string } | null>(null);
   const [tfaCode, setTfaCode] = useState('');
   const [tfaPassword, setTfaPassword] = useState('');
   const [tfaError, setTfaError] = useState('');
@@ -82,7 +82,7 @@ export function SecurityTab() {
     setTfaError('');
     setTfaLoading(true);
     try {
-      const d = await api.post<{ secret: string; otpauth: string }>('/auth/2fa/setup', {});
+      const d = await api.post<{ otpauth: string }>('/auth/2fa/setup', {});
       setTfaData(d);
       setTfaCode('');
       setTfaPhase('setup');
@@ -98,7 +98,7 @@ export function SecurityTab() {
     setTfaError('');
     setTfaLoading(true);
     try {
-      await api.post('/auth/2fa/verify', { secret: tfaData.secret, token: tfaCode });
+      await api.post('/auth/2fa/verify', { token: tfaCode });
       setTwoFactor(true);
       setTfaPhase('idle');
       setTfaData(null);
@@ -126,10 +126,16 @@ export function SecurityTab() {
     }
   };
 
-  const cancelTfa = () => {
+  const cancelSetup = () => {
+    api.post('/auth/2fa/cancel', {}).catch(() => {}); // clear pending secret server-side; fire-and-forget
     setTfaPhase('idle');
     setTfaData(null);
     setTfaCode('');
+    setTfaError('');
+  };
+
+  const cancelDisable = () => {
+    setTfaPhase('idle');
     setTfaPassword('');
     setTfaError('');
   };
@@ -279,12 +285,6 @@ export function SecurityTab() {
                 <QRCodeSVG value={tfaData.otpauth} size={160} level="M" />
               </div>
               <div className="space-y-4 flex-1">
-                <div>
-                  <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1.5">Can&apos;t scan? Enter this key manually:</p>
-                  <code className="text-xs font-mono bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 px-3 py-2 rounded-lg block break-all text-neutral-700 dark:text-neutral-300 select-all leading-relaxed">
-                    {tfaData.secret.match(/.{1,4}/g)?.join(' ') ?? tfaData.secret}
-                  </code>
-                </div>
                 <Field label="Enter the 6-digit code from your app">
                   <input
                     type="text"
@@ -309,7 +309,7 @@ export function SecurityTab() {
               <Button disabled={tfaLoading || tfaCode.replace(/\s/g, '').length < 6} onClick={verifyTfa}>
                 {tfaLoading ? <><span className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin inline-block" />Verifying…</> : 'Verify & Enable'}
               </Button>
-              <Button variant="outline" onClick={cancelTfa} disabled={tfaLoading}>Cancel</Button>
+              <Button variant="outline" onClick={cancelSetup} disabled={tfaLoading}>Cancel</Button>
             </div>
           </div>
         )}
@@ -343,7 +343,7 @@ export function SecurityTab() {
               <Button variant="danger" disabled={tfaLoading || !tfaPassword} onClick={disableTfa}>
                 {tfaLoading ? <><span className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin inline-block" />Disabling…</> : 'Disable 2FA'}
               </Button>
-              <Button variant="outline" onClick={cancelTfa} disabled={tfaLoading}>Cancel</Button>
+              <Button variant="outline" onClick={cancelDisable} disabled={tfaLoading}>Cancel</Button>
             </div>
           </div>
         )}

@@ -51,6 +51,12 @@ export function SignInModal({ open, onClose }: Props) {
       });
       const data = await res.json();
       if (res.ok) {
+        if (data?.data?.requiresTwoFactor) {
+          // 2FA step exists on /auth — redirect there rather than crashing on missing user object
+          onClose();
+          router.replace('/auth?tfa=1');
+          return;
+        }
         const { user } = data.data ?? data;
         // Token is set as httpOnly cookie by the server — do not store in sessionStorage
         sessionStorage.setItem('vf_user', JSON.stringify({

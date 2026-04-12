@@ -1647,6 +1647,14 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 10,
+    name: 'users_totp_last_used',
+    description: 'Adds totp_last_used column to users for TOTP replay prevention — stores the last verified code to reject within-window reuse.',
+    up: async (client) => {
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used TEXT`);
+    },
+  },
 ];
 
 /**
