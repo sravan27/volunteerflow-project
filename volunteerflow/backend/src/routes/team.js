@@ -1,7 +1,7 @@
 // ===== TEAM ROUTES =====
 
 module.exports = function createTeamRouter({
-  pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings
+  pool, requireAuth, requireAdmin, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings
 }) {
   const express = require('express');
   const router = express.Router();
@@ -29,7 +29,7 @@ router.get('/', requireAuth, async (req, res) => {
   }
 });
 
-router.put('/:id/role', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
+router.put('/:id/role', requireAuth, requireAdmin, requirePlan('flow'), writeLimiter, async (req, res) => {
   const { role } = req.body;
   if (!role || typeof role !== 'string') {
     return res.status(400).json({ success: false, error: 'role is required' });
@@ -56,7 +56,7 @@ router.put('/:id/role', requireAuth, requirePlan('flow'), writeLimiter, async (r
   }
 });
 
-router.delete('/:id', requireAuth, writeLimiter, async (req, res) => {
+router.delete('/:id', requireAuth, requireAdmin, writeLimiter, async (req, res) => {
   if (req.params.id === req.user.sub) {
     return res.status(400).json({ success: false, error: 'You cannot remove yourself' });
   }

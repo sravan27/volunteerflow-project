@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { createAlert } = require('../staff/alertService');
 
-module.exports = function createDataRouter({ pool, requireAuth, generateId, logAudit, io }) {
+module.exports = function createDataRouter({ pool, requireAuth, requireAdmin, generateId, logAudit, io }) {
   const router = express.Router();
 
   // ===== DATA ROUTES =====
@@ -183,7 +183,7 @@ module.exports = function createDataRouter({ pool, requireAuth, generateId, logA
   });
 
   // Danger zone: wipe all application records
-  router.delete('/applications', requireAuth, async (req, res) => {
+  router.delete('/applications', requireAuth, requireAdmin, async (req, res) => {
     try {
       const { rowCount } = await pool.query('DELETE FROM applications WHERE org_id = $1', [req.orgId]);
       logAudit({ req, category: 'data', verb: 'delete', resource: 'Applications', detail: `${rowCount} records wiped` });
@@ -195,7 +195,7 @@ module.exports = function createDataRouter({ pool, requireAuth, generateId, logA
   });
 
   // Danger zone: wipe entire org data
-  router.delete('/account', requireAuth, async (req, res) => {
+  router.delete('/account', requireAuth, requireAdmin, async (req, res) => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');

@@ -161,10 +161,12 @@ async function getOrgIpAllowlist(pool, orgId) {
     _ipAllowlistCache.set(orgId, entry);
     return entry;
   } catch (err) {
-    // On error, fail open (allowlist check skipped) rather than locking out all users
+    // Fail closed: a DB error on an enterprise security control must not silently
+    // grant access. Rethrow so requireAuth returns 500 instead of passing the request.
+    // Transient errors surface as 500 to the client rather than bypassing the allowlist.
     console.error(JSON.stringify({ ts: new Date().toISOString(), level: 'error',
-      msg: 'IP allowlist DB error — failing open', orgId, err: err.message }));
-    return { enabled: false, cidrs: [] };
+      msg: 'IP allowlist DB error — failing closed', orgId, err: err.message }));
+    throw err;
   }
 }
 
@@ -238,17 +240,29 @@ function createMiddleware(pool) {
         req.supportSessionId = req.user._supportSessionId || null;
       }
 
+      // All JWTs except staff impersonation tokens must carry a session ID.
+      // Volunteer portal tokens now use volunteer_sessions (MED-6), so they also require
+      // a sid. A sid-less token bypasses the revocation check and grants long-lived API
+      // access without any session tracking. Reject it here.
+      // Sole exemption:
+      //   _supportImpersonation — short-lived (15m) staff JWTs; write-gate uses _supportSessionId
+      if (!req.user.sid && !req.user._supportImpersonation) {
+        return res.status(401).json({ success: false, error: 'Authentication required' });
+      }
+
       if (req.user.sid) {
-        const { rows: sessionRows } = await pool.query(
-          'SELECT 1 FROM user_sessions WHERE id = $1 AND user_id = $2',
-          [req.user.sid, req.user.sub]
-        );
+        // Volunteer tokens reference volunteer_sessions; all others reference user_sessions.
+        const sessionQuery = req.user.role === 'volunteer'
+          ? 'SELECT 1 FROM volunteer_sessions WHERE id = $1 AND volunteer_id = $2'
+          : 'SELECT 1 FROM user_sessions WHERE id = $1 AND user_id = $2';
+        const touchQuery = req.user.role === 'volunteer'
+          ? 'UPDATE volunteer_sessions SET last_seen = NOW() WHERE id = $1'
+          : 'UPDATE user_sessions SET last_seen = NOW() WHERE id = $1';
+        const { rows: sessionRows } = await pool.query(sessionQuery, [req.user.sid, req.user.sub]);
         if (!sessionRows.length) {
           return res.status(401).json({ success: false, error: 'Session revoked or expired' });
         }
-        setImmediate(() =>
-          pool.query('UPDATE user_sessions SET last_seen = NOW() WHERE id = $1', [req.user.sid]).catch(() => {})
-        );
+        setImmediate(() => pool.query(touchQuery, [req.user.sid]).catch(() => {}));
       }
 
       // Block mutating verbs when impersonating in view-only mode.
@@ -290,11 +304,10 @@ function createMiddleware(pool) {
       if (req.user.role !== 'volunteer' && req.orgId) {
         const allowlist = await getOrgIpAllowlist(pool, req.orgId);
         if (allowlist.enabled && allowlist.cidrs.length > 0) {
-          const clientIp = (
-            req.headers['x-forwarded-for']?.split(',')[0].trim() ||
-            req.socket?.remoteAddress ||
-            ''
-          );
+          // Use req.ip (set by Express with trust proxy: 1) — this is the verified
+          // client IP after proxy processing. Reading x-forwarded-for[0] directly
+          // is attacker-controlled and trivially bypassable by prepending a spoofed IP.
+          const clientIp = req.ip || req.socket?.remoteAddress || '';
           // Delegate CIDR matching to PostgreSQL — avoids a JS dependency
           const { rows: match } = await pool.query(
             `SELECT 1 FROM unnest($1::text[]) AS cidr(cidr) WHERE $2::inet <<= cidr::cidr LIMIT 1`,
@@ -315,12 +328,12 @@ function createMiddleware(pool) {
     }
   }
 
-  // Standalone guard — use after requireAuth when you need an explicit admin check
-  // without relying on requireAuth's built-in volunteer filter (e.g., future public-facing
-  // authenticated endpoints that still need to block volunteers).
+  // Allowlist guard: only org admins may proceed.
+  // Denylist approaches (blocking 'volunteer') fail open when new roles are added.
+  // API keys (role: 'api'), volunteer tokens, and any unrecognised role are all denied.
   function requireAdmin(req, res, next) {
     if (!req.user) return res.status(401).json({ success: false, error: 'Authentication required' });
-    if (req.user.role === 'volunteer') return res.status(403).json({ success: false, error: 'Forbidden' });
+    if (req.user.role !== 'admin') return res.status(403).json({ success: false, error: 'Forbidden' });
     next();
   }
 
@@ -379,14 +392,15 @@ function createMiddleware(pool) {
 
   async function requireActiveSubscription(req, res, next) {
     // Skip: no user context (let requireAuth handle it) or volunteer-portal requests.
-    // API keys are NOT exempt — key.org_id is set as req.user.sub so the subscription
-    // query hits the correct org-owner row and expired-trial orgs are correctly blocked.
+    // Always query the org-owner row (req.orgId) — sub-users have trial_end_date = NULL
+    // and would otherwise bypass an expired-trial check via the early-exit below.
+    // For API keys, requireAuth already sets req.orgId = key.org_id (the owner's row).
     if (!req.user || req.user.role === 'volunteer') return next();
 
     try {
       const { rows } = await pool.query(
         'SELECT trial_end_date, subscription_status, plan FROM users WHERE id = $1',
-        [req.user.sub]
+        [req.orgId]
       );
       const user = rows[0];
       if (!user) return next(); // let downstream handle missing user

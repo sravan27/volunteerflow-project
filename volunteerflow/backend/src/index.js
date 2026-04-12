@@ -927,7 +927,7 @@ app.use('/api/messages',     createMessagesRouter({ pool, requireAuth, requirePl
 app.use('/api/tickets',          require('./routes/tickets')({ pool, requireAuth }));
 app.use('/api/training',         createTrainingRouter({ pool, requireAuth, writeLimiter, generateId, logAudit, jsn }));
 app.use('/api',                  createPeopleRouter({ pool, requireAuth, requirePlan, writeLimiter, logAudit }));
-app.use('/api',                  createDataRouter({ pool, requireAuth, generateId, logAudit, io: staffNs }));
+app.use('/api',                  createDataRouter({ pool, requireAuth, requireAdmin, generateId, logAudit, io: staffNs }));
 app.use('/api/volunteers',       createVolunteersRouter({ pool, requireAuth, requirePlan, writeLimiter, parseIntParam, generateId, mapVolunteer, logAudit, fireWebhooks, fireChatNotifications, fireCrmSync, fireQboVendorSync, jsn, pick, buildSet, storageEnabled, supabase, SUPABASE_BUCKET, VOLUNTEER_STATUSES, VOLUNTEER_UPDATABLE, VOLUNTEER_COL_MAP, VOLUNTEER_JSONB }));
 app.use('/api/hours',            createHoursRouter({ pool, requireAuth, requirePlan, checkAndAwardMilestones, fireWebhooks, fireChatNotifications, fireQboBillSync }));
 app.use('/api/programs',         createProgramsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
@@ -973,7 +973,7 @@ app.use('/api/staff', createStaffRouter(pool, staffNs));
 
 // ===== NEWLY EXTRACTED ROUTERS (Phase Final) =====
 app.use('/api/portal', createPortalRouter({ pool, requireAuth, writeLimiter, generateId, supabase, SUPABASE_BUCKET, upload, sendEmail, buildFrom, getOrgSettings, fireWebhooks, fireChatNotifications, dispatchJobNotif, logAudit, jsn, escHtml, MILESTONE_DEFS, avatarUpload, loginLimiter }));
-app.use('/api/team', createTeamRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings }));
+app.use('/api/team', createTeamRouter({ pool, requireAuth, requireAdmin, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings }));
 app.use('/api/roles', createRolesRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 app.use('/api/locations', createLocationsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 

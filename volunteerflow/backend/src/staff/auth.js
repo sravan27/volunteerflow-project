@@ -10,6 +10,9 @@ const { requireStaffAuth, logStaffAudit } = require('./middleware');
 const DUMMY_HASH = '$2a$12$IVkFerINWz0bHQq1GQ/3.OjMLuBvKCf3zUfDgVeqcnS8y4eKXM/KS';
 
 module.exports = function staffAuthRouter(pool) {
+  const MAX_LOGIN_ATTEMPTS = parseInt(process.env.MAX_LOGIN_ATTEMPTS, 10) || 10;
+  const LOCKOUT_MINUTES    = parseInt(process.env.LOCKOUT_MINUTES,    10) || 15;
+
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 10,
@@ -25,7 +28,7 @@ module.exports = function staffAuthRouter(pool) {
 
     const result = await pool.query(`
       SELECT su.id, su.email, su.full_name, su.role_id, su.is_active,
-             su.password_hash, sr.permissions
+             su.password_hash, su.login_attempts, su.locked_until, sr.permissions
       FROM staff_users su
       JOIN staff_roles sr ON sr.id = su.role_id
       WHERE su.email = $1
@@ -37,7 +40,25 @@ module.exports = function staffAuthRouter(pool) {
     const hashToCheck = user ? user.password_hash : DUMMY_HASH;
     const valid = await bcrypt.compare(password, hashToCheck);
 
-    if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
+    // Evaluate lock state after bcrypt to preserve constant-time response for unknown emails
+    const isLocked = user?.locked_until ? new Date(user.locked_until) > new Date() : false;
+
+    if (!user || !valid || isLocked) {
+      // Increment failure counter only for real, unlocked accounts with wrong passwords
+      if (user && !valid && !isLocked) {
+        const attempts = (user.login_attempts || 0) + 1;
+        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+          const lockedUntil = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
+          await pool.query(
+            'UPDATE staff_users SET login_attempts = $1, locked_until = $2 WHERE id = $3',
+            [attempts, lockedUntil, user.id]
+          );
+        } else {
+          await pool.query('UPDATE staff_users SET login_attempts = $1 WHERE id = $2', [attempts, user.id]);
+        }
+      }
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
     if (!user.is_active) return res.status(403).json({ error: 'Account disabled' });
 
     // is_system_owner column is added by schema_v2 migration.
@@ -61,7 +82,7 @@ module.exports = function staffAuthRouter(pool) {
       'INSERT INTO staff_sessions (id, staff_user_id, ip_address, user_agent, expires_at) VALUES ($1,$2,$3,$4,$5)',
       [sessionId, user.id, req.ip, req.headers['user-agent'] || '', expiresAt]
     );
-    pool.query('UPDATE staff_users SET last_login = NOW() WHERE id = $1', [user.id]).catch(() => {});
+    pool.query('UPDATE staff_users SET last_login = NOW(), login_attempts = 0, locked_until = NULL WHERE id = $1', [user.id]).catch(() => {});
 
     const STAFF_JWT_SECRET = process.env.STAFF_JWT_SECRET;
     // System owner gets all permissions implicitly; flag is embedded in JWT

@@ -102,18 +102,10 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         undefined
       ).catch((err) => console.error('Verification email error:', err.message));
 
-      const token = jwt.sign(
-        { sub: user.id, email: user.email, fullName: user.full_name, role: user.role, orgId: user.id },
-        JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
-      );
-      // Set token in httpOnly cookie — mirrors login flow
-      res.cookie('vf_token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-        path: '/',
-      });
+      // Do NOT issue a session cookie here. A sid-less JWT would bypass the session
+      // table check in requireAuth, granting 30 days of full API access before the
+      // email address is ever verified. The user must verify their email and log in
+      // through POST /api/auth/login to receive a session-bound token.
       res.status(201).json({
         success: true,
         data: {

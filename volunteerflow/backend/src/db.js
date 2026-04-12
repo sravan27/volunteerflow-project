@@ -1664,6 +1664,45 @@ const MIGRATIONS = [
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_locked_until TIMESTAMPTZ`);
     },
   },
+  {
+    version: 12,
+    name: 'volunteer_sessions_and_staff_lockout',
+    description: 'Adds volunteer_sessions table (MED-6: revocable portal tokens) and login_attempts/locked_until to staff_users (MED-7: per-account staff lockout).',
+    up: async (client) => {
+      // MED-6: volunteer sessions — enables portal JWT revocation
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS volunteer_sessions (
+          id           TEXT        PRIMARY KEY,
+          volunteer_id TEXT        NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+          ip_address   TEXT        NOT NULL DEFAULT '',
+          user_agent   TEXT        NOT NULL DEFAULT '',
+          created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          last_seen    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_volunteer_sessions_volunteer ON volunteer_sessions(volunteer_id)`);
+
+      // MED-7: per-account lockout for staff login
+      await client.query(`ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS login_attempts INTEGER     NOT NULL DEFAULT 0`);
+      await client.query(`ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS locked_until   TIMESTAMPTZ`);
+    },
+  },
+  {
+    version: 13,
+    name: 'users_staff_crm_columns',
+    description: 'Adds staff CRM columns to users: assigned_rep, paid_status, billing_info, payment_method, internal_notes, tax_id — required by GET /api/staff/orgs/:id.',
+    up: async (client) => {
+      await client.query(`
+        ALTER TABLE users
+          ADD COLUMN IF NOT EXISTS assigned_rep    TEXT,
+          ADD COLUMN IF NOT EXISTS paid_status     BOOLEAN     NOT NULL DEFAULT false,
+          ADD COLUMN IF NOT EXISTS billing_info    TEXT,
+          ADD COLUMN IF NOT EXISTS payment_method  TEXT,
+          ADD COLUMN IF NOT EXISTS internal_notes  TEXT,
+          ADD COLUMN IF NOT EXISTS tax_id          TEXT        NOT NULL DEFAULT ''
+      `);
+    },
+  },
 ];
 
 /**

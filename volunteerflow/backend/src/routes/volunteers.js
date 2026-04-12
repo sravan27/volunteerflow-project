@@ -1,5 +1,6 @@
 const express = require('express');
 const { validate, schemas } = require('../middleware/validate');
+const { parseUserAgent } = require('../middleware');
 
 module.exports = function createVolunteersRouter({
   pool,
@@ -245,6 +246,57 @@ module.exports = function createVolunteersRouter({
     } catch (err) {
       console.error('DELETE /:id error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to delete volunteer' });
+    }
+  });
+
+  // ===== VOLUNTEER PORTAL SESSION MANAGEMENT (admin-facing) =====
+
+  // GET /api/volunteers/:id/sessions — list active portal sessions for a volunteer
+  router.get('/:id/sessions', requireAuth, async (req, res) => {
+    try {
+      const { rows: volRows } = await pool.query(
+        'SELECT id FROM volunteers WHERE id = $1 AND org_id = $2',
+        [req.params.id, req.orgId]
+      );
+      if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+
+      const { rows } = await pool.query(
+        'SELECT id, ip_address, user_agent, created_at, last_seen FROM volunteer_sessions WHERE volunteer_id = $1 ORDER BY last_seen DESC',
+        [req.params.id]
+      );
+      res.json({ success: true, data: rows.map(s => ({
+        id: s.id,
+        device:    parseUserAgent(s.user_agent),
+        ipAddress: s.ip_address,
+        createdAt: s.created_at,
+        lastSeen:  s.last_seen,
+      })) });
+    } catch (err) {
+      console.error('GET /api/volunteers/:id/sessions error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch sessions' });
+    }
+  });
+
+  // DELETE /api/volunteers/:id/sessions/:sessionId — revoke a specific portal session
+  router.delete('/:id/sessions/:sessionId', requireAuth, async (req, res) => {
+    try {
+      // Confirm the volunteer belongs to this org before touching their sessions
+      const { rows: volRows } = await pool.query(
+        'SELECT id FROM volunteers WHERE id = $1 AND org_id = $2',
+        [req.params.id, req.orgId]
+      );
+      if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer not found' });
+
+      const { rowCount } = await pool.query(
+        'DELETE FROM volunteer_sessions WHERE id = $1 AND volunteer_id = $2',
+        [req.params.sessionId, req.params.id]
+      );
+      if (!rowCount) return res.status(404).json({ success: false, error: 'Session not found' });
+      logAudit({ req, category: 'auth', verb: 'revoke', resource: 'VolunteerSession', detail: req.params.sessionId });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('DELETE /api/volunteers/:id/sessions/:sessionId error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to revoke session' });
     }
   });
 

@@ -39,7 +39,7 @@ module.exports = function createBillingRouter({
     try {
       const { rows } = await pool.query(
         'SELECT plan, billing_cycle, plan_updated_at, subscription_status, billing_provider FROM users WHERE id = $1',
-        [req.user.sub]
+        [req.orgId]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
       const { plan, billing_cycle, plan_updated_at, subscription_status, billing_provider } = rows[0];
@@ -77,7 +77,7 @@ module.exports = function createBillingRouter({
 
       await pool.query(
         'UPDATE users SET plan = $1, billing_cycle = $2, plan_updated_at = NOW() WHERE id = $3',
-        [plan, billingCycle, req.user.sub]
+        [plan, billingCycle, req.orgId]
       );
       logAuditBound({ req, category: 'billing', verb: 'update', resource: 'Plan', detail: `${plan} (${billingCycle})` });
       res.json({ success: true });
@@ -92,7 +92,7 @@ module.exports = function createBillingRouter({
     try {
       const { rows } = await pool.query(
         'SELECT custom_price_cents FROM users WHERE id = $1',
-        [req.user.sub]
+        [req.orgId]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
       res.json({ success: true, data: { customPriceCents: rows[0].custom_price_cents ?? null } });
@@ -107,7 +107,7 @@ module.exports = function createBillingRouter({
     try {
       const { rows } = await pool.query(
         'SELECT * FROM invoices WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
-        [req.user.sub]
+        [req.orgId]
       );
       res.json({ success: true, data: rows });
     } catch (err) {
@@ -126,7 +126,7 @@ module.exports = function createBillingRouter({
 
       const { rows } = await pool.query(
         'SELECT stripe_customer_id, email, full_name, custom_price_cents FROM users WHERE id = $1',
-        [req.user.sub]
+        [req.orgId]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
 
@@ -183,10 +183,10 @@ module.exports = function createBillingRouter({
         const customer = await stripe.customers.create({ email: rows[0].email, name: rows[0].full_name });
         const claimResult = await pool.query(
           'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
-          [customer.id, req.user.sub]
+          [customer.id, req.orgId]
         );
         if (claimResult.rowCount === 0) {
-          const { rows: refetch } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
+          const { rows: refetch } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.orgId]);
           stripe_customer_id = refetch[0]?.stripe_customer_id ?? customer.id;
         } else {
           stripe_customer_id = customer.id;
@@ -203,9 +203,9 @@ module.exports = function createBillingRouter({
         customer_update: { address: 'auto' },
         success_url: `${FRONTEND_URL}/settings?tab=billing&stripe=success`,
         cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
-        metadata:    { userId: req.user.sub, plan, billingCycle },
+        metadata:    { userId: req.orgId, plan, billingCycle },
       }, {
-        idempotencyKey: `checkout-${req.user.sub}-${plan}-${billingCycle}-${windowSlot}`,
+        idempotencyKey: `checkout-${req.orgId}-${plan}-${billingCycle}-${windowSlot}`,
       });
       res.json({ success: true, data: { url: session.url } });
     } catch (err) {
@@ -218,7 +218,7 @@ module.exports = function createBillingRouter({
   router.post('/stripe/portal', requireAuth, async (req, res) => {
     if (!stripe) return res.status(503).json({ success: false, error: 'Stripe is not configured on this server' });
     try {
-      const { rows } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.user.sub]);
+      const { rows } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.orgId]);
       if (!rows.length || !rows[0].stripe_customer_id) {
         return res.status(400).json({ success: false, error: 'No Stripe customer on file' });
       }
@@ -474,7 +474,7 @@ module.exports = function createBillingRouter({
            plan                   = $3,
            billing_cycle          = $4
          WHERE id = $2`,
-        [subscriptionId, req.user.sub, plan, billingCycle]
+        [subscriptionId, req.orgId, plan, billingCycle]
       );
       logAuditBound({ req, category: 'billing', verb: 'subscribe', resource: 'PayPal', detail: `${plan} (${billingCycle})` });
       res.json({ success: true });

@@ -127,8 +127,13 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
       detail: '',
     });
 
+    const sid = crypto.randomUUID();
+    await pool.query(
+      'INSERT INTO volunteer_sessions (id, volunteer_id, ip_address, user_agent) VALUES ($1, $2, $3, $4)',
+      [sid, vol.id, req.ip || '', req.headers['user-agent'] || '']
+    );
     const token = jwt.sign(
-      { sub: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer', orgId: vol.org_id },
+      { sub: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer', orgId: vol.org_id, sid },
       JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
     );
     res.cookie('vf_portal_token', token, {
@@ -154,7 +159,22 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
   }
 });
 
-router.post('/logout', (req, res) => {
+router.post('/logout', async (req, res) => {
+  // Best-effort: delete the volunteer_sessions row so the token is immediately revoked
+  // server-side. Failures (expired token, already-logged-out) are silently ignored —
+  // the cookie is always cleared regardless.
+  try {
+    const raw = req.cookies?.vf_portal_token;
+    if (raw) {
+      const payload = jwt.verify(raw, JWT_SECRET);
+      if (payload?.sid && payload?.sub) {
+        await pool.query(
+          'DELETE FROM volunteer_sessions WHERE id = $1 AND volunteer_id = $2',
+          [payload.sid, payload.sub]
+        );
+      }
+    }
+  } catch { /* expired or invalid token — nothing to clean up */ }
   res.clearCookie('vf_portal_token', {
     path: '/',
     httpOnly: true,
