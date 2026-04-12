@@ -17,6 +17,7 @@
 
 const express = require('express');
 const crypto  = require('crypto');
+const { invalidateOrgPolicyCache } = require('../middleware');
 
 module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan, requireOrgContext }) {
   const router = express.Router();
@@ -87,6 +88,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
           max_session_hours ?? 24,
         ]
       );
+      invalidateOrgPolicyCache(req.orgId);
       res.json({ success: true, policy: rows[0] });
     } catch (err) {
       res.status(500).json({ success: false, error: 'Failed to update policy' });
@@ -125,6 +127,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
          VALUES ($1,$2,$3,$4,$5) RETURNING *`,
         [crypto.randomUUID(), req.orgId, cidr.trim(), label.trim(), req.user.sub]
       );
+      invalidateOrgPolicyCache(req.orgId);
       res.status(201).json({ success: true, entry: rows[0] });
     } catch (err) {
       if (err.code === '23505') {
@@ -142,6 +145,7 @@ module.exports = function createSecurityRouter({ pool, requireAuth, requirePlan,
         [req.params.id, req.orgId]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'Not found' });
+      invalidateOrgPolicyCache(req.orgId);
       res.json({ success: true });
     } catch (err) {
       res.status(500).json({ success: false, error: 'Failed to delete entry' });

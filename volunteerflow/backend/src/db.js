@@ -1655,6 +1655,15 @@ const MIGRATIONS = [
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used TEXT`);
     },
   },
+  {
+    version: 11,
+    name: 'users_totp_lockout',
+    description: 'Adds totp_attempts and totp_locked_until to users for per-account TOTP brute-force lockout, mirroring the password lockout pattern.',
+    up: async (client) => {
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_attempts     INTEGER NOT NULL DEFAULT 0`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_locked_until TIMESTAMPTZ`);
+    },
+  },
 ];
 
 /**
