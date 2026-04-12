@@ -46,10 +46,7 @@ describe('register schema', () => {
 // ── Integration tests (need real DB) ─────────────────────────────────────────
 // These tests register a user and verify the response + DB state.
 
-const bcrypt   = require('bcryptjs');
-const jwt      = require('jsonwebtoken');
 const crypto   = require('crypto');
-const { generateId } = require('../helpers');
 
 let pool;
 
