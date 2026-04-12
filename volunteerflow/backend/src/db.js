@@ -268,6 +268,7 @@ const SCHEMA_SQL = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_volunteers_email_org ON volunteers(email, org_id);
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS password_hash          TEXT;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_token    TEXT;
+  CREATE INDEX IF NOT EXISTS idx_volunteers_portal_invite_token ON volunteers(portal_invite_token) WHERE portal_invite_token IS NOT NULL;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_expires  TIMESTAMPTZ;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS login_attempts         INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS locked_until           TIMESTAMPTZ;
@@ -2366,6 +2367,7 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     // ── Security columns (invite tokens, email verification, password reset, lockout) ─
     // volunteers: portal invite token (one-time, required to call setup-password)
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_token    TEXT`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_volunteers_portal_invite_token ON volunteers(portal_invite_token) WHERE portal_invite_token IS NOT NULL`);
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS portal_invite_expires  TIMESTAMPTZ`);
     // volunteers: account lockout for portal login
     await client.query(`ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS login_attempts         INTEGER NOT NULL DEFAULT 0`);
