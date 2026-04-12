@@ -2,6 +2,7 @@
 import { Camera } from 'lucide-react';
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/router';
 
 const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: false });
 
@@ -287,6 +288,7 @@ function applyPrimaryPalette(accentHex: string) {
 // ─── Login Page ───────────────────────────────────────────────────────────────
 
 function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: VolunteerProfile) => void; portalColors: PortalColors; portalName: string }) {
+  const router = useRouter();
   const [mode, setMode]         = useState<'login' | 'setup' | 'forgot'>('login');
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
@@ -297,6 +299,18 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
   const [loginError, setLoginError] = useState('');
   const [setupDone, setSetupDone]   = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
+  const setupTokenParam = router.query.setup_token ?? router.query.token;
+  const setupToken = typeof setupTokenParam === 'string'
+    ? setupTokenParam.trim()
+    : Array.isArray(setupTokenParam)
+      ? setupTokenParam[0]?.trim() ?? ''
+      : '';
+
+  useEffect(() => {
+    if (!router.isReady || !setupToken) return;
+    setMode('setup');
+    setLoginError('');
+  }, [router.isReady, setupToken]);
 
   const submitLogin = async () => {
     const e: Record<string, string> = {};
@@ -318,8 +332,12 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Login failed';
       if (msg === 'no_password') {
-        setLoginError('');
-        setMode('setup');
+        if (setupToken) {
+          setLoginError('');
+          setMode('setup');
+        } else {
+          setLoginError('No password is set for this account. Please use your invite link to create a password.');
+        }
       } else if (msg.includes('profile not found')) {
         setLoginError('No volunteer account found for this email. Contact your organization.');
       } else if (msg.includes('organization account')) {
@@ -335,7 +353,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
 
   const submitSetup = async () => {
     const e: Record<string, string> = {};
-    if (!email) e.email = 'Email is required';
+    if (!setupToken) e.token = 'Invalid or expired setup link. Please contact your organization for a new invite.';
     if (password.length < 8) e.password = 'Password must be at least 8 characters';
     if (password !== confirm) e.confirm = 'Passwords do not match';
     setErrors(e);
@@ -344,11 +362,12 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
     setLoading(true);
     setLoginError('');
     try {
-      await portalFetch('POST', '/portal/setup-password', { email: email.trim().toLowerCase(), password });
+      await portalFetch('POST', '/portal/setup-password', { token: setupToken, password });
       setSetupDone(true);
       setMode('login');
       setPassword('');
       setConfirm('');
+      router.replace('/volunteerportal', undefined, { shallow: true }).catch(() => {});
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Failed to set password');
     } finally {
@@ -416,9 +435,14 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
               <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 80, width: 360, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
             </div>
             <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Create your password</h2>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">Set a password for <strong>{email}</strong> to access the portal.</p>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">Set a password using your secure invite link to access the portal.</p>
             {loginError && (
               <div className="mb-4 p-3 rounded-lg bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 text-danger-700 dark:text-danger-300 text-sm">{loginError}</div>
+            )}
+            {!setupToken && (
+              <div className="mb-4 p-3 rounded-lg bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 text-danger-700 dark:text-danger-300 text-sm">
+                Invalid or expired setup link. Please contact your organization for a new invite.
+              </div>
             )}
             <div className="mb-4">
               <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">New Password</label>
@@ -432,6 +456,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
               </div>
               {errors.password && <p className="mt-1 text-xs text-danger-500 dark:text-danger-400">{errors.password}</p>}
             </div>
+            {errors.token && <p className="mt-1 mb-4 text-xs text-danger-500 dark:text-danger-400">{errors.token}</p>}
             <div className="mb-6">
               <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">Confirm Password</label>
               <input type="password" placeholder="Repeat your password" value={confirm}
@@ -439,7 +464,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
                 className={`${inputCls}${errors.confirm ? ' !border-danger-500 !ring-danger-500/30' : ''}`} />
               {errors.confirm && <p className="mt-1 text-xs text-danger-500 dark:text-danger-400">{errors.confirm}</p>}
             </div>
-            <button type="button" onClick={submitSetup} disabled={loading}
+            <button type="button" onClick={submitSetup} disabled={loading || !setupToken}
               className="w-full py-2.5 px-4 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors mb-3">
               {loading ? 'Setting up…' : 'Create Password →'}
             </button>
@@ -561,11 +586,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
           </button>
 
           <p className="text-center text-sm text-neutral-500 dark:text-neutral-400">
-            First time?{' '}
-            <button type="button" onClick={() => { setMode('setup'); setLoginError(''); setErrors({}); }}
-              className="text-primary-600 dark:text-primary-400 font-semibold hover:underline">
-              Create your password
-            </button>
+            First time? Use the secure invite link from your organization email to create your password.
           </p>
         </div>
       </div>

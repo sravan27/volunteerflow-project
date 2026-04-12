@@ -89,52 +89,33 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
 
 router.post('/setup-password', writeLimiter, validate(schemas.portal.setupPassword), async (req, res) => {
   try {
-    const { token, email, password } = req.body;
+    const { token, password } = req.body;
     if (!password) return res.status(400).json({ success: false, error: 'Password is required' });
     if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
+    if (!token) return res.status(400).json({ success: false, error: 'Invalid or expired setup link. Please contact your organization for a new invite.' });
 
-    let vol;
+    const { rows } = await pool.query(
+      'SELECT id, password_hash, portal_invite_token, portal_invite_expires FROM volunteers WHERE portal_invite_token = $1 LIMIT 1',
+      [token]
+    );
+    const vol = rows[0];
 
-    if (token) {
-      // Invite-link flow: look up by token
-      const { rows } = await pool.query(
-        'SELECT id, password_hash, portal_invite_token, portal_invite_expires FROM volunteers WHERE portal_invite_token = $1 LIMIT 1',
-        [token]
-      );
-      const hash = await bcrypt.hash(password, 12);
-      vol = rows[0];
-      if (!vol || vol.password_hash) {
-        return res.status(400).json({ success: false, error: 'Invalid or expired setup link. Please contact your organization for a new invite.' });
-      }
-      if (!vol.portal_invite_expires || new Date(vol.portal_invite_expires) < new Date()) {
-        return res.status(400).json({ success: false, error: 'This setup link has expired. Please contact your organization for a new invite.' });
-      }
-      await pool.query(
-        'UPDATE volunteers SET password_hash = $1, portal_invite_token = NULL, portal_invite_expires = NULL WHERE id = $2',
-        [hash, vol.id]
-      );
-    } else if (email) {
-      // Self-service first-login flow: volunteer exists but has no password
-      const { rows } = await pool.query(
-        'SELECT id, password_hash FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
-        [email.trim().toLowerCase()]
-      );
-      const hash = await bcrypt.hash(password, 12);
-      vol = rows[0];
-      if (!vol) {
-        // Generic message to avoid enumeration
-        return res.status(400).json({ success: false, error: 'No account found. Please contact your organization.' });
-      }
-      if (vol.password_hash && String(vol.password_hash).startsWith('$2')) {
-        return res.status(400).json({ success: false, error: 'A password is already set. Please use the login form.' });
-      }
-      await pool.query(
-        'UPDATE volunteers SET password_hash = $1 WHERE id = $2',
-        [hash, vol.id]
-      );
-    } else {
-      return res.status(400).json({ success: false, error: 'Token or email is required' });
+    if (!vol) {
+      return res.status(400).json({ success: false, error: 'Invalid or expired setup link. Please contact your organization for a new invite.' });
     }
+    // Already activated — idempotent rejection
+    if (vol.password_hash && String(vol.password_hash).startsWith('$2')) {
+      return res.status(400).json({ success: false, error: 'This invite link has already been used. Please use the login form or request a new invite.' });
+    }
+    if (!vol.portal_invite_expires || new Date(vol.portal_invite_expires) < new Date()) {
+      return res.status(400).json({ success: false, error: 'This setup link has expired. Please contact your organization for a new invite.' });
+    }
+
+    const hash = await bcrypt.hash(password, 12);
+    await pool.query(
+      'UPDATE volunteers SET password_hash = $1, portal_invite_token = NULL, portal_invite_expires = NULL WHERE id = $2',
+      [hash, vol.id]
+    );
 
     res.json({ success: true });
   } catch (err) {
