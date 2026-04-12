@@ -84,6 +84,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       sessionStorage.removeItem('vf_user');
       window.location.href = `/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     }
+    // 402: trial expired — set flag and let TrialExpiredModal render; do NOT redirect
+    if (response.status === 402 && typeof window !== 'undefined') {
+      const body = json as { trialPlan?: string; trialEndDate?: string };
+      sessionStorage.setItem('vf_trial_expired', JSON.stringify({
+        trialPlan: body.trialPlan ?? '',
+        trialEndDate: body.trialEndDate ?? '',
+      }));
+    }
     const message =
       (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
     throw new ApiError(response.status, message, json);
@@ -136,6 +144,14 @@ export const api = {
         sessionStorage.setItem('vf_auth_message', 'Your session has expired. Please sign in again.');
         sessionStorage.removeItem('vf_user');
         window.location.href = `/?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      }
+      // 402: trial expired — set flag and let TrialExpiredModal render; do NOT redirect
+      if (response.status === 402 && typeof window !== 'undefined') {
+        const body = json as { trialPlan?: string; trialEndDate?: string };
+        sessionStorage.setItem('vf_trial_expired', JSON.stringify({
+          trialPlan: body.trialPlan ?? '',
+          trialEndDate: body.trialEndDate ?? '',
+        }));
       }
       const message = (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
       throw new ApiError(response.status, message, json);
