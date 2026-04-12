@@ -318,3 +318,8 @@ export function useSendReminders() {
   );
   return m;
 }
+
+/** Manually trigger a re-fetch of all useCertifications queries. */
+export function invalidateCertifications() {
+  invalidate('certifications');
+}

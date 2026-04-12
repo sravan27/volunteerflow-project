@@ -8,13 +8,14 @@ import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { PlanGate } from '@/components/PlanGate';
+import { api } from '@/lib/api';
 import {
   useCertTypes,
   useCertifications,
   useDeleteCertification,
-  useUpdateCertification,
+  useUpdateCertType,
   useSendReminders,
-  useCreateCertification,
+  invalidateCertifications,
   type CertificationType,
   type VolunteerCertification,
 } from '@/hooks/useCertifications';
@@ -56,12 +57,8 @@ export default function CertTypeDetailPage() {
   });
 
   const { mutate: deleteCert,   isPending: deleting }  = useDeleteCertification();
-  const { mutateAsync: updateCert }                     = useUpdateCertification(deletingId ?? '');
   const { mutate: sendReminders, isPending: reminding } = useSendReminders();
-  const { mutateAsync: updateType, isPending: savingType } = (
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    require('@/hooks/useCertifications') as typeof import('@/hooks/useCertifications')
-  ).useUpdateCertType(typeId ?? '');
+  const { mutateAsync: updateType, isPending: savingType } = useUpdateCertType(typeId ?? '');
 
   const active       = certs.filter((c) => c.status === 'active' || c.status === 'no_expiry').length;
   const expiringSoon = certs.filter((c) => c.status === 'expiring_soon').length;
@@ -78,9 +75,8 @@ export default function CertTypeDetailPage() {
 
   async function handleVerify(id: string) {
     try {
-      const { useUpdateCertification: useFn } = await import('@/hooks/useCertifications');
-      // Call the API directly since we have a per-cert hook
-      await (useFn(id) as ReturnType<typeof useFn>).mutateAsync({ verified: true });
+      await api.put(`/certifications/${id}`, { verified: true });
+      invalidateCertifications();
       toast.success('Marked as verified');
     } catch {
       toast.error('Failed to verify');
