@@ -92,14 +92,21 @@ export default function CreateAccountPage() {
 
   // Prefill from URL
   const [prefill, setPrefill] = useState({ name: '', email: '', phone: '' });
+  const [setupToken, setSetupToken] = useState('');
   useEffect(() => {
     if (!router.isReady) return;
-    const { name, email, phone } = router.query;
+    const { name, email, phone, token, setup_token: setupTokenQuery } = router.query;
+    const setupTokenValue = Array.isArray(token)
+      ? token[0]
+      : Array.isArray(setupTokenQuery)
+        ? setupTokenQuery[0]
+        : token ?? setupTokenQuery;
     setPrefill({
       name:  name  ? String(name)  : '',
       email: email ? String(email) : '',
       phone: phone ? String(phone) : '',
     });
+    setSetupToken(setupTokenValue ? String(setupTokenValue).trim() : '');
   }, [router.isReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load org-configured form fields
@@ -166,8 +173,10 @@ export default function CreateAccountPage() {
     setErrors(e2);
     if (Object.keys(e2).length) return;
 
-    const email = (values.email || prefill.email || '').trim().toLowerCase();
-    if (!email) { setErrors({ email: 'Email is required' }); return; }
+    if (!setupToken) {
+      setSubmitError('Invalid or expired setup link. Please contact your organization for a new invite.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError('');
@@ -176,40 +185,43 @@ export default function CreateAccountPage() {
       const setupRes = await fetch(`${API_BASE}/portal/setup-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ token: setupToken, password }),
       });
       const setupJson = await setupRes.json();
       if (!setupRes.ok) throw new Error(setupJson.error || 'Failed to set password');
 
-      // 2. Auto-login to get portal token
-      const loginRes = await fetch(`${API_BASE}/portal/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const loginJson = await loginRes.json();
-      if (!loginRes.ok) throw new Error(loginJson.error || 'Login failed');
-      sessionStorage.setItem('vp_token', loginJson.data?.token ?? loginJson.token ?? '');
+      const email = (values.email || prefill.email || '').trim().toLowerCase();
+      if (email) {
+        // 2. Auto-login to get portal token
+        const loginRes = await fetch(`${API_BASE}/portal/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const loginJson = await loginRes.json();
+        if (!loginRes.ok) throw new Error(loginJson.error || 'Login failed');
+        sessionStorage.setItem('vp_token', loginJson.data?.token ?? loginJson.token ?? '');
 
-      // 3. Update basic profile data from form
-      const nameParts = (values.name || prefill.name || '').trim().split(/\s+/);
-      const firstName = nameParts[0] || '';
-      const lastName  = nameParts.slice(1).join(' ') || '';
-      const phone     = (values.phone || prefill.phone || '').trim() || undefined;
-      const token     = loginJson.data?.token ?? loginJson.token ?? '';
-      if (firstName || lastName || phone) {
-        await fetch(`${API_BASE}/portal/profile`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            firstName: firstName || undefined,
-            lastName:  lastName  || undefined,
-            phone:     phone,
-            emergencyContactName:         values.emergency_contact_name         || undefined,
-            emergencyContactPhone:        values.emergency_contact_phone        || undefined,
-            emergencyContactRelationship: values.emergency_contact_relationship || undefined,
-          }),
-        }).catch(() => {}); // non-blocking — profile can be updated later
+        // 3. Update basic profile data from form
+        const nameParts = (values.name || prefill.name || '').trim().split(/\s+/);
+        const firstName = nameParts[0] || '';
+        const lastName  = nameParts.slice(1).join(' ') || '';
+        const phone     = (values.phone || prefill.phone || '').trim() || undefined;
+        const token     = loginJson.data?.token ?? loginJson.token ?? '';
+        if (firstName || lastName || phone) {
+          await fetch(`${API_BASE}/portal/profile`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              firstName: firstName || undefined,
+              lastName:  lastName  || undefined,
+              phone:     phone,
+              emergencyContactName:         values.emergency_contact_name         || undefined,
+              emergencyContactPhone:        values.emergency_contact_phone        || undefined,
+              emergencyContactRelationship: values.emergency_contact_relationship || undefined,
+            }),
+          }).catch(() => {}); // non-blocking — profile can be updated later
+        }
       }
 
       setDone(true);
@@ -252,6 +264,11 @@ export default function CreateAccountPage() {
           <p className="text-sm text-neutral-500">
             You've been approved. Fill in your profile and set a password to get started.
           </p>
+          {!setupToken && (
+            <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              Invalid or expired setup link. Please contact your organization for a new invite.
+            </p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="px-8 py-6 space-y-5">
@@ -355,7 +372,7 @@ export default function CreateAccountPage() {
           <div className="pt-1">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !setupToken}
               className="w-full flex items-center justify-center gap-2 py-3 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors"
             >
               {submitting ? (
