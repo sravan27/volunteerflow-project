@@ -1628,6 +1628,17 @@ const MIGRATIONS = [
       await client.query(`CREATE INDEX IF NOT EXISTS idx_kiosk_transactions_org_created ON kiosk_transactions(org_id, created_at DESC)`);
     },
   },
+  {
+    version: 9,
+    name: 'users_totp_columns',
+    description: 'Adds TOTP 2FA columns to users: pending_totp_secret/expires for setup flow, totp_secret for confirmed secret, totp_enabled flag.',
+    up: async (client) => {
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_secret  TEXT`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_expires TIMESTAMPTZ`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret          TEXT`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled         BOOLEAN NOT NULL DEFAULT false`);
+    },
+  },
 ];
 
 /**
@@ -2907,9 +2918,6 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     `);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ein_number    TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tax_form_path TEXT`);
-    // users: 2FA pending TOTP setup (Packet 0 — prerequisite for Packet 4)
-    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_secret  TEXT`);
-    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_expires TIMESTAMPTZ`);
 
     // Fix: plan column default was 'discover' before billing refactor renamed plans to launch/flow/impact.
     // CREATE TABLE IF NOT EXISTS never updates existing column defaults, so this ALTER is required.
