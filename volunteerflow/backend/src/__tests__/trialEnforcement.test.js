@@ -137,13 +137,16 @@ describe('requireActiveSubscription middleware', () => {
        VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', NOW() - INTERVAL '1 day', true)`,
       [userId, `${userId}@test.com`]
     );
-    const app = buildProtectedApp(pool);
-    const res = await request(app)
-      .get('/api/data')
-      .set('Authorization', `Bearer ${mintToken(userId)}`);
-    expect(res.status).toBe(402);
-    expect(res.body.error).toBe('trial_expired');
-    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    try {
+      const app = buildProtectedApp(pool);
+      const res = await request(app)
+        .get('/api/data')
+        .set('Authorization', `Bearer ${mintToken(userId)}`);
+      expect(res.status).toBe(402);
+      expect(res.body.error).toBe('trial_expired');
+    } finally {
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    }
   });
 
   it('allows through when trial is still active', async () => {
@@ -153,12 +156,15 @@ describe('requireActiveSubscription middleware', () => {
        VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', NOW() + INTERVAL '10 days', true)`,
       [userId, `${userId}@test.com`]
     );
-    const app = buildProtectedApp(pool);
-    const res = await request(app)
-      .get('/api/data')
-      .set('Authorization', `Bearer ${mintToken(userId)}`);
-    expect(res.status).toBe(200);
-    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    try {
+      const app = buildProtectedApp(pool);
+      const res = await request(app)
+        .get('/api/data')
+        .set('Authorization', `Bearer ${mintToken(userId)}`);
+      expect(res.status).toBe(200);
+    } finally {
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    }
   });
 
   it('allows through when subscription is active (even if trial expired)', async () => {
@@ -168,12 +174,15 @@ describe('requireActiveSubscription middleware', () => {
        VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', NOW() - INTERVAL '5 days', 'active', true)`,
       [userId, `${userId}@test.com`]
     );
-    const app = buildProtectedApp(pool);
-    const res = await request(app)
-      .get('/api/data')
-      .set('Authorization', `Bearer ${mintToken(userId)}`);
-    expect(res.status).toBe(200);
-    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    try {
+      const app = buildProtectedApp(pool);
+      const res = await request(app)
+        .get('/api/data')
+        .set('Authorization', `Bearer ${mintToken(userId)}`);
+      expect(res.status).toBe(200);
+    } finally {
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    }
   });
 
   it('allows through when no trial_end_date is set (legacy accounts)', async () => {
@@ -183,11 +192,14 @@ describe('requireActiveSubscription middleware', () => {
        VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', true)`,
       [userId, `${userId}@test.com`]
     );
-    const app = buildProtectedApp(pool);
-    const res = await request(app)
-      .get('/api/data')
-      .set('Authorization', `Bearer ${mintToken(userId)}`);
-    expect(res.status).toBe(200);
-    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    try {
+      const app = buildProtectedApp(pool);
+      const res = await request(app)
+        .get('/api/data')
+        .set('Authorization', `Bearer ${mintToken(userId)}`);
+      expect(res.status).toBe(200);
+    } finally {
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    }
   });
 });

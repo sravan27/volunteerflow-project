@@ -291,7 +291,7 @@ function createMiddleware(pool) {
 
   async function requireActiveSubscription(req, res, next) {
     // Skip: no user context (let requireAuth handle it), API keys, volunteers
-    if (!req.user || req.user.role === 'volunteer') return next();
+    if (!req.user || req.user.role === 'volunteer' || req.user.role === 'api') return next();
 
     try {
       const { rows } = await pool.query(
