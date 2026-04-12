@@ -6,6 +6,7 @@
  *   const data = await api.get('/volunteers');
  *   const created = await api.post('/volunteers', { firstName: 'Jane', ... });
  */
+import toast from 'react-hot-toast';
 
 // Always use the Next.js rewrite proxy (/api → backend) so cookies are same-origin.
 // Direct calls to the backend domain set third-party cookies that browsers block.
@@ -92,6 +93,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         trialEndDate: body.trialEndDate ?? '',
       }));
     }
+    // 503: billing/DB transient error — surface a toast so the user knows to retry.
+    // typeof window guard: in SSR (getServerSideProps) toast is not available and
+    // the ApiError(503) will propagate to the caller. Any getServerSideProps that
+    // calls a billing-gated route must catch ApiError with status 503 and return a
+    // user-friendly props/redirect rather than letting Next.js render a 500 page.
+    // Currently no billing-gated SSR routes exist in this codebase — enforce this
+    // convention if any are added in future.
+    if (response.status === 503 && typeof window !== 'undefined') {
+      const msg =
+        (json as { error?: string })?.error ??
+        'Service temporarily unavailable. Please try again in a moment.';
+      toast.error(msg, { id: 'vf-503', duration: 6000 });
+    }
     const message =
       (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
     throw new ApiError(response.status, message, json);
@@ -152,6 +166,13 @@ export const api = {
           trialPlan: body.trialPlan ?? '',
           trialEndDate: body.trialEndDate ?? '',
         }));
+      }
+      // 503: billing/DB transient error — surface a toast so the user knows to retry
+      if (response.status === 503 && typeof window !== 'undefined') {
+        const msg =
+          (json as { error?: string })?.error ??
+          'Service temporarily unavailable. Please try again in a moment.';
+        toast.error(msg, { id: 'vf-503', duration: 6000 });
       }
       const message = (json as { error?: string })?.error ?? `HTTP ${response.status}: ${response.statusText}`;
       throw new ApiError(response.status, message, json);

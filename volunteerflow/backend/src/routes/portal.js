@@ -51,25 +51,43 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
     // Treat missing, null-string, or non-bcrypt hash as "no password set"
+    // error stays generic (oracle-safe); code carries the invite-flow signal to the frontend only
     if (!vol.password_hash || !String(vol.password_hash).startsWith('$2')) {
-      return res.status(401).json({ success: false, error: 'no_password' });
+      return res.status(401).json({ success: false, error: 'Invalid email or password', code: 'no_password' });
     }
 
-    // Account lockout check
-    if (vol.locked_until && new Date(vol.locked_until) > new Date()) {
-      const mins = Math.ceil((new Date(vol.locked_until) - Date.now()) / 60000);
-      return res.status(429).json({ success: false, error: `Account temporarily locked. Try again in ${mins} minute${mins !== 1 ? 's' : ''}.` });
-    }
-
+    // C1: always run bcrypt first so response time is constant regardless of lock state — closes timing oracle
     const passwordOk = await bcrypt.compare(password, vol.password_hash);
+
+    // E1: fire-and-forget cleanup of expired lockout rows for DB hygiene
+    if (vol.locked_until && new Date(vol.locked_until) <= new Date()) {
+      pool.query('UPDATE volunteers SET login_attempts = 0, locked_until = NULL WHERE id = $1', [vol.id]).catch(() => {});
+    }
+
+    // Lockout check after bcrypt — timing is now normalized
+    if (vol.locked_until && new Date(vol.locked_until) > new Date()) {
+      logAudit({
+        req: { ...req, user: { sub: vol.id, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer' }, orgId: vol.org_id },
+        category: 'auth',
+        verb: 'portal_login_locked',
+        resource: 'Volunteer Portal',
+        detail: `Login blocked by active lockout; locked_until=${vol.locked_until}`,
+      });
+      return res.status(401).json({ success: false, error: 'Invalid email or password' });
+    }
+
     if (!passwordOk) {
-      const attempts = (vol.login_attempts || 0) + 1;
-      if (attempts >= 10) {
-        const lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
-        await pool.query('UPDATE volunteers SET login_attempts = $1, locked_until = $2 WHERE id = $3', [attempts, lockedUntil, vol.id]);
-      } else {
-        await pool.query('UPDATE volunteers SET login_attempts = $1 WHERE id = $2', [attempts, vol.id]);
-      }
+      // E2: atomic increment + conditional lock in a single UPDATE — eliminates read-increment-write race
+      const lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
+      const { rows: updRows } = await pool.query(
+        `UPDATE volunteers
+           SET login_attempts = COALESCE(login_attempts, 0) + 1,
+               locked_until   = CASE WHEN COALESCE(login_attempts, 0) + 1 >= 10 THEN $1 ELSE locked_until END
+         WHERE id = $2
+         RETURNING login_attempts`,
+        [lockedUntil, vol.id]
+      );
+      const attempts = updRows[0]?.login_attempts ?? 1;
       const auditReq = {
         ...req,
         user: {

@@ -170,7 +170,8 @@ async function getOrgIpAllowlist(pool, orgId) {
 
 function createMiddleware(pool) {
   const JWT_SECRET   = process.env.JWT_SECRET;
-  const PLAN_ORDER   = ['launch', 'flow', 'impact'];
+  const PLAN_ORDER            = ['launch', 'flow', 'impact'];
+  const BILLING_RETRY_AFTER   = process.env.BILLING_RETRY_AFTER_SECONDS ?? '30';
 
   async function requireAuth(req, res, next) {
     // Idempotent — skip if a prior middleware already authenticated this request.
@@ -321,6 +322,14 @@ function createMiddleware(pool) {
       return idx;
     }));
     return async (req, res, next) => {
+      if (!req.orgId) {
+        console.error(JSON.stringify({
+          ts: new Date().toISOString(), level: 'error',
+          msg: 'requirePlan called without req.orgId — possible missing requireAuth',
+          userId: req.user?.sub,
+        }));
+        return res.status(500).json({ success: false, error: 'Internal server error' });
+      }
       try {
         // Look up plan on the org owner row (req.orgId), not the sub-user row (req.user.sub).
         // Sub-users have org_id pointing to the owner; req.user.sub is the sub-user's own id.
@@ -334,8 +343,15 @@ function createMiddleware(pool) {
           requiredPlan: PLAN_ORDER[minLevel],
         });
       } catch (err) {
-        console.error('requirePlan error:', err.message);
-        return res.status(500).json({ success: false, error: 'Plan check failed' });
+        console.error(JSON.stringify({
+          ts: new Date().toISOString(), level: 'error',
+          msg: 'requirePlan DB error — blocking request',
+          userId: req.user?.sub,
+          orgId: req.orgId,
+          err: err.message,
+        }));
+        res.set('Retry-After', BILLING_RETRY_AFTER);
+        return res.status(503).json({ success: false, error: 'Billing service temporarily unavailable. Please try again in a moment.' });
       }
     };
   }
@@ -353,8 +369,10 @@ function createMiddleware(pool) {
   }
 
   async function requireActiveSubscription(req, res, next) {
-    // Skip: no user context (let requireAuth handle it), API keys, volunteers
-    if (!req.user || req.user.role === 'volunteer' || req.user.role === 'api') return next();
+    // Skip: no user context (let requireAuth handle it) or volunteer-portal requests.
+    // API keys are NOT exempt — key.org_id is set as req.user.sub so the subscription
+    // query hits the correct org-owner row and expired-trial orgs are correctly blocked.
+    if (!req.user || req.user.role === 'volunteer') return next();
 
     try {
       const { rows } = await pool.query(
@@ -385,8 +403,21 @@ function createMiddleware(pool) {
 
       next();
     } catch (err) {
-      console.error('[requireActiveSubscription] error:', err.message);
-      next(); // fail open — don't lock users out on DB errors
+      console.error(JSON.stringify({
+        ts: new Date().toISOString(), level: 'error',
+        msg: 'requireActiveSubscription DB error — blocking request',
+        userId: req.user?.sub,
+        orgId: req.orgId,
+        err: err.message,
+      }));
+      // Fail closed: a DB error on the billing check should not silently grant access.
+      // Return 503 so the client knows to retry rather than proceed as if subscribed.
+      // Retry-After throttles clients to avoid hammering the DB while it recovers.
+      res.set('Retry-After', BILLING_RETRY_AFTER);
+      return res.status(503).json({
+        success: false,
+        error: 'Billing service temporarily unavailable. Please try again in a moment.',
+      });
     }
   }
 

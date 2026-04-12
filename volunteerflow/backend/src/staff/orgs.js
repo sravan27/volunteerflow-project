@@ -19,8 +19,20 @@ module.exports = function staffOrgsRouter(pool) {
       const params = [];
 
       if (q) {
-        params.push(`%${q}%`);
-        conditions.push(`(u.org_name ILIKE $${params.length} OR u.email ILIKE $${params.length} OR u.contact_name ILIKE $${params.length} OR u.id ILIKE $${params.length})`);
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        // M2: trim before escape so whitespace doesn't skew ILIKE results; E3: cap length to bound pattern size
+        const trimmedQ = q.trim().slice(0, 200);
+        // Escape LIKE metacharacters to prevent wildcard amplification
+        const safeQ = trimmedQ.replace(/[%_\\]/g, '\\$&');
+        params.push(`%${safeQ}%`);
+        const likeIdx = params.length;
+        // C2: only add UUID clause when input is a valid UUID — prevents 500 from PG cast error
+        let idClause = '';
+        if (UUID_RE.test(trimmedQ)) {
+          params.push(trimmedQ);
+          idClause = ` OR u.id = $${params.length}`;
+        }
+        conditions.push(`(u.org_name ILIKE $${likeIdx} ESCAPE '\\' OR u.email ILIKE $${likeIdx} ESCAPE '\\' OR u.contact_name ILIKE $${likeIdx} ESCAPE '\\'${idClause})`);
       }
       if (plan) {
         params.push(plan);

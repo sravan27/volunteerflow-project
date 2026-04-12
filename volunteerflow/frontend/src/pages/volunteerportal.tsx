@@ -19,8 +19,9 @@ async function portalFetch<T>(method: string, path: string, body?: unknown): Pro
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const json = await res.json().catch(() => ({})) as { success?: boolean; data?: T; error?: string };
-  if (!res.ok) throw new Error((json as { error?: string }).error ?? `HTTP ${res.status}`);
+  const json = await res.json().catch(() => ({})) as { success?: boolean; data?: T; error?: string; code?: string };
+  // Prefer code over error so structured signals (e.g. 'no_password') survive while error stays generic for API observers
+  if (!res.ok) throw new Error(json.code ?? json.error ?? `HTTP ${res.status}`);
   return (json?.success !== undefined && 'data' in json ? json.data : json) as T;
 }
 
