@@ -7,6 +7,7 @@ import Header from './Header';
 import Sidebar from './Sidebar';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import IdleWarningModal from '@/components/IdleWarningModal';
+import TrialExpiredModal from '@/components/TrialExpiredModal';
 import { usePlan } from '@/context/usePlan';
 import type { PlanId, PlanFeatures } from '@/lib/pricing.config';
 import { MessageCircle, X } from 'lucide-react';
@@ -85,6 +86,8 @@ export default function Layout({ children }: LayoutProps) {
           name: user.fullName,
           orgName: user.orgName ?? '',
           onboardingCompleted: user.onboardingCompleted ?? true,
+          plan: user.plan ?? 'launch',
+          trialEndDate: user.trialEndDate ?? '',
         }));
         if (user.onboardingCompleted === false) {
           setAuthState('redirecting');
@@ -177,6 +180,7 @@ export default function Layout({ children }: LayoutProps) {
 
   return (
     <div className="h-screen bg-neutral-50 dark:bg-neutral-900 flex transition-colors overflow-hidden">
+      <TrialExpiredModal />
       <IdleWarningModal
         variant="org"
         isWarning={isWarning}
