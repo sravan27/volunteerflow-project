@@ -50,7 +50,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
           return res.status(403).json({ success: false, error: msg });
         }
       } catch (_) { /* fail open if table not yet ready */ }
-      const { fullName, email, password, orgName, referralSource } = req.body;
+      const { fullName, email, password, orgName, referralSource, plan, billingCycle } = req.body;
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return res.status(400).json({ success: false, error: 'A valid email is required' });
       }
@@ -66,10 +66,14 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const verifyTokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
       const verifyExpires   = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
       const { rows } = await pool.query(
-        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, email_verified, email_verification_token, email_verification_expires, contact_name, contact_email, referral_source)
-         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2, $8)
-         RETURNING id, email, full_name, org_name, plan, role, org_id`,
-        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(), verifyTokenHash, verifyExpires, (referralSource || '').trim()]
+        `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id,
+          email_verified, email_verification_token, email_verification_expires,
+          contact_name, contact_email, referral_source, plan, billing_cycle, trial_end_date)
+         VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2, $8, $9, $10,
+           NOW() + INTERVAL '30 days')
+         RETURNING id, email, full_name, org_name, plan, role, org_id, trial_end_date`,
+        [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(),
+         verifyTokenHash, verifyExpires, (referralSource || '').trim(), plan, billingCycle]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
@@ -111,7 +115,18 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       });
       res.status(201).json({
         success: true,
-        data: { user: { id: user.id, email: user.email, fullName: user.full_name, orgName: user.org_name, role: user.role, onboardingCompleted: false } },
+        data: {
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.full_name,
+            orgName: user.org_name,
+            role: user.role,
+            plan: user.plan,
+            onboardingCompleted: false,
+            trialEndDate: user.trial_end_date,
+          },
+        },
       });
     } catch (err) {
       if (err.code === '23505') {
@@ -212,12 +227,25 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   router.get('/me', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
-        'SELECT id, email, full_name, org_name, role, managed_program_id, onboarding_completed FROM users WHERE id = $1',
+        'SELECT id, email, full_name, org_name, role, managed_program_id, onboarding_completed, plan, trial_end_date FROM users WHERE id = $1',
         [req.user.sub]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
       const u = rows[0];
-      res.json({ success: true, data: { id: u.id, email: u.email, fullName: u.full_name, orgName: u.org_name, role: u.role, managedProgramId: u.managed_program_id || null, onboardingCompleted: !!u.onboarding_completed } });
+      res.json({
+        success: true,
+        data: {
+          id: u.id,
+          email: u.email,
+          fullName: u.full_name,
+          orgName: u.org_name,
+          role: u.role,
+          managedProgramId: u.managed_program_id || null,
+          onboardingCompleted: !!u.onboarding_completed,
+          plan: u.plan ?? 'launch',
+          trialEndDate: u.trial_end_date ?? null,
+        }
+      });
     } catch (err) {
       console.error('Me error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to fetch user' });
