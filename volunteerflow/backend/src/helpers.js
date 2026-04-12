@@ -146,11 +146,21 @@ function logAudit(pool, { req, category, verb, resource, detail = '' }) {
   const ip       = req
     ? (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim()
     : '';
+
+  // If this request came through staff impersonation, prefix the detail with attribution.
+  // Guard on supportSessionId — if it is missing the note is omitted rather than logging "session=null".
+  // Budget the prefix first so it is never silently truncated; String() coercion handles non-string detail.
+  const impersonationNote = req?.isImpersonation && req?.supportSessionId
+    ? `[staff_support session=${req.supportSessionId}] `
+    : '';
+  const detailBudget = 500 - impersonationNote.length;
+  const finalDetail  = impersonationNote + String(detail).slice(0, detailBudget);
+
   const id = crypto.randomUUID();
   pool.query(
     `INSERT INTO audit_logs (id, org_id, user_id, user_name, user_role, category, verb, resource, detail, ip)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [id, orgId, userId, userName, userRole, category, verb, resource, detail.slice(0, 500), ip]
+    [id, orgId, userId, userName, userRole, category, verb, resource, finalDetail, ip]
   ).catch((err) => console.error('[audit] write error:', err.message));
 }
 

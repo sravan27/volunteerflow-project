@@ -148,7 +148,15 @@ function staffSupportRouter(pool) {
           return res.status(500).json({ error: 'Server configuration error' });
         }
         const orgToken = jwt.sign(
-          { sub: org.id, email: org.email, fullName: org.full_name, role: org.role, _supportImpersonation: true, _supportSessionId: supportSessionId },
+          {
+            sub:                   org.id,
+            orgId:                 org.id,   // explicit — do not rely on sub fallback in requireAuth
+            email:                 org.email,
+            fullName:              org.full_name,
+            role:                  org.role,
+            _supportImpersonation: true,
+            _supportSessionId:     supportSessionId,
+          },
           JWT_SECRET,
           { expiresIn: '15m' }
         );

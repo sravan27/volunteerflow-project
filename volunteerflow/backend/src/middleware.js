@@ -145,7 +145,15 @@ function createMiddleware(pool) {
 
   async function requireAuth(req, res, next) {
     // Idempotent — skip if a prior middleware already authenticated this request.
-    if (req.user) return next();
+    // Still derive impersonation flags from the already-verified user object so that
+    // routes chaining two auth middlewares don't silently bypass the write-gate.
+    if (req.user) {
+      if (req.user._supportImpersonation) {
+        req.isImpersonation  = true;
+        req.supportSessionId = req.user._supportSessionId || null;
+      }
+      return next();
+    }
 
     // Prefer explicit Authorization header (Bearer token / API key) over cookie.
     // This lets the volunteer portal send its own JWT even when the org admin
@@ -181,6 +189,8 @@ function createMiddleware(pool) {
         req.user = { sub: key.org_id, orgId: key.org_id, role: 'api', name: `API: ${key.name}` };
         req.orgId = key.org_id;
         req.locationFilter = null;
+        // API keys never carry _supportImpersonation — the impersonation write-block
+        // below is intentionally not reached via this path.
         return next();
       } catch {
         return res.status(500).json({ success: false, error: 'Server error' });
@@ -191,6 +201,12 @@ function createMiddleware(pool) {
       req.user = jwt.verify(token, JWT_SECRET);
       req.orgId = req.user.orgId ?? req.user.sub;
       req.locationFilter = (req.user.locationRestricted && req.user.locationId) ? req.user.locationId : null;
+
+      // Expose impersonation context so downstream middleware and logAudit can attribute writes correctly.
+      if (req.user._supportImpersonation) {
+        req.isImpersonation  = true;
+        req.supportSessionId = req.user._supportSessionId || null;
+      }
 
       if (req.user.sid) {
         const { rows: sessionRows } = await pool.query(
@@ -203,6 +219,28 @@ function createMiddleware(pool) {
         setImmediate(() =>
           pool.query('UPDATE user_sessions SET last_seen = NOW() WHERE id = $1', [req.user.sid]).catch(() => {})
         );
+      }
+
+      // Block mutating verbs when impersonating in view-only mode.
+      // Fail closed: missing session ID, DB error, stale heartbeat, or non-support mode → 403.
+      // org_id predicate added for defense-in-depth — session must belong to the org being accessed.
+      if (req.isImpersonation && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        if (!req.supportSessionId) {
+          return res.status(403).json({ success: false, error: 'Forbidden' });
+        }
+        try {
+          const { rows: sessRows } = await pool.query(
+            `SELECT mode FROM support_sessions
+             WHERE id = $1 AND org_id = $2 AND is_active = true
+               AND last_heartbeat > NOW() - INTERVAL '5 minutes'`,
+            [req.supportSessionId, req.orgId]
+          );
+          if (!sessRows.length || sessRows[0].mode !== 'support') {
+            return res.status(403).json({ success: false, error: 'Forbidden' });
+          }
+        } catch {
+          return res.status(403).json({ success: false, error: 'Forbidden' });
+        }
       }
 
       // Volunteer-role JWTs are only valid on portal and auth routes.
