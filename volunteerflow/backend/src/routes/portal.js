@@ -89,13 +89,14 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
 
 router.post('/setup-password', writeLimiter, validate(schemas.portal.setupPassword), async (req, res) => {
   try {
-    const { token, password } = req.body;
+    const { token: rawToken, password } = req.body;
+    const token = typeof rawToken === 'string' ? rawToken.trim() : rawToken;
     if (!password) return res.status(400).json({ success: false, error: 'Password is required' });
     if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
     if (!token) return res.status(400).json({ success: false, error: 'Invalid or expired setup link. Please contact your organization for a new invite.' });
 
     const { rows } = await pool.query(
-      'SELECT id, password_hash, portal_invite_token, portal_invite_expires FROM volunteers WHERE portal_invite_token = $1 LIMIT 1',
+      'SELECT id, org_id, password_hash, portal_invite_token, portal_invite_expires FROM volunteers WHERE portal_invite_token = $1 LIMIT 1',
       [token]
     );
     const vol = rows[0];
@@ -112,11 +113,21 @@ router.post('/setup-password', writeLimiter, validate(schemas.portal.setupPasswo
     }
 
     const hash = await bcrypt.hash(password, 12);
-    await pool.query(
-      'UPDATE volunteers SET password_hash = $1, portal_invite_token = NULL, portal_invite_expires = NULL WHERE id = $2',
-      [hash, vol.id]
+    const { rowCount } = await pool.query(
+      `UPDATE volunteers
+          SET password_hash = $1,
+              portal_invite_token = NULL,
+              portal_invite_expires = NULL
+        WHERE id = $2
+          AND portal_invite_token = $3
+          AND password_hash IS NULL`,
+      [hash, vol.id, token]
     );
+    if (rowCount === 0) {
+      return res.status(400).json({ success: false, error: 'This invite link has already been used. Please use the login form or request a new invite.' });
+    }
 
+    console.info(JSON.stringify({ ts: new Date().toISOString(), level: 'info', event: 'portal_account_activated', volunteerId: vol.id, orgId: vol.org_id, ip: req.ip }));
     res.json({ success: true });
   } catch (err) {
     console.error('Portal setup-password error:', err.message);
