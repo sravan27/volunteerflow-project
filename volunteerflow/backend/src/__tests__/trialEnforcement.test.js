@@ -108,3 +108,86 @@ describe('register endpoint', () => {
     expect(daysDiff).toBeLessThan(31);
   });
 });
+
+describe('requireActiveSubscription middleware', () => {
+  const { createMiddleware } = require('../middleware');
+  const jwt = require('jsonwebtoken');
+  const JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+
+  function buildProtectedApp(pool) {
+    const { requireAuth, requireActiveSubscription } = createMiddleware(pool);
+    const cookieParser = require('cookie-parser');
+    const app = express();
+    app.use(express.json());
+    app.use(cookieParser());
+    app.use(requireAuth);
+    app.use(requireActiveSubscription);
+    app.get('/api/data', (req, res) => res.json({ ok: true }));
+    return app;
+  }
+
+  function mintToken(userId) {
+    return jwt.sign({ sub: userId, orgId: userId, role: 'admin', email: 'x@test.com' }, JWT_SECRET, { expiresIn: '1h' });
+  }
+
+  it('returns 402 when trial is expired and no active subscription', async () => {
+    const userId = `trial_mw_${Date.now()}`;
+    await pool.query(
+      `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, trial_end_date, email_verified)
+       VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', NOW() - INTERVAL '1 day', true)`,
+      [userId, `${userId}@test.com`]
+    );
+    const app = buildProtectedApp(pool);
+    const res = await request(app)
+      .get('/api/data')
+      .set('Authorization', `Bearer ${mintToken(userId)}`);
+    expect(res.status).toBe(402);
+    expect(res.body.error).toBe('trial_expired');
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+  });
+
+  it('allows through when trial is still active', async () => {
+    const userId = `trial_active_${Date.now()}`;
+    await pool.query(
+      `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, trial_end_date, email_verified)
+       VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', NOW() + INTERVAL '10 days', true)`,
+      [userId, `${userId}@test.com`]
+    );
+    const app = buildProtectedApp(pool);
+    const res = await request(app)
+      .get('/api/data')
+      .set('Authorization', `Bearer ${mintToken(userId)}`);
+    expect(res.status).toBe(200);
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+  });
+
+  it('allows through when subscription is active (even if trial expired)', async () => {
+    const userId = `trial_subbed_${Date.now()}`;
+    await pool.query(
+      `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, trial_end_date, subscription_status, email_verified)
+       VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', NOW() - INTERVAL '5 days', 'active', true)`,
+      [userId, `${userId}@test.com`]
+    );
+    const app = buildProtectedApp(pool);
+    const res = await request(app)
+      .get('/api/data')
+      .set('Authorization', `Bearer ${mintToken(userId)}`);
+    expect(res.status).toBe(200);
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+  });
+
+  it('allows through when no trial_end_date is set (legacy accounts)', async () => {
+    const userId = `trial_legacy_${Date.now()}`;
+    await pool.query(
+      `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role, plan, email_verified)
+       VALUES ($1, $2, 'hash', 'Test', 'TestOrg', $1, 'admin', 'launch', true)`,
+      [userId, `${userId}@test.com`]
+    );
+    const app = buildProtectedApp(pool);
+    const res = await request(app)
+      .get('/api/data')
+      .set('Authorization', `Bearer ${mintToken(userId)}`);
+    expect(res.status).toBe(200);
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+  });
+});

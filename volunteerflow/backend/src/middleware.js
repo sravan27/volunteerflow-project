@@ -289,7 +289,45 @@ function createMiddleware(pool) {
     next();
   }
 
-  return { requireAuth, requireAdmin, requirePlan, requireOrgContext };
+  async function requireActiveSubscription(req, res, next) {
+    // Skip: no user context (let requireAuth handle it), API keys, volunteers
+    if (!req.user || req.user.role === 'volunteer') return next();
+
+    try {
+      const { rows } = await pool.query(
+        'SELECT trial_end_date, subscription_status, plan FROM users WHERE id = $1',
+        [req.user.sub]
+      );
+      const user = rows[0];
+      if (!user) return next(); // let downstream handle missing user
+
+      const trialEnd   = user.trial_end_date ? new Date(user.trial_end_date) : null;
+      const isSubscribed = ['active', 'trialing'].includes(user.subscription_status);
+
+      // No trial set (legacy/admin accounts) → pass
+      if (!trialEnd) return next();
+
+      // Trial still active → pass
+      if (trialEnd > new Date()) return next();
+
+      // Trial expired and no active subscription → block
+      if (!isSubscribed) {
+        return res.status(402).json({
+          success: false,
+          error: 'trial_expired',
+          trialPlan: user.plan,
+          trialEndDate: user.trial_end_date,
+        });
+      }
+
+      next();
+    } catch (err) {
+      console.error('[requireActiveSubscription] error:', err.message);
+      next(); // fail open — don't lock users out on DB errors
+    }
+  }
+
+  return { requireAuth, requireAdmin, requirePlan, requireOrgContext, requireActiveSubscription };
 }
 
 module.exports = { createMiddleware, parseUserAgent, PLAN_FEATURES };
