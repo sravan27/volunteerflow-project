@@ -6,7 +6,7 @@
  *
  * token:
  *   Admin users  → short-lived token from GET /api/chat/token
- *   Volunteers   → vp_token from sessionStorage
+ *   Volunteers   → short-lived token from GET /api/portal/chat/token
  */
 
 import { useEffect, useRef, useState, useCallback } from 'react';
@@ -30,7 +30,7 @@ export interface TypingUser {
 interface UseChatOptions {
   /** The chat room ID to join. Leave undefined to skip connecting. */
   roomId:     string | undefined;
-  /** JWT token for socket auth (admin chat-token or volunteer vp_token). */
+  /** JWT token for socket auth (admin or volunteer chat token). */
   token:      string | null | undefined;
 }
 

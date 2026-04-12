@@ -150,10 +150,16 @@ function createMiddleware(pool) {
     // Prefer explicit Authorization header (Bearer token / API key) over cookie.
     // This lets the volunteer portal send its own JWT even when the org admin
     // vf_token cookie is also present in the browser.
-    const cookieToken = req.cookies?.vf_token;
-    const h           = req.headers.authorization;
-    const bearerToken = h?.startsWith('Bearer ') ? h.slice(7) : null;
-    const token       = bearerToken || cookieToken;
+    const fullPath          = (req.baseUrl || '') + (req.path || '');
+    const isVolunteerRoute  = fullPath.startsWith('/api/portal') ||
+                              fullPath.startsWith('/api/auth') ||
+                              fullPath.startsWith('/api/public') ||
+                              fullPath.startsWith('/api/push');
+    const cookieToken       = req.cookies?.vf_token;
+    const portalCookieToken = isVolunteerRoute ? req.cookies?.vf_portal_token : null;
+    const h                 = req.headers.authorization;
+    const bearerToken       = h?.startsWith('Bearer ') ? h.slice(7) : null;
+    const token             = bearerToken || cookieToken || portalCookieToken;
 
     if (!token) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
@@ -202,7 +208,6 @@ function createMiddleware(pool) {
       // Volunteer-role JWTs are only valid on portal and auth routes.
       // Block them from all admin routes to prevent privilege escalation.
       if (req.user.role === 'volunteer') {
-        const fullPath = (req.baseUrl || '') + (req.path || '');
         const isAllowed = fullPath.startsWith('/api/portal') ||
                           fullPath.startsWith('/api/auth') ||
                           fullPath.startsWith('/api/public') ||

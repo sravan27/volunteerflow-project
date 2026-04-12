@@ -184,6 +184,7 @@ export default function CreateAccountPage() {
       // 1. Set password
       const setupRes = await fetch(`${API_BASE}/portal/setup-password`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: setupToken, password }),
       });
@@ -192,26 +193,26 @@ export default function CreateAccountPage() {
 
       const email = (values.email || prefill.email || '').trim().toLowerCase();
       if (email) {
-        // 2. Auto-login to get portal token
+        // 2. Auto-login (server sets the portal auth cookie)
         const loginRes = await fetch(`${API_BASE}/portal/login`, {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
         });
         const loginJson = await loginRes.json();
         if (!loginRes.ok) throw new Error(loginJson.error || 'Login failed');
-        sessionStorage.setItem('vp_token', loginJson.data?.token ?? loginJson.token ?? '');
 
         // 3. Update basic profile data from form
         const nameParts = (values.name || prefill.name || '').trim().split(/\s+/);
         const firstName = nameParts[0] || '';
         const lastName  = nameParts.slice(1).join(' ') || '';
         const phone     = (values.phone || prefill.phone || '').trim() || undefined;
-        const token     = loginJson.data?.token ?? loginJson.token ?? '';
         if (firstName || lastName || phone) {
           await fetch(`${API_BASE}/portal/profile`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               firstName: firstName || undefined,
               lastName:  lastName  || undefined,

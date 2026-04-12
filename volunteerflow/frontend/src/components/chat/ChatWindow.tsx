@@ -7,7 +7,7 @@
  *
  * Props:
  *   roomId      — chat room ID from the REST API
- *   token       — WS auth token (admin: /api/chat/token result; volunteer: vp_token)
+ *   token       — WS auth token (admin: /api/chat/token; volunteer: /api/portal/chat/token)
  *   roomName    — display name shown in the header
  *   isArchived  — if true, shows read-only banner, hides input
  *   isAdmin     — enables message-delete button

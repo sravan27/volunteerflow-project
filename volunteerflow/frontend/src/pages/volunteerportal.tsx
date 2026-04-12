@@ -6,18 +6,16 @@ import { useRouter } from 'next/router';
 
 const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: false });
 
-// ─── Portal API client (uses separate vp_token to avoid conflicts with staff auth) ──
+// ─── Portal API client (cookie-based auth via httpOnly token) ────────────────
 
 import { apiBase as BASE_URL } from '@/lib/apiBase';
-const VP_TOKEN_KEY = 'vp_token';
 
 async function portalFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem(VP_TOKEN_KEY) : null;
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
@@ -323,10 +321,9 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
     setLoading(true);
     setLoginError('');
     try {
-      const res = await portalFetch<{ token: string; user: { id: string; email: string; fullName: string } }>(
+      await portalFetch<{ user: { id: string; email: string; fullName: string } }>(
         'POST', '/portal/login', { email: email.trim().toLowerCase(), password }
       );
-      sessionStorage.setItem(VP_TOKEN_KEY, res.token);
       const profile = await portalApi.get<VolunteerProfile>('/portal/profile');
       onLogin(profile);
     } catch (err) {
@@ -345,7 +342,6 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
       } else {
         setLoginError('Invalid email or password.');
       }
-      sessionStorage.removeItem(VP_TOKEN_KEY);
     } finally {
       setLoading(false);
     }
@@ -2161,12 +2157,13 @@ function PortalAddToCalendarMenu({ title, startDate, endDate, description, locat
 // ─── My Events Tab ────────────────────────────────────────────────────────────
 
 function MyEventsTab({
-  signups, onCancel, showToast, portalColors,
+  signups, onCancel, showToast, portalColors, chatToken,
 }: {
   signups: PortalSignup[];
   onCancel: (eventId: string, shiftId?: string) => Promise<void>;
   showToast: (msg: string) => void;
   portalColors: PortalColors;
+  chatToken: string | null;
 }) {
   const [subTab, setSubTab]       = useState<'upcoming' | 'past' | 'swaps'>('upcoming');
   const [busy, setBusy]           = useState<string | null>(null);
@@ -2181,9 +2178,6 @@ function MyEventsTab({
   const [eventChatOpen,   setEventChatOpen]   = useState<string | null>(null);
   const [eventChatRoomId, setEventChatRoomId] = useState<string | undefined>();
   const [eventChatArchived, setEventChatArchived] = useState(false);
-  const [vpToken] = useState<string | null>(() =>
-    typeof window !== 'undefined' ? sessionStorage.getItem(VP_TOKEN_KEY) : null
-  );
 
   const openEventChat = async (eventId: string) => {
     if (eventChatOpen === eventId) { setEventChatOpen(null); return; }
@@ -2420,7 +2414,7 @@ function MyEventsTab({
                   <div className="mt-3">
                     <ChatWindow
                       roomId={eventChatRoomId}
-                      token={vpToken}
+                      token={chatToken}
                       roomName={`${first.title} — Chat`}
                       isArchived={eventChatArchived}
                     />
@@ -2974,12 +2968,11 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
     if (!file) return;
     const formData = new FormData();
     formData.append('avatar', file);
-    const token = sessionStorage.getItem(VP_TOKEN_KEY);
     setIsUploading(true);
     try {
       const res = await fetch(`${BASE_URL}/portal/profile/avatar`, {
         method: 'POST',
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        credentials: 'include',
         body: formData,
       });
       const json = await res.json().catch(() => ({})) as { success?: boolean; data?: { avatarUrl: string | null }; error?: string };
@@ -3148,9 +3141,8 @@ function ProfileTab({ profile, onProfileUpdate, showToast, publicProfilesEnabled
         <button
           type="button"
           onClick={async () => {
-            const token = sessionStorage.getItem(VP_TOKEN_KEY) ?? '';
             const res = await fetch(`${BASE_URL}/volunteers/${profile.id}/service-letter`, {
-              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'include',
             });
             if (!res.ok) return;
             const blob = await res.blob();
@@ -3785,8 +3777,10 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
       if (waiverResult.status === 'fulfilled') setWaivers(waiverResult.value ?? []);
     }).finally(() => { if (!cancelled) setLoading(false); });
 
-    // Capture vp_token for socket auth (must be done client-side)
-    setChatToken(sessionStorage.getItem(VP_TOKEN_KEY));
+    // Fetch a short-lived chat token for WebSocket auth.
+    portalApi.get<{ token: string }>('/portal/chat/token')
+      .then((data) => { if (!cancelled) setChatToken(data.token); })
+      .catch(() => { if (!cancelled) setChatToken(null); });
 
     // Load org chat room (non-blocking — chat is optional)
     portalApi.get<{ room: { id: string; is_active: boolean } }>('/portal/chat/org')
@@ -3911,7 +3905,7 @@ function Dashboard({ profile: initialProfile, onLogout, portalColors, portalName
         <div className="flex-1 px-5 py-6 pb-24 max-w-2xl mx-auto w-full">
           {tab === 'home'     && <HomeTab profile={profile} signups={signups} events={events} setTab={setTab} portalColors={portalColors} portalName={portalName} />}
           {tab === 'events'   && <EventsTab events={events} signups={signups} onSignup={handleSignup} onCancel={handleCancel} showToast={showToast} availability={profile?.availability} />}
-          {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} portalColors={portalColors} />}
+          {tab === 'myevents' && <MyEventsTab signups={signups} onCancel={handleCancel} showToast={showToast} portalColors={portalColors} chatToken={chatToken} />}
           {tab === 'training' && <TrainingTab courses={courses} onSectionComplete={handleSectionComplete} onCourseComplete={handleCourseComplete} showToast={showToast} />}
           {tab === 'waivers'  && <WaiversTab waivers={waivers} onSigned={handleWaiverSigned} showToast={showToast} />}
           {tab === 'surveys'  && <SurveysTab showToast={showToast} />}
@@ -3969,7 +3963,7 @@ export default function VolunteerPortal() {
 
     if (previewThemeId) {
       // Preview mode: apply theme directly from catalog without saving
-      fetch(`${BASE_URL}/portal/themes`)
+      fetch(`${BASE_URL}/portal/themes`, { credentials: 'include' })
         .then(r => r.json())
         .then((themes: unknown) => {
           const theme = (themes as Array<{ id: string; colors: PortalColors }>)
@@ -3981,7 +3975,7 @@ export default function VolunteerPortal() {
         })
         .catch(() => {});
     } else {
-      fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store' })
+      fetch(`${BASE_URL}/portal/settings/volunteer`, { cache: 'no-store', credentials: 'include' })
         .then(r => r.json())
         .then(async (settings: { themeId?: string; themeColors?: PortalColors; portalName?: string; showPoweredBy?: boolean; useCustom?: boolean; customHtml?: string; publicProfilesEnabled?: boolean }) => {
           const name = settings.portalName || '';
@@ -4007,7 +4001,7 @@ export default function VolunteerPortal() {
             applyPrimaryPalette(settings.themeColors.accent);
           } else if (settings.themeId && settings.themeId !== 'default') {
             // Fallback: themeColors not embedded — look up by themeId from catalog
-            const themes = await fetch(`${BASE_URL}/portal/themes`, { cache: 'no-store' }).then(r => r.json()).catch(() => []);
+            const themes = await fetch(`${BASE_URL}/portal/themes`, { cache: 'no-store', credentials: 'include' }).then(r => r.json()).catch(() => []);
             const theme = Array.isArray(themes) && themes.find((t: { id: string }) => t.id === settings.themeId);
             if (theme?.colors?.header) {
               setPortalColors(theme.colors as PortalColors);
@@ -4036,17 +4030,13 @@ export default function VolunteerPortal() {
 
   // Restore session on mount
   useEffect(() => {
-    const token = sessionStorage.getItem(VP_TOKEN_KEY);
-    if (!token) return;
     portalApi.get<VolunteerProfile>('/portal/profile')
       .then(setProfile)
-      .catch(() => {
-        sessionStorage.removeItem(VP_TOKEN_KEY);
-      });
+      .catch(() => {});
   }, []);
 
   const handleLogout = () => {
-    sessionStorage.removeItem(VP_TOKEN_KEY);
+    portalApi.post('/portal/logout', {}).catch(() => {});
     setProfile(null);
   };
 

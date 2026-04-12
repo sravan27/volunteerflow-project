@@ -11,6 +11,7 @@
  *   GET  /archive             – List archived event rooms (admin)
  *
  * Portal routes (mounted at /api/portal/chat):
+ *   GET  /token                     – Volunteer: short-lived WS auth token
  *   GET  /org                       – Volunteer: org chat room (if enabled)
  *   GET  /event/:eventId            – Volunteer: event chat room (must be registered)
  *   GET  /rooms/:roomId/messages    – Volunteer: message history
@@ -224,6 +225,19 @@ function createChatRouter({ pool, requireAuth }) {
 function createPortalChatRouter({ pool, requireAuth }) {
   const router = express.Router();
 
+  /** GET /api/portal/chat/token – Volunteer: issue short-lived WS auth token. */
+  router.get('/token', requireAuth, (req, res) => {
+    const payload = {
+      sub:   req.user.sub,
+      orgId: req.orgId,
+      role:  req.user.role,
+      name:  req.user.fullName || req.user.name || req.user.email || 'Volunteer',
+      type:  'chat',
+    };
+    const token = jwt.sign(payload, CHAT_TOKEN_SECRET, { expiresIn: CHAT_TOKEN_TTL });
+    res.json({ success: true, data: { token } });
+  });
+
   /** GET /api/portal/chat/org – Volunteer: get org chat room if enabled. */
   router.get('/org', requireAuth, async (req, res) => {
     try {
@@ -356,7 +370,7 @@ function createPortalChatRouter({ pool, requireAuth }) {
  *
  * Auth flow:
  *   - Admins:     pass the short-lived token from GET /api/chat/token
- *   - Volunteers: pass their vp_token from sessionStorage
+ *   - Volunteers: pass the short-lived token from GET /api/portal/chat/token
  *
  * Both token types are standard JWTs signed with JWT_SECRET.
  */
