@@ -124,6 +124,7 @@ router.post('/setup-password', writeLimiter, validate(schemas.portal.setupPasswo
       [hash, vol.id, token]
     );
     if (rowCount === 0) {
+      console.warn(JSON.stringify({ ts: new Date().toISOString(), level: 'warn', event: 'portal_invite_replay_attempt', volunteerId: vol.id, orgId: vol.org_id, ip: req.ip }));
       return res.status(400).json({ success: false, error: 'This invite link has already been used. Please use the login form or request a new invite.' });
     }
 
