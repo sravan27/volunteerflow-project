@@ -717,7 +717,12 @@ function SignInPage({ onSuccess, onGoSignUp }: { onSuccess: () => void; onGoSign
 
 // ─── SIGN UP ──────────────────────────────────────────────────────────────────
 
-function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSignIn: () => void }) {
+function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
+  onSuccess: () => void;
+  onGoSignIn: () => void;
+  trialPlan: PlanKey;
+  trialYearly: boolean;
+}) {
   const [form, setForm] = useState({ fullName: "", email: "", birthday: "", orgName: "", password: "", confirmPassword: "" });
   const [agreed, setAgreed] = useState(false);
   const [showPw, setShowPw] = useState(false);
@@ -748,11 +753,24 @@ function SignUpPage({ onSuccess, onGoSignIn }: { onSuccess: () => void; onGoSign
     if (Object.keys(e).length) return;
     setLoading(true);
     try {
-      const data = await api.post<{ token: string; user: { email: string; fullName: string; role: string } }>(
-        '/auth/register', { fullName: form.fullName, email: form.email, password: form.password, orgName: form.orgName }
+      const data = await api.post<{ user: { email: string; fullName: string; role: string; plan?: string; trialEndDate?: string } }>(
+        '/auth/register', {
+          fullName: form.fullName,
+          email: form.email,
+          password: form.password,
+          orgName: form.orgName,
+          plan: trialPlan,
+          billingCycle: trialYearly ? 'yearly' : 'monthly',
+        }
       );
       // Token is set as httpOnly cookie by the server — do not store in sessionStorage
-      sessionStorage.setItem('vf_user', JSON.stringify({ email: data.user.email, name: data.user.fullName, onboardingCompleted: false }));
+      sessionStorage.setItem('vf_user', JSON.stringify({
+        email: data.user.email,
+        name: data.user.fullName,
+        onboardingCompleted: false,
+        plan: data.user.plan ?? trialPlan,
+        trialEndDate: data.user.trialEndDate ?? '',
+      }));
       onSuccess();
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Registration failed. Please try again.';
@@ -1103,6 +1121,8 @@ export default function AuthPage() {
       )}
       {screen === "signup" && (
         <SignUpPage
+          trialPlan={selectedPlan}
+          trialYearly={yearly}
           onSuccess={() => setScreen("pricing")}
           onGoSignIn={() => setSignInOpen(true)}
         />
