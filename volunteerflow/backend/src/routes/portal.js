@@ -70,11 +70,44 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
       } else {
         await pool.query('UPDATE volunteers SET login_attempts = $1 WHERE id = $2', [attempts, vol.id]);
       }
+      const auditReq = {
+        ...req,
+        user: {
+          sub: vol.id,
+          fullName: `${vol.first_name} ${vol.last_name}`.trim(),
+          role: 'volunteer',
+        },
+        orgId: vol.org_id,
+      };
+      logAudit({
+        req: auditReq,
+        category: 'auth',
+        verb: 'portal_login_failed',
+        resource: 'Volunteer Portal',
+        detail: `Invalid password; attempts=${attempts}`,
+      });
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
 
     // Successful login — reset lockout
     await pool.query('UPDATE volunteers SET login_attempts = 0, locked_until = NULL WHERE id = $1', [vol.id]);
+
+    const auditReq = {
+      ...req,
+      user: {
+        sub: vol.id,
+        fullName: `${vol.first_name} ${vol.last_name}`.trim(),
+        role: 'volunteer',
+      },
+      orgId: vol.org_id,
+    };
+    logAudit({
+      req: auditReq,
+      category: 'auth',
+      verb: 'portal_login',
+      resource: 'Volunteer Portal',
+      detail: '',
+    });
 
     const token = jwt.sign(
       { sub: vol.id, email: vol.email, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer', orgId: vol.org_id },
@@ -104,7 +137,12 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie('vf_portal_token', { path: '/' });
+  res.clearCookie('vf_portal_token', {
+    path: '/',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  });
   res.json({ success: true });
 });
 
