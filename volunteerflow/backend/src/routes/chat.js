@@ -29,7 +29,7 @@ const jwt      = require('jsonwebtoken');
 const crypto   = require('crypto');
 
 const CHAT_TOKEN_SECRET  = process.env.JWT_SECRET; // reuse main secret for socket tokens
-const CHAT_TOKEN_TTL     = '2h';
+const CHAT_TOKEN_TTL     = process.env.JWT_EXPIRES_IN || '7d';
 const MSG_PAGE_SIZE      = 50;
 const MSG_MAX_LENGTH     = 2000;
 // Max messages a single user can send per minute (per room)
@@ -345,6 +345,9 @@ function createPortalChatRouter({ pool, requireAuth }) {
       }
 
       const { before } = req.query;
+      if (before && Number.isNaN(Date.parse(String(before)))) {
+        return res.status(400).json({ success: false, error: 'Invalid before parameter' });
+      }
       const params = [room.id, MSG_PAGE_SIZE + 1];
       let sql = `SELECT id, sender_id, sender_name, sender_role, content, deleted_at, created_at
                  FROM chat_messages WHERE room_id = $1 AND deleted_at IS NULL`;
