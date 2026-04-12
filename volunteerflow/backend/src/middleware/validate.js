@@ -51,10 +51,13 @@ const isoDate  = z.string().regex(/^\d{4}-\d{2}-\d{2}(T[\d:.Z+-]+)?$/, 'Must be 
 // ─── Auth schemas ─────────────────────────────────────────────────────────────
 const authSchemas = {
   register: z.object({
-    fullName : nonEmpty(100),
+    fullName     : nonEmpty(100),
     email,
     password,
-    orgName  : nonEmpty(150),
+    orgName      : nonEmpty(150),
+    plan         : z.enum(['launch', 'flow', 'impact']).optional().default('launch'),
+    billingCycle : z.enum(['monthly', 'yearly']).optional().default('monthly'),
+    referralSource: z.string().max(100).optional().default(''),
   }),
 
   login: z.object({
