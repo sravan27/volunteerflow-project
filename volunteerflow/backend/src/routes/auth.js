@@ -138,8 +138,9 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
     }
   });
 
-  const MAX_LOGIN_ATTEMPTS = 10;
-  const LOCKOUT_MINUTES = 15;
+  const MAX_LOGIN_ATTEMPTS = parseInt(process.env.MAX_LOGIN_ATTEMPTS, 10) || 10;
+  const MAX_TOTP_ATTEMPTS  = parseInt(process.env.MAX_TOTP_ATTEMPTS,  10) || 5;
+  const LOCKOUT_MINUTES    = parseInt(process.env.LOCKOUT_MINUTES,    10) || 15;
 
   // POST /api/auth/login
   router.post('/login', loginLimiter, validate(schemas.auth.login), async (req, res) => {
@@ -280,7 +281,8 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const { token } = req.body;
       const { rows } = await pool.query(
         `SELECT id, email, full_name, org_name, role, org_id, location_id, location_restricted,
-                onboarding_completed, two_factor_enabled, two_factor_secret, totp_last_used
+                onboarding_completed, two_factor_enabled, two_factor_secret, totp_last_used,
+                totp_attempts, totp_locked_until
          FROM users WHERE id = $1`,
         [pending.sub]
       );
@@ -289,6 +291,12 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
 
       if (!user.two_factor_enabled || !user.two_factor_secret) {
         return res.status(400).json({ success: false, error: '2FA is not configured for this account.' });
+      }
+
+      // Per-account TOTP brute-force lockout — mirrors the password lockout pattern.
+      if (user.totp_locked_until && new Date(user.totp_locked_until) > new Date()) {
+        logAudit({ req, category: 'security', verb: 'challenge_locked', resource: '2FA' });
+        return res.status(429).json({ success: false, error: 'Too many failed attempts. Please wait and try again.' });
       }
 
       const cleanToken = String(token).replace(/\s/g, '');
@@ -308,24 +316,31 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const decryptedSecret = decryptField(user.org_id || user.id, user.two_factor_secret);
       const result = verifySync({ token: cleanToken, secret: decryptedSecret });
       if (!result?.valid) {
-        // Restore the previous value so the user can retry with a correct code in the same window
-        await pool.query(
-          'UPDATE users SET totp_last_used = $1 WHERE id = $2',
-          [user.totp_last_used, user.id]
-        );
+        // No rollback — wrong-code claim stays in place until the next TOTP window.
+        // A rollback would re-open the slot and allow concurrent replay of valid codes.
+        // The user can retry immediately: any correct code IS DISTINCT FROM the wrong claim.
+        const newAttempts = (user.totp_attempts || 0) + 1;
+        if (newAttempts >= MAX_TOTP_ATTEMPTS) {
+          const lockedUntil = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
+          await pool.query(
+            'UPDATE users SET totp_attempts = $1, totp_locked_until = $2 WHERE id = $3',
+            [newAttempts, lockedUntil, user.id]
+          );
+        } else {
+          await pool.query('UPDATE users SET totp_attempts = $1 WHERE id = $2', [newAttempts, user.id]);
+        }
         logAudit({ req, category: 'security', verb: 'challenge_failed', resource: '2FA' });
         return res.status(400).json({ success: false, error: 'Invalid code. Check your authenticator app and try again.' });
       }
 
       // totp_last_used already set atomically above — no second UPDATE needed
-      res.clearCookie('vf_2fa_pending', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        path: '/',
-      });
 
-      // Create session and issue full JWT — honouring the original remember preference
+      // Reset TOTP failure counter on successful verification.
+      await pool.query('UPDATE users SET totp_attempts = 0, totp_locked_until = NULL WHERE id = $1', [user.id]);
+
+      // Create session and issue full JWT — honouring the original remember preference.
+      // clearCookie is deferred until after the INSERT so a transient DB error leaves the
+      // pending cookie intact and the user can retry the challenge without re-entering credentials.
       const sid = crypto.randomUUID();
       await pool.query(
         'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
@@ -340,6 +355,15 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         },
         JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
       );
+
+      // Session committed — safe to clear the pending cookie
+      res.clearCookie('vf_2fa_pending', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+        path: '/',
+      });
+
       logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
         detail: `2FA login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
 
@@ -415,6 +439,15 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
   router.put('/security-settings', requireAuth, validate(schemas.auth.updatePreferences), async (req, res) => {
     try {
       const { twoFactorEnabled, sessionTimeout } = req.body;
+      if (twoFactorEnabled === false) {
+        const { rows: policyRows } = await pool.query(
+          'SELECT enforce_2fa FROM org_security_policy WHERE org_id = $1',
+          [req.orgId]
+        );
+        if (policyRows[0]?.enforce_2fa === true) {
+          return res.status(403).json({ success: false, error: 'Your organization requires 2FA. You cannot disable it.' });
+        }
+      }
       const updates = []; const params = []; let idx = 1;
       if (typeof twoFactorEnabled === 'boolean') { updates.push(`two_factor_enabled = $${idx++}`); params.push(twoFactorEnabled); }
       if (typeof sessionTimeout === 'string' && sessionTimeout.trim()) { updates.push(`session_timeout = $${idx++}`); params.push(sessionTimeout.trim()); }
@@ -581,11 +614,18 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const { rows } = await pool.query('SELECT password_hash, two_factor_enabled FROM users WHERE id = $1', [req.user.sub]);
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
       if (!rows[0].two_factor_enabled) return res.status(400).json({ success: false, error: '2FA is not enabled' });
+      const { rows: policyRows } = await pool.query(
+        'SELECT enforce_2fa FROM org_security_policy WHERE org_id = $1',
+        [req.orgId]
+      );
+      if (policyRows[0]?.enforce_2fa === true) {
+        return res.status(403).json({ success: false, error: 'Your organization requires 2FA. You cannot disable it.' });
+      }
       if (!(await bcrypt.compare(password, rows[0].password_hash))) {
         return res.status(401).json({ success: false, error: 'Incorrect password' });
       }
       await pool.query(
-        'UPDATE users SET two_factor_enabled = FALSE, two_factor_secret = NULL, totp_last_used = NULL WHERE id = $1',
+        'UPDATE users SET two_factor_enabled = FALSE, two_factor_secret = NULL, totp_last_used = NULL, totp_attempts = 0, totp_locked_until = NULL WHERE id = $1',
         [req.user.sub]
       );
       logAudit({ req, category: 'security', verb: 'disable', resource: '2FA' });

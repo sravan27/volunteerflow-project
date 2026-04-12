@@ -1160,7 +1160,7 @@ export default function AuthPage() {
   const [signInOpen, setSignInOpen] = useState(false);
   const [signinInitTfa, setSigninInitTfa] = useState(false);
 
-  // Auto-open sign-in modal when redirected here with ?mode=signin (e.g. from 401 handler)
+  // Auto-open sign-in modal when redirected here with ?mode=signin (e.g. from 401 handler).
   useEffect(() => {
     if (router.isReady && router.query.mode === "signin") {
       setSignInOpen(true);
@@ -1172,12 +1172,16 @@ export default function AuthPage() {
 
   // Show the full sign-in page with 2FA challenge step pre-selected when redirected with ?tfa=1.
   // This handles org users who sign in via SignInModal — the pending cookie is already set.
+  // Strips both ?tfa and ?mode so the mode effect cannot re-fire after the URL is rewritten.
   useEffect(() => {
     if (router.isReady && router.query.tfa === "1") {
       setSigninInitTfa(true);
       setScreen("signin");
-      const { tfa: _tfa, ...rest } = router.query;
+      const { tfa: _tfa, mode: _mode, ...rest } = router.query;
       router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+      // Reset after one render so re-entry to the signin screen (e.g. signup → back → signin)
+      // doesn't land on the challenge step with no pending cookie.
+      setTimeout(() => setSigninInitTfa(false), 0);
     }
   }, [router.isReady, router.query.tfa]);
 

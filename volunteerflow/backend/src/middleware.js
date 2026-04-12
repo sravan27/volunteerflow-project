@@ -9,6 +9,7 @@
  */
 const jwt    = require('jsonwebtoken');
 const crypto = require('crypto');
+const { logAudit: _logAudit } = require('./helpers');
 
 // Authoritative feature set per plan — single source of truth for plan gate enforcement.
 // Keep display labels/prices in src/lib/pricing.config.ts (frontend); gates live here.
@@ -115,14 +116,42 @@ function parseUserAgent(ua) {
 const _ipAllowlistCache = new Map();
 const IP_ALLOWLIST_TTL  = 60_000;
 
+// ── 2FA policy cache ─────────────────────────────────────────────────────────
+// Cached per org (60s TTL) — same pattern as IP allowlist cache above.
+const _2faPolicyCache  = new Map();
+const ENFORCE_2FA_TTL  = 60_000;
+
+async function getOrg2faPolicy(pool, orgId) {
+  const cached = _2faPolicyCache.get(orgId);
+  if (cached && Date.now() < cached.expiry) return cached.enforce2fa;
+  // Join users.plan so enforcement stops automatically after a plan downgrade.
+  // Policy rows persist after downgrade — the plan check prevents stale enforcement.
+  const { rows } = await pool.query(
+    `SELECT osp.enforce_2fa, u.plan
+     FROM users u
+     LEFT JOIN org_security_policy osp ON osp.org_id = u.id
+     WHERE u.id = $1`,
+    [orgId]
+  );
+  const enforce2fa = rows[0]?.enforce_2fa === true && rows[0]?.plan === 'impact';
+  _2faPolicyCache.set(orgId, { enforce2fa, expiry: Date.now() + ENFORCE_2FA_TTL });
+  return enforce2fa;
+}
+
 async function getOrgIpAllowlist(pool, orgId) {
   const cached = _ipAllowlistCache.get(orgId);
   if (cached && Date.now() < cached.expiry) return cached;
   try {
+    // Join users.plan so enforcement stops automatically after a plan downgrade.
+    // Mirrors the getOrg2faPolicy pattern — policy rows persist after downgrade.
     const { rows: settings } = await pool.query(
-      'SELECT ip_allowlist_enabled FROM org_security_policy WHERE org_id = $1', [orgId]
+      `SELECT osp.ip_allowlist_enabled, u.plan
+       FROM users u
+       LEFT JOIN org_security_policy osp ON osp.org_id = u.id
+       WHERE u.id = $1`,
+      [orgId]
     );
-    const enabled = settings[0]?.ip_allowlist_enabled ?? false;
+    const enabled = settings[0]?.ip_allowlist_enabled === true && settings[0]?.plan === 'impact';
     let cidrs = [];
     if (enabled) {
       const { rows } = await pool.query('SELECT cidr FROM org_ip_allowlist WHERE org_id = $1', [orgId]);
@@ -203,6 +232,35 @@ function createMiddleware(pool) {
         setImmediate(() =>
           pool.query('UPDATE user_sessions SET last_seen = NOW() WHERE id = $1', [req.user.sid]).catch(() => {})
         );
+      }
+
+      // 2FA enforcement — check org policy for admin users who have not verified 2FA this session.
+      // Exempt setup/verify paths so users can remediate the block without DB intervention.
+      const is2faSetupPath = fullPath === '/api/auth/2fa/setup' || fullPath === '/api/auth/2fa/verify';
+      if (!is2faSetupPath && req.user.role !== 'volunteer' && req.user.role !== 'api' && !req.user.twoFactorVerified) {
+        try {
+          const enforce2fa = await getOrg2faPolicy(pool, req.orgId);
+          if (enforce2fa) {
+            // Check whether the user actually has 2FA enabled.
+            // !== true blocks false and is safe for any future schema relaxation.
+            const { rows: userRows } = await pool.query(
+              'SELECT two_factor_enabled FROM users WHERE id = $1',
+              [req.user.sub]
+            );
+            if (userRows[0]?.two_factor_enabled !== true) {
+              _logAudit(pool, { req, category: 'security', verb: '2fa_required_blocked', resource: 'System',
+                detail: 'User blocked — org enforce_2fa active, user 2FA not enabled' });
+              return res.status(403).json({
+                success: false,
+                error: '2fa_required',
+                message: 'Your organization requires two-factor authentication. Please enable 2FA in your security settings.',
+              });
+            }
+          }
+        } catch (policyErr) {
+          // Non-fatal: if policy table is unavailable, do not block the user
+          console.error('[requireAuth] 2FA policy check error:', policyErr.message);
+        }
       }
 
       // Volunteer-role JWTs are only valid on portal and auth routes.
@@ -335,4 +393,15 @@ function createMiddleware(pool) {
   return { requireAuth, requireAdmin, requirePlan, requireOrgContext, requireActiveSubscription };
 }
 
-module.exports = { createMiddleware, parseUserAgent, PLAN_FEATURES };
+/**
+ * Invalidates both org-scoped security caches for an org.
+ * Call after any write to org_security_policy or org_ip_allowlist so the next request
+ * on this process sees the new policy without waiting for the 60s TTL to expire.
+ * Note: only affects this process's cache. Other instances expire naturally via TTL.
+ */
+function invalidateOrgPolicyCache(orgId) {
+  _2faPolicyCache.delete(orgId);
+  _ipAllowlistCache.delete(orgId);
+}
+
+module.exports = { createMiddleware, parseUserAgent, PLAN_FEATURES, invalidateOrgPolicyCache };

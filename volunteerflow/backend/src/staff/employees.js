@@ -61,6 +61,30 @@ module.exports = function staffEmployeesRouter(pool) {
         return res.status(409).json({ error: 'Email already in use' });
       }
 
+      // Role ceiling guard — cannot create an employee with a role that exceeds own permissions.
+      if (roleId && !req.staff.isSystemOwner) {
+        const [requesterRoleRes, targetRoleRes] = await Promise.all([
+          pool.query('SELECT permissions FROM staff_roles WHERE id = $1', [req.staff.roleId]),
+          pool.query('SELECT permissions FROM staff_roles WHERE id = $1', [roleId]),
+        ]);
+        if (!targetRoleRes.rows[0]) {
+          return res.status(400).json({ error: 'Target role does not exist' });
+        }
+        const requesterPerms = Object.keys(requesterRoleRes.rows[0]?.permissions || {}).filter(k => requesterRoleRes.rows[0].permissions[k]);
+        const targetPerms    = Object.keys(targetRoleRes.rows[0]?.permissions || {}).filter(k => targetRoleRes.rows[0].permissions[k]);
+        const hasExtra = targetPerms.some(p => !requesterPerms.includes(p));
+        if (hasExtra) {
+          logStaffAudit(pool, {
+            staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+            category: 'security', action: 'role_escalation_blocked',
+            resourceType: 'employee', resourceId: null,
+            detail: `Attempted to create employee with role ${roleId}`,
+            ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+          }).catch(() => {});
+          return res.status(403).json({ error: 'Cannot assign a role with more permissions than your own' });
+        }
+      }
+
       const hash = await bcrypt.hash(password, 12);
       const id = randomUUID();
 
@@ -121,6 +145,48 @@ module.exports = function staffEmployeesRouter(pool) {
 
       if (Object.keys(updates).length === 0) {
         return res.status(400).json({ error: 'No valid fields to update' });
+      }
+
+      // Role escalation guard — must run before any DB write.
+      if (updates['role_id'] !== undefined) {
+        // A requester cannot reassign their own role (privilege maintenance via self-edit).
+        if (id === req.staff.staffId) {
+          logStaffAudit(pool, {
+            staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+            category: 'security', action: 'role_self_edit_blocked',
+            resourceType: 'employee', resourceId: id,
+            ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+          }).catch(() => {});
+          return res.status(403).json({ error: 'Cannot change your own role' });
+        }
+
+        // Fetch the requester's current permissions and the target role's permissions in parallel.
+        const [requesterRoleRes, targetRoleRes] = await Promise.all([
+          pool.query('SELECT permissions FROM staff_roles WHERE id = $1', [req.staff.roleId]),
+          pool.query('SELECT permissions FROM staff_roles WHERE id = $1', [updates['role_id']]),
+        ]);
+
+        if (!targetRoleRes.rows[0]) {
+          return res.status(400).json({ error: 'Target role does not exist' });
+        }
+
+        // System owners can assign any role; everyone else cannot assign a role that grants
+        // permissions they do not themselves hold.
+        if (!req.staff.isSystemOwner) {
+          const requesterPerms = Object.keys(requesterRoleRes.rows[0]?.permissions || {}).filter(k => requesterRoleRes.rows[0].permissions[k]);
+          const targetPerms    = Object.keys(targetRoleRes.rows[0]?.permissions || {}).filter(k => targetRoleRes.rows[0].permissions[k]);
+          const hasExtra = targetPerms.some(p => !requesterPerms.includes(p));
+          if (hasExtra) {
+            logStaffAudit(pool, {
+              staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+              category: 'security', action: 'role_escalation_blocked',
+              resourceType: 'employee', resourceId: id,
+              detail: `Attempted to assign role ${updates['role_id']}`,
+              ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+            }).catch(() => {});
+            return res.status(403).json({ error: 'Cannot assign a role with more permissions than your own' });
+          }
+        }
       }
 
       const setClauses = Object.keys(updates).map((k, i) => `${k} = $${i + 2}`).join(', ');
