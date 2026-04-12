@@ -1637,6 +1637,13 @@ const MIGRATIONS = [
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_totp_expires TIMESTAMPTZ`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret          TEXT`);
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled         BOOLEAN NOT NULL DEFAULT false`);
+      await client.query(`
+        DO $$ BEGIN
+          ALTER TABLE users ADD CONSTRAINT chk_totp_enabled_requires_secret
+            CHECK (NOT totp_enabled OR totp_secret IS NOT NULL);
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$
+      `);
     },
   },
 ];
