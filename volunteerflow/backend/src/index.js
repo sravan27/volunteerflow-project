@@ -341,7 +341,7 @@ app.use((req, res, next) => {
 });
 
 const { createMiddleware, parseUserAgent, PLAN_FEATURES } = require('./middleware');
-const { requireAuth, requirePlan, requireOrgContext, requireActiveSubscription } = createMiddleware(pool);
+const { requireAuth, requireAdmin, requirePlan, requireOrgContext, requireActiveSubscription } = createMiddleware(pool);
 const createApprovalsRouter    = require('./routes/approvals');
 const createSecurityRouter     = require('./routes/security');
 const { createAutomationsRouter } = require('./routes/automations');
