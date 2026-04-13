@@ -861,7 +861,7 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
         <div className="panel-blob panel-blob-1" />
         <div className="panel-blob panel-blob-2" />
         <div className="panel-logo">
-          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" />
+          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" style={{ height: 200, width: 560 }} />
         </div>
         <h2 className="panel-headline">Start coordinating volunteers<br /><span>from day one.</span></h2>
         <p className="panel-desc">Create your account in under two minutes and start coordinating volunteers, events, and applications from day one.</p>
