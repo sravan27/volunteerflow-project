@@ -108,7 +108,7 @@ const styles = `
     display: flex; align-items: center; gap: 10px;
     text-decoration: none; margin-bottom: 56px; position: relative; z-index: 1;
   }
-  .panel-logo-img { height: 140px; width: 500px; flex-shrink: 0; object-fit: contain; object-position: left; }
+  .panel-logo-img { height: 200px; width: 560px; flex-shrink: 0; object-fit: contain; object-position: left; }
   .panel-headline {
     font-family: var(--font-playfair), serif; color: var(--warm-white);
     font-size: 36px; font-weight: 600; line-height: 1.2; letter-spacing: -0.5px;
@@ -861,7 +861,7 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
         <div className="panel-blob panel-blob-1" />
         <div className="panel-blob panel-blob-2" />
         <div className="panel-logo">
-          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" style={{ height: 200, width: 560 }} />
+          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" />
         </div>
         <h2 className="panel-headline">Start coordinating volunteers<br /><span>from day one.</span></h2>
         <p className="panel-desc">Create your account in under two minutes and start coordinating volunteers, events, and applications from day one.</p>
