@@ -94,7 +94,7 @@ module.exports = function staffAuthRouter(pool) {
     const payload = {
       staffId: user.id, email: user.email, name: user.full_name,
       roleId: user.role_id, permissions: effectivePerms,
-      isSystemOwner: user.is_system_owner === true,
+      isSystemOwner,
       sessionId,
     };
     const token = jwt.sign(payload, STAFF_JWT_SECRET, { expiresIn: '8h' });
@@ -113,7 +113,7 @@ module.exports = function staffAuthRouter(pool) {
       path: '/',
     });
 
-    res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: effectivePerms, isSystemOwner: user.is_system_owner === true, sessionId } });
+    res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: effectivePerms, isSystemOwner, sessionId } });
     } catch (err) {
       console.error('[staff/auth] login error:', err.message);
       res.status(500).json({ error: 'Login failed. Please try again.' });
