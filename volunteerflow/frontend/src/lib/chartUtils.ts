@@ -53,7 +53,7 @@ export function usePrimaryColor(): string {
 /** Returns true when the <html> element has the `dark` class.
  *  Reactively updates on theme toggle. */
 export function useIsDark(): boolean {
-  const [dark, setDark] = useState(readIsDark);
+  const [dark, setDark] = useState(false);
   useEffect(() => {
     setDark(readIsDark());
     return subscribe(() => setDark(readIsDark()));
