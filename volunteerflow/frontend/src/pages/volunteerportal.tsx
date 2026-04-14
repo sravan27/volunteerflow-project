@@ -429,7 +429,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-full max-w-[420px]">
             <div className="mb-10">
-              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 80, width: 360, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 200, width: 560, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
             </div>
             <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Create your password</h2>
             <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6">Set a password using your secure invite link to access the portal.</p>
@@ -482,7 +482,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-full max-w-[420px]">
             <div className="mb-10">
-              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 80, width: 360, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 200, width: 560, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
             </div>
             {forgotSent ? (
               <>
@@ -532,7 +532,7 @@ function LoginPage({ onLogin, portalColors, portalName }: { onLogin: (profile: V
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-[420px]">
           <div className="mb-10">
-              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 80, width: 360, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
+              <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 200, width: 560, objectFit: 'contain', objectPosition: 'left', display: 'block' }} />
           </div>
 
           <h2 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Welcome back</h2>
