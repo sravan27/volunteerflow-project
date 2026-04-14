@@ -13,9 +13,10 @@ const styles = `
   .sp-display { font-family: var(--font-playfair), serif; }
 
   .signup-shell {
-    min-height: 100vh;
+    height: 100vh;
     display: grid;
     grid-template-columns: 1fr 1fr;
+    overflow: hidden;
   }
 
   /* Left panel */
@@ -23,7 +24,7 @@ const styles = `
     background: #0a0f1e;
     display: flex; flex-direction: column;
     padding: 40px 56px;
-    position: relative; overflow: hidden;
+    position: sticky; top: 0; height: 100vh; overflow: hidden;
   }
   .signup-left-mesh {
     position: absolute; inset: 0; pointer-events: none;
@@ -90,7 +91,7 @@ const styles = `
   .signup-right {
     background: #f8fafc;
     display: flex; align-items: center; justify-content: center;
-    padding: 40px;
+    padding: 40px; height: 100vh; overflow-y: auto;
   }
   .signup-form-wrap { width: 100%; max-width: 440px; }
 
