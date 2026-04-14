@@ -66,15 +66,22 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const verifyToken     = crypto.randomBytes(32).toString('hex');
       const verifyTokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
       const verifyExpires   = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+      // Poll token — frontend polls GET /auth/poll-verify?token=xxx to detect verification
+      // and auto-login. Stored as hash; plain token returned to client only.
+      const pollToken      = crypto.randomBytes(32).toString('hex');
+      const pollTokenHash  = crypto.createHash('sha256').update(pollToken).digest('hex');
+      const pollExpires    = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
       const { rows } = await pool.query(
         `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id,
           email_verified, email_verification_token, email_verification_expires,
-          contact_name, contact_email, referral_source, plan, billing_cycle, trial_end_date)
+          contact_name, contact_email, referral_source, plan, billing_cycle, trial_end_date,
+          email_poll_token, email_poll_expires)
          VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2, $8, $9, $10,
-           NOW() + INTERVAL '30 days')
+           NOW() + INTERVAL '30 days', $11, $12)
          RETURNING id, email, full_name, org_name, plan, role, org_id, trial_end_date`,
         [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(),
-         verifyTokenHash, verifyExpires, (referralSource || '').trim(), plan, billingCycle]
+         verifyTokenHash, verifyExpires, (referralSource || '').trim(), plan, billingCycle,
+         pollTokenHash, pollExpires]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
@@ -109,6 +116,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       res.status(201).json({
         success: true,
         data: {
+          pollToken,
           user: {
             id: user.id,
             email: user.email,
@@ -128,6 +136,74 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       }
       console.error('Register error:', err.message);
       res.status(500).json({ success: false, error: 'Registration failed' });
+    }
+  });
+
+  // GET /api/auth/poll-verify?token=xxx
+  // Polled by the verify-email waiting screen every 4 seconds.
+  // Returns { verified: false } while waiting, or issues a session cookie + returns user on success.
+  router.get('/poll-verify', async (req, res) => {
+    const { token } = req.query;
+    if (!token || typeof token !== 'string') {
+      return res.status(400).json({ success: false, error: 'Token required' });
+    }
+    try {
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const { rows } = await pool.query(
+        `SELECT id, email, full_name, org_name, org_id, role, plan, email_verified
+         FROM users WHERE email_poll_token = $1 AND email_poll_expires > NOW()`,
+        [tokenHash]
+      );
+      if (!rows.length) {
+        return res.status(400).json({ success: false, error: 'Invalid or expired token' });
+      }
+      const user = rows[0];
+      if (!user.email_verified) {
+        return res.json({ success: true, data: { verified: false } });
+      }
+      // Email verified — create session (mirrors POST /login exactly)
+      const sid = crypto.randomUUID();
+      await pool.query(
+        'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
+        [sid, user.id, req.headers['user-agent'] || '', req.ip || '']
+      );
+      const jwtToken = jwt.sign(
+        {
+          sub: user.id, email: user.email, fullName: user.full_name, role: user.role, sid,
+          orgId: user.org_id || user.id,
+          locationId: null,
+          locationRestricted: false,
+        },
+        JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
+      );
+      // Clear poll token (single-use) and reset login counter
+      await pool.query(
+        'UPDATE users SET email_poll_token = NULL, email_poll_expires = NULL, login_attempts = 0, last_login = NOW() WHERE id = $1',
+        [user.id]
+      );
+      res.cookie('vf_token', jwtToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: '/',
+      });
+      return res.json({
+        success: true,
+        data: {
+          verified: true,
+          user: {
+            email: user.email,
+            fullName: user.full_name,
+            orgName: user.org_name,
+            role: user.role,
+            onboardingCompleted: false,
+          },
+        },
+      });
+    } catch (err) {
+      console.error('[auth] poll-verify error:', err.message);
+      res.status(500).json({ success: false, error: 'Server error' });
     }
   });
 

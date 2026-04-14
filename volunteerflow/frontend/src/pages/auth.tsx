@@ -215,6 +215,13 @@ const styles = `
     cursor: pointer; font-size: 14px; font-family: var(--font-dm-sans), sans-serif;
     padding: 0; text-decoration: underline; text-underline-offset: 2px;
   }
+  .auth-btn-secondary {
+    padding: 14px 24px; background: transparent; color: var(--forest);
+    border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+    font-family: var(--font-dm-sans), sans-serif; font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: border-color 0.18s, background 0.18s;
+  }
+  .auth-btn-secondary:hover { border-color: var(--sage); background: var(--mint-pale); }
 
   /* ── LANDING ── */
   .landing-shell {
@@ -465,7 +472,7 @@ const styles = `
 
 // ─── TYPES ────────────────────────────────────────────────────────────────────
 
-type Screen = "landing" | "signin" | "signup" | "nonprofit" | "pricing" | "welcome";
+type Screen = "landing" | "signin" | "signup" | "verify-wait";
 type PlanKey = "launch" | "flow";
 
 interface FormErrors {
@@ -475,7 +482,7 @@ interface FormErrors {
 // ─── PROGRESS BAR ─────────────────────────────────────────────────────────────
 
 function ProgressBar({ step }: { step: number }) {
-  const steps = ["Sign Up", "Org Type", "Choose Plan", "Dashboard"];
+  const steps = ["Your Info", "Password", "Plan", "Org Type"];
   return (
     <div style={{ marginBottom: 32 }}>
       <div className="progress-bar-wrap">
@@ -784,56 +791,98 @@ function SignInPage({ onSuccess, onGoSignUp, initialTfaRequired = false }: {
 
 // ─── SIGN UP ──────────────────────────────────────────────────────────────────
 
-function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
-  onSuccess: (orgId: string) => void;
+const PLAN_INFO = {
+  launch: {
+    name: "Discover", monthly: 49, yearly: 41,
+    features: ["2 admin seats", "Unlimited volunteers & events", "Email & SMS messaging", "10,000 SMS / year", "CSV export & mobile-friendly"],
+  },
+  flow: {
+    name: "Grow", monthly: 149, yearly: 124,
+    features: ["10 admin seats", "50,000 SMS / year", "Custom branding", "Applicant vetting workflows", "Hours & attendance tracking"],
+  },
+};
+
+function SignUpPage({ onComplete, onGoSignIn }: {
+  onComplete: (opts: { pollToken: string; email: string }) => void;
   onGoSignIn: () => void;
-  trialPlan: PlanKey;
-  trialYearly: boolean;
 }) {
+  const [step, setStep] = useState(1);
   const [form, setForm] = useState({ fullName: "", email: "", birthday: "", orgName: "", password: "", confirmPassword: "" });
   const [agreed, setAgreed] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [showCpw, setShowCpw] = useState(false);
+  const [plan, setPlan] = useState<PlanKey>("launch");
+  const [yearly, setYearly] = useState(false);
+  const [isNonprofit, setIsNonprofit] = useState<boolean | null>(null);
+  const [has501c, setHas501c] = useState<boolean | null>(null);
+  const [einNumber, setEinNumber] = useState('');
+  const [npFile, setNpFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
-
   const set = (k: string) => (v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  const validate = (): FormErrors => {
+  const validateStep = (s: number): FormErrors => {
     const e: FormErrors = {};
-    if (!form.fullName.trim()) e.fullName = "Full name is required";
-    if (!form.email) e.email = "Email is required";
-    else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = "Please enter a valid email";
-    if (!form.birthday) e.birthday = "Birthday is required";
-    if (!form.orgName.trim()) e.orgName = "Nonprofit name is required";
-    if (!form.password) e.password = "Password is required";
-    else if (form.password.length < 8) e.password = "Password must be at least 8 characters";
-    if (!form.confirmPassword) e.confirmPassword = "Please confirm your password";
-    else if (form.password !== form.confirmPassword) e.confirmPassword = "Passwords don't match";
-    if (!agreed) e.agreed = "You must agree to continue";
+    if (s === 1) {
+      if (!form.fullName.trim()) e.fullName = "Full name is required";
+      if (!form.email) e.email = "Email is required";
+      else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = "Please enter a valid email";
+      if (!form.birthday) e.birthday = "Birthday is required";
+      if (!form.orgName.trim()) e.orgName = "Organization name is required";
+    }
+    if (s === 2) {
+      if (!form.password) e.password = "Password is required";
+      else if (form.password.length < 8) e.password = "Password must be at least 8 characters";
+      if (!form.confirmPassword) e.confirmPassword = "Please confirm your password";
+      else if (form.password !== form.confirmPassword) e.confirmPassword = "Passwords don't match";
+      if (!agreed) e.agreed = "You must agree to continue";
+    }
+    if (s === 4) {
+      if (isNonprofit === null) e.isNonprofit = "Please select an option";
+      if (isNonprofit && has501c === null) e.has501c = "Please select an option";
+      if (isNonprofit && has501c && !einNumber.trim()) e.einNumber = "EIN is required";
+      if (isNonprofit && has501c && !npFile) e.file = "Please upload your determination letter";
+    }
     return e;
   };
 
+  const next = () => {
+    const e = validateStep(step);
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setStep(s => s + 1);
+  };
+
+  const back = () => { setErrors({}); setStep(s => s - 1); };
+
   const handleSubmit = async () => {
-    const e = validate();
+    const e = validateStep(4);
     setErrors(e);
     if (Object.keys(e).length) return;
     setLoading(true);
     try {
-      const data = await api.post<{ user: { id?: string; orgId?: string; email: string; fullName: string; role: string; plan?: string; trialEndDate?: string } }>(
+      const data = await api.post<{ pollToken: string; user: { id?: string; orgId?: string; email: string; } }>(
         '/auth/register', {
           fullName: form.fullName,
           email: form.email,
           password: form.password,
           orgName: form.orgName,
-          plan: trialPlan,
-          billingCycle: trialYearly ? 'yearly' : 'monthly',
+          plan,
+          billingCycle: yearly ? 'yearly' : 'monthly',
         }
       );
-      // No session cookie is issued at registration — email must be verified before login.
-      // Do NOT write to sessionStorage here; Layout.tsx would treat it as an active session
-      // and fire authenticated API calls that all fail with 401.
-      onSuccess(data.user.orgId ?? data.user.id ?? '');
+      const orgId = data.user.orgId ?? data.user.id ?? '';
+      // Save nonprofit status (no auth required — uses orgId)
+      if (isNonprofit !== null) {
+        const fd = new FormData();
+        fd.append('orgId', orgId);
+        fd.append('isNonprofit', String(isNonprofit));
+        fd.append('has501c', String(has501c ?? false));
+        if (einNumber.trim()) fd.append('einNumber', einNumber.trim());
+        if (npFile) fd.append('taxForm', npFile);
+        await api.upload('/auth/nonprofit-status', fd);
+      }
+      onComplete({ pollToken: data.pollToken, email: form.email });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Registration failed. Please try again.';
       setErrors({ general: msg });
@@ -850,6 +899,21 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
   };
   const strength = pwStrength(form.password);
 
+  const radioRow = (selected: boolean): React.CSSProperties => ({
+    display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px',
+    border: `1.5px solid ${selected ? 'var(--forest)' : 'var(--border)'}`,
+    borderRadius: 10, cursor: 'pointer',
+    background: selected ? 'var(--mint-pale)' : 'white', transition: 'all 0.15s',
+    marginBottom: 8,
+  });
+
+  const leftPanelContent = [
+    { headline: <>Start coordinating volunteers<br /><span>from day one.</span></>, desc: "Create your account in under two minutes." },
+    { headline: <>Secure your<br /><span>account.</span></>, desc: "Your password protects your organization's data." },
+    { headline: <>Choose the plan<br /><span>that fits you.</span></>, desc: "Start free for 30 days. No credit card required." },
+    { headline: <>Tell us about your<br /><span>organization.</span></>, desc: "Tax-exempt nonprofits are flagged automatically for billing." },
+  ][step - 1];
+
   return (
     <div className="auth-shell">
       <div className="auth-panel-left">
@@ -858,8 +922,8 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
         <div className="panel-logo">
           <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" />
         </div>
-        <h2 className="panel-headline">Start coordinating volunteers<br /><span>from day one.</span></h2>
-        <p className="panel-desc">Create your account in under two minutes and start coordinating volunteers, events, and applications from day one.</p>
+        <h2 className="panel-headline">{leftPanelContent.headline}</h2>
+        <p className="panel-desc">{leftPanelContent.desc}</p>
         <div className="panel-stats">
           {[
             { value: "Free", label: "30-day trial included" },
@@ -878,80 +942,277 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
       </div>
       <div className="auth-panel-right">
         <div className="auth-card vf-fade-up">
-          <div className="auth-card-header">
-            <div className="auth-card-eyebrow"><HeartIcon size={12} /> Create Your Account</div>
-            <h1 className="auth-card-title">Start your free trial</h1>
-            <p className="auth-card-sub">30-day free trial. No credit card required.</p>
-          </div>
-          <ProgressBar step={1} />
-          <div className="auth-form-row">
-            <FormField label="Full Name" placeholder="Jane Smith" value={form.fullName} onChange={set("fullName")} error={errors.fullName} />
-            <FormField label="Date of Birth" type="date" value={form.birthday} onChange={set("birthday")} error={errors.birthday} />
-          </div>
-          <FormField label="Email Address" type="email" placeholder="you@nonprofit.org" value={form.email} onChange={set("email")} error={errors.email} />
-          <FormField label="Nonprofit Name" placeholder="e.g. Green Future Foundation" value={form.orgName} onChange={set("orgName")} error={errors.orgName} hint="This is how your organization will appear on the platform" />
-          <div className="auth-form-row">
-            <div className="auth-form-group">
-              <label className="auth-form-label">Password</label>
-              <div className="auth-input-wrap">
-                <input
-                  className={`auth-input${errors.password ? " is-error" : ""}`}
-                  type={showPw ? "text" : "password"}
-                  placeholder="Min. 8 characters"
-                  value={form.password}
-                  onChange={e => set("password")(e.target.value)}
-                  style={{ paddingRight: 44 }}
-                />
-                <button className="auth-input-icon-right" type="button" onClick={() => setShowPw(v => !v)}>
-                  <EyeIcon open={showPw} />
-                </button>
+          <ProgressBar step={step} />
+
+          {/* ── Step 1: Your Info ── */}
+          {step === 1 && <>
+            <div className="auth-card-header">
+              <div className="auth-card-eyebrow"><HeartIcon size={12} /> Create Your Account</div>
+              <h1 className="auth-card-title">Start your free trial</h1>
+              <p className="auth-card-sub">30-day free trial. No credit card required.</p>
+            </div>
+            <div className="auth-form-row">
+              <FormField label="Full Name" placeholder="Jane Smith" value={form.fullName} onChange={set("fullName")} error={errors.fullName} />
+              <FormField label="Date of Birth" type="date" value={form.birthday} onChange={set("birthday")} error={errors.birthday} />
+            </div>
+            <FormField label="Email Address" type="email" placeholder="you@nonprofit.org" value={form.email} onChange={set("email")} error={errors.email} />
+            <FormField label="Organization Name" placeholder="e.g. Green Future Foundation" value={form.orgName} onChange={set("orgName")} error={errors.orgName} hint="How your organization appears on the platform" />
+            <button className="auth-btn-primary" type="button" onClick={next}>Next →</button>
+            <div className="auth-switch">Already have an account?{" "}<button type="button" onClick={onGoSignIn}>Sign in here</button></div>
+          </>}
+
+          {/* ── Step 2: Password ── */}
+          {step === 2 && <>
+            <div className="auth-card-header">
+              <div className="auth-card-eyebrow"><HeartIcon size={12} /> Secure Your Account</div>
+              <h1 className="auth-card-title">Create a password</h1>
+              <p className="auth-card-sub">Use at least 8 characters with a mix of letters and numbers.</p>
+            </div>
+            <div className="auth-form-row">
+              <div className="auth-form-group">
+                <label className="auth-form-label">Password</label>
+                <div className="auth-input-wrap">
+                  <input className={`auth-input${errors.password ? " is-error" : ""}`} type={showPw ? "text" : "password"} placeholder="Min. 8 characters" value={form.password} onChange={e => set("password")(e.target.value)} style={{ paddingRight: 44 }} />
+                  <button className="auth-input-icon-right" type="button" onClick={() => setShowPw(v => !v)}><EyeIcon open={showPw} /></button>
+                </div>
+                {strength && !errors.password && <div className="auth-field-hint" style={{ color: strength.color, fontWeight: 600 }}>{strength.label} password</div>}
+                {errors.password && <div className="auth-field-error">{errors.password}</div>}
               </div>
-              {strength && !errors.password && <div className="auth-field-hint" style={{ color: strength.color, fontWeight: 600 }}>{strength.label} password</div>}
-              {errors.password && <div className="auth-field-error">{errors.password}</div>}
+              <div className="auth-form-group">
+                <label className="auth-form-label">Confirm Password</label>
+                <div className="auth-input-wrap">
+                  <input className={`auth-input${errors.confirmPassword ? " is-error" : ""}`} type={showCpw ? "text" : "password"} placeholder="Repeat password" value={form.confirmPassword} onChange={e => set("confirmPassword")(e.target.value)} style={{ paddingRight: 44 }} />
+                  <button className="auth-input-icon-right" type="button" onClick={() => setShowCpw(v => !v)}><EyeIcon open={showCpw} /></button>
+                </div>
+                {errors.confirmPassword && <div className="auth-field-error">{errors.confirmPassword}</div>}
+              </div>
             </div>
             <div className="auth-form-group">
-              <label className="auth-form-label">Confirm Password</label>
-              <div className="auth-input-wrap">
-                <input
-                  className={`auth-input${errors.confirmPassword ? " is-error" : ""}`}
-                  type={showCpw ? "text" : "password"}
-                  placeholder="Repeat password"
-                  value={form.confirmPassword}
-                  onChange={e => set("confirmPassword")(e.target.value)}
-                  style={{ paddingRight: 44 }}
-                />
-                <button className="auth-input-icon-right" type="button" onClick={() => setShowCpw(v => !v)}>
-                  <EyeIcon open={showCpw} />
-                </button>
-              </div>
-              {errors.confirmPassword && <div className="auth-field-error">{errors.confirmPassword}</div>}
+              <label className="auth-checkbox-row" onClick={() => setAgreed(v => !v)}>
+                <div className={`auth-checkbox${agreed ? " is-checked" : ""}`}>{agreed && <CheckIcon size={11} />}</div>
+                <span className="auth-checkbox-label">I agree to VolunteerFlow's <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a></span>
+              </label>
+              {errors.agreed && <div className="auth-field-error" style={{ marginTop: 8 }}>{errors.agreed}</div>}
             </div>
-          </div>
-          <div className="auth-form-group">
-            <label className="auth-checkbox-row" onClick={() => setAgreed(v => !v)}>
-              <div className={`auth-checkbox${agreed ? " is-checked" : ""}`}>
-                {agreed && <CheckIcon size={11} />}
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button className="auth-btn-secondary" type="button" onClick={back} style={{ flex: '0 0 auto', padding: '13px 20px' }}>← Back</button>
+              <button className="auth-btn-primary" type="button" onClick={next} style={{ flex: 1 }}>Next →</button>
+            </div>
+          </>}
+
+          {/* ── Step 3: Choose Plan ── */}
+          {step === 3 && <>
+            <div className="auth-card-header">
+              <div className="auth-card-eyebrow"><HeartIcon size={12} /> Step 3 of 4</div>
+              <h1 className="auth-card-title">Choose your plan</h1>
+              <p className="auth-card-sub">Start free for 30 days. Switch anytime.</p>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: !yearly ? 'var(--forest)' : 'var(--ink-soft)' }}>Monthly</span>
+              <button type="button" onClick={() => setYearly(v => !v)} style={{ width: 44, height: 24, borderRadius: 12, background: yearly ? 'var(--forest)' : 'var(--border)', border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s' }}>
+                <div style={{ position: 'absolute', width: 18, height: 18, background: 'white', borderRadius: '50%', top: 3, left: yearly ? 23 : 3, transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+              </button>
+              <span style={{ fontSize: 13, fontWeight: 500, color: yearly ? 'var(--forest)' : 'var(--ink-soft)' }}>Yearly <span style={{ background: 'var(--mint)', color: 'var(--forest)', borderRadius: 6, padding: '2px 7px', fontSize: 11, fontWeight: 700 }}>Save 30%</span></span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
+              {(['launch', 'flow'] as PlanKey[]).map(p => (
+                <div key={p} onClick={() => setPlan(p)} style={{ border: `2px solid ${plan === p ? 'var(--forest)' : 'var(--border)'}`, borderRadius: 12, padding: '18px 20px', cursor: 'pointer', background: plan === p ? 'var(--mint-pale)' : 'white', transition: 'all 0.15s', position: 'relative' }}>
+                  {p === 'flow' && <div style={{ position: 'absolute', top: -10, left: 20, background: 'var(--gold)', color: 'white', fontSize: 10, fontWeight: 700, borderRadius: 99, padding: '3px 10px', letterSpacing: '0.4px', textTransform: 'uppercase' }}>Most Popular</div>}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-soft)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 2 }}>{PLAN_INFO[p].name}</div>
+                      <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--ink)', lineHeight: 1 }}>${yearly ? PLAN_INFO[p].yearly : PLAN_INFO[p].monthly}<span style={{ fontSize: 13, fontWeight: 400, color: 'var(--ink-soft)' }}>/mo</span></div>
+                    </div>
+                    <div style={{ width: 20, height: 20, borderRadius: '50%', border: `2px solid ${plan === p ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 4, flexShrink: 0 }}>
+                      {plan === p && <div style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--forest)' }} />}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {PLAN_INFO[p].features.map(f => (
+                      <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--ink-mid)' }}>
+                        <div style={{ width: 16, height: 16, borderRadius: '50%', background: 'var(--mint)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><CheckIcon size={9} /></div>
+                        {f}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button className="auth-btn-secondary" type="button" onClick={back} style={{ flex: '0 0 auto', padding: '13px 20px' }}>← Back</button>
+              <button className="auth-btn-primary" type="button" onClick={next} style={{ flex: 1 }}>Next →</button>
+            </div>
+          </>}
+
+          {/* ── Step 4: Org Type (Nonprofit) ── */}
+          {step === 4 && <>
+            <div className="auth-card-header">
+              <div className="auth-card-eyebrow"><HeartIcon size={12} /> Step 4 of 4</div>
+              <h1 className="auth-card-title">Organization type</h1>
+              <p className="auth-card-sub">Helps us apply tax-exempt status to your billing automatically.</p>
+            </div>
+            <div className="auth-form-group">
+              <label className="auth-form-label">Are you a nonprofit organization?</label>
+              <div style={radioRow(isNonprofit === true)} onClick={() => { setIsNonprofit(true); setErrors(e => ({ ...e, isNonprofit: '' })); }}>
+                <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${isNonprofit === true ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {isNonprofit === true && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 500 }}>Yes, we are a nonprofit</span>
               </div>
-              <span className="auth-checkbox-label">
-                I agree to VolunteerFlow's <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>
-              </span>
-            </label>
-            {errors.agreed && <div className="auth-field-error" style={{ marginTop: 8 }}>{errors.agreed}</div>}
-          </div>
-          <button className="auth-btn-primary" type="button" onClick={handleSubmit} disabled={loading}>
-            {loading ? "Creating account…" : "Continue to Plan Selection →"}
-          </button>
-          <div className="auth-switch">
-            Already have an account?{" "}
-            <button type="button" onClick={onGoSignIn}>Sign in here</button>
-          </div>
+              <div style={radioRow(isNonprofit === false)} onClick={() => { setIsNonprofit(false); setHas501c(null); setErrors(e => ({ ...e, isNonprofit: '' })); }}>
+                <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${isNonprofit === false ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {isNonprofit === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 500 }}>No, we are for-profit or other</span>
+              </div>
+              {errors.isNonprofit && <div className="auth-field-error">{errors.isNonprofit}</div>}
+            </div>
+            {isNonprofit === true && (
+              <div className="auth-form-group vf-fade-up">
+                <label className="auth-form-label">Do you have a 501(c)(3) determination?</label>
+                <div style={radioRow(has501c === true)} onClick={() => { setHas501c(true); setErrors(e => ({ ...e, has501c: '' })); }}>
+                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === true ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {has501c === true && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                  </div>
+                  <span style={{ fontSize: 14, fontWeight: 500 }}>Yes, we have a 501(c)(3) letter</span>
+                </div>
+                <div style={radioRow(has501c === false)} onClick={() => { setHas501c(false); setErrors(e => ({ ...e, has501c: '' })); }}>
+                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === false ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {has501c === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                  </div>
+                  <span style={{ fontSize: 14, fontWeight: 500 }}>Not yet</span>
+                </div>
+                {errors.has501c && <div className="auth-field-error">{errors.has501c}</div>}
+              </div>
+            )}
+            {isNonprofit && has501c && (
+              <div className="vf-fade-up">
+                <div className="auth-form-group">
+                  <label className="auth-form-label">EIN (Employer Identification Number)</label>
+                  <input className={`auth-input${errors.einNumber ? ' is-error' : ''}`} type="text" placeholder="12-3456789" value={einNumber} onChange={e => { setEinNumber(e.target.value); setErrors(er => ({ ...er, einNumber: '' })); }} />
+                  {errors.einNumber && <div className="auth-field-error">{errors.einNumber}</div>}
+                </div>
+                <div className="auth-form-group">
+                  <label className="auth-form-label">Upload 501(c)(3) Determination Letter</label>
+                  <div onClick={() => document.getElementById('np-file-upload')?.click()} style={{ border: `2px dashed ${errors.file ? '#c0392b' : npFile ? 'var(--forest)' : 'var(--border)'}`, borderRadius: 10, padding: '18px 16px', textAlign: 'center', cursor: 'pointer', background: npFile ? 'var(--mint-pale)' : 'white' }}>
+                    {npFile ? (
+                      <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--forest)', marginBottom: 3 }}>{npFile.name}</div><div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{(npFile.size / 1024).toFixed(0)} KB · Click to replace</div></>
+                    ) : (
+                      <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-mid)', marginBottom: 3 }}>Click to upload</div><div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>PDF, JPG, or PNG · Max 10 MB</div></>
+                    )}
+                  </div>
+                  <input id="np-file-upload" type="file" accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }} onChange={e => { setNpFile(e.target.files?.[0] ?? null); setErrors(er => ({ ...er, file: '' })); }} />
+                  {errors.file && <div className="auth-field-error">{errors.file}</div>}
+                </div>
+              </div>
+            )}
+            {errors.general && <div className="auth-field-error" style={{ marginBottom: 12 }}>{errors.general}</div>}
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button className="auth-btn-secondary" type="button" onClick={back} style={{ flex: '0 0 auto', padding: '13px 20px' }}>← Back</button>
+              <button className="auth-btn-primary" type="button" onClick={handleSubmit} disabled={loading} style={{ flex: 1 }}>
+                {loading ? 'Creating account…' : 'Create Account →'}
+              </button>
+            </div>
+          </>}
         </div>
       </div>
     </div>
   );
 }
 
-// ─── NONPROFIT STATUS ─────────────────────────────────────────────────────────
+// ─── VERIFY WAIT ─────────────────────────────────────────────────────────────
+
+function VerifyWaitPage({ pollToken, email, onVerified }: { pollToken: string; email: string; onVerified: () => void }) {
+  const [dots, setDots] = useState('');
+  const [resent, setResent] = useState(false);
+  const [resentMsg, setResentMsg] = useState('');
+
+  // Animate the waiting dots
+  useEffect(() => {
+    const id = setInterval(() => setDots(d => d.length >= 3 ? '' : d + '.'), 600);
+    return () => clearInterval(id);
+  }, []);
+
+  // Poll the backend every 4 seconds
+  useEffect(() => {
+    if (!pollToken) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const data = await api.get<{ verified: boolean; user?: { email: string; fullName: string; orgName: string; role: string; onboardingCompleted?: boolean } }>(
+          `/auth/poll-verify?token=${encodeURIComponent(pollToken)}`
+        );
+        if (!active) return;
+        if (data.verified && data.user) {
+          sessionStorage.setItem('vf_user', JSON.stringify({
+            email: data.user.email,
+            name: data.user.fullName,
+            orgName: data.user.orgName,
+            onboardingCompleted: data.user.onboardingCompleted ?? false,
+          }));
+          onVerified();
+        }
+      } catch {
+        // Network error — keep polling
+      }
+    };
+    poll();
+    const id = setInterval(poll, 4000);
+    return () => { active = false; clearInterval(id); };
+  }, [pollToken, onVerified]);
+
+  const handleResend = async () => {
+    try {
+      await api.post('/auth/resend-verification', { email });
+      setResent(true);
+      setResentMsg('Verification email resent! Check your inbox.');
+    } catch {
+      setResentMsg('Could not resend. Please try again.');
+    }
+  };
+
+  return (
+    <div className="welcome-shell">
+      <div className="welcome-card vf-fade-up">
+        <div style={{ position: 'relative', display: 'inline-block', marginBottom: 24 }}>
+          <div className="confetti-ring" />
+          <div className="welcome-icon">
+            <svg width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+              <polyline points="22,6 12,13 2,6" />
+            </svg>
+          </div>
+        </div>
+        <h1 className="welcome-title">Check your inbox{dots}</h1>
+        <p className="welcome-sub">
+          We sent a verification link to <strong>{email}</strong>.<br />
+          Click the link in that email and you'll be automatically signed in here.
+        </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', marginBottom: 28, color: 'var(--ink-soft)', fontSize: 14 }}>
+          <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'vf-spin 2s linear infinite', flexShrink: 0 }}>
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+          Waiting for verification…
+        </div>
+        {resentMsg ? (
+          <p style={{ fontSize: 13, color: resent ? 'var(--success)' : 'var(--error)', marginBottom: 20, textAlign: 'center' }}>{resentMsg}</p>
+        ) : (
+          <p style={{ fontSize: 13, color: 'var(--ink-soft)', textAlign: 'center', marginBottom: 20 }}>
+            Didn't get the email?{' '}
+            <button type="button" onClick={handleResend} style={{ background: 'none', border: 'none', color: 'var(--sage)', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: 0, textDecoration: 'underline', textUnderlineOffset: 2 }}>
+              Resend it
+            </button>
+          </p>
+        )}
+        <p style={{ fontSize: 12, color: 'var(--ink-soft)', textAlign: 'center' }}>
+          The link expires in 1 hour. Check your spam folder if you don't see it.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ─── NONPROFIT STATUS (legacy — kept for reference, not mounted) ──────────────
 
 function NonprofitPage({ orgId, onNext }: { orgId: string; onNext: () => void }) {
   const [isNonprofit, setIsNonprofit] = useState<boolean | null>(null);
@@ -1345,11 +1606,10 @@ function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: bo
 export default function AuthPage() {
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>("landing");
-  const [selectedPlan, setSelectedPlan] = useState<PlanKey>("launch");
-  const [yearly, setYearly] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [signinInitTfa, setSigninInitTfa] = useState(false);
-  const [newOrgId, setNewOrgId] = useState("");
+  const [pollToken, setPollToken] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
 
   // Auto-open sign-in modal when redirected here with ?mode=signin (e.g. from 401 handler).
   useEffect(() => {
@@ -1381,9 +1641,11 @@ export default function AuthPage() {
     router.push("/dashboard");
   };
 
-  // After sign-up completion → go to sign-in (no session cookie yet; email must be verified first)
-  const handleSignupComplete = () => {
-    setScreen("signin");
+  // After sign-up completion → show verify-wait screen and start polling
+  const handleSignupComplete = ({ pollToken: token, email }: { pollToken: string; email: string }) => {
+    setPollToken(token);
+    setSignupEmail(email);
+    setScreen("verify-wait");
   };
 
   return (
@@ -1408,32 +1670,15 @@ export default function AuthPage() {
       )}
       {screen === "signup" && (
         <SignUpPage
-          trialPlan={selectedPlan}
-          trialYearly={yearly}
-          onSuccess={(orgId) => { setNewOrgId(orgId); setScreen("nonprofit"); }}
-          onGoSignIn={() => setSignInOpen(true)}
+          onComplete={handleSignupComplete}
+          onGoSignIn={() => setScreen("signin")}
         />
       )}
-      {screen === "nonprofit" && (
-        <NonprofitPage
-          orgId={newOrgId}
-          onNext={() => setScreen("pricing")}
-        />
-      )}
-      {screen === "pricing" && (
-        <PricingPage
-          onChoosePlan={(plan, y) => {
-            setSelectedPlan(plan);
-            setYearly(y);
-            setScreen("welcome");
-          }}
-        />
-      )}
-      {screen === "welcome" && (
-        <DashboardWelcome
-          plan={selectedPlan}
-          yearly={yearly}
-          onEnter={handleSignupComplete}
+      {screen === "verify-wait" && (
+        <VerifyWaitPage
+          pollToken={pollToken}
+          email={signupEmail}
+          onVerified={handleLoginSuccess}
         />
       )}
       <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
