@@ -2993,6 +2993,50 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     // CREATE TABLE IF NOT EXISTS never updates existing column defaults, so this ALTER is required.
     await client.query(`ALTER TABLE users ALTER COLUMN plan SET DEFAULT 'launch'`);
 
+    // ── Event add-on purchases ─────────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS event_addon_purchases (
+        id                   TEXT        PRIMARY KEY,
+        org_id               TEXT        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        event_id             TEXT        NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        addon_type           TEXT        NOT NULL,
+        addon_name           TEXT        NOT NULL DEFAULT '',
+        price_cents          INTEGER     NOT NULL DEFAULT 0,
+        currency             TEXT        NOT NULL DEFAULT 'usd',
+        purchased_by_user_id TEXT        NOT NULL DEFAULT '',
+        payment_status       TEXT        NOT NULL DEFAULT 'pending',
+        payment_provider     TEXT,
+        provider_payment_id  TEXT,
+        status               TEXT        NOT NULL DEFAULT 'purchased',
+        purchased_at         TIMESTAMPTZ,
+        created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_event_addon UNIQUE (org_id, event_id, addon_type)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_event_addon_purchases_org     ON event_addon_purchases(org_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_event_addon_purchases_event   ON event_addon_purchases(event_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_event_addon_purchases_org_evt ON event_addon_purchases(org_id, event_id)`);
+
+    // ── Event add-on intake forms ─────────────────────────────────────────────
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS event_addon_intake (
+        id                        TEXT        PRIMARY KEY,
+        purchase_id               TEXT        NOT NULL UNIQUE REFERENCES event_addon_purchases(id) ON DELETE CASCADE,
+        contact_name              TEXT        NOT NULL DEFAULT '',
+        contact_email             TEXT        NOT NULL DEFAULT '',
+        contact_phone             TEXT        NOT NULL DEFAULT '',
+        event_goal                TEXT        NOT NULL DEFAULT '',
+        estimated_volunteer_count INTEGER,
+        support_topics            JSONB       NOT NULL DEFAULT '[]',
+        preferred_times           TEXT        NOT NULL DEFAULT '',
+        notes                     TEXT        NOT NULL DEFAULT '',
+        submitted_at              TIMESTAMPTZ,
+        created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
     await runMigrations(client);
     console.log('[DB] Schema ready.');
   } finally {
