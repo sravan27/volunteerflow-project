@@ -839,9 +839,12 @@ function SignUpPage({ onComplete, onGoSignIn }: {
     }
     if (s === 4) {
       if (isNonprofit === null) e.isNonprofit = "Please select an option";
-      if (isNonprofit && has501c === null) e.has501c = "Please select an option";
-      if (isNonprofit && has501c && !einNumber.trim()) e.einNumber = "EIN is required";
-      if (isNonprofit && has501c && !npFile) e.file = "Please upload your determination letter";
+      if (isNonprofit === true) {
+        if (has501c === null) e.has501c = "Please select an option";
+        else if (has501c === false) e.has501c = "Nonprofit organizations must provide their 501(c)(3) determination letter to register";
+        if (has501c === true && !einNumber.trim()) e.einNumber = "EIN is required";
+        if (has501c === true && !npFile) e.file = "Please upload your 501(c)(3) determination letter";
+      }
     }
     return e;
   };
@@ -1069,7 +1072,8 @@ function SignUpPage({ onComplete, onGoSignIn }: {
             </div>
             {isNonprofit === true && (
               <div className="auth-form-group vf-fade-up">
-                <label className="auth-form-label">Do you have a 501(c)(3) determination?</label>
+                <label className="auth-form-label">Do you have a 501(c)(3) determination? <span style={{ color: 'var(--error)', fontWeight: 700 }}>*</span></label>
+                <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginBottom: 10 }}>Required — nonprofits must provide their IRS determination letter to register.</div>
                 <div style={radioRow(has501c === true)} onClick={() => { setHas501c(true); setErrors(e => ({ ...e, has501c: '' })); }}>
                   <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === true ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     {has501c === true && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
@@ -1077,10 +1081,13 @@ function SignUpPage({ onComplete, onGoSignIn }: {
                   <span style={{ fontSize: 14, fontWeight: 500 }}>Yes, we have a 501(c)(3) letter</span>
                 </div>
                 <div style={radioRow(has501c === false)} onClick={() => { setHas501c(false); setErrors(e => ({ ...e, has501c: '' })); }}>
-                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === false ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {has501c === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === false ? 'var(--error)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {has501c === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--error)' }} />}
                   </div>
-                  <span style={{ fontSize: 14, fontWeight: 500 }}>Not yet</span>
+                  <div>
+                    <span style={{ fontSize: 14, fontWeight: 500 }}>We don't have one yet</span>
+                    <div style={{ fontSize: 12, color: 'var(--error)', marginTop: 2 }}>A 501(c)(3) letter is required to register as a nonprofit</div>
+                  </div>
                 </div>
                 {errors.has501c && <div className="auth-field-error">{errors.has501c}</div>}
               </div>
