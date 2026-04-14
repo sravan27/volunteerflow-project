@@ -873,6 +873,7 @@ interface AddonPurchaseRow {
   paymentStatus: string;
   paymentProvider: string | null;
   status: string;
+  planTier: string;
   purchasedAt: string | null;
   purchasedByName: string;
   purchasedByEmail: string;
@@ -886,6 +887,8 @@ const ADDON_STATUS_LABELS: Record<string, string> = {
   scheduled:            'Scheduled',
   completed:            'Completed',
   canceled:             'Canceled',
+  follow_up_scheduled:  'Follow-up Scheduled',
+  follow_up_completed:  'Follow-up Complete',
 };
 
 const ADDON_STATUS_COLORS: Record<string, string> = {
@@ -895,9 +898,18 @@ const ADDON_STATUS_COLORS: Record<string, string> = {
   scheduled:            'bg-green-900 text-green-200',
   completed:            'bg-emerald-900 text-emerald-200',
   canceled:             'bg-gray-800 text-gray-400',
+  follow_up_scheduled:  'bg-blue-900 text-blue-200',
+  follow_up_completed:  'bg-emerald-900 text-emerald-200',
 };
 
-const WORKFLOW_STATUSES = ['purchased', 'intake_submitted', 'scheduling_requested', 'scheduled', 'completed', 'canceled'];
+const PLAN_TIER_COLORS: Record<string, string> = {
+  launch: 'bg-gray-700 text-gray-300',
+  flow:   'bg-blue-900 text-blue-200',
+  impact: 'bg-purple-900 text-purple-200',
+};
+
+const BASE_WORKFLOW_STATUSES = ['purchased', 'intake_submitted', 'scheduling_requested', 'scheduled', 'completed', 'canceled'];
+const FOLLOW_UP_STATUSES = ['follow_up_scheduled', 'follow_up_completed'];
 
 function AddonsTab({ orgId }: { orgId: string }) {
   const [addons, setAddons] = useState<AddonPurchaseRow[]>([]);
@@ -951,6 +963,10 @@ function AddonsTab({ orgId }: { orgId: string }) {
               <p className="text-sm font-medium text-gray-100 truncate">{addon.eventTitle}</p>
               <p className="text-xs text-gray-400">{addon.addonName} &middot; {addon.purchasedByName}</p>
             </div>
+            {/* Plan tier badge */}
+            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${PLAN_TIER_COLORS[addon.planTier] || 'bg-gray-700 text-gray-300'}`}>
+              {addon.planTier || 'launch'}
+            </span>
             {/* Status badge */}
             <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${ADDON_STATUS_COLORS[addon.status] || 'bg-gray-700 text-gray-300'}`}>
               {ADDON_STATUS_LABELS[addon.status] || addon.status}
@@ -962,7 +978,7 @@ function AddonsTab({ orgId }: { orgId: string }) {
               onChange={e => handleStatusChange(addon.id, e.target.value)}
               className="bg-gray-900 text-gray-100 text-xs border border-gray-700 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-50"
             >
-              {WORKFLOW_STATUSES.map(s => (
+              {[...BASE_WORKFLOW_STATUSES, ...(addon.planTier === 'impact' ? FOLLOW_UP_STATUSES : [])].map(s => (
                 <option key={s} value={s}>{ADDON_STATUS_LABELS[s] || s}</option>
               ))}
             </select>
