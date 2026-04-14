@@ -20,20 +20,6 @@ const ACCENT_OPTIONS = [
   { name: 'Midnight', value: 'midnight', hex: '#6460c6' },
 ];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const inputCls = 'w-full px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none placeholder-neutral-400 transition-colors';
-
-function ProgressBar({ step }: { step: Step }) {
-  const idx = STEPS.indexOf(step);
-  const pct = Math.round((idx / (STEPS.length - 1)) * 100);
-  return (
-    <div className="w-full h-1 bg-neutral-100 rounded-full overflow-hidden">
-      <div className="h-full bg-blue-500 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
 // ─── Step 1: Org Setup ────────────────────────────────────────────────────────
 
 function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string, einNumber: string, taxFile: File | null) => void }) {
@@ -45,12 +31,12 @@ function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string, einNum
   const [saving,    setSaving]    = useState(false);
 
   const ORG_TYPES = [
-    { value: 'nonprofit',  label: '🏛️  Nonprofit',         desc: 'Registered 501(c)(3) or charitable organization' },
-    { value: 'community',  label: '🤝  Community group',   desc: 'Local club, neighborhood association, or informal group' },
-    { value: 'corporate',  label: '🏢  Corporate',         desc: 'Company-run volunteering or CSR program' },
-    { value: 'government', label: '🏛️  Government',        desc: 'Municipal, county, or public sector body' },
-    { value: 'education',  label: '🎓  Educational',       desc: 'School, university, or academic institution' },
-    { value: 'other',      label: '✨  Other',             desc: 'Another type of volunteer organization' },
+    { value: 'nonprofit',  label: '🏛️  Nonprofit',        desc: 'Registered 501(c)(3) or charitable organization' },
+    { value: 'community',  label: '🤝  Community group',  desc: 'Local club, neighborhood association, or informal group' },
+    { value: 'corporate',  label: '🏢  Corporate',        desc: 'Company-run volunteering or CSR program' },
+    { value: 'government', label: '🏛️  Government',       desc: 'Municipal, county, or public sector body' },
+    { value: 'education',  label: '🎓  Educational',      desc: 'School, university, or academic institution' },
+    { value: 'other',      label: '✨  Other',            desc: 'Another type of volunteer organization' },
   ];
 
   const handleNext = async () => {
@@ -73,91 +59,81 @@ function OrgStep({ onNext }: { onNext: (orgName: string, orgType: string, einNum
   };
 
   return (
-    <div className="space-y-6">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h2 className="text-2xl font-bold text-neutral-900 mb-1">Welcome to VolunteerFlow!</h2>
-        <p className="text-neutral-500 text-sm">Let's get your organization set up. This takes about 2 minutes.</p>
+        <h2 className="ob-heading">Welcome to VolunteerFlow!</h2>
+        <p className="ob-sub">Let&apos;s get your organization set up. This takes about 2 minutes.</p>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Organization name</label>
+        <label className="ob-label">Organization name</label>
         <input
           value={orgName}
           onChange={e => setOrgName(e.target.value)}
           placeholder="e.g. Riverside Volunteer Network"
-          className={inputCls}
+          className="ob-input"
           autoFocus
         />
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-neutral-600 mb-2 uppercase tracking-wide">Organization type</label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="ob-label">Organization type</label>
+        <div className="ob-org-grid">
           {ORG_TYPES.map(t => (
             <button
               key={t.value}
               type="button"
               onClick={() => {
                 setOrgType(t.value);
-                if (t.value !== 'nonprofit') {
-                  setEinNumber('');
-                  setTaxFile(null);
-                }
+                if (t.value !== 'nonprofit') { setEinNumber(''); setTaxFile(null); }
               }}
-              className={`flex flex-col items-start px-3 py-2.5 rounded-xl border text-left transition-all text-sm ${
-                orgType === t.value
-                  ? 'border-blue-500 bg-blue-50 text-blue-800'
-                  : 'border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700'
-              }`}
+              className={`ob-org-btn${orgType === t.value ? ' active' : ''}`}
             >
-              <span className="font-semibold">{t.label}</span>
-              <span className="text-xs text-neutral-400 mt-0.5 font-normal">{t.desc}</span>
+              <span className={`ob-org-btn-label${orgType === t.value ? ' active' : ''}`}>{t.label}</span>
+              <span className="ob-org-btn-desc">{t.desc}</span>
             </button>
           ))}
         </div>
       </div>
 
       {orgType === 'nonprofit' && (
-        <div className="space-y-3 border border-blue-100 bg-blue-50 rounded-xl p-4">
-          <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide">501(c) Nonprofit Details</p>
+        <div className="ob-nonprofit-box">
+          <p className="ob-nonprofit-label">501(c) Nonprofit Details</p>
 
-          <div>
-            <label htmlFor="ein-number" className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">EIN / 501(c) Number</label>
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="ein-number" className="ob-label">EIN / 501(c) Number</label>
             <input
               id="ein-number"
               value={einNumber}
               onChange={e => setEinNumber(e.target.value)}
               placeholder="e.g. 12-3456789"
-              className={inputCls}
+              className="ob-input"
             />
           </div>
 
           <div>
-            <label htmlFor="tax-form-upload" className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">IRS Determination Letter</label>
-            <label htmlFor="tax-form-upload" className="flex items-center gap-3 cursor-pointer w-full px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-500 hover:bg-neutral-50 transition-colors">
-              <svg className="w-4 h-4 shrink-0 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <label htmlFor="tax-form-upload" className="ob-label">IRS Determination Letter</label>
+            <label htmlFor="tax-form-upload" className="ob-file-upload">
+              <svg style={{ width: 16, height: 16, flexShrink: 0, color: '#10b981' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
-              <span className="truncate">{taxFile ? taxFile.name : 'Choose file (PDF, JPG, PNG)'}</span>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {taxFile ? taxFile.name : 'Choose file (PDF, JPG, PNG)'}
+              </span>
               <input
                 id="tax-form-upload"
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
-                className="sr-only"
+                style={{ display: 'none' }}
                 onChange={e => setTaxFile(e.target.files?.[0] ?? null)}
               />
             </label>
+            <p className="ob-hint">You can also upload this later in Settings.</p>
           </div>
-
-          <p className="text-xs text-neutral-400">You can also upload this later in Settings.</p>
         </div>
       )}
 
-      <button
-        onClick={handleNext}
-        disabled={!orgName.trim() || saving}
-        className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors"
-      >
+      <button onClick={handleNext} disabled={!orgName.trim() || saving} className="ob-btn-primary">
         {saving ? 'Saving…' : 'Continue →'}
       </button>
     </div>
@@ -176,7 +152,6 @@ function BrandingStep({ orgName, onNext, onBack }: { orgName: string; onNext: ()
     try {
       await Promise.all([
         api.put('/portal/settings/volunteer', { welcomeMessage: welcome, accentColor: color }),
-        // Also persist accent color locally so AppearanceInit picks it up immediately
         new Promise<void>(res => {
           try {
             const existing = JSON.parse(localStorage.getItem('vf_appearance') || '{}');
@@ -190,26 +165,30 @@ function BrandingStep({ orgName, onNext, onBack }: { orgName: string; onNext: ()
   };
 
   return (
-    <div className="space-y-6">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h2 className="text-2xl font-bold text-neutral-900 mb-1">Customize your portal</h2>
-        <p className="text-neutral-500 text-sm">This is what your volunteers will see when they sign up.</p>
+        <h2 className="ob-heading">Customize your portal</h2>
+        <p className="ob-sub">This is what your volunteers will see when they sign up.</p>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-neutral-600 mb-2 uppercase tracking-wide">Accent color</label>
-        <div className="flex flex-wrap gap-2">
+        <label className="ob-label">Accent color</label>
+        <div className="ob-swatch-row">
           {ACCENT_OPTIONS.map(a => (
             <button
               key={a.value}
               type="button"
               onClick={() => setColor(a.value)}
               title={a.name}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${color === a.value ? 'ring-2 ring-offset-2 ring-neutral-400 scale-110' : 'hover:scale-105'}`}
-              style={{ backgroundColor: a.hex }}
+              className="ob-swatch"
+              style={{
+                backgroundColor: a.hex,
+                boxShadow: color === a.value ? `0 0 0 3px white, 0 0 0 5px ${a.hex}` : undefined,
+                transform: color === a.value ? 'scale(1.15)' : undefined,
+              }}
             >
               {color === a.value && (
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                <svg style={{ width: 14, height: 14, color: 'white' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
               )}
@@ -219,26 +198,20 @@ function BrandingStep({ orgName, onNext, onBack }: { orgName: string; onNext: ()
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Welcome message</label>
+        <label className="ob-label">Welcome message</label>
         <textarea
           value={welcome}
           onChange={e => setWelcome(e.target.value)}
           rows={3}
-          className={`${inputCls} resize-none`}
+          className="ob-textarea"
           placeholder="Introduce your organization to volunteers…"
         />
-        <p className="text-xs text-neutral-400 mt-1">Shown at the top of your volunteer portal.</p>
+        <p className="ob-hint">Shown at the top of your volunteer portal.</p>
       </div>
 
-      <div className="flex gap-3">
-        <button onClick={onBack} className="flex-1 py-3 border border-neutral-300 hover:bg-neutral-50 text-neutral-700 font-semibold rounded-xl transition-colors text-sm">
-          ← Back
-        </button>
-        <button
-          onClick={handleNext}
-          disabled={saving}
-          className="flex-[2] py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl transition-colors"
-        >
+      <div style={{ display: 'flex', gap: 12 }}>
+        <button onClick={onBack} className="ob-btn-back">← Back</button>
+        <button onClick={handleNext} disabled={saving} className="ob-btn-primary" style={{ flex: 1 }}>
           {saving ? 'Saving…' : 'Continue →'}
         </button>
       </div>
@@ -249,10 +222,10 @@ function BrandingStep({ orgName, onNext, onBack }: { orgName: string; onNext: ()
 // ─── Step 3: First Event ──────────────────────────────────────────────────────
 
 function EventStep({ onNext, onSkip, onBack }: { onNext: () => void; onSkip: () => void; onBack: () => void }) {
-  const [title, setTitle]     = useState('');
-  const [date, setDate]       = useState('');
+  const [title, setTitle]       = useState('');
+  const [date, setDate]         = useState('');
   const [location, setLocation] = useState('');
-  const [saving, setSaving]   = useState(false);
+  const [saving, setSaving]     = useState(false);
 
   const handleCreate = async () => {
     if (!title.trim()) return;
@@ -277,41 +250,33 @@ function EventStep({ onNext, onSkip, onBack }: { onNext: () => void; onSkip: () 
   };
 
   return (
-    <div className="space-y-6">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h2 className="text-2xl font-bold text-neutral-900 mb-1">Create your first event</h2>
-        <p className="text-neutral-500 text-sm">Give volunteers something to sign up for. You can add more details later.</p>
+        <h2 className="ob-heading">Create your first event</h2>
+        <p className="ob-sub">Give volunteers something to sign up for. You can add more details later.</p>
       </div>
 
-      <div className="space-y-3">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
-          <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Event title *</label>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Community Food Drive" className={inputCls} autoFocus />
+          <label className="ob-label">Event title *</label>
+          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Community Food Drive" className="ob-input" autoFocus />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Date</label>
-          <input type="date" value={date} onChange={e => setDate(e.target.value)} className={inputCls} />
+          <label className="ob-label">Date</label>
+          <input type="date" value={date} onChange={e => setDate(e.target.value)} className="ob-input" />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Location</label>
-          <input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. 123 Main St, City Hall" className={inputCls} />
+          <label className="ob-label">Location</label>
+          <input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. 123 Main St, City Hall" className="ob-input" />
         </div>
       </div>
 
-      <div className="flex gap-3">
-        <button onClick={onBack} className="py-3 px-4 border border-neutral-300 hover:bg-neutral-50 text-neutral-700 font-semibold rounded-xl transition-colors text-sm">
-          ← Back
-        </button>
-        <button
-          onClick={handleCreate}
-          disabled={!title.trim() || saving}
-          className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors"
-        >
+      <div style={{ display: 'flex', gap: 12 }}>
+        <button onClick={onBack} className="ob-btn-back">← Back</button>
+        <button onClick={handleCreate} disabled={!title.trim() || saving} className="ob-btn-primary" style={{ flex: 1 }}>
           {saving ? 'Creating…' : 'Create Event →'}
         </button>
-        <button onClick={onSkip} className="py-3 px-4 text-neutral-400 hover:text-neutral-600 font-medium text-sm transition-colors">
-          Skip
-        </button>
+        <button onClick={onSkip} className="ob-btn-skip">Skip</button>
       </div>
     </div>
   );
@@ -320,9 +285,9 @@ function EventStep({ onNext, onSkip, onBack }: { onNext: () => void; onSkip: () 
 // ─── Step 4: Invite Volunteers ────────────────────────────────────────────────
 
 function InviteStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
-  const [emails, setEmails]     = useState('');
-  const [sending, setSending]   = useState(false);
-  const [sent, setSent]         = useState(false);
+  const [emails, setEmails]       = useState('');
+  const [sending, setSending]     = useState(false);
+  const [sent, setSent]           = useState(false);
   const [sendError, setSendError] = useState('');
 
   const handleSend = async () => {
@@ -340,41 +305,32 @@ function InviteStep({ onNext, onBack }: { onNext: () => void; onBack: () => void
   };
 
   return (
-    <div className="space-y-6">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h2 className="text-2xl font-bold text-neutral-900 mb-1">Invite your volunteers</h2>
-        <p className="text-neutral-500 text-sm">Send them a link to sign up on your portal. You can always invite more later.</p>
+        <h2 className="ob-heading">Invite your volunteers</h2>
+        <p className="ob-sub">Send them a link to sign up on your portal. You can always invite more later.</p>
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-neutral-600 mb-1.5 uppercase tracking-wide">Email addresses</label>
+        <label className="ob-label">Email addresses</label>
         <textarea
           value={emails}
           onChange={e => { setEmails(e.target.value); setSendError(''); }}
           rows={4}
-          placeholder="jane@example.com&#10;john@example.com&#10;…"
-          className={`${inputCls} resize-none font-mono`}
+          placeholder={'jane@example.com\njohn@example.com\n…'}
+          className="ob-textarea"
+          style={{ fontFamily: 'monospace' }}
         />
-        <p className="text-xs text-neutral-400 mt-1">Separate multiple emails with a new line, comma, or semicolon.</p>
-        {sendError && (
-          <p className="text-xs text-red-600 mt-2">{sendError}</p>
-        )}
+        <p className="ob-hint">Separate multiple emails with a new line, comma, or semicolon.</p>
+        {sendError && <p className="ob-error">{sendError}</p>}
       </div>
 
-      <div className="flex gap-3">
-        <button onClick={onBack} className="py-3 px-4 border border-neutral-300 hover:bg-neutral-50 text-neutral-700 font-semibold rounded-xl transition-colors text-sm">
-          ← Back
-        </button>
-        <button
-          onClick={handleSend}
-          disabled={!emails.trim() || sending || sent}
-          className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors"
-        >
+      <div style={{ display: 'flex', gap: 12 }}>
+        <button onClick={onBack} className="ob-btn-back">← Back</button>
+        <button onClick={handleSend} disabled={!emails.trim() || sending || sent} className="ob-btn-primary" style={{ flex: 1 }}>
           {sent ? '✓ Invites sent!' : sending ? 'Sending…' : 'Send Invites →'}
         </button>
-        <button onClick={onNext} className="py-3 px-4 text-neutral-400 hover:text-neutral-600 font-medium text-sm transition-colors">
-          Skip
-        </button>
+        <button onClick={onNext} className="ob-btn-skip">Skip</button>
       </div>
     </div>
   );
@@ -384,40 +340,32 @@ function InviteStep({ onNext, onBack }: { onNext: () => void; onBack: () => void
 
 function DoneStep({ orgName, onFinish }: { orgName: string; onFinish: (href?: string) => void }) {
   const QUICK_LINKS = [
-    { label: 'Add volunteers',    href: '/people',      emoji: '👥' },
-    { label: 'Create an event',   href: '/events',      emoji: '📅' },
-    { label: 'Set up portal',     href: '/portal',      emoji: '🌐' },
-    { label: 'Explore settings',  href: '/settings',    emoji: '⚙️' },
+    { label: 'Add volunteers',   href: '/people',   emoji: '👥' },
+    { label: 'Create an event',  href: '/events',   emoji: '📅' },
+    { label: 'Set up portal',    href: '/portal',   emoji: '🌐' },
+    { label: 'Explore settings', href: '/settings', emoji: '⚙️' },
   ];
 
   return (
-    <div className="space-y-6 text-center">
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-20 h-20 rounded-full bg-green-100 flex items-center justify-center text-4xl">🎉</div>
-        <h2 className="text-2xl font-bold text-neutral-900">You're all set, {orgName || 'there'}!</h2>
-        <p className="text-neutral-500 text-sm max-w-sm">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, textAlign: 'center' }}>
+      <div>
+        <div className="ob-done-icon">🎉</div>
+        <h2 className="ob-heading">You&apos;re all set, {orgName || 'there'}!</h2>
+        <p className="ob-sub" style={{ maxWidth: 320, margin: '6px auto 0' }}>
           Your organization is ready to go. Here are a few things you can do next.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="ob-quicklinks">
         {QUICK_LINKS.map(l => (
-          <button
-            key={l.href}
-            type="button"
-            onClick={() => onFinish(l.href)}
-            className="flex flex-col items-center gap-2 p-4 bg-neutral-50 hover:bg-blue-50 border border-neutral-200 hover:border-blue-200 rounded-xl transition-all group"
-          >
-            <span className="text-2xl">{l.emoji}</span>
-            <span className="text-xs font-semibold text-neutral-700 group-hover:text-blue-700">{l.label}</span>
+          <button key={l.href} type="button" onClick={() => onFinish(l.href)} className="ob-quicklink">
+            <span className="ob-quicklink-emoji">{l.emoji}</span>
+            <span className="ob-quicklink-label">{l.label}</span>
           </button>
         ))}
       </div>
 
-      <button
-        onClick={() => onFinish()}
-        className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors"
-      >
+      <button onClick={() => onFinish()} className="ob-btn-primary">
         Go to Dashboard →
       </button>
     </div>
@@ -433,9 +381,7 @@ export default function OnboardingPage() {
   const [ready, setReady]     = useState(false);
 
   useEffect(() => {
-    // Auth guard — redirect if not logged in (cookie auth; vf_user is the UI signal)
     if (!sessionStorage.getItem('vf_user')) { router.replace('/'); return; }
-    // If already completed, go to dashboard
     try {
       const user = JSON.parse(sessionStorage.getItem('vf_user') || '{}');
       if (user.onboardingCompleted === true) { router.replace('/dashboard'); return; }
@@ -447,7 +393,6 @@ export default function OnboardingPage() {
   const markComplete = async (href = '/') => {
     try {
       await api.post('/onboarding/complete', {});
-      // Update stored user so Layout won't re-redirect
       try {
         const user = JSON.parse(sessionStorage.getItem('vf_user') || '{}');
         sessionStorage.setItem('vf_user', JSON.stringify({ ...user, onboardingCompleted: true }));
@@ -458,66 +403,143 @@ export default function OnboardingPage() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50">
-        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+        <div className="ob-spinner" />
       </div>
     );
   }
 
   const stepIndex = STEPS.indexOf(step);
+  const pct = Math.round((stepIndex / (STEPS.length - 1)) * 100);
 
   return (
     <>
       <Head><title>Setup — VolunteerFlow</title></Head>
 
-      <div className="min-h-screen bg-neutral-50 flex flex-col">
-        {/* Top bar */}
-        <div className="h-14 bg-white border-b border-neutral-200 flex items-center px-6 gap-4">
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0" />
-              </svg>
-            </div>
-            <span className="text-sm font-bold text-neutral-800">VolunteerFlow</span>
-          </div>
-          <div className="flex-1">
-            <ProgressBar step={step} />
-          </div>
-          <span className="text-xs text-neutral-400 shrink-0">Step {stepIndex + 1} of {STEPS.length}</span>
-        </div>
+      <style>{`
+        .ob-page { font-family: var(--font-dm-sans), sans-serif; -webkit-font-smoothing: antialiased; color: #0f172a; }
 
-        {/* Content */}
-        <div className="flex-1 flex items-start justify-center px-4 py-12">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-sm border border-neutral-200 p-8">
-            {step === 'org' && (
-              // einNumber and taxFile are uploaded inside OrgStep's handleNext before onNext fires — unused here
-              <OrgStep onNext={(name, _type, _ein, _file) => { setOrgName(name); setStep('branding'); }} />
-            )}
-            {step === 'branding' && (
-              <BrandingStep
-                orgName={orgName}
-                onNext={() => setStep('event')}
-                onBack={() => setStep('org')}
-              />
-            )}
-            {step === 'event' && (
-              <EventStep
-                onNext={() => setStep('invite')}
-                onSkip={() => setStep('invite')}
-                onBack={() => setStep('branding')}
-              />
-            )}
-            {step === 'invite' && (
-              <InviteStep
-                onNext={() => setStep('done')}
-                onBack={() => setStep('event')}
-              />
-            )}
-            {step === 'done' && (
-              <DoneStep orgName={orgName} onFinish={markComplete} />
-            )}
+        /* ── Top bar ── */
+        .ob-topbar { height: 56px; background: #0a0f1e; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; padding: 0 24px; gap: 16px; position: sticky; top: 0; z-index: 10; }
+        .ob-logo { display: flex; align-items: center; gap: 8px; text-decoration: none; flex-shrink: 0; }
+        .ob-logo-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #10b981, #059669); display: flex; align-items: center; justify-content: center; }
+        .ob-logo-text { font-size: 14px; font-weight: 700; color: white; letter-spacing: -0.2px; }
+        .ob-progress-track { flex: 1; height: 3px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
+        .ob-progress-fill { height: 100%; background: linear-gradient(90deg, #10b981, #059669); border-radius: 99px; transition: width 0.5s ease; }
+        .ob-step-label { font-size: 12px; color: rgba(255,255,255,0.4); flex-shrink: 0; font-weight: 500; }
+
+        /* ── Shell ── */
+        .ob-shell { min-height: 100vh; display: flex; flex-direction: column; background: #f8fafc; position: relative; overflow: hidden; }
+        .ob-mesh { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.06) 0%, transparent 50%), radial-gradient(ellipse at 10% 80%, rgba(16,185,129,0.04) 0%, transparent 50%); }
+
+        /* ── Content ── */
+        .ob-content { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 48px 24px 64px; }
+        .ob-card { background: white; border: 1.5px solid #f1f5f9; border-radius: 20px; box-shadow: 0 4px 24px rgba(0,0,0,0.06), 0 1px 6px rgba(0,0,0,0.04); padding: 40px; width: 100%; max-width: 520px; position: relative; z-index: 1; }
+
+        /* ── Typography ── */
+        .ob-heading { font-family: var(--font-playfair), serif; font-size: 26px; font-weight: 600; color: #0f172a; letter-spacing: -0.4px; line-height: 1.2; margin: 0 0 6px; }
+        .ob-sub { font-size: 14px; color: #64748b; line-height: 1.55; margin: 0; }
+        .ob-label { display: block; font-size: 12px; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+
+        /* ── Inputs ── */
+        .ob-input { width: 100%; padding: 11px 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-family: var(--font-dm-sans), sans-serif; font-size: 14px; color: #0f172a; background: white; outline: none; appearance: none; transition: border-color 0.18s, box-shadow 0.18s; box-sizing: border-box; }
+        .ob-input:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
+        .ob-input::placeholder { color: #94a3b8; }
+        .ob-textarea { width: 100%; padding: 11px 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-family: var(--font-dm-sans), sans-serif; font-size: 14px; color: #0f172a; background: white; outline: none; resize: none; transition: border-color 0.18s, box-shadow 0.18s; box-sizing: border-box; }
+        .ob-textarea:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
+        .ob-textarea::placeholder { color: #94a3b8; }
+
+        /* ── Buttons ── */
+        .ob-btn-primary { width: 100%; padding: 13px 24px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; border-radius: 10px; font-family: var(--font-dm-sans), sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 16px rgba(16,185,129,0.3); display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .ob-btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
+        .ob-btn-primary:active { transform: translateY(0); }
+        .ob-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+        .ob-btn-back { padding: 13px 20px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-family: var(--font-dm-sans), sans-serif; font-size: 14px; font-weight: 600; color: #475569; background: white; cursor: pointer; transition: all 0.18s; }
+        .ob-btn-back:hover { border-color: #cbd5e1; background: #f8fafc; }
+        .ob-btn-skip { padding: 13px 16px; background: none; border: none; cursor: pointer; font-family: var(--font-dm-sans), sans-serif; font-size: 14px; font-weight: 500; color: #94a3b8; transition: color 0.15s; }
+        .ob-btn-skip:hover { color: #64748b; }
+
+        /* ── Org type ── */
+        .ob-org-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .ob-org-btn { display: flex; flex-direction: column; align-items: flex-start; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #e2e8f0; background: white; cursor: pointer; text-align: left; transition: all 0.18s; }
+        .ob-org-btn:hover { border-color: #a7f3d0; background: #f0fdf4; }
+        .ob-org-btn.active { border-color: #10b981; background: #f0fdf4; }
+        .ob-org-btn-label { font-size: 13px; font-weight: 600; color: #0f172a; }
+        .ob-org-btn-label.active { color: #065f46; }
+        .ob-org-btn-desc { font-size: 12px; color: #94a3b8; margin-top: 3px; font-weight: 400; }
+
+        /* ── Nonprofit box ── */
+        .ob-nonprofit-box { border: 1.5px solid #d1fae5; background: #f0fdf4; border-radius: 14px; padding: 18px; }
+        .ob-nonprofit-label { font-size: 11px; font-weight: 700; color: #065f46; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 14px; }
+
+        /* ── File upload ── */
+        .ob-file-upload { display: flex; align-items: center; gap: 10px; cursor: pointer; width: 100%; padding: 11px 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; background: white; color: #94a3b8; font-size: 14px; transition: all 0.18s; box-sizing: border-box; font-family: var(--font-dm-sans), sans-serif; }
+        .ob-file-upload:hover { border-color: #10b981; background: #f0fdf4; }
+
+        /* ── Color swatches ── */
+        .ob-swatch-row { display: flex; flex-wrap: wrap; gap: 10px; }
+        .ob-swatch { width: 36px; height: 36px; border-radius: 50%; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; transition: transform 0.15s; }
+        .ob-swatch:hover { transform: scale(1.1); }
+
+        /* ── Done step ── */
+        .ob-done-icon { width: 72px; height: 72px; border-radius: 50%; background: #d1fae5; display: flex; align-items: center; justify-content: center; font-size: 36px; margin: 0 auto 16px; }
+        .ob-quicklinks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .ob-quicklink { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 12px; background: #f8fafc; border: 1.5px solid #f1f5f9; border-radius: 14px; cursor: pointer; transition: all 0.18s; font-family: var(--font-dm-sans), sans-serif; }
+        .ob-quicklink:hover { border-color: #a7f3d0; background: #f0fdf4; }
+        .ob-quicklink-emoji { font-size: 22px; }
+        .ob-quicklink-label { font-size: 12px; font-weight: 600; color: #475569; }
+        .ob-quicklink:hover .ob-quicklink-label { color: #065f46; }
+
+        /* ── Misc ── */
+        .ob-hint { font-size: 12px; color: #94a3b8; margin-top: 5px; }
+        .ob-error { font-size: 12px; color: #ef4444; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+        .ob-spinner { width: 36px; height: 36px; border: 3px solid #d1fae5; border-top-color: #10b981; border-radius: 50%; animation: ob-spin 0.8s linear infinite; }
+        @keyframes ob-spin { to { transform: rotate(360deg); } }
+      `}</style>
+
+      <div className="ob-page">
+        <div className="ob-shell">
+
+          {/* Top bar */}
+          <div className="ob-topbar">
+            <div className="ob-logo">
+              <div className="ob-logo-mark">
+                <svg style={{ width: 15, height: 15, color: 'white' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0" />
+                </svg>
+              </div>
+              <span className="ob-logo-text">VolunteerFlow</span>
+            </div>
+            <div className="ob-progress-track">
+              <div className="ob-progress-fill" style={{ width: `${pct}%` }} />
+            </div>
+            <span className="ob-step-label">Step {stepIndex + 1} of {STEPS.length}</span>
           </div>
+
+          {/* Background mesh */}
+          <div className="ob-mesh" />
+
+          {/* Content */}
+          <div className="ob-content">
+            <div className="ob-card">
+              {step === 'org' && (
+                <OrgStep onNext={(name, _type, _ein, _file) => { setOrgName(name); setStep('branding'); }} />
+              )}
+              {step === 'branding' && (
+                <BrandingStep orgName={orgName} onNext={() => setStep('event')} onBack={() => setStep('org')} />
+              )}
+              {step === 'event' && (
+                <EventStep onNext={() => setStep('invite')} onSkip={() => setStep('invite')} onBack={() => setStep('branding')} />
+              )}
+              {step === 'invite' && (
+                <InviteStep onNext={() => setStep('done')} onBack={() => setStep('event')} />
+              )}
+              {step === 'done' && (
+                <DoneStep orgName={orgName} onFinish={markComplete} />
+              )}
+            </div>
+          </div>
+
         </div>
       </div>
     </>
