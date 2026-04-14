@@ -95,6 +95,17 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         metadata: { email: user.email, plan: user.plan },
       }).catch(() => {});
 
+      // Impact plan: fire actionable alert so staff can follow up on pricing
+      if (user.plan === 'impact') {
+        createAlert(pool, io, {
+          type: 'impact_signup',
+          orgId: user.id,
+          orgName: user.org_name,
+          message: `Impact plan signup: ${user.org_name} — follow up on pricing`,
+          metadata: { email: user.email, plan: 'impact' },
+        }).catch(() => {});
+      }
+
       // Seed onboarding drip workflows — fire-and-forget
       seedDripWorkflows(pool, user.id).catch((err) =>
         console.error('[auth] seedDripWorkflows error:', err.message),
