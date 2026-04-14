@@ -513,10 +513,10 @@ export const PLANS: Record<PlanId, Plan> = {
   impact: {
     id: 'impact',
     name: 'Impact',
-    tagline: 'For large organizations',
+    tagline: 'Starting at $999 / month',
     description: 'Maximum power, security, and customization for large-scale volunteer programs.',
-    monthlyPrice: null,
-    yearlyPrice: null,
+    monthlyPrice: 999,
+    yearlyPrice: 9590,
     highlighted: false,
     ctaLabel: 'Contact sales',
     ctaVariant: 'dark',
