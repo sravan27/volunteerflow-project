@@ -909,7 +909,7 @@ function AddonsTab({ orgId }: { orgId: string }) {
   useEffect(() => {
     if (!orgId) return;
     setLoading(true);
-    staffApi.get<{ data: AddonPurchaseRow[] }>(`/orgs/${orgId}/addons`)
+    staffApi.get(`/orgs/${orgId}/addons`)
       .then(res => setAddons((res as unknown as { data: AddonPurchaseRow[] }).data || []))
       .catch(() => setError('Failed to load add-ons.'))
       .finally(() => setLoading(false));
