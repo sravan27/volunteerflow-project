@@ -1258,7 +1258,7 @@ export default function OrgWorkspacePage() {
         startedAt: new Date().toISOString(),
       }, orgToken);
 
-      window.location.href = '/';
+      window.location.href = `/staff/support/${result.orgId}`;
     } catch {
       setSupportViewError('Failed to enter support view. Please try again.');
     } finally {
