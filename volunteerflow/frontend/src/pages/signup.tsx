@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+﻿import { useState, useEffect } from 'react';
+import { api } from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -291,18 +292,11 @@ export default function SignupPage() {
   const [selectedPlan, setSelectedPlan] = useState('launch');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [errors, setErrors] = useState<FormErrors>({});
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const [wizardSaving, setWizardSaving] = useState(false);
-  const [wizardError, setWizardError] = useState('');
-  const [wizard, setWizard] = useState({
-    orgName: '',
-    description: '',
-    website: '',
-    orgEmail: '',
-    phone: '',
-    taxId: '',
-    address: '',
-  });
+  const [pollToken, setPollToken] = useState('');
+  const [verifyEmail, setVerifyEmail] = useState('');
+  const [dots, setDots] = useState('');
+  const [resent, setResent] = useState(false);
+  const [resentMsg, setResentMsg] = useState('');
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -369,16 +363,9 @@ export default function SignupPage() {
         setLoading(false);
         return;
       }
-      // Token is set as httpOnly cookie by the server — do not store in sessionStorage
-      sessionStorage.setItem('vf_user', JSON.stringify({
-        id: json.data.user?.id ?? json.data.userId ?? null,
-        name: json.data.user?.fullName ?? `${form.firstName.trim()} ${form.lastName.trim()}`,
-        email: json.data.user?.email ?? form.email.trim(),
-        orgName: json.data.user?.orgName ?? form.orgName.trim(),
-        role: json.data.user?.role ?? 'org_admin',
-        onboardingCompleted: false,
-      }));
-      setWizard((w) => ({ ...w, orgName: form.orgName.trim() }));
+      // No session cookie yet — email must be verified first. Store poll token for waiting screen.
+      setPollToken(json.data?.pollToken ?? '');
+      setVerifyEmail(form.email.trim());
       setLoading(false);
       setSuccess(true);
     } catch {
@@ -387,34 +374,46 @@ export default function SignupPage() {
     }
   };
 
-  const handleWizardFinish = async () => {
-    setWizardSaving(true);
-    setWizardError('');
-    try {
-      const { apiBase } = await import('@/lib/apiBase');
-      const base = apiBase;
-      await fetch(`${base}/settings`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(wizard),
-      });
-      await fetch(`${base}/onboarding/complete`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
+  // Poll for email verification — auto-login when verified
+  useEffect(() => {
+    if (!success || !pollToken) return;
+    let active = true;
+    const poll = async () => {
       try {
-        const stored = sessionStorage.getItem('vf_user');
-        const user = stored ? JSON.parse(stored) : {};
-        sessionStorage.setItem('vf_user', JSON.stringify({ ...user, onboardingCompleted: true }));
-      } catch { /* ignore */ }
+        const data = await api.get<{ verified: boolean; user?: { email: string; fullName: string; orgName: string; onboardingCompleted?: boolean } }>(
+          `/auth/poll-verify?token=${encodeURIComponent(pollToken)}`
+        );
+        if (!active) return;
+        if (data.verified && data.user) {
+          sessionStorage.setItem('vf_user', JSON.stringify({
+            email: data.user.email,
+            name: data.user.fullName,
+            orgName: data.user.orgName,
+            onboardingCompleted: data.user.onboardingCompleted ?? false,
+          }));
+          router.push('/dashboard');
+        }
+      } catch { /* network error — keep polling */ }
+    };
+    poll();
+    const id = setInterval(poll, 4000);
+    return () => { active = false; clearInterval(id); };
+  }, [success, pollToken]);
+
+  // Animate waiting dots
+  useEffect(() => {
+    if (!success) return;
+    const id = setInterval(() => setDots(d => d.length >= 3 ? '' : d + '.'), 600);
+    return () => clearInterval(id);
+  }, [success]);
+
+  const handleResend = async () => {
+    try {
+      await api.post('/auth/resend-verification', { email: verifyEmail });
+      setResent(true);
+      setResentMsg('Verification email resent! Check your inbox.');
     } catch {
-      setWizardError('Setup could not be saved. You can complete it in Settings.');
-    } finally {
-      setWizardSaving(false);
-      router.push('/dashboard');
+      setResentMsg('Could not resend. Please try again.');
     }
   };
 
@@ -470,181 +469,39 @@ export default function SignupPage() {
           <div className="signup-form-wrap">
 
             {success ? (
-              <div>
-                {/* ── Wizard header: progress dots + skip ── */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {([1, 2, 3] as const).map((n, i) => (
-                      <span key={n} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {i > 0 && (
-                          <div className={`sp-step-line${wizardStep > n - 1 ? ' done' : ''}`} style={{ width: 28 }} />
-                        )}
-                        <div className={`sp-step-dot${wizardStep === n ? ' active' : wizardStep > n ? ' done' : ''}`}>
-                          {wizardStep > n ? <Check className="w-3 h-3" strokeWidth={3} /> : n}
-                        </div>
-                      </span>
-                    ))}
-                    <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 6, fontWeight: 500 }}>
-                      Step {wizardStep} of 3
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => router.push('/dashboard')}
-                    style={{ fontSize: 13, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-dm-sans), sans-serif' }}
-                  >
-                    Skip setup →
-                  </button>
+              <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                {/* ── Verify wait screen ── */}
+                <div style={{ width: 72, height: 72, background: 'linear-gradient(135deg, #10b981, #059669)', borderRadius: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px', boxShadow: '0 8px 28px rgba(16,185,129,0.3)' }}>
+                  <svg width={32} height={32} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                    <polyline points="22,6 12,13 2,6" />
+                  </svg>
                 </div>
-
-                {/* ── Step header ── */}
-                <div style={{ marginBottom: 20 }}>
-                  <h2 className="sp-display" style={{ fontSize: 22, fontWeight: 600, color: '#0f172a', marginBottom: 4 }}>
-                    {wizardStep === 1 ? 'Your Organization' : wizardStep === 2 ? 'Contact Info' : 'Legal & Location'}
-                  </h2>
-                  <p style={{ fontSize: 13, color: '#64748b' }}>
-                    {wizardStep === 1
-                      ? 'Tell us a bit about your org'
-                      : wizardStep === 2
-                      ? 'How can people reach your organization?'
-                      : 'Optional — used for receipts and compliance'}
-                  </p>
+                <h2 className="sp-display" style={{ fontSize: 26, fontWeight: 600, color: '#0f172a', marginBottom: 10 }}>
+                  Check your inbox{dots}
+                </h2>
+                <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.6, marginBottom: 24, maxWidth: 360, margin: '0 auto 24px' }}>
+                  We sent a verification link to <strong style={{ color: '#0f172a' }}>{verifyEmail}</strong>.<br />
+                  Click it and you'll be signed in automatically.
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', marginBottom: 28, color: '#94a3b8', fontSize: 14 }}>
+                  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1.2s linear infinite', flexShrink: 0 }}>
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                  </svg>
+                  Waiting for verification…
                 </div>
-
-                {/* ── Step 1: org name + description ── */}
-                {wizardStep === 1 && (
-                  <>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-orgName">Organization Name</label>
-                      <input
-                        id="wizard-orgName"
-                        className="sp-input"
-                        type="text"
-                        placeholder="Green Future Foundation"
-                        value={wizard.orgName}
-                        onChange={(e) => setWizard((w) => ({ ...w, orgName: e.target.value }))}
-                      />
-                    </div>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-description">Description</label>
-                      <textarea
-                        id="wizard-description"
-                        className="sp-input"
-                        placeholder="What does your organization do?"
-                        value={wizard.description}
-                        onChange={(e) => setWizard((w) => ({ ...w, description: e.target.value }))}
-                        rows={3}
-                        style={{ resize: 'vertical', lineHeight: 1.5 }}
-                      />
-                    </div>
-                  </>
-                )}
-
-                {/* ── Step 2: website + email + phone ── */}
-                {wizardStep === 2 && (
-                  <>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-website">Website</label>
-                      <input
-                        id="wizard-website"
-                        className="sp-input"
-                        type="url"
-                        placeholder="https://yourorg.org"
-                        value={wizard.website}
-                        onChange={(e) => setWizard((w) => ({ ...w, website: e.target.value }))}
-                      />
-                    </div>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-orgEmail">Contact Email</label>
-                      <input
-                        id="wizard-orgEmail"
-                        className="sp-input"
-                        type="email"
-                        placeholder="hello@yourorg.org"
-                        value={wizard.orgEmail}
-                        onChange={(e) => setWizard((w) => ({ ...w, orgEmail: e.target.value }))}
-                      />
-                    </div>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-phone">Phone Number</label>
-                      <input
-                        id="wizard-phone"
-                        className="sp-input"
-                        type="tel"
-                        placeholder="+1 (555) 000-0000"
-                        value={wizard.phone}
-                        onChange={(e) => setWizard((w) => ({ ...w, phone: e.target.value }))}
-                      />
-                    </div>
-                  </>
-                )}
-
-                {/* ── Step 3: tax ID + address ── */}
-                {wizardStep === 3 && (
-                  <>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-taxId">Tax ID / EIN</label>
-                      <input
-                        id="wizard-taxId"
-                        className="sp-input"
-                        type="text"
-                        placeholder="12-3456789"
-                        value={wizard.taxId}
-                        onChange={(e) => setWizard((w) => ({ ...w, taxId: e.target.value }))}
-                      />
-                    </div>
-                    <div className="sp-field">
-                      <label className="sp-label" htmlFor="wizard-address">Address</label>
-                      <textarea
-                        id="wizard-address"
-                        className="sp-input"
-                        placeholder="123 Main St, City, State 12345"
-                        value={wizard.address}
-                        onChange={(e) => setWizard((w) => ({ ...w, address: e.target.value }))}
-                        rows={3}
-                        style={{ resize: 'vertical', lineHeight: 1.5 }}
-                      />
-                    </div>
-                  </>
-                )}
-
-                {wizardError && (
-                  <p style={{ fontSize: 13, color: '#f87171', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, padding: '10px 14px', marginTop: 16 }}>
-                    {wizardError}
+                {resentMsg ? (
+                  <p style={{ fontSize: 13, color: resent ? '#059669' : '#ef4444', marginBottom: 16 }}>{resentMsg}</p>
+                ) : (
+                  <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 16 }}>
+                    Didn't get it?{' '}
+                    <button type="button" onClick={handleResend} style={{ background: 'none', border: 'none', color: '#10b981', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: 0, fontFamily: 'var(--font-dm-sans), sans-serif' }}>
+                      Resend email
+                    </button>
                   </p>
                 )}
+                <p style={{ fontSize: 12, color: '#cbd5e1' }}>Link expires in 1 hour · Check spam if you don't see it</p>
 
-                {/* ── Footer: back + next/finish ── */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 24 }}>
-                  <div>
-                    {wizardStep > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setWizardStep((s) => (s - 1) as 1 | 2 | 3)}
-                        style={{ fontSize: 14, color: '#64748b', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-dm-sans), sans-serif', padding: '10px 0' }}
-                      >
-                        ← Back
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    className="sp-submit"
-                    style={{ width: 'auto', paddingLeft: 32, paddingRight: 32, marginTop: 0 }}
-                    onClick={wizardStep < 3 ? () => setWizardStep((s) => (s + 1) as 1 | 2 | 3) : handleWizardFinish}
-                    disabled={wizardSaving}
-                  >
-                    {wizardSaving ? (
-                      <>
-                        <div style={{ width: 16, height: 16, border: '2px solid rgba(255,255,255,0.4)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
-                        Saving…
-                      </>
-                    ) : wizardStep < 3 ? (
-                      <>Next <ArrowRight className="w-4 h-4" /></>
-                    ) : (
-                      <>Finish <ArrowRight className="w-4 h-4" /></>
-                    )}
-                  </button>
-                </div>
               </div>
             ) : (
               <>
