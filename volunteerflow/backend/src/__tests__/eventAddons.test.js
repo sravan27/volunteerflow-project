@@ -177,3 +177,59 @@ describe('PUT /api/event-addons/:id/status', () => {
     expect(res.body.data.status).toBe('scheduling_requested');
   });
 });
+
+// ── Tests: follow-up statuses ─────────────────────────────────────────────────
+
+describe('PUT /api/event-addons/:id/status — follow-up statuses', () => {
+  test('accepts follow_up_scheduled as valid status', async () => {
+    const pool = { query: jest.fn() };
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1', payment_status: 'paid', status: 'completed' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1', payment_status: 'paid', status: 'follow_up_scheduled', addon_type: 'guided_event_launch', addon_name: 'Guided Event Launch', price_cents: 14900, currency: 'usd', purchased_by_user_id: 'u1', payment_provider: 'stripe', provider_payment_id: null, plan_tier: 'impact', purchased_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }] });
+    const res = await request(buildApp(pool))
+      .put('/api/event-addons/p1/status')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ status: 'follow_up_scheduled' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('follow_up_scheduled');
+  });
+
+  test('accepts follow_up_completed as valid status', async () => {
+    const pool = { query: jest.fn() };
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1', payment_status: 'paid', status: 'follow_up_scheduled' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'p1', org_id: 'org1', payment_status: 'paid', status: 'follow_up_completed', addon_type: 'guided_event_launch', addon_name: 'Guided Event Launch', price_cents: 14900, currency: 'usd', purchased_by_user_id: 'u1', payment_provider: 'stripe', provider_payment_id: null, plan_tier: 'impact', purchased_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }] });
+    const res = await request(buildApp(pool))
+      .put('/api/event-addons/p1/status')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ status: 'follow_up_completed' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('follow_up_completed');
+  });
+});
+
+// ── Tests: planTier in GET response ──────────────────────────────────────────
+
+describe('GET /api/event-addons/event/:eventId — planTier field', () => {
+  test('returns planTier from purchase row', async () => {
+    const pool = { query: jest.fn() };
+    const purchaseRow = {
+      id: 'p1', org_id: 'org1', event_id: 'ev1',
+      addon_type: 'guided_event_launch', addon_name: 'Guided Event Launch',
+      price_cents: 14900, currency: 'usd', purchased_by_user_id: 'u1',
+      payment_status: 'paid', payment_provider: 'stripe',
+      provider_payment_id: 'cs_123', status: 'completed',
+      plan_tier: 'impact',
+      purchased_at: new Date().toISOString(),
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    };
+    pool.query
+      .mockResolvedValueOnce({ rows: [purchaseRow] })
+      .mockResolvedValueOnce({ rows: [] }); // no intake
+    const res = await request(buildApp(pool))
+      .get('/api/event-addons/event/ev1')
+      .set('Authorization', `Bearer ${makeToken()}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.planTier).toBe('impact');
+  });
+});

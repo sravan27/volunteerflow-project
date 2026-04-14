@@ -4,6 +4,7 @@ const express = require('express');
 const VALID_STATUSES = [
   'purchased', 'intake_submitted', 'scheduling_requested',
   'scheduled', 'completed', 'canceled',
+  'follow_up_scheduled', 'follow_up_completed',
 ];
 
 module.exports = function createEventAddonsRouter({
@@ -45,6 +46,7 @@ module.exports = function createEventAddonsRouter({
       paymentProvider: r.payment_provider ?? null,
       providerPaymentId: r.provider_payment_id ?? null,
       status: r.status,
+      planTier: r.plan_tier ?? 'launch',
       purchasedAt: r.purchased_at ?? null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,

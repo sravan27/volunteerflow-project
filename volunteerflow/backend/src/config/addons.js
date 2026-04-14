@@ -12,4 +12,10 @@ const ADDON_PRICES = {
   },
 };
 
-module.exports = { ADDON_PRICES };
+const VALID_ADDON_STATUSES = [
+  'purchased', 'intake_submitted', 'scheduling_requested',
+  'scheduled', 'completed', 'canceled',
+  'follow_up_scheduled', 'follow_up_completed',
+];
+
+module.exports = { ADDON_PRICES, VALID_ADDON_STATUSES };
