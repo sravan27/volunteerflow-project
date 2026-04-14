@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import Head from 'next/head';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
@@ -106,6 +106,27 @@ const styles = `
     color: rgba(255,255,255,0.4);
   }
   .hero-micro-item svg { color: #10b981; }
+
+  /* Audience chips */
+  .hero-audience {
+    display: flex; align-items: center; gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 36px;
+  }
+  .hero-audience-label {
+    font-size: 12px; font-weight: 500;
+    color: rgba(255,255,255,0.3);
+    margin-right: 4px;
+  }
+  .hero-audience-chip {
+    font-size: 12px; font-weight: 600;
+    color: rgba(255,255,255,0.5);
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 99px;
+    padding: 4px 12px;
+    letter-spacing: 0.2px;
+  }
 
   /* Dashboard mockup */
   .dashboard-mockup {
@@ -333,15 +354,15 @@ const BENEFITS = [
     icon: Bell,
     color: '#fef3c7',
     iconColor: '#f59e0b',
-    title: 'Keep everyone in the loop',
-    desc: 'Send targeted messages, event reminders, and updates to your whole team or specific groups — all without leaving the platform.',
+    title: 'Automated reminders, zero manual follow-up',
+    desc: 'Set it up once and VolunteerFlow handles the rest — shift reminders, application status updates, and team announcements go out automatically, every time.',
   },
   {
     icon: TrendingUp,
     color: '#ede9fe',
     iconColor: '#8b5cf6',
-    title: 'Grow with confidence',
-    desc: 'Track hours, participation rates, and engagement trends. Know exactly how your volunteer program is performing at every stage.',
+    title: "Prove your program's impact",
+    desc: 'Track volunteer hours, participation rates, and engagement trends in real time. Generate the reports that show funders and stakeholders exactly what you\'ve accomplished.',
   },
 ];
 
@@ -356,6 +377,13 @@ const USE_CASES = [
       { val: '2×', label: 'faster volunteer onboarding' },
       { val: '100%', label: 'audit-ready reporting' },
     ],
+    features: [
+      'Volunteer self-service portal',
+      'Automated application approvals',
+      'Custom intake forms & waivers',
+      'Impact reporting for grant applications',
+      'Multi-program management',
+    ],
   },
   {
     id: 'events',
@@ -367,6 +395,13 @@ const USE_CASES = [
       { val: '3min', label: 'average check-in time' },
       { val: '0', label: 'missed communications' },
     ],
+    features: [
+      'Multi-shift scheduling & assignments',
+      'Automated shift reminders & confirmations',
+      'Real-time check-in tracking',
+      'Volunteer role & location management',
+      'Post-event hours & impact reporting',
+    ],
   },
   {
     id: 'schools',
@@ -377,6 +412,13 @@ const USE_CASES = [
       { val: '4.9★', label: 'avg volunteer satisfaction' },
       { val: '60%', label: 'higher volunteer retention' },
       { val: '15min', label: 'setup time' },
+    ],
+    features: [
+      'Background check & vetting management',
+      'Recurring schedule coordination',
+      'Safe volunteer certification tracking',
+      'Family & group volunteer signups',
+      'Private community portal',
     ],
   },
 ];
@@ -401,16 +443,58 @@ const TESTIMONIALS: { quote: string; author: string; role: string; avatar: strin
   // Add reviews here — when empty the section is replaced by the stats trust bar below
 ];
 
+const STATS = [
+  { raw: 50000, suffix: '+', decimals: 0, label: 'Volunteers managed' },
+  { raw: 1200, suffix: '+', decimals: 0, label: 'Organizations' },
+  { raw: 2.1, suffix: 'M+', decimals: 1, label: 'Hours tracked' },
+  { raw: 4.9, suffix: ' ★', decimals: 1, label: 'Customer rating' },
+];
+
+function AnimatedStat({ raw, suffix, decimals = 0, duration = 1600, active }: {
+  raw: number; suffix: string; decimals?: number; duration?: number; active: boolean;
+}) {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const start = Date.now();
+    const tick = () => {
+      const p = Math.min((Date.now() - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const current = parseFloat((raw * eased).toFixed(decimals));
+      setVal(current);
+      if (p < 1) requestAnimationFrame(tick);
+      else setVal(raw);
+    };
+    requestAnimationFrame(tick);
+  }, [active]);
+  const formatted = decimals > 0 ? val.toFixed(decimals) : val >= 1000 ? val.toLocaleString() : String(val);
+  return <>{formatted}{suffix}</>;
+}
+
 export default function LandingPage() {
   const [activeTab, setActiveTab] = useState('nonprofits');
+  const [statsActive, setStatsActive] = useState(false);
+  const statsRef = useRef<HTMLElement>(null);
+  const [ctaVariant] = useState<'A' | 'B'>(() => Math.random() < 0.5 ? 'A' : 'B');
+
+  useEffect(() => {
+    const el = statsRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setStatsActive(true); observer.disconnect(); } },
+      { threshold: 0.4 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const activeCase = USE_CASES.find((u) => u.id === activeTab)!;
 
   return (
     <div className="lp">
       <Head>
-        <title>VolunteerFlow — Volunteer Management Made Simple</title>
-        <meta name="description" content="VolunteerFlow helps nonprofits, schools, and event teams organize volunteers, manage events, and automate communication — all in one place. Start your free 30-day trial." />
+        <title>VolunteerFlow — Run Your Volunteer Program Without Spreadsheets</title>
+        <meta name="description" content="VolunteerFlow is the all-in-one volunteer management platform for nonprofits, schools, and event teams. Automate applications, reminders, scheduling, and reporting. Free 30-day trial — live in 15 minutes." />
       </Head>
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       <PublicNav />
@@ -424,21 +508,27 @@ export default function LandingPage() {
             <div>
               <div className="hero-badge fade-up">
                 <div className="hero-badge-dot" />
-                New: Advanced analytics & team groups now available
+                Trusted by 1,200+ volunteer organizations
               </div>
               <h1 className="hero-h1 fade-up-1">
-                Volunteer management,<br />
-                <em>finally simplified</em>
+                Run your entire volunteer program<br />
+                <em>without the spreadsheets</em>
               </h1>
               <p className="hero-sub fade-up-2">
-                VolunteerFlow helps nonprofits, schools, and event teams organize volunteers, manage events, and automate communication — all in one place.
+                Replace the manual work — automate applications, shift reminders, scheduling, and reporting — so your team spends less time on admin and more time making an impact.
               </p>
+              <div className="hero-audience fade-up-2">
+                <span className="hero-audience-label">Built for</span>
+                {['Nonprofits', 'Schools', 'Churches', 'Event Teams'].map((a) => (
+                  <span key={a} className="hero-audience-chip">{a}</span>
+                ))}
+              </div>
               <div className="hero-actions fade-up-3">
-                <a href="/signup" className="btn-hero-primary">
-                  Start free trial <ArrowRight className="w-4 h-4" />
+                <a href="/signup" className="btn-hero-primary" data-ab-variant={ctaVariant}>
+                  {ctaVariant === 'A' ? 'Get started free' : 'Start free — no credit card'} <ArrowRight className="w-4 h-4" />
                 </a>
                 <a href="/pricing" className="btn-hero-secondary">
-                  View pricing
+                  See plans
                 </a>
               </div>
               <div className="hero-microcopy">
@@ -499,21 +589,27 @@ export default function LandingPage() {
 
 
       {/* Social proof — stats bar */}
-      {/* <section style={{ background: '#f8fafc', borderBottom: '1px solid #f1f5f9', padding: '48px 0' }}>
+      <section ref={statsRef} style={{ background: '#f8fafc', borderBottom: '1px solid #f1f5f9', padding: '48px 0' }}>
         <div className="container">
-          <p style={{ textAlign: 'center', fontSize: 12, fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '1.5px', marginBottom: 36 }}>
-            Trusted by organizations making a difference
-          </p>
+          <div style={{ textAlign: 'center', marginBottom: 32 }}>
+            <p style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '1.5px', marginBottom: 14 }}>
+              Trusted by organizations making a real difference
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {['Nonprofits', 'Schools', 'Faith Communities', 'Event Teams', 'Community Groups'].map((type) => (
+                <span key={type} style={{ fontSize: 12, fontWeight: 500, color: '#94a3b8', background: 'white', borderRadius: 99, padding: '4px 12px', border: '1px solid #e2e8f0' }}>
+                  {type}
+                </span>
+              ))}
+            </div>
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0, flexWrap: 'wrap' }}>
-            {[
-              { val: '50,000+', label: 'Volunteers managed' },
-              { val: '1,200+', label: 'Organizations' },
-              { val: '2.1M+', label: 'Hours tracked' },
-              { val: '4.9 ★', label: 'Customer rating' },
-            ].map((s, i, arr) => (
+            {STATS.map((s, i, arr) => (
               <div key={s.label} style={{ display: 'flex', alignItems: 'center' }}>
                 <div style={{ textAlign: 'center', padding: '0 36px' }}>
-                  <div className="lp-display" style={{ fontSize: 30, fontWeight: 600, color: '#0f172a', lineHeight: 1, marginBottom: 6 }}>{s.val}</div>
+                  <div className="lp-display" style={{ fontSize: 30, fontWeight: 600, color: '#0f172a', lineHeight: 1, marginBottom: 6 }}>
+                    <AnimatedStat raw={s.raw} suffix={s.suffix} decimals={s.decimals} active={statsActive} />
+                  </div>
                   <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>{s.label}</div>
                 </div>
                 {i < arr.length - 1 && <div className="trust-bar-divider" style={{ width: 1, height: 40, background: '#e2e8f0', flexShrink: 0 }} />}
@@ -521,7 +617,7 @@ export default function LandingPage() {
             ))}
           </div>
         </div>
-      </section> */}
+      </section>
 
       {/* Benefits */}
       <section className="section" style={{ background: 'white' }}>
@@ -530,9 +626,9 @@ export default function LandingPage() {
             <div className="section-eyebrow">
               <Zap className="w-3 h-3" /> Why teams choose VolunteerFlow
             </div>
-            <h2 className="section-h2">Built for the way <em>real organizations</em> work</h2>
+            <h2 className="section-h2">Purpose-built for <em>volunteer coordinators</em></h2>
             <p className="section-sub" style={{ margin: '0 auto' }}>
-              We talked to volunteer coordinators to understand exactly where the pain is. Then we built the solution.
+              We replace the disconnected tools, the spreadsheets, and the manual emails — with one modern platform that automates the work you shouldn't have to do manually.
             </p>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 24 }}>
@@ -559,7 +655,7 @@ export default function LandingPage() {
             <div className="section-eyebrow">
               <Heart className="w-3 h-3" /> Built for your organization
             </div>
-            <h2 className="section-h2">The right tool for <em>every mission</em></h2>
+            <h2 className="section-h2">Proven results for <em>every mission</em></h2>
           </div>
           <div style={{ display: 'flex', gap: 10, marginBottom: 40, flexWrap: 'wrap' }}>
             {USE_CASES.map((u) => (
@@ -585,14 +681,14 @@ export default function LandingPage() {
                 ))}
               </div>
               <a href="/signup" className="btn-primary">
-                Get started free <ArrowRight className="w-4 h-4" />
+                Start free — no card needed <ArrowRight className="w-4 h-4" />
               </a>
             </div>
             <div className="usecase-right-panel" style={{ background: 'white', border: '1.5px solid #f1f5f9', borderRadius: 20, padding: 32 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 20 }}>
                 What {activeCase.label} love most
               </div>
-              {['Volunteer self-service portal', 'Automated email reminders', 'Custom application forms', 'Real-time reporting', 'Role-based permissions'].map((f, i) => (
+              {activeCase.features.map((f, i) => (
                 <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: i < 4 ? '1px solid #f8fafc' : 'none' }}>
                   <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
@@ -615,7 +711,7 @@ export default function LandingPage() {
               </div>
               <h2 className="section-h2">Everything your team <em>actually needs</em></h2>
               <p className="section-sub" style={{ marginBottom: 32 }}>
-                Volunteer database, event scheduling, custom application forms, messaging, reporting, automations, and more — the full toolkit for running a modern volunteer program.
+                From volunteer applications to automated reminders to impact reports — VolunteerFlow handles the full program lifecycle so you're not managing it in spreadsheets and email threads.
               </p>
               <a href="/features" className="btn-primary">
                 Explore all features <ArrowRight className="w-4 h-4" />
@@ -623,10 +719,10 @@ export default function LandingPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               {[
-                { icon: Users, color: '#d1fae5', iconColor: '#10b981', label: 'Volunteer database' },
-                { icon: Bell, color: '#fef3c7', iconColor: '#f59e0b', label: 'Messaging & alerts' },
-                { icon: Shield, color: '#f0fdf4', iconColor: '#16a34a', label: 'Vetting & compliance' },
-                { icon: BarChart2, color: '#fce7f3', iconColor: '#ec4899', label: 'Reporting & analytics' },
+                { icon: Users, color: '#d1fae5', iconColor: '#10b981', label: 'All your volunteers, organized' },
+                { icon: Bell, color: '#fef3c7', iconColor: '#f59e0b', label: 'Reminders that cut no-shows' },
+                { icon: Shield, color: '#f0fdf4', iconColor: '#16a34a', label: 'Background checks, built in' },
+                { icon: BarChart2, color: '#fce7f3', iconColor: '#ec4899', label: 'Reports that prove impact' },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
@@ -651,7 +747,7 @@ export default function LandingPage() {
           </div>
           <h2 className="section-h2">Up and running in <em>15 minutes</em></h2>
           <p className="section-sub" style={{ margin: '0 auto 32px' }}>
-            No IT department, no complicated onboarding. Most organizations have their portal live and first event published within the same day they sign up.
+            No IT team needed. No complicated onboarding. Import your volunteers, create your first event, and go live — most organizations are up and running the same day they sign up.
           </p>
           <a href="/how-it-works" className="btn-primary">
             See how it works <ArrowRight className="w-4 h-4" />
@@ -695,18 +791,18 @@ export default function LandingPage() {
             No credit card required
           </div>
           <h2 className="lp-display" style={{ fontSize: 'clamp(36px, 5vw, 56px)', fontWeight: 600, color: 'white', letterSpacing: -1, lineHeight: 1.1, marginBottom: 20 }}>
-            Ready to simplify your<br />
-            <em style={{ color: '#10b981' }}>volunteer program?</em>
+            Your volunteer program deserves<br />
+            <em style={{ color: '#10b981' }}>better than spreadsheets.</em>
           </h2>
-          <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 500, margin: '0 auto 40px' }}>
-            Join 1,200+ organizations already running better programs with VolunteerFlow. Start free — set up in 15 minutes.
+          <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 520, margin: '0 auto 40px' }}>
+            Join 1,200+ organizations that replaced spreadsheets and manual work with VolunteerFlow. Get started free — your portal can be live in 15 minutes.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 32 }}>
             <a href="/signup" className="btn-hero-primary" style={{ fontSize: 16 }}>
-              Start free trial <ArrowRight className="w-4 h-4" />
+              Get started free <ArrowRight className="w-4 h-4" />
             </a>
             <a href="/pricing" className="btn-hero-secondary" style={{ fontSize: 16 }}>
-              View pricing
+              See plans
             </a>
           </div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
