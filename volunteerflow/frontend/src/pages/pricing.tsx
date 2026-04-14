@@ -376,17 +376,20 @@ function PlanCard({
   const savings = getYearlySavings(plan);
 
   const topFeatures: Record<PlanId, string[]> = {
-    launch: ['5 admin seats', 'Unlimited volunteers & events', 'Email & SMS messaging', '10,000 SMS / year', 'Automated reminders', 'Mobile-friendly'],
-    flow: ['15 admin seats', '50,000 SMS / year', 'Custom design & branding', 'Hours & attendance tracking', 'Multi-step approval workflows', 'Field-level permissions & access scoping'],
-    impact: ['50 admin seats', 'Custom domain + white-label', 'SSO / SAML + enforced login policy', 'Field-level encryption (HIPAA/PHI)', 'Audit logs, IP allowlist & data residency', 'Dedicated CSM & 99.9% uptime SLA'],
+    launch: ['5 admin seats · unlimited volunteers', 'Email & SMS + 10,000 credits/yr', 'Automated event reminders', 'QR code check-ins for events', 'CSV export & data management', 'Mobile-friendly for staff & volunteers'],
+    flow: ['Auto-track hours, waivers & certifications', 'Custom branding + 50,000 SMS/yr', 'Approval workflows & shift management', 'Surveys, badges & volunteer engagement', 'Advanced analytics & program reporting', 'Slack, Teams, Zapier & Mailchimp integrations'],
+    impact: ['Multi-location & multi-program management', 'SSO / SAML + enforced login policy', 'AES-256 field encryption (HIPAA/PHI)', 'Immutable audit logs & data residency', 'Custom domain + full white-label', 'Dedicated CSM + 99.9% uptime SLA'],
   };
 
   return (
     <div className="relative">
       {plan.badge && (
-        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10">
+        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/30 tracking-wide">
             ✦ {plan.badge}
+          </span>
+          <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 tracking-wide">
+            Best value
           </span>
         </div>
       )}
@@ -420,25 +423,33 @@ function PlanCard({
         <div className="mb-6 price-animate" key={billing}>
           {price !== null ? (
             <div>
-              <div className="flex items-end gap-1.5">
-                <span className={`pricing-display text-5xl font-bold leading-none ${isPro ? 'plan-price' : 'text-white'}`}>
-                  {billing === 'yearly'
-                    ? `$${plan.yearlyPrice!.toLocaleString()}`
-                    : `$${plan.monthlyPrice}`}
-                </span>
-                <span className={`text-sm font-medium mb-1.5 ${isPro ? 'text-white/50' : 'text-neutral-400'}`}>
-                  {billing === 'yearly' ? '/yr' : '/mo'}
-                </span>
-              </div>
-              {billing === 'yearly' && (
-                <p className="text-xs font-semibold text-emerald-500 mt-1.5">
-                  Save {getYearlySavings(plan)}% vs monthly billing
-                </p>
-              )}
-              {billing === 'monthly' && (
-                <p className={`text-xs mt-1.5 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
-                  or ${plan.yearlyPrice!.toLocaleString()}/yr billed annually
-                </p>
+              {billing === 'yearly' ? (
+                <>
+                  <div className="flex items-end gap-1.5">
+                    <span className={`pricing-display text-5xl font-bold leading-none ${isPro ? 'plan-price' : 'text-white'}`}>
+                      ${Math.round(plan.yearlyPrice! / 12)}
+                    </span>
+                    <span className={`text-sm font-medium mb-1.5 ${isPro ? 'text-white/50' : 'text-neutral-400'}`}>/mo</span>
+                  </div>
+                  <p className={`text-xs mt-1 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
+                    billed as ${plan.yearlyPrice!.toLocaleString()}/yr
+                  </p>
+                  <p className="text-xs font-semibold text-emerald-500 mt-0.5">
+                    Save {getYearlySavings(plan)}% vs monthly
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-end gap-1.5">
+                    <span className={`pricing-display text-5xl font-bold leading-none ${isPro ? 'plan-price' : 'text-white'}`}>
+                      ${plan.monthlyPrice}
+                    </span>
+                    <span className={`text-sm font-medium mb-1.5 ${isPro ? 'text-white/50' : 'text-neutral-400'}`}>/mo</span>
+                  </div>
+                  <p className={`text-xs mt-1.5 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
+                    or ${plan.yearlyPrice!.toLocaleString()}/yr — save {getYearlySavings(plan)}%
+                  </p>
+                </>
               )}
             </div>
           ) : (
@@ -453,18 +464,27 @@ function PlanCard({
           )}
         </div>
 
-        <button
-          onClick={() => !isCurrent && onSelect(planId)}
-          className={`cta-btn-${plan.ctaVariant} mb-6`}
-          style={isCurrent ? { opacity: 0.6, cursor: 'default' } : {}}
-        >
-          {isCurrent ? 'Current plan' : plan.ctaLabel}
-          {!isCurrent && <ArrowRight className="w-4 h-4" />}
-        </button>
+        <div className="mb-5">
+          <button
+            onClick={() => !isCurrent && onSelect(planId)}
+            className={`cta-btn-${plan.ctaVariant}`}
+            style={isCurrent ? { opacity: 0.6, cursor: 'default' } : {}}
+          >
+            {isCurrent ? 'Current plan' : plan.ctaLabel}
+            {!isCurrent && <ArrowRight className="w-4 h-4" />}
+          </button>
+          {!isCurrent && (
+            <p className={`text-[11px] text-center mt-2 ${isPro ? 'text-white/30' : 'text-neutral-500'}`}>
+              {planId === 'launch' && 'No credit card required'}
+              {planId === 'flow' && '30-day free trial · No credit card required'}
+              {planId === 'impact' && 'Personalized demo for your organization'}
+            </p>
+          )}
+        </div>
 
         <div className={`pt-5 border-t plan-divider ${isPro ? '' : 'border-white/10'}`}>
           <p className={`text-xs font-bold uppercase tracking-widest mb-3.5 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
-            {planId === 'launch' ? 'Includes' : planId === 'flow' ? 'Everything in Discover, plus' : 'Everything in Grow, plus'}
+            {planId === 'launch' ? 'Includes' : planId === 'flow' ? 'Everything in Launch, plus' : 'Everything in Flow, plus'}
           </p>
           <ul className="space-y-2.5">
             {topFeatures[planId].map((feat) => (
@@ -548,7 +568,7 @@ function AddOnCard({
 }
 
 function ComparisonTable({ billing }: { billing: BillingCycle }) {
-  const [openGroups, setOpenGroups] = useState<string[]>(['Platform Limits', 'Core Features', 'Grow Features', 'Approval Workflows']);
+  const [openGroups, setOpenGroups] = useState<string[]>(['Platform Limits', 'Core Features', 'Flow Features', 'Approval Workflows']);
 
   const toggle = (title: string) =>
     setOpenGroups((g) => g.includes(title) ? g.filter((x) => x !== title) : [...g, title]);
@@ -636,14 +656,14 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
 
 const FAQ_ITEMS = [
   { q: 'Can I switch plans at any time?', a: 'Yes. Upgrade instantly and get prorated credit for your remaining billing period. Downgrading takes effect at your next renewal.' },
-  { q: 'Is there a free trial on paid plans?', a: 'All plans come with a 30-day free trial — no credit card required. Enterprise includes a personalized demo and pilot period.' },
-  { q: 'Can I add more admin seats to my plan?', a: 'Yes. You can purchase extra admin seat packs as an add-on on Discover and Grow plans. Enterprise includes 50 seats by default.' },
+  { q: 'Is there a free trial on paid plans?', a: 'All plans come with a 30-day free trial — no credit card required. Impact includes a personalized demo and pilot period.' },
+  { q: 'Can I add more admin seats to my plan?', a: 'Yes. You can purchase extra admin seat packs as an add-on on Launch and Flow plans. Impact includes 50 seats by default.' },
   { q: 'Do add-ons stack across billing cycles?', a: 'Yes. Add-ons are billed monthly alongside your plan. You can add or remove them at any time with immediate effect.' },
   { q: 'Is my data safe if I cancel?', a: 'Yes. After cancellation you have 90 days to export all your data. We never delete data within that window.' },
-  { q: 'Does Enterprise require an annual contract?', a: 'Enterprise pricing is negotiated annually with volume discounts. We also offer month-to-month at a slightly higher rate for flexibility.' },
-  { q: 'Is VolunteerFlow HIPAA-compliant?', a: 'Enterprise plans include field-level AES-256-GCM encryption for PII/PHI fields (SSN, health data, date of birth), immutable audit logs, data residency choice, and IP allowlisting — the technical controls required for HIPAA workloads. A Business Associate Agreement (BAA) is available on Enterprise.' },
-  { q: 'Can I host the volunteer portal on my own domain?', a: 'Yes — Enterprise plans include a custom domain feature. Point your DNS to us (e.g. volunteers.yourorg.com), add the verification TXT record, and we provision SSL automatically. No technical setup needed beyond a DNS change.' },
-  { q: 'What does "data residency" mean?', a: 'Enterprise customers can choose whether their data is stored and processed in the US, EU, or Australia. This is important for organizations subject to GDPR, CCPA, or local data sovereignty laws that require data to stay within a specific region.' },
+  { q: 'Does Impact require an annual contract?', a: 'Impact plan pricing is negotiated annually with volume discounts. We also offer month-to-month at a slightly higher rate for flexibility.' },
+  { q: 'Is VolunteerFlow HIPAA-compliant?', a: 'Impact plans include field-level AES-256-GCM encryption for PII/PHI fields (SSN, health data, date of birth), immutable audit logs, data residency choice, and IP allowlisting — the technical controls required for HIPAA workloads. A Business Associate Agreement (BAA) is available on Impact.' },
+  { q: 'Can I host the volunteer portal on my own domain?', a: 'Yes — Impact plans include a custom domain feature. Point your DNS to us (e.g. volunteers.yourorg.com), add the verification TXT record, and we provision SSL automatically. No technical setup needed beyond a DNS change.' },
+  { q: 'What does "data residency" mean?', a: 'Impact plan customers can choose whether their data is stored and processed in the US, EU, or Australia. This is important for organizations subject to GDPR, CCPA, or local data sovereignty laws that require data to stay within a specific region.' },
 ];
 
 function FAQ() {
@@ -729,17 +749,17 @@ export default function PricingPage() {
               <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>
                 Yearly
                 {billing !== 'yearly' && (
-                  <span className="ml-2 text-[10px] font-bold text-emerald-400 bg-emerald-900/40 px-1.5 py-0.5 rounded-full">-16%</span>
+                  <span className="ml-2 text-[10px] font-bold text-emerald-400 bg-emerald-900/40 px-1.5 py-0.5 rounded-full">up to 20% off</span>
                 )}
               </button>
             </div>
             {billing === 'yearly' ? (
               <span style={{ fontSize: 12, fontWeight: 700, color: '#34d399', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', padding: '6px 16px', borderRadius: 99 }}>
-                You save up to 16% with annual billing
+                You save up to 20% with annual billing
               </span>
             ) : (
               <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', cursor: 'pointer' }} onClick={() => setBilling('yearly')}>
-                Switch to yearly and save up to 16% →
+                Switch to yearly and save up to 20% →
               </span>
             )}
           </div>
@@ -760,12 +780,87 @@ export default function PricingPage() {
               { icon: Heart, text: 'Built for mission-driven orgs' },
               { icon: Zap, text: 'No credit card for free plan' },
               { icon: ArrowRight, text: 'Cancel anytime' },
-              { icon: Check, text: 'HIPAA-ready on Enterprise' },
+              { icon: Check, text: 'HIPAA-ready on Impact' },
             ].map(({ icon: Icon, text }) => (
               <span key={text} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: '#64748b' }}>
                 <Icon style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
                 {text}
               </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Why upgrade — ROI / value section ── */}
+      <div style={{ background: '#0d1220', padding: '72px 0' }}>
+        <div className="pricing-container">
+          <div style={{ textAlign: 'center', marginBottom: 44 }}>
+            <div className="pricing-eyebrow" style={{ marginBottom: 16 }}>
+              <Zap style={{ width: 12, height: 12 }} />
+              Why teams upgrade
+            </div>
+            <h2 className="pricing-h2" style={{ marginBottom: 12 }}>
+              Replace the chaos with <em>clarity</em>
+            </h2>
+            <p className="pricing-sub" style={{ margin: '0 auto' }}>
+              Organizations that move from spreadsheets and manual coordination to VolunteerFlow consistently see the same outcomes.
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+            {[
+              {
+                Icon: Zap,
+                title: 'Save hours every week',
+                body: 'Automated reminders, shift confirmations, and hour logging replace manual follow-ups. Coordinators consistently reclaim hours they used to spend chasing volunteers.',
+              },
+              {
+                Icon: Heart,
+                title: 'Fewer no-shows, more engagement',
+                body: 'Scheduled nudges, badge milestones, and a self-service volunteer portal keep people showing up — without constant outreach from your team.',
+              },
+              {
+                Icon: Shield,
+                title: 'One source of truth',
+                body: 'Hours, waivers, certifications, and reports all in one place. Stop reconciling spreadsheets and start trusting your data.',
+              },
+            ].map(({ Icon, title, body }) => (
+              <div key={title} style={{ background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: '24px' }}>
+                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(16,185,129,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+                  <Icon style={{ width: 18, height: 18, color: '#10b981' }} />
+                </div>
+                <h3 style={{ fontSize: 15, fontWeight: 700, color: 'white', marginBottom: 8, lineHeight: 1.3 }}>{title}</h3>
+                <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', lineHeight: 1.7, margin: 0 }}>{body}</p>
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+            {[
+              {
+                Icon: Crown,
+                accent: '#fbbf24',
+                title: 'Built for multi-location scale',
+                body: 'Manage volunteers, programs, and staff across dozens of sites from a single dashboard. Impact brings full multi-location visibility and control.',
+              },
+              {
+                Icon: Shield,
+                accent: '#fbbf24',
+                title: 'Compliance without custom engineering',
+                body: 'Field encryption, audit logs, and data residency controls satisfy HIPAA, GDPR, and SOC 2 requirements out of the box.',
+              },
+              {
+                Icon: ArrowRight,
+                accent: '#fbbf24',
+                title: 'Connects to your existing stack',
+                body: 'REST API, Zapier, Slack, Teams, and Mailchimp mean VolunteerFlow fits into what you already use — not the other way around.',
+              },
+            ].map(({ Icon, accent, title, body }) => (
+              <div key={title} style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(245,158,11,0.1)', borderRadius: 14, padding: '24px' }}>
+                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+                  <Icon style={{ width: 18, height: 18, color: accent }} />
+                </div>
+                <h3 style={{ fontSize: 15, fontWeight: 700, color: 'white', marginBottom: 8, lineHeight: 1.3 }}>{title}</h3>
+                <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', lineHeight: 1.7, margin: 0 }}>{body}</p>
+              </div>
             ))}
           </div>
         </div>
@@ -805,7 +900,7 @@ export default function PricingPage() {
               Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
             </h2>
             <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
-              Add only what you need. Available on Discover and Grow — mix and match as your program grows.
+              Add only what you need. Available on Launch and Flow — mix and match as your program grows.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
@@ -848,7 +943,7 @@ export default function PricingPage() {
         <div className="pricing-container" style={{ padding: '96px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
           <div className="pricing-eyebrow-amber" style={{ marginBottom: 24 }}>
             <Crown style={{ width: 12, height: 12 }} />
-            Enterprise
+            Impact
           </div>
           <h2 className="pricing-h2">
             Running a large-scale<br /><em style={{ color: '#fbbf24', fontStyle: 'italic' }}>volunteer program?</em>
