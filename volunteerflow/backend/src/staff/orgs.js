@@ -839,6 +839,7 @@ module.exports = function staffOrgsRouter(pool) {
         paymentStatus: r.payment_status,
         paymentProvider: r.payment_provider,
         status: r.status,
+        planTier: r.plan_tier || 'launch',
         purchasedAt: r.purchased_at,
         purchasedByName: r.purchaser_name || r.purchaser_email || '—',
         purchasedByEmail: r.purchaser_email || '',
@@ -862,7 +863,8 @@ module.exports = function staffOrgsRouter(pool) {
 
   // ── PATCH /api/staff/orgs/:orgId/addons/:purchaseId/status — update status ───
   router.patch('/:orgId/addons/:purchaseId/status', requireStaffAuth(pool), requirePermission('orgs.view', pool), async (req, res) => {
-    const VALID = ['purchased', 'intake_submitted', 'scheduling_requested', 'scheduled', 'completed', 'canceled'];
+    // follow_up_scheduled / follow_up_completed are restricted to Impact purchases in the UI only — no server-side tier check
+    const VALID = ['purchased', 'intake_submitted', 'scheduling_requested', 'scheduled', 'completed', 'canceled', 'follow_up_scheduled', 'follow_up_completed'];
     const { status } = req.body;
     if (!status || !VALID.includes(status)) {
       return res.status(400).json({ success: false, error: `status must be one of: ${VALID.join(', ')}` });
