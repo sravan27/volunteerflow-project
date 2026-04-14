@@ -2,14 +2,16 @@
 
 const { requireStaffAuth, requirePermission } = require('./middleware');
 
-const ALERT_TYPES = ['new_signup', 'trial_ending', 'payment_received', 'inactive', 'stuck_onboarding', 'negative_feedback'];
+const ALERT_TYPES = ['new_signup', 'trial_ending', 'payment_received', 'inactive', 'stuck_onboarding', 'negative_feedback', 'impact_signup', 'impact_trial_ending'];
 const ALERT_LABELS = {
-  new_signup:        'New Signups',
-  trial_ending:      'Trial Ending Soon',
-  payment_received:  'Payment Received',
-  inactive:          'Inactive Orgs',
-  stuck_onboarding:  'Stuck in Onboarding',
-  negative_feedback: 'Negative Feedback',
+  new_signup:           'New Signups',
+  trial_ending:         'Trial Ending Soon',
+  payment_received:     'Payment Received',
+  inactive:             'Inactive Orgs',
+  stuck_onboarding:     'Stuck in Onboarding',
+  negative_feedback:    'Negative Feedback',
+  impact_signup:        'Impact Plan Signups',
+  impact_trial_ending:  'Impact Trial Ending',
 };
 
 module.exports = function createAlertsRouter(pool) {
