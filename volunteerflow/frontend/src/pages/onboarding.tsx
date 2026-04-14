@@ -421,9 +421,7 @@ export default function OnboardingPage() {
 
         /* ── Top bar ── */
         .ob-topbar { height: 56px; background: #0a0f1e; border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; padding: 0 24px; gap: 16px; position: sticky; top: 0; z-index: 10; }
-        .ob-logo { display: flex; align-items: center; gap: 8px; text-decoration: none; flex-shrink: 0; }
-        .ob-logo-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #10b981, #059669); display: flex; align-items: center; justify-content: center; }
-        .ob-logo-text { font-size: 14px; font-weight: 700; color: white; letter-spacing: -0.2px; }
+        .ob-logo { display: flex; align-items: center; flex-shrink: 0; }
         .ob-progress-track { flex: 1; height: 3px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
         .ob-progress-fill { height: 100%; background: linear-gradient(90deg, #10b981, #059669); border-radius: 99px; transition: width 0.5s ease; }
         .ob-step-label { font-size: 12px; color: rgba(255,255,255,0.4); flex-shrink: 0; font-weight: 500; }
@@ -503,12 +501,7 @@ export default function OnboardingPage() {
           {/* Top bar */}
           <div className="ob-topbar">
             <div className="ob-logo">
-              <div className="ob-logo-mark">
-                <svg style={{ width: 15, height: 15, color: 'white' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0" />
-                </svg>
-              </div>
-              <span className="ob-logo-text">VolunteerFlow</span>
+              <img src="/vf-logo-full.png" style={{ width: 160, height: 'auto' }} alt="VolunteerFlow" />
             </div>
             <div className="ob-progress-track">
               <div className="ob-progress-fill" style={{ width: `${pct}%` }} />
