@@ -809,5 +809,78 @@ module.exports = function staffOrgsRouter(pool) {
     },
   );
 
+  // ── GET /api/staff/orgs/:orgId/addons — list all add-on purchases for an org ──
+  router.get('/:orgId/addons', requireStaffAuth(pool), requirePermission('orgs.view', pool), async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        `SELECT
+           p.*,
+           e.title AS event_title,
+           u.full_name AS purchaser_name, u.email AS purchaser_email,
+           i.contact_name, i.contact_email, i.contact_phone,
+           i.event_goal, i.estimated_volunteer_count, i.support_topics,
+           i.preferred_times, i.notes, i.submitted_at
+         FROM event_addon_purchases p
+         LEFT JOIN events e ON e.id = p.event_id
+         LEFT JOIN users u ON u.id = p.purchased_by_user_id
+         LEFT JOIN event_addon_intake i ON i.purchase_id = p.id
+         WHERE p.org_id = $1
+         ORDER BY p.created_at DESC`,
+        [req.params.orgId]
+      );
+      res.json({ success: true, data: rows.map(r => ({
+        id: r.id,
+        eventId: r.event_id,
+        eventTitle: r.event_title || '—',
+        addonType: r.addon_type,
+        addonName: r.addon_name,
+        priceCents: r.price_cents,
+        currency: r.currency,
+        paymentStatus: r.payment_status,
+        paymentProvider: r.payment_provider,
+        status: r.status,
+        purchasedAt: r.purchased_at,
+        purchasedByName: r.purchaser_name || r.purchaser_email || '—',
+        purchasedByEmail: r.purchaser_email || '',
+        intake: r.submitted_at ? {
+          contactName: r.contact_name,
+          contactEmail: r.contact_email,
+          contactPhone: r.contact_phone,
+          eventGoal: r.event_goal,
+          estimatedVolunteerCount: r.estimated_volunteer_count,
+          supportTopics: r.support_topics || [],
+          preferredTimes: r.preferred_times,
+          notes: r.notes,
+          submittedAt: r.submitted_at,
+        } : null,
+      })) });
+    } catch (err) {
+      console.error('GET /api/staff/orgs/:orgId/addons error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch add-ons' });
+    }
+  });
+
+  // ── PATCH /api/staff/orgs/:orgId/addons/:purchaseId/status — update status ───
+  router.patch('/:orgId/addons/:purchaseId/status', requireStaffAuth(pool), requirePermission('orgs.view', pool), async (req, res) => {
+    const VALID = ['purchased', 'intake_submitted', 'scheduling_requested', 'scheduled', 'completed', 'canceled'];
+    const { status } = req.body;
+    if (!status || !VALID.includes(status)) {
+      return res.status(400).json({ success: false, error: `status must be one of: ${VALID.join(', ')}` });
+    }
+    try {
+      const { rows } = await pool.query(
+        `UPDATE event_addon_purchases SET status = $1, updated_at = NOW()
+         WHERE id = $2 AND org_id = $3
+         RETURNING id, status, updated_at`,
+        [status, req.params.purchaseId, req.params.orgId]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'Purchase not found' });
+      res.json({ success: true, data: rows[0] });
+    } catch (err) {
+      console.error('PATCH /api/staff/orgs/:orgId/addons/:purchaseId/status error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to update status' });
+    }
+  });
+
   return router;
 };
