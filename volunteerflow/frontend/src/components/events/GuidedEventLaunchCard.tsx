@@ -8,7 +8,8 @@ import {
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { api } from '@/lib/api';
-import { ADDON_CONFIGS } from '@/lib/addons.config';
+import { ADDON_CONFIGS, ADDON_TIER_CONFIGS } from '@/lib/addons.config';
+import { usePlan } from '@/context/usePlan';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -32,7 +33,8 @@ interface AddonPurchase {
   priceCents: number;
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
   paymentProvider: string | null;
-  status: 'purchased' | 'intake_submitted' | 'scheduling_requested' | 'scheduled' | 'completed' | 'canceled';
+  status: 'purchased' | 'intake_submitted' | 'scheduling_requested' | 'scheduled' | 'completed' | 'canceled' | 'follow_up_scheduled' | 'follow_up_completed';
+  planTier: 'launch' | 'flow' | 'impact';
   purchasedAt: string | null;
   intake: AddonIntake | null;
 }
@@ -63,13 +65,15 @@ const PAYPAL_CLIENT_ID = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '';
 
 // ── Status helpers ────────────────────────────────────────────────────────────
 
-const STATUS_CONFIG: Record<AddonPurchase['status'], { label: string; color: string; bg: string }> = {
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   purchased:            { label: 'Purchased',            color: 'text-blue-700 dark:text-blue-300',    bg: 'bg-blue-50 dark:bg-blue-900/30' },
   intake_submitted:     { label: 'Details Submitted',    color: 'text-violet-700 dark:text-violet-300', bg: 'bg-violet-50 dark:bg-violet-900/30' },
   scheduling_requested: { label: 'Scheduling',           color: 'text-amber-700 dark:text-amber-300',  bg: 'bg-amber-50 dark:bg-amber-900/30' },
   scheduled:            { label: 'Session Scheduled',    color: 'text-primary-700 dark:text-primary-300', bg: 'bg-primary-50 dark:bg-primary-900/30' },
   completed:            { label: 'Session Completed',    color: 'text-success-700 dark:text-success-300', bg: 'bg-success-50 dark:bg-success-900/30' },
   canceled:             { label: 'Canceled',             color: 'text-neutral-600 dark:text-neutral-400', bg: 'bg-neutral-100 dark:bg-neutral-800' },
+  follow_up_scheduled:  { label: 'Follow-up Scheduled',  color: 'text-primary-700 dark:text-primary-300', bg: 'bg-primary-50 dark:bg-primary-900/30' },
+  follow_up_completed:  { label: 'Follow-up Complete',   color: 'text-success-700 dark:text-success-300', bg: 'bg-success-50 dark:bg-success-900/30' },
 };
 
 // ── Intake Modal ──────────────────────────────────────────────────────────────
@@ -279,6 +283,8 @@ export function GuidedEventLaunchCard({ eventId, userCanManage }: GuidedEventLau
   const [stripeError, setStripeError] = useState('');
   const [showIntakeModal, setShowIntakeModal] = useState(false);
   const [showIntakeDetails, setShowIntakeDetails] = useState(false);
+  const { currentPlan } = usePlan();
+  const tierConfig = ADDON_TIER_CONFIGS[currentPlan as keyof typeof ADDON_TIER_CONFIGS] ?? ADDON_TIER_CONFIGS.launch;
 
   // Detect ?addon_success=1 in URL and refetch
   useEffect(() => {
@@ -349,9 +355,10 @@ export function GuidedEventLaunchCard({ eventId, userCanManage }: GuidedEventLau
                 </span>
               </div>
               <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100 mt-1">{ADDON_CONFIG.name}</h3>
-              <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-3">{ADDON_CONFIG.description}</p>
+              <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">{tierConfig.tagline}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3">{tierConfig.sessionLength}</p>
               <ul className="space-y-1.5 mb-4">
-                {ADDON_CONFIG.bullets.map(b => (
+                {tierConfig.bullets.map(b => (
                   <li key={b} className="flex items-start gap-2 text-sm text-neutral-700 dark:text-neutral-300">
                     <CheckCircle className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" />
                     {b}
@@ -499,7 +506,7 @@ export function GuidedEventLaunchCard({ eventId, userCanManage }: GuidedEventLau
           </div>
         )}
 
-        {purchase.status === 'completed' && (
+        {purchase.status === 'completed' && purchase.planTier !== 'impact' && (
           <div className="rounded-xl bg-success-50 dark:bg-success-900/20 border border-success-100 dark:border-success-800 p-4 mb-4">
             <div className="flex items-center gap-2 mb-1">
               <Star className="w-4 h-4 text-success-600 dark:text-success-400" />
@@ -507,6 +514,42 @@ export function GuidedEventLaunchCard({ eventId, userCanManage }: GuidedEventLau
             </div>
             <p className="text-xs text-success-700 dark:text-success-300">
               Your Guided Event Launch session has been completed. Good luck with your event!
+            </p>
+          </div>
+        )}
+
+        {purchase.status === 'completed' && purchase.planTier === 'impact' && (
+          <div className="rounded-xl bg-success-50 dark:bg-success-900/20 border border-success-100 dark:border-success-800 p-4 mb-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Star className="w-4 h-4 text-success-600 dark:text-success-400" />
+              <p className="text-sm font-medium text-success-900 dark:text-success-100">Session completed</p>
+            </div>
+            <p className="text-xs text-success-700 dark:text-success-300">
+              Your session is done. Your expert may reach out with optional follow-up guidance.
+            </p>
+          </div>
+        )}
+
+        {purchase.status === 'follow_up_scheduled' && (
+          <div className="rounded-xl bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-800 p-4 mb-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Calendar className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+              <p className="text-sm font-medium text-primary-900 dark:text-primary-100">Follow-up session scheduled</p>
+            </div>
+            <p className="text-xs text-primary-700 dark:text-primary-300">
+              Follow-up session scheduled — check your calendar.
+            </p>
+          </div>
+        )}
+
+        {purchase.status === 'follow_up_completed' && (
+          <div className="rounded-xl bg-success-50 dark:bg-success-900/20 border border-success-100 dark:border-success-800 p-4 mb-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Star className="w-4 h-4 text-success-600 dark:text-success-400" />
+              <p className="text-sm font-medium text-success-900 dark:text-success-100">Follow-up complete</p>
+            </div>
+            <p className="text-xs text-success-700 dark:text-success-300">
+              Follow-up complete. Your expert support is finished.
             </p>
           </div>
         )}
