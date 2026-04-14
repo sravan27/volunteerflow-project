@@ -233,3 +233,98 @@ describe('GET /api/event-addons/event/:eventId — planTier field', () => {
     expect(res.body.data.planTier).toBe('impact');
   });
 });
+
+// ── Tests: plan_tier captured at Stripe checkout ──────────────────────────────
+
+describe('POST /api/event-addons/stripe/checkout — plan_tier capture', () => {
+  test('captures user plan as plan_tier in INSERT (flow tier)', async () => {
+    const pool = { query: jest.fn() };
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ stripe_customer_id: null, email: 'a@b.com', plan: 'flow' }] }) // users query (moved up)
+      .mockResolvedValueOnce({ rows: [{ id: 'ev1', title: 'Test Event' }] })                           // event check
+      .mockResolvedValueOnce({ rows: [] })                                                              // no existing purchase
+      .mockResolvedValueOnce({ rows: [] })                                                              // INSERT
+      .mockResolvedValueOnce({ rows: [] });                                                             // UPDATE session ID
+
+    const stripe = {
+      checkout: {
+        sessions: {
+          create: jest.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/test', id: 'cs_test' }),
+        },
+      },
+    };
+
+    const res = await request(buildApp(pool, { stripe }))
+      .post('/api/event-addons/stripe/checkout')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ eventId: 'ev1' });
+
+    expect(res.status).toBe(200);
+    const insertCall = pool.query.mock.calls.find(
+      call => typeof call[0] === 'string' && call[0].includes('INSERT INTO event_addon_purchases')
+    );
+    expect(insertCall).toBeDefined();
+    expect(insertCall[1]).toContain('flow');
+  });
+
+  test('defaults plan_tier to launch when plan is missing', async () => {
+    const pool = { query: jest.fn() };
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ stripe_customer_id: null, email: 'a@b.com', plan: undefined }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'ev1', title: 'Test Event' }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const stripe = {
+      checkout: {
+        sessions: {
+          create: jest.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/test', id: 'cs_test' }),
+        },
+      },
+    };
+
+    const res = await request(buildApp(pool, { stripe }))
+      .post('/api/event-addons/stripe/checkout')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ eventId: 'ev1' });
+
+    expect(res.status).toBe(200);
+    const insertCall = pool.query.mock.calls.find(
+      call => typeof call[0] === 'string' && call[0].includes('INSERT INTO event_addon_purchases')
+    );
+    expect(insertCall).toBeDefined();
+    expect(insertCall[1]).toContain('launch');
+  });
+});
+
+// ── Tests: plan_tier captured at PayPal checkout ──────────────────────────────
+
+describe('POST /api/event-addons/paypal/create-order — plan_tier capture', () => {
+  test('captures user plan as plan_tier in INSERT (impact tier)', async () => {
+    const pool = { query: jest.fn() };
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ stripe_customer_id: null, email: 'a@b.com', plan: 'impact' }] }) // users query (new)
+      .mockResolvedValueOnce({ rows: [{ id: 'ev1' }] })                                                   // event check
+      .mockResolvedValueOnce({ rows: [] })                                                                 // no existing purchase
+      .mockResolvedValueOnce({ rows: [] })                                                                 // INSERT
+      .mockResolvedValueOnce({ rows: [] });                                                                // UPDATE order ID
+
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({ id: 'PP_ORDER_123' }),
+    });
+
+    const res = await request(buildApp(pool))
+      .post('/api/event-addons/paypal/create-order')
+      .set('Authorization', `Bearer ${makeToken()}`)
+      .send({ eventId: 'ev1' });
+
+    expect(res.status).toBe(200);
+    const insertCall = pool.query.mock.calls.find(
+      call => typeof call[0] === 'string' && call[0].includes('INSERT INTO event_addon_purchases')
+    );
+    expect(insertCall).toBeDefined();
+    expect(insertCall[1]).toContain('impact');
+  });
+});

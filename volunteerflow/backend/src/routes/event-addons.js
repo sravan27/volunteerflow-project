@@ -111,6 +111,14 @@ module.exports = function createEventAddonsRouter({
         return res.status(400).json({ success: false, error: 'eventId is required' });
       }
 
+      // Fetch user info early — needed for plan_tier snapshot and Stripe session
+      const { rows: userRows } = await pool.query(
+        'SELECT stripe_customer_id, email, plan FROM users WHERE id = $1',
+        [req.orgId]
+      );
+      const user = userRows[0] || {};
+      const planTier = user.plan || 'launch';
+
       // Verify event belongs to this org
       const { rows: evRows } = await pool.query(
         'SELECT id, title FROM events WHERE id = $1 AND org_id = $2',
@@ -141,8 +149,8 @@ module.exports = function createEventAddonsRouter({
         }
         // Reset to pending for retry
         await pool.query(
-          'UPDATE event_addon_purchases SET payment_status = $1, updated_at = NOW() WHERE id = $2',
-          ['pending', existing.id]
+          'UPDATE event_addon_purchases SET payment_status = $1, plan_tier = $2, updated_at = NOW() WHERE id = $3',
+          ['pending', planTier, existing.id]
         );
         purchaseId = existing.id;
       } else {
@@ -150,17 +158,11 @@ module.exports = function createEventAddonsRouter({
         await pool.query(
           `INSERT INTO event_addon_purchases
              (id, org_id, event_id, addon_type, addon_name, price_cents, currency,
-              purchased_by_user_id, payment_status, status, created_at, updated_at)
-           VALUES ($1,$2,$3,'guided_event_launch',$4,$5,$6,$7,'pending','purchased',NOW(),NOW())`,
-          [purchaseId, req.orgId, eventId, addonConfig.name, addonConfig.cents, addonConfig.currency, req.user.sub]
+              purchased_by_user_id, payment_status, status, plan_tier, created_at, updated_at)
+           VALUES ($1,$2,$3,'guided_event_launch',$4,$5,$6,$7,'pending','purchased',$8,NOW(),NOW())`,
+          [purchaseId, req.orgId, eventId, addonConfig.name, addonConfig.cents, addonConfig.currency, req.user.sub, planTier]
         );
       }
-
-      const { rows: userRows } = await pool.query(
-        'SELECT stripe_customer_id, email FROM users WHERE id = $1',
-        [req.orgId]
-      );
-      const user = userRows[0] || {};
 
       const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
       const session = await stripe.checkout.sessions.create({
@@ -256,6 +258,13 @@ module.exports = function createEventAddonsRouter({
         return res.status(400).json({ success: false, error: 'eventId is required' });
       }
 
+      // Fetch user plan for plan_tier snapshot
+      const { rows: userRows } = await pool.query(
+        'SELECT stripe_customer_id, email, plan FROM users WHERE id = $1',
+        [req.orgId]
+      );
+      const planTier = (userRows[0] || {}).plan || 'launch';
+
       const { rows: evRows } = await pool.query(
         'SELECT id FROM events WHERE id = $1 AND org_id = $2',
         [eventId, req.orgId]
@@ -279,17 +288,17 @@ module.exports = function createEventAddonsRouter({
       if (existing.length) {
         purchaseId = existing[0].id;
         await pool.query(
-          'UPDATE event_addon_purchases SET payment_status = $1, payment_provider = $2, updated_at = NOW() WHERE id = $3',
-          ['pending', 'paypal', purchaseId]
+          'UPDATE event_addon_purchases SET payment_status = $1, payment_provider = $2, plan_tier = $3, updated_at = NOW() WHERE id = $4',
+          ['pending', 'paypal', planTier, purchaseId]
         );
       } else {
         purchaseId = generateId();
         await pool.query(
           `INSERT INTO event_addon_purchases
              (id, org_id, event_id, addon_type, addon_name, price_cents, currency,
-              purchased_by_user_id, payment_status, payment_provider, status, created_at, updated_at)
-           VALUES ($1,$2,$3,'guided_event_launch',$4,$5,$6,$7,'pending','paypal','purchased',NOW(),NOW())`,
-          [purchaseId, req.orgId, eventId, addonConfig.name, addonConfig.cents, addonConfig.currency, req.user.sub]
+              purchased_by_user_id, payment_status, payment_provider, status, plan_tier, created_at, updated_at)
+           VALUES ($1,$2,$3,'guided_event_launch',$4,$5,$6,$7,'pending','paypal','purchased',$8,NOW(),NOW())`,
+          [purchaseId, req.orgId, eventId, addonConfig.name, addonConfig.cents, addonConfig.currency, req.user.sub, planTier]
         );
       }
 
