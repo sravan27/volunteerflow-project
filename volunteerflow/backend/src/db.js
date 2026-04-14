@@ -3008,6 +3008,7 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
         payment_provider     TEXT,
         provider_payment_id  TEXT,
         status               TEXT        NOT NULL DEFAULT 'purchased',
+        plan_tier            TEXT        NOT NULL DEFAULT 'launch',
         purchased_at         TIMESTAMPTZ,
         created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -3017,6 +3018,7 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`CREATE INDEX IF NOT EXISTS idx_event_addon_purchases_org     ON event_addon_purchases(org_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_event_addon_purchases_event   ON event_addon_purchases(event_id)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_event_addon_purchases_org_evt ON event_addon_purchases(org_id, event_id)`);
+    await client.query(`ALTER TABLE event_addon_purchases ADD COLUMN IF NOT EXISTS plan_tier TEXT NOT NULL DEFAULT 'launch'`);
 
     // ── Event add-on intake forms ─────────────────────────────────────────────
     await client.query(`
