@@ -7,6 +7,7 @@ const TABS = [
   { id: 'activity',  label: 'Activity' },
   { id: 'billing',   label: 'Billing' },
   { id: 'sessions',  label: 'Sessions' },
+  { id: 'addons',    label: 'Add-ons' },
 ] as const;
 
 interface OrgWorkspaceTabsProps {

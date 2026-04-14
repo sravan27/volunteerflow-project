@@ -844,7 +844,166 @@ function SessionsTab({ activity, loading }: { activity: AuditEntry[]; loading: b
 // Main page
 // ---------------------------------------------------------------------------
 
-const VALID_TABS = ['overview', 'account', 'notes', 'activity', 'billing', 'sessions'];
+const VALID_TABS = ['overview', 'account', 'notes', 'activity', 'billing', 'sessions', 'addons'];
+
+// ---------------------------------------------------------------------------
+// Add-ons tab
+// ---------------------------------------------------------------------------
+
+interface AddonIntakeSummary {
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  eventGoal: string;
+  estimatedVolunteerCount: number | null;
+  supportTopics: string[];
+  preferredTimes: string;
+  notes: string;
+  submittedAt: string;
+}
+
+interface AddonPurchaseRow {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  addonType: string;
+  addonName: string;
+  priceCents: number;
+  currency: string;
+  paymentStatus: string;
+  paymentProvider: string | null;
+  status: string;
+  purchasedAt: string | null;
+  purchasedByName: string;
+  purchasedByEmail: string;
+  intake: AddonIntakeSummary | null;
+}
+
+const ADDON_STATUS_LABELS: Record<string, string> = {
+  purchased:            'Purchased',
+  intake_submitted:     'Details Submitted',
+  scheduling_requested: 'Scheduling',
+  scheduled:            'Scheduled',
+  completed:            'Completed',
+  canceled:             'Canceled',
+};
+
+const ADDON_STATUS_COLORS: Record<string, string> = {
+  purchased:            'bg-blue-900 text-blue-200',
+  intake_submitted:     'bg-violet-900 text-violet-200',
+  scheduling_requested: 'bg-amber-900 text-amber-200',
+  scheduled:            'bg-green-900 text-green-200',
+  completed:            'bg-emerald-900 text-emerald-200',
+  canceled:             'bg-gray-800 text-gray-400',
+};
+
+const WORKFLOW_STATUSES = ['purchased', 'intake_submitted', 'scheduling_requested', 'scheduled', 'completed', 'canceled'];
+
+function AddonsTab({ orgId }: { orgId: string }) {
+  const [addons, setAddons] = useState<AddonPurchaseRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!orgId) return;
+    setLoading(true);
+    staffApi.get<{ data: AddonPurchaseRow[] }>(`/orgs/${orgId}/addons`)
+      .then(res => setAddons((res as unknown as { data: AddonPurchaseRow[] }).data || []))
+      .catch(() => setError('Failed to load add-ons.'))
+      .finally(() => setLoading(false));
+  }, [orgId]);
+
+  async function handleStatusChange(purchaseId: string, newStatus: string) {
+    setUpdatingId(purchaseId);
+    try {
+      await staffApi.patch(`/orgs/${orgId}/addons/${purchaseId}/status`, { status: newStatus });
+      setAddons(prev => prev.map(a => a.id === purchaseId ? { ...a, status: newStatus } : a));
+    } catch {
+      setError('Failed to update status.');
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  if (loading) return (
+    <div className="space-y-2 animate-pulse">
+      {[1, 2, 3].map(i => <div key={i} className="h-14 bg-gray-800 rounded" />)}
+    </div>
+  );
+
+  if (error) return <p className="text-red-400 text-sm">{error}</p>;
+
+  if (!addons.length) return (
+    <div className="text-center py-12 text-gray-500">
+      <p className="text-sm">No add-on purchases yet for this organization.</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-2">
+      {addons.map(addon => (
+        <div key={addon.id} className="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden">
+          <div className="px-4 py-3 flex flex-wrap items-center gap-3">
+            {/* Event + addon name */}
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-100 truncate">{addon.eventTitle}</p>
+              <p className="text-xs text-gray-400">{addon.addonName} &middot; {addon.purchasedByName}</p>
+            </div>
+            {/* Status badge */}
+            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${ADDON_STATUS_COLORS[addon.status] || 'bg-gray-700 text-gray-300'}`}>
+              {ADDON_STATUS_LABELS[addon.status] || addon.status}
+            </span>
+            {/* Status update select */}
+            <select
+              value={addon.status}
+              disabled={updatingId === addon.id}
+              onChange={e => handleStatusChange(addon.id, e.target.value)}
+              className="bg-gray-900 text-gray-100 text-xs border border-gray-700 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-50"
+            >
+              {WORKFLOW_STATUSES.map(s => (
+                <option key={s} value={s}>{ADDON_STATUS_LABELS[s] || s}</option>
+              ))}
+            </select>
+            {/* Expand toggle */}
+            {addon.intake && (
+              <button
+                type="button"
+                onClick={() => setExpandedId(expandedId === addon.id ? null : addon.id)}
+                className="text-xs text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"
+              >
+                {expandedId === addon.id ? 'Hide details' : 'View intake'}
+              </button>
+            )}
+            {/* Payment + date */}
+            <div className="text-right text-xs text-gray-500 whitespace-nowrap">
+              <p>${(addon.priceCents / 100).toFixed(2)} &middot; {addon.paymentStatus}</p>
+              {addon.purchasedAt && (
+                <p>{new Date(addon.purchasedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+              )}
+            </div>
+          </div>
+          {/* Expanded intake */}
+          {expandedId === addon.id && addon.intake && (
+            <div className="border-t border-gray-700 bg-gray-900/50 px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div><p className="text-gray-500 mb-0.5">Contact</p><p className="text-gray-200">{addon.intake.contactName} &middot; {addon.intake.contactEmail}</p></div>
+              {addon.intake.contactPhone && <div><p className="text-gray-500 mb-0.5">Phone</p><p className="text-gray-200">{addon.intake.contactPhone}</p></div>}
+              {addon.intake.estimatedVolunteerCount && <div><p className="text-gray-500 mb-0.5">Volunteers</p><p className="text-gray-200">~{addon.intake.estimatedVolunteerCount}</p></div>}
+              <div className="sm:col-span-2"><p className="text-gray-500 mb-0.5">Event goal</p><p className="text-gray-200">{addon.intake.eventGoal}</p></div>
+              {addon.intake.supportTopics?.length > 0 && (
+                <div className="sm:col-span-2"><p className="text-gray-500 mb-0.5">Help needed</p><div className="flex flex-wrap gap-1 mt-0.5">{addon.intake.supportTopics.map(t => <span key={t} className="bg-gray-700 text-gray-300 px-2 py-0.5 rounded-full text-xs">{t}</span>)}</div></div>
+              )}
+              {addon.intake.preferredTimes && <div className="sm:col-span-2"><p className="text-gray-500 mb-0.5">Preferred times</p><p className="text-gray-200">{addon.intake.preferredTimes}</p></div>}
+              {addon.intake.notes && <div className="sm:col-span-2"><p className="text-gray-500 mb-0.5">Notes</p><p className="text-gray-200">{addon.intake.notes}</p></div>}
+              <div><p className="text-gray-500 mb-0.5">Submitted</p><p className="text-gray-200">{formatDate(addon.intake.submittedAt)}</p></div>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function OrgWorkspacePage() {
   const router = useRouter();
@@ -1280,6 +1439,10 @@ export default function OrgWorkspacePage() {
 
             {activeTab === 'sessions' && (
               <SessionsTab activity={activity} loading={activityLoading} />
+            )}
+
+            {activeTab === 'addons' && id && (
+              <AddonsTab orgId={id as string} />
             )}
           </div>
         </div>
