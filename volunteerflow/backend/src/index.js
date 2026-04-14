@@ -383,6 +383,8 @@ const createSwapRequestsRouter       = require('./routes/swap-requests');
 const createMilestonesRouter         = require('./routes/milestones');
 const createPushRouter               = require('./routes/push');
 const createInternalRouter           = require('./routes/internal');
+const createEventAddonsRouter        = require('./routes/event-addons');
+const { ADDON_PRICES }               = require('./config/addons');
 
 
 function parseIntParam(value, fallback, min = 1, max = Infinity) {
@@ -946,6 +948,7 @@ app.use('/api',                  createSwapRequestsRouter({ pool, requireAuth, g
 app.use('/api',                  createMilestonesRouter({ pool, requireAuth, MILESTONE_DEFS, checkAndAwardMilestones }));
 app.use('/api/push',             createPushRouter({ pool, requireAuth }));
 app.use('/api/internal',         createInternalRouter({ pool, requireInternalSecret, checkAndAwardMilestones, processScheduledMessages, processAutoReminders, processScheduledReports }));
+app.use('/api/event-addons',     createEventAddonsRouter({ pool, requireAuth, generateId, ADDON_PRICES, stripe, ADDON_STRIPE_WEBHOOK_SECRET: process.env.ADDON_STRIPE_WEBHOOK_SECRET || '', getPayPalAccessToken, PAYPAL_API_BASE, logAudit, jsn }));
 
 
 // ===== DATA EXPORT / RETENTION / DANGER ZONE =====
