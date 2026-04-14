@@ -138,10 +138,44 @@ async function checkStuckOnboarding(pool, io) {
   }
 }
 
+async function checkImpactTrialEnding(pool, io) {
+  const DEDUP_DAYS = 4;
+  const { rows } = await pool.query(`
+    SELECT id AS org_id, org_name, trial_end_date
+    FROM users
+    WHERE role = 'admin'
+      AND plan = 'impact'
+      AND trial_end_date IS NOT NULL
+      AND trial_end_date > NOW()
+      AND trial_end_date <= NOW() + INTERVAL '10 days'
+  `);
+
+  for (const org of rows) {
+    const { rows: dup } = await pool.query(
+      `SELECT 1 FROM staff_alerts
+       WHERE type = 'impact_trial_ending' AND org_id = $1
+         AND created_at > NOW() - ($2::int) * INTERVAL '1 day'
+       LIMIT 1`,
+      [org.org_id, DEDUP_DAYS]
+    );
+    if (dup.length) continue;
+
+    const endDate = new Date(org.trial_end_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    await createAlert(pool, io, {
+      type: 'impact_trial_ending',
+      orgId: org.org_id,
+      orgName: org.org_name,
+      message: `${org.org_name} is on Impact — trial ends ${endDate}, reach out on pricing`,
+      metadata: { trial_end_date: org.trial_end_date, plan: 'impact' },
+    });
+  }
+}
+
 async function runPeriodicAlerts(pool, io) {
   await checkTrialEnding(pool, io).catch(err => console.error('[alertService] checkTrialEnding error:', err.message));
   await checkInactive(pool, io).catch(err => console.error('[alertService] checkInactive error:', err.message));
   await checkStuckOnboarding(pool, io).catch(err => console.error('[alertService] checkStuckOnboarding error:', err.message));
+  await checkImpactTrialEnding(pool, io).catch(err => console.error('[alertService] checkImpactTrialEnding error:', err.message));
 }
 
 async function runAlertCleanup(pool) {

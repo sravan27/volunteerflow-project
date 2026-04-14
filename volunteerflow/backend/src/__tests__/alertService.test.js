@@ -138,3 +138,64 @@ describe('runAlertCleanup', () => {
     expect(params[0]).toBe(30);
   });
 });
+
+describe('checkImpactTrialEnding', () => {
+  it('skips insert when a recent impact_trial_ending alert already exists for the org', async () => {
+    // runPeriodicAlerts calls 4 check functions in order:
+    //   checkTrialEnding   → query 1 (returns empty → no more calls)
+    //   checkInactive      → query 2 (returns empty → no more calls)
+    //   checkStuckOnboarding → query 3 (returns empty → no more calls)
+    //   checkImpactTrialEnding → query 4 (returns 1 org) → query 5 (dedup hit)
+    const trialEndDate = new Date(Date.now() + 8 * 86400000).toISOString(); // 8 days out
+    const pool = {
+      query: jest.fn()
+        .mockResolvedValueOnce({ rows: [] }) // checkTrialEnding — no orgs
+        .mockResolvedValueOnce({ rows: [] }) // checkInactive — no orgs
+        .mockResolvedValueOnce({ rows: [] }) // checkStuckOnboarding — no orgs
+        .mockResolvedValueOnce({ rows: [{ org_id: 'org-impact-1', org_name: 'ImpactCo', trial_end_date: trialEndDate }] }) // checkImpactTrialEnding — 1 org
+        .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] }) // dedup check — hit
+        .mockResolvedValue({ rows: [] }),
+    };
+    const io = makeMockIo();
+
+    await runPeriodicAlerts(pool, io);
+
+    const insertCalls = pool.query.mock.calls.filter(([sql]) => /INSERT INTO staff_alerts/i.test(sql));
+    expect(insertCalls).toHaveLength(0);
+  });
+
+  it('inserts impact_trial_ending alert when no recent dedup exists', async () => {
+    const trialEndDate = new Date(Date.now() + 8 * 86400000).toISOString(); // 8 days out
+    const fakeRow = {
+      id: 'uuid-impact-1',
+      type: 'impact_trial_ending',
+      org_id: 'org-impact-2',
+      org_name: 'ImpactOrg',
+      message: 'ImpactOrg is on Impact — trial ends soon, reach out on pricing',
+      metadata: {},
+      created_at: new Date().toISOString(),
+      read_at: null,
+      read_by: null,
+    };
+    const pool = {
+      query: jest.fn()
+        .mockResolvedValueOnce({ rows: [] }) // checkTrialEnding — no orgs
+        .mockResolvedValueOnce({ rows: [] }) // checkInactive — no orgs
+        .mockResolvedValueOnce({ rows: [] }) // checkStuckOnboarding — no orgs
+        .mockResolvedValueOnce({ rows: [{ org_id: 'org-impact-2', org_name: 'ImpactOrg', trial_end_date: trialEndDate }] }) // checkImpactTrialEnding — 1 org
+        .mockResolvedValueOnce({ rows: [] })          // dedup check — no hit
+        .mockResolvedValueOnce({ rows: [fakeRow] })   // INSERT
+        .mockResolvedValue({ rows: [] }),
+    };
+    const io = makeMockIo();
+
+    await runPeriodicAlerts(pool, io);
+
+    const insertCalls = pool.query.mock.calls.filter(([sql]) => /INSERT INTO staff_alerts/i.test(sql));
+    expect(insertCalls).toHaveLength(1);
+    const [, params] = insertCalls[0];
+    expect(params).toContain('impact_trial_ending');
+    expect(params).toContain('org-impact-2');
+    expect(io.to).toHaveBeenCalledWith('staff');
+  });
+});
