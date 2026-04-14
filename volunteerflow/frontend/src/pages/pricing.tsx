@@ -583,18 +583,18 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
         {PLAN_ORDER.map((pid) => {
           const plan = PLANS[pid];
           const Icon = PLAN_ICONS[pid];
-          const isGrow = pid === 'flow';
+          const isFlow = pid === 'flow';
           return (
             <div
               key={pid}
               className={`px-4 py-4 text-center border-b border-r border-white/10 last:border-r-0 relative ${
-                isGrow ? 'bg-emerald-950/40' : 'bg-white/3'
+                isFlow ? 'bg-emerald-950/40' : 'bg-white/3'
               }`}
             >
-              {isGrow && (
+              {isFlow && (
                 <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500/0 via-emerald-500 to-emerald-500/0" />
               )}
-              <div className={`inline-flex items-center gap-1.5 text-sm font-bold mb-1 ${isGrow ? 'text-emerald-400' : 'text-white/80'}`}>
+              <div className={`inline-flex items-center gap-1.5 text-sm font-bold mb-1 ${isFlow ? 'text-emerald-400' : 'text-white/80'}`}>
                 <Icon className="w-3.5 h-3.5" />
                 {plan.name}
               </div>
@@ -638,10 +638,10 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
                 </div>
                 {PLAN_ORDER.map((pid) => {
                   const val = PLANS[pid].features[feat.key as keyof typeof PLANS[typeof pid]['features']];
-                  const isGrow = pid === 'flow';
+                  const isFlow = pid === 'flow';
                   return (
-                    <div key={pid} className={`px-4 py-3.5 flex items-center justify-center border-r border-white/5 last:border-r-0 ${isGrow ? 'bg-emerald-950/25' : ''}`}>
-                      <FeatureCell value={val as FeatureValue} formatValue={feat.formatValue} isPro={isGrow} />
+                    <div key={pid} className={`px-4 py-3.5 flex items-center justify-center border-r border-white/5 last:border-r-0 ${isFlow ? 'bg-emerald-950/25' : ''}`}>
+                      <FeatureCell value={val as FeatureValue} formatValue={feat.formatValue} isPro={isFlow} />
                     </div>
                   );
                 })}
