@@ -465,7 +465,7 @@ const styles = `
 
 // ─── TYPES ────────────────────────────────────────────────────────────────────
 
-type Screen = "landing" | "signin" | "signup" | "pricing" | "welcome";
+type Screen = "landing" | "signin" | "signup" | "nonprofit" | "pricing" | "welcome";
 type PlanKey = "launch" | "flow";
 
 interface FormErrors {
@@ -475,7 +475,7 @@ interface FormErrors {
 // ─── PROGRESS BAR ─────────────────────────────────────────────────────────────
 
 function ProgressBar({ step }: { step: number }) {
-  const steps = ["Sign Up", "Choose Plan", "Dashboard"];
+  const steps = ["Sign Up", "Org Type", "Choose Plan", "Dashboard"];
   return (
     <div style={{ marginBottom: 32 }}>
       <div className="progress-bar-wrap">
@@ -785,7 +785,7 @@ function SignInPage({ onSuccess, onGoSignUp, initialTfaRequired = false }: {
 // ─── SIGN UP ──────────────────────────────────────────────────────────────────
 
 function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
-  onSuccess: () => void;
+  onSuccess: (orgId: string) => void;
   onGoSignIn: () => void;
   trialPlan: PlanKey;
   trialYearly: boolean;
@@ -820,7 +820,7 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
     if (Object.keys(e).length) return;
     setLoading(true);
     try {
-      const data = await api.post<{ user: { email: string; fullName: string; role: string; plan?: string; trialEndDate?: string } }>(
+      const data = await api.post<{ user: { id?: string; orgId?: string; email: string; fullName: string; role: string; plan?: string; trialEndDate?: string } }>(
         '/auth/register', {
           fullName: form.fullName,
           email: form.email,
@@ -838,7 +838,7 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
         plan: data.user.plan ?? trialPlan,
         trialEndDate: data.user.trialEndDate ?? '',
       }));
-      onSuccess();
+      onSuccess(data.user.orgId ?? data.user.id ?? '');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Registration failed. Please try again.';
       setErrors({ general: msg });
@@ -956,6 +956,200 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
   );
 }
 
+// ─── NONPROFIT STATUS ─────────────────────────────────────────────────────────
+
+function NonprofitPage({ orgId, onNext }: { orgId: string; onNext: () => void }) {
+  const [isNonprofit, setIsNonprofit] = useState<boolean | null>(null);
+  const [has501c, setHas501c] = useState<boolean | null>(null);
+  const [einNumber, setEinNumber] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [loading, setLoading] = useState(false);
+
+  const validate = (): FormErrors => {
+    const e: FormErrors = {};
+    if (isNonprofit === null) e.isNonprofit = 'Please select an option';
+    if (isNonprofit && has501c === null) e.has501c = 'Please select an option';
+    if (isNonprofit && has501c && !einNumber.trim()) e.einNumber = '501(c)(3) EIN is required';
+    if (isNonprofit && has501c && !file) e.file = 'Please upload your determination letter';
+    return e;
+  };
+
+  const handleSubmit = async () => {
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setLoading(true);
+    try {
+      const fd = new FormData();
+      fd.append('orgId', orgId);
+      fd.append('isNonprofit', String(isNonprofit ?? false));
+      fd.append('has501c', String(has501c ?? false));
+      if (einNumber.trim()) fd.append('einNumber', einNumber.trim());
+      if (file) fd.append('taxForm', file);
+      const url = typeof window !== 'undefined' ? '/api/auth/nonprofit-status' : `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api'}/auth/nonprofit-status`;
+      const res = await fetch(url, { method: 'POST', credentials: 'include', body: fd });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        setErrors({ general: (j as { error?: string }).error ?? 'Something went wrong.' });
+        return;
+      }
+      onNext();
+    } catch {
+      setErrors({ general: 'Something went wrong. Please try again.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const radioStyle = (selected: boolean): React.CSSProperties => ({
+    display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px',
+    border: `1.5px solid ${selected ? 'var(--forest)' : 'var(--border)'}`,
+    borderRadius: 10, cursor: 'pointer',
+    background: selected ? 'var(--mint-pale)' : 'white',
+    transition: 'all 0.15s',
+  });
+
+  return (
+    <div className="auth-shell">
+      <div className="auth-panel-left">
+        <div className="panel-blob panel-blob-1" />
+        <div className="panel-blob panel-blob-2" />
+        <div className="panel-logo">
+          <img src="/vf-logo-full.png" className="panel-logo-img" alt="VolunteerFlow" />
+        </div>
+        <h2 className="panel-headline">Nonprofit status <span>verification.</span></h2>
+        <p className="panel-desc">Tell us about your organization's nonprofit status. Tax-exempt orgs may qualify for special pricing and are flagged for billing accordingly.</p>
+        <div className="panel-stats">
+          {[
+            { value: "Tax exempt", label: "Automatically applied to billing" },
+            { value: "Secure", label: "Documents stored encrypted" },
+            { value: "Optional", label: "Skip if not applicable" },
+          ].map(s => (
+            <div className="panel-stat" key={s.label}>
+              <div className="panel-stat-icon"><HeartIcon size={16} /></div>
+              <div>
+                <div className="panel-stat-value">{s.value}</div>
+                <div className="panel-stat-label">{s.label}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="auth-panel-right">
+        <div className="auth-card vf-fade-up">
+          <div className="auth-card-header">
+            <div className="auth-card-eyebrow"><HeartIcon size={12} /> Step 2 of 4</div>
+            <h1 className="auth-card-title">Organization type</h1>
+            <p className="auth-card-sub">This helps us set up your billing correctly.</p>
+          </div>
+
+          {/* Are you a nonprofit? */}
+          <div className="auth-form-group">
+            <label className="auth-form-label">Are you a nonprofit organization?</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={radioStyle(isNonprofit === true)} onClick={() => { setIsNonprofit(true); setErrors(e => ({ ...e, isNonprofit: '' })); }}>
+                <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${isNonprofit === true ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {isNonprofit === true && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink)' }}>Yes, we are a nonprofit</span>
+              </div>
+              <div style={radioStyle(isNonprofit === false)} onClick={() => { setIsNonprofit(false); setHas501c(null); setErrors(e => ({ ...e, isNonprofit: '' })); }}>
+                <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${isNonprofit === false ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {isNonprofit === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink)' }}>No, we are a for-profit or other entity</span>
+              </div>
+            </div>
+            {errors.isNonprofit && <div className="auth-field-error">{errors.isNonprofit}</div>}
+          </div>
+
+          {/* Do you have a 501(c)(3)? */}
+          {isNonprofit === true && (
+            <div className="auth-form-group vf-fade-up">
+              <label className="auth-form-label">Do you have a 501(c)(3) determination?</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={radioStyle(has501c === true)} onClick={() => { setHas501c(true); setErrors(e => ({ ...e, has501c: '' })); }}>
+                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === true ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {has501c === true && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                  </div>
+                  <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink)' }}>Yes, we have a 501(c)(3) letter</span>
+                </div>
+                <div style={radioStyle(has501c === false)} onClick={() => { setHas501c(false); setErrors(e => ({ ...e, has501c: '' })); }}>
+                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === false ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {has501c === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
+                  </div>
+                  <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink)' }}>No, not yet</span>
+                </div>
+              </div>
+              {errors.has501c && <div className="auth-field-error">{errors.has501c}</div>}
+            </div>
+          )}
+
+          {/* EIN + file upload */}
+          {isNonprofit && has501c && (
+            <div className="vf-fade-up">
+              <div className="auth-form-group">
+                <label className="auth-form-label">EIN (Employer Identification Number)</label>
+                <input
+                  className={`auth-input${errors.einNumber ? ' is-error' : ''}`}
+                  type="text"
+                  placeholder="12-3456789"
+                  value={einNumber}
+                  onChange={e => { setEinNumber(e.target.value); setErrors(er => ({ ...er, einNumber: '' })); }}
+                />
+                {errors.einNumber && <div className="auth-field-error">{errors.einNumber}</div>}
+              </div>
+              <div className="auth-form-group">
+                <label className="auth-form-label">Upload 501(c)(3) Determination Letter</label>
+                <div
+                  style={{
+                    border: `2px dashed ${errors.file ? '#c0392b' : file ? 'var(--forest)' : 'var(--border)'}`,
+                    borderRadius: 10, padding: '20px 16px', textAlign: 'center', cursor: 'pointer',
+                    background: file ? 'var(--mint-pale)' : 'white', transition: 'all 0.15s',
+                  }}
+                  onClick={() => document.getElementById('np-file-input')?.click()}
+                >
+                  {file ? (
+                    <>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--forest)', marginBottom: 4 }}>{file.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{(file.size / 1024).toFixed(0)} KB · Click to replace</div>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-mid)', marginBottom: 4 }}>Click to upload</div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>PDF, JPG, or PNG · Max 10 MB</div>
+                    </>
+                  )}
+                </div>
+                <input
+                  id="np-file-input"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  style={{ display: 'none' }}
+                  onChange={e => { setFile(e.target.files?.[0] ?? null); setErrors(er => ({ ...er, file: '' })); }}
+                />
+                {errors.file && <div className="auth-field-error">{errors.file}</div>}
+              </div>
+            </div>
+          )}
+
+          {errors.general && <div className="auth-field-error" style={{ marginBottom: 12 }}>{errors.general}</div>}
+
+          <button className="auth-btn-primary" type="button" onClick={handleSubmit} disabled={loading}>
+            {loading ? 'Saving…' : 'Continue to Plan Selection →'}
+          </button>
+          <div className="auth-switch">
+            <button type="button" onClick={onNext} style={{ color: 'var(--ink-soft)', fontSize: 13 }}>
+              Skip for now
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── PRICING ──────────────────────────────────────────────────────────────────
 
 const PLANS = {
@@ -972,13 +1166,14 @@ const PLANS = {
 };
 
 function PricingProgressBar() {
-  const steps = ["Sign Up", "Choose Plan", "Dashboard"];
+  const steps = ["Sign Up", "Org Type", "Choose Plan", "Dashboard"];
+  const currentStep = 3; // pricing is step 3 of 4
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 36 }}>
       {steps.map((label, i) => {
         const idx = i + 1;
-        const done = 2 > idx;
-        const active = 2 === idx;
+        const done = currentStep > idx;
+        const active = currentStep === idx;
         return (
           <div className="progress-step" key={i}>
             <div style={{ textAlign: "center" }}>
@@ -1014,7 +1209,7 @@ function PricingPage({ onChoosePlan }: { onChoosePlan: (plan: PlanKey, yearly: b
   return (
     <div className="pricing-shell">
       <div className="pricing-header vf-fade-up">
-        <div className="pricing-eyebrow"><HeartIcon size={12} /> Step 2 of 3</div>
+        <div className="pricing-eyebrow"><HeartIcon size={12} /> Step 3 of 4</div>
         <h1 className="pricing-title">Choose your plan</h1>
         <p className="pricing-sub">Start with a 30-day free trial. No credit card needed.</p>
       </div>
@@ -1159,6 +1354,7 @@ export default function AuthPage() {
   const [yearly, setYearly] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [signinInitTfa, setSigninInitTfa] = useState(false);
+  const [newOrgId, setNewOrgId] = useState("");
 
   // Auto-open sign-in modal when redirected here with ?mode=signin (e.g. from 401 handler).
   useEffect(() => {
@@ -1213,8 +1409,14 @@ export default function AuthPage() {
         <SignUpPage
           trialPlan={selectedPlan}
           trialYearly={yearly}
-          onSuccess={() => setScreen("pricing")}
+          onSuccess={(orgId) => { setNewOrgId(orgId); setScreen("nonprofit"); }}
           onGoSignIn={() => setSignInOpen(true)}
+        />
+      )}
+      {screen === "nonprofit" && (
+        <NonprofitPage
+          orgId={newOrgId}
+          onNext={() => setScreen("pricing")}
         />
       )}
       {screen === "pricing" && (

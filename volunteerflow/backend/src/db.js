@@ -2983,6 +2983,9 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     `);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ein_number    TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tax_form_path TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_nonprofit  BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS has_501c      BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS tax_exempt    BOOLEAN NOT NULL DEFAULT FALSE`);
 
     // Fix: plan column default was 'discover' before billing refactor renamed plans to launch/flow/impact.
     // CREATE TABLE IF NOT EXISTS never updates existing column defaults, so this ALTER is required.

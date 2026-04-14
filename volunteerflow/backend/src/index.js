@@ -34,7 +34,8 @@ require('dotenv').config();
 const { pool, initializeDatabase, seedOrgMessageTemplates, seedJobNotifRulesForOrg } = require('./db');
 const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail } = require('./mailer');
 const createStaffRouter = require('./staff/index');
-const createAuthRouter  = require('./routes/auth');
+const createAuthRouter       = require('./routes/auth');
+const createNonprofitRouter  = require('./routes/nonprofit');
 
 // ── Startup secret validation ─────────────────────────────────────────────────
 // Fail fast if required secrets are missing rather than discovering them at runtime.
@@ -895,6 +896,7 @@ app.use('/api', (req, res, next) => {
 
 // ===== AUTH ROUTES (mounted via routes/auth.js) =====
 app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io: staffNs }));
+app.use('/api', createNonprofitRouter({ pool, supabase, SUPABASE_BUCKET }));
 
 // ===== CHAT REST + SOCKET.IO =====
 app.use('/api/chat',        createChatRouter({ pool, requireAuth }));

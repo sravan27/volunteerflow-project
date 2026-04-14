@@ -118,6 +118,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
             plan: user.plan,
             onboardingCompleted: false,
             trialEndDate: user.trial_end_date,
+            orgId: user.id,
           },
         },
       });

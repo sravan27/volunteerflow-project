@@ -125,7 +125,7 @@ module.exports = function createBillingRouter({
       const { plan, billingCycle } = req.body;
 
       const { rows } = await pool.query(
-        'SELECT stripe_customer_id, email, full_name, custom_price_cents FROM users WHERE id = $1',
+        'SELECT stripe_customer_id, email, full_name, custom_price_cents, tax_exempt FROM users WHERE id = $1',
         [req.orgId]
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'User not found' });
@@ -180,7 +180,11 @@ module.exports = function createBillingRouter({
       let { stripe_customer_id } = rows[0];
       if (!stripe_customer_id) {
         // Guard against concurrent requests creating duplicate Stripe customers.
-        const customer = await stripe.customers.create({ email: rows[0].email, name: rows[0].full_name });
+        const customer = await stripe.customers.create({
+          email: rows[0].email,
+          name: rows[0].full_name,
+          ...(rows[0].tax_exempt ? { tax_exempt: 'exempt' } : {}),
+        });
         const claimResult = await pool.query(
           'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
           [customer.id, req.orgId]
