@@ -12,7 +12,7 @@ module.exports = function createBadgesRouter({
   const router = express.Router();
 
   // GET /api/badges/types
-  router.get('/types', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.get('/types', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'SELECT * FROM badge_types WHERE org_id = $1 ORDER BY created_at ASC',
@@ -36,7 +36,7 @@ module.exports = function createBadgesRouter({
   });
 
   // POST /api/badges/types
-  router.post('/types', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.post('/types', requireAuth, requirePlan('flow'), async (req, res) => {
     const { name, description = '', icon = '🏅', color = '#f59e0b', criteria = '' } = req.body;
     if (!name?.trim()) return res.status(400).json({ success: false, error: 'name is required' });
     try {
@@ -55,7 +55,7 @@ module.exports = function createBadgesRouter({
   });
 
   // PUT /api/badges/types/:id
-  router.put('/types/:id', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.put('/types/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     const { name, description, icon, color, criteria } = req.body;
     const allowed = { name, description, icon, color, criteria };
     const { text, values } = buildSet(allowed, 3);
@@ -74,7 +74,7 @@ module.exports = function createBadgesRouter({
   });
 
   // DELETE /api/badges/types/:id
-  router.delete('/types/:id', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.delete('/types/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         'DELETE FROM badge_types WHERE id = $1 AND org_id = $2 RETURNING name',
@@ -90,7 +90,7 @@ module.exports = function createBadgesRouter({
   });
 
   // GET /api/badges/issued
-  router.get('/issued', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.get('/issued', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { volunteerId, badgeTypeId } = req.query;
       const conditions = ['ib.org_id = $1'];
@@ -121,7 +121,7 @@ module.exports = function createBadgesRouter({
   });
 
   // POST /api/badges/issue
-  router.post('/issue', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.post('/issue', requireAuth, requirePlan('flow'), async (req, res) => {
     const { badgeTypeId, volunteerId, note = '', expiresAt } = req.body;
     if (!badgeTypeId || !volunteerId) return res.status(400).json({ success: false, error: 'badgeTypeId and volunteerId are required' });
     try {
@@ -164,7 +164,7 @@ module.exports = function createBadgesRouter({
   });
 
   // DELETE /api/badges/issued/:id
-  router.delete('/issued/:id', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.delete('/issued/:id', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
         `DELETE FROM issued_badges WHERE id = $1 AND org_id = $2

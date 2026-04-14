@@ -451,7 +451,7 @@ module.exports = function createMessagesRouter({
   // ── Job Notification Rules ────────────────────────────────────────────────────
 
   // GET /api/messages/notif-rules
-  router.get('/notif-rules', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.get('/notif-rules', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       let { rows } = await pool.query(
         'SELECT * FROM job_notif_rules WHERE org_id = $1 ORDER BY id ASC',
@@ -472,7 +472,7 @@ module.exports = function createMessagesRouter({
   });
 
   // PUT /api/messages/notif-rules
-  router.put('/notif-rules', requireAuth, requirePlan('impact'), async (req, res) => {
+  router.put('/notif-rules', requireAuth, requirePlan('flow'), async (req, res) => {
     const rules = req.body;
     if (!Array.isArray(rules)) return res.status(400).json({ error: 'expected array' });
     try {
