@@ -291,6 +291,9 @@ type PageView = 'list' | 'builder' | 'detail';
 
 export default function Events() {
   const { can } = usePlan();
+  const userRole = typeof window !== 'undefined'
+    ? (() => { try { return JSON.parse(localStorage.getItem('vf_user') || '{}').role || ''; } catch { return ''; } })()
+    : '';
   const [view, setView] = useState<PageView>('list');
   const [listViewMode, setListViewMode] = useState<'cards' | 'month' | 'week'>('cards');
   const [events, setEvents] = useState<VolunteerEvent[]>([]);
@@ -862,6 +865,7 @@ export default function Events() {
             onEdit={openBuilder}
             onCheckin={setCheckinEvent}
             onToggleShift={toggleShift}
+            userRole={userRole}
           />
         )}
 

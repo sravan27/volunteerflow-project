@@ -40,6 +40,7 @@ import {
 // ─── Conflict detection ───────────────────────────────────────────────────────
 
 import { Shift } from './types';
+import { GuidedEventLaunchCard } from './GuidedEventLaunchCard';
 
 function shiftToMinutes(date: string, time: string): number {
   const [y, m, d] = date.split('-').map(Number);
@@ -104,6 +105,7 @@ export interface EventDetailProps {
   onEdit: (ev: VolunteerEvent) => void;
   onCheckin: (ev: { id: string; title: string }) => void;
   onToggleShift: (eventId: string, shiftId: string) => void;
+  userRole?: string;
 }
 
 import { apiBase as API_BASE } from '@/lib/apiBase';
@@ -120,6 +122,7 @@ export function EventDetail({
   onEdit,
   onCheckin,
   onToggleShift,
+  userRole = '',
 }: EventDetailProps) {
   const statusBadge = EVENT_STATUS_CONFIG[activeEvent.status];
   const catMeta = CATEGORIES.find((c) => c.value === activeEvent.category);
@@ -425,6 +428,12 @@ export function EventDetail({
           )}
         </Card>
       </div>
+
+      {/* Guided Event Launch add-on */}
+      <GuidedEventLaunchCard
+        eventId={activeEvent.id}
+        userCanManage={userRole === 'admin' || userRole === 'manage_events'}
+      />
 
       {/* Suggested volunteers */}
       {skillsMatchingEnabled && (
