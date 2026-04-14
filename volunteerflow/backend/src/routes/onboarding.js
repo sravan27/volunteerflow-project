@@ -127,6 +127,19 @@ module.exports = function createOnboardingRouter({ pool, requireAuth }) {
     }
   });
 
+  // POST /api/onboarding/complete
+  router.post('/complete', requireAuth, async (req, res) => {
+    const orgId = req.orgId;
+    if (!orgId) return res.status(400).json({ success: false, error: 'Missing org context' });
+    try {
+      await pool.query('UPDATE users SET onboarding_completed = true WHERE id = $1', [orgId]);
+      res.json({ success: true });
+    } catch (err) {
+      console.error('[onboarding] POST /complete error:', err.message);
+      res.status(500).json({ success: false, error: 'Server error' });
+    }
+  });
+
   // POST /api/onboarding/dismiss
   router.post('/dismiss', requireAuth, async (req, res) => {
     const orgId = req.orgId;

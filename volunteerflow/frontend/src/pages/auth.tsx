@@ -830,14 +830,9 @@ function SignUpPage({ onSuccess, onGoSignIn, trialPlan, trialYearly }: {
           billingCycle: trialYearly ? 'yearly' : 'monthly',
         }
       );
-      // Token is set as httpOnly cookie by the server — do not store in sessionStorage
-      sessionStorage.setItem('vf_user', JSON.stringify({
-        email: data.user.email,
-        name: data.user.fullName,
-        onboardingCompleted: false,
-        plan: data.user.plan ?? trialPlan,
-        trialEndDate: data.user.trialEndDate ?? '',
-      }));
+      // No session cookie is issued at registration — email must be verified before login.
+      // Do NOT write to sessionStorage here; Layout.tsx would treat it as an active session
+      // and fire authenticated API calls that all fail with 401.
       onSuccess(data.user.orgId ?? data.user.id ?? '');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Registration failed. Please try again.';
@@ -1310,9 +1305,9 @@ function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: bo
           <div className="confetti-ring" />
           <div className="welcome-icon"><HeartIcon size={34} /></div>
         </div>
-        <h1 className="welcome-title">Welcome to your dashboard!</h1>
+        <h1 className="welcome-title">You're all set!</h1>
         <p className="welcome-sub">
-          Your VolunteerFlow workspace is all set. You're ready to start managing your nonprofit volunteers, events, and applications.
+          Your account has been created. <strong>Check your email</strong> for a verification link — you'll need to verify before signing in.
         </p>
         <div className="welcome-plan-badge">
           <CheckIcon size={15} />
@@ -1320,9 +1315,9 @@ function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: bo
         </div>
         <div className="welcome-steps">
           {[
-            { num: 1, label: "Add Volunteers", hint: "Import or invite your team" },
-            { num: 2, label: "Create an Event", hint: "Schedule your first opportunity" },
-            { num: 3, label: "Go Live", hint: "Share your application link" },
+            { num: 1, label: "Verify Email", hint: "Click the link we just sent" },
+            { num: 2, label: "Sign In", hint: "Log in with your credentials" },
+            { num: 3, label: "Go Live", hint: "Start managing volunteers" },
           ].map(s => (
             <div className="welcome-step" key={s.num}>
               <div className="welcome-step-num">{s.num}</div>
@@ -1332,12 +1327,12 @@ function DashboardWelcome({ plan, yearly, onEnter }: { plan: PlanKey; yearly: bo
           ))}
         </div>
         <button className="auth-btn-primary" type="button" style={{ maxWidth: 320, margin: "0 auto" }} onClick={onEnter}>
-          Go to Dashboard →
+          Go to Sign In →
         </button>
         <div style={{ marginTop: 20, fontSize: 13, color: "var(--ink-soft)" }}>
-          Need help?{" "}
-          <a href="#" style={{ color: "var(--sage)", fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>
-            View our getting started guide
+          Didn't get the email?{" "}
+          <a href="/resend-verification" style={{ color: "var(--sage)", fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>
+            Resend verification email
           </a>
         </div>
       </div>
@@ -1381,8 +1376,14 @@ export default function AuthPage() {
     }
   }, [router.isReady, router.query.tfa]);
 
-  const handleAuthSuccess = () => {
+  // After a real login (session cookie issued) → go to dashboard
+  const handleLoginSuccess = () => {
     router.push("/dashboard");
+  };
+
+  // After sign-up completion → go to sign-in (no session cookie yet; email must be verified first)
+  const handleSignupComplete = () => {
+    setScreen("signin");
   };
 
   return (
@@ -1400,7 +1401,7 @@ export default function AuthPage() {
       )}
       {screen === "signin" && (
         <SignInPage
-          onSuccess={handleAuthSuccess}
+          onSuccess={handleLoginSuccess}
           onGoSignUp={() => setScreen("signup")}
           initialTfaRequired={signinInitTfa}
         />
@@ -1432,7 +1433,7 @@ export default function AuthPage() {
         <DashboardWelcome
           plan={selectedPlan}
           yearly={yearly}
-          onEnter={handleAuthSuccess}
+          onEnter={handleSignupComplete}
         />
       )}
       <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
