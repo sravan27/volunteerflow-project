@@ -58,7 +58,7 @@ async function run() {
     await client.query(`
       INSERT INTO users (id, org_id, email, password_hash, full_name, org_name, role, plan, billing_cycle, status,
                          contact_name, contact_email, created_at, email_verified)
-      VALUES ($1,$1,$2,$3,'Sarah Mitchell','Greenwood Community Center','admin','impact','annual','active',
+      VALUES ($1,$1,$2,$3,'Sarah Mitchell','Greenwood Community Center','admin','impact','yearly','active',
               'Sarah Mitchell',$2,$4,true)
       ON CONFLICT (id) DO UPDATE SET plan = 'impact', email_verified = true
     `, [ORG_ID, EMAIL, hash, NOW]);
@@ -69,7 +69,7 @@ async function run() {
       INSERT INTO users (id, org_id, email, password_hash, full_name, org_name, role, plan, billing_cycle, status,
                          contact_name, contact_email, created_at, email_verified)
       VALUES ('demo-greenwood-member','demo-greenwood-1','coordinator@greenwoodcc.org',$1,
-              'Marcus Lee','Greenwood Community Center','member','impact','annual','active',
+              'Marcus Lee','Greenwood Community Center','member','impact','yearly','active',
               'Marcus Lee','coordinator@greenwoodcc.org',$2,true)
       ON CONFLICT (id) DO NOTHING
     `, [memberHash, NOW]);
@@ -556,10 +556,10 @@ This release is non-revocable and applies to all future volunteer activities unl
       ];
       for (const s of signatures) {
         await client.query(`
-          INSERT INTO waiver_signatures (id, org_id, waiver_template_id, waiver_version, volunteer_id, volunteer_name, volunteer_email, signed_at, ip_address, signature_data, signed_date)
-          VALUES ($1,$2,$3,1,$4,$5,$6,$7,'127.0.0.1','[digital signature]',$8)
+          INSERT INTO waiver_signatures (id, org_id, waiver_template_id, waiver_version, volunteer_id, volunteer_name, volunteer_email, signed_at, ip_address)
+          VALUES ($1,$2,$3,1,$4,$5,$6,$7,'127.0.0.1')
           ON CONFLICT (id) DO NOTHING
-        `, [s.id, ORG_ID, s.tmpl, s.vol, s.name, s.email, s.at, d(-1)]);
+        `, [s.id, ORG_ID, s.tmpl, s.vol, s.name, s.email, s.at]);
       }
     }
 
