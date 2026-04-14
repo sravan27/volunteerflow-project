@@ -384,12 +384,12 @@ function PlanCard({
   return (
     <div className="relative">
       {plan.badge && (
-        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/30 tracking-wide">
+        <div className="absolute -top-14 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/40 tracking-wide">
             ✦ {plan.badge}
           </span>
-          <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 tracking-wide">
-            Best value
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-500/15 text-amber-300 border border-amber-500/30 tracking-wide">
+            ★ Best Value
           </span>
         </div>
       )}
