@@ -34,6 +34,11 @@ interface OrgDetail {
   stripe_subscription_id?: string;
   billing_info?: string;
   custom_price_cents?: number | null;
+  is_nonprofit?: boolean;
+  has_501c?: boolean;
+  tax_exempt?: boolean;
+  ein_number?: string;
+  tax_form_path?: string;
 }
 
 interface Note {
@@ -201,6 +206,112 @@ function OverviewTab({
   );
 }
 
+function NonprofitSection({ org, onRevoked }: { org: OrgDetail; onRevoked: () => void }) {
+  const { canDo } = useStaffAuth();
+  const canEditBilling = canDo('orgs.edit_billing');
+  const [revoking, setRevoking] = useState(false);
+  const [revokeError, setRevokeError] = useState('');
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  if (!org.is_nonprofit) return null;
+
+  const handleRevoke = async () => {
+    setRevoking(true);
+    setRevokeError('');
+    try {
+      await staffApi.delete(`/staff/orgs/${org.id}/tax-exempt`);
+      setShowConfirm(false);
+      onRevoked();
+    } catch (err) {
+      setRevokeError(err instanceof StaffApiError ? err.message : 'Failed to revoke. Please try again.');
+    } finally {
+      setRevoking(false);
+    }
+  };
+
+  return (
+    <div className="bg-gray-800 rounded-lg border border-gray-700 p-5">
+      <h3 className="text-sm font-semibold text-gray-300 mb-4">Nonprofit & Tax Status</h3>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between py-2 border-b border-gray-700">
+          <span className="text-sm text-gray-400">Nonprofit Organization</span>
+          <span className="text-sm font-medium text-emerald-400">Yes</span>
+        </div>
+        <div className="flex items-center justify-between py-2 border-b border-gray-700">
+          <span className="text-sm text-gray-400">501(c)(3) Determination</span>
+          <span className={`text-sm font-medium ${org.has_501c ? 'text-emerald-400' : 'text-gray-500'}`}>
+            {org.has_501c ? 'On file' : 'Not provided'}
+          </span>
+        </div>
+        <div className="flex items-center justify-between py-2 border-b border-gray-700">
+          <span className="text-sm text-gray-400">Tax Exempt Status</span>
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${org.tax_exempt ? 'bg-emerald-900/50 text-emerald-300' : 'bg-gray-700 text-gray-400'}`}>
+            {org.tax_exempt ? '✓ Active' : 'Not active'}
+          </span>
+        </div>
+        {org.ein_number && (
+          <div className="flex items-center justify-between py-2 border-b border-gray-700">
+            <span className="text-sm text-gray-400">EIN</span>
+            <span className="text-sm font-mono text-gray-200">{org.ein_number}</span>
+          </div>
+        )}
+        {org.tax_form_path && (
+          <div className="flex items-center justify-between py-2 border-b border-gray-700">
+            <span className="text-sm text-gray-400">IRS Determination Letter</span>
+            <a
+              href={org.tax_form_path}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-amber-400 hover:text-amber-300 font-medium transition-colors"
+            >
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+              </svg>
+              View document
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* Revoke tax-exempt */}
+      {org.tax_exempt && canEditBilling && (
+        <div className="mt-4 pt-4 border-t border-gray-700">
+          {!showConfirm ? (
+            <button
+              onClick={() => setShowConfirm(true)}
+              className="rounded-lg bg-red-900/40 hover:bg-red-900/70 border border-red-700/50 text-red-400 hover:text-red-300 text-sm font-medium px-4 py-2 transition-colors"
+            >
+              Remove Tax-Exempt Status
+            </button>
+          ) : (
+            <div className="bg-red-950/40 border border-red-700/40 rounded-lg p-4 space-y-3">
+              <p className="text-sm text-red-300 font-medium">Confirm removal</p>
+              <p className="text-xs text-gray-400">This will remove tax-exempt billing status from this account. The org's 501(c)(3) file will remain on record. This action is logged.</p>
+              {revokeError && <p className="text-xs text-red-400">{revokeError}</p>}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleRevoke}
+                  disabled={revoking}
+                  className="rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-semibold px-4 py-1.5 transition-colors"
+                >
+                  {revoking ? 'Removing…' : 'Yes, remove'}
+                </button>
+                <button
+                  onClick={() => { setShowConfirm(false); setRevokeError(''); }}
+                  disabled={revoking}
+                  className="rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm px-4 py-1.5 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AccountTab({
   org,
   editingOrg,
@@ -209,6 +320,7 @@ function AccountTab({
   saving,
   onSave,
   onCancel,
+  onOrgRefresh,
 }: {
   org: OrgDetail;
   editingOrg: boolean;
@@ -217,6 +329,7 @@ function AccountTab({
   saving: boolean;
   onSave: () => void;
   onCancel: () => void;
+  onOrgRefresh: () => void;
 }) {
   const { canDo } = useStaffAuth();
   const canEditBasic = canDo('orgs.edit_basic');
@@ -307,6 +420,9 @@ function AccountTab({
           </span>
         )}
       </div>
+
+      {/* Nonprofit & Tax Status */}
+      <NonprofitSection org={org} onRevoked={onOrgRefresh} />
 
       {/* Save / Cancel */}
       {editingOrg && (
@@ -1127,6 +1243,7 @@ export default function OrgWorkspacePage() {
                 saving={saving}
                 onSave={handleSaveOrg}
                 onCancel={handleCancelEdit}
+                onOrgRefresh={fetchOrg}
               />
             )}
 

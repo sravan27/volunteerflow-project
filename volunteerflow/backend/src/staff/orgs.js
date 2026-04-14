@@ -102,6 +102,7 @@ module.exports = function staffOrgsRouter(pool) {
           lifetime_access_revoked_at, lifetime_access_revoked_by,
           assigned_rep, referral_source, paid_status,
           two_factor_enabled,
+          is_nonprofit, has_501c, tax_exempt, ein_number, tax_form_path,
           billing_info, payment_method, tax_id, internal_notes, custom_price_cents
         FROM users WHERE id = $1
       `, [id]);
@@ -651,6 +652,51 @@ module.exports = function staffOrgsRouter(pool) {
         res.json({ ok: true, trial_end_date: newEnd.toISOString() });
       } catch (err) {
         console.error('[staff/orgs] trial-extension error:', err.message);
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    },
+  );
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // DELETE /:id/tax-exempt  –  revoke tax-exempt status (e.g. invalid 501c form)
+  //   Permission: orgs.edit_billing  (or is_system_owner)
+  // ──────────────────────────────────────────────────────────────────────────
+  router.delete('/:id/tax-exempt',
+    requireStaffAuth(pool),
+    async (req, res) => {
+      try {
+        const isOwner = req.staff.isSystemOwner === true;
+        if (!isOwner && !req.staff.permissions.includes('orgs.edit_billing')) {
+          return res.status(403).json({ error: 'Insufficient permissions', required: 'orgs.edit_billing' });
+        }
+
+        const { id } = req.params;
+        const { reason } = req.body ?? {};
+
+        const { rows } = await pool.query(
+          'SELECT id, org_name, tax_exempt FROM users WHERE id = $1',
+          [id]
+        );
+        if (!rows[0]) return res.status(404).json({ error: 'Org not found' });
+        if (!rows[0].tax_exempt) return res.status(400).json({ error: 'Tax-exempt status is not active for this org' });
+
+        await pool.query(
+          'UPDATE users SET tax_exempt = false WHERE id = $1',
+          [id]
+        );
+
+        logStaffAudit(pool, {
+          staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+          targetOrgId: id, targetOrgName: rows[0].org_name,
+          category: 'orgs', action: 'tax_exempt_revoked',
+          reason: reason || null,
+          fieldChanges: { tax_exempt: { before: true, after: false } },
+          ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+        }).catch(e => console.error('[staff/audit] failed:', e.message));
+
+        res.json({ ok: true });
+      } catch (err) {
+        console.error('[staff/orgs] tax-exempt revoke error:', err.message);
         res.status(500).json({ error: 'Internal server error' });
       }
     },

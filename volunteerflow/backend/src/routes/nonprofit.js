@@ -77,7 +77,7 @@ module.exports = function createNonprofitRouter({ pool, supabase, SUPABASE_BUCKE
           taxFormUrl = signData?.signedUrl ?? storagePath;
         }
 
-        const taxExempt = isNonprofit && has501c;
+        const taxExempt = isNonprofit && has501c && taxFormUrl !== null;
 
         await pool.query(
           `UPDATE users SET

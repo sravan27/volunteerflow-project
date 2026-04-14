@@ -841,9 +841,11 @@ function SignUpPage({ onComplete, onGoSignIn }: {
       if (isNonprofit === null) e.isNonprofit = "Please select an option";
       if (isNonprofit === true) {
         if (has501c === null) e.has501c = "Please select an option";
-        else if (has501c === false) e.has501c = "Nonprofit organizations must provide their 501(c)(3) determination letter to register";
-        if (has501c === true && !einNumber.trim()) e.einNumber = "EIN is required";
         if (has501c === true && !npFile) e.file = "Please upload your 501(c)(3) determination letter";
+      }
+      // EIN required for all org types on the Grow plan
+      if (plan === 'flow' && isNonprofit !== null && (isNonprofit === false || has501c !== null) && !einNumber.trim()) {
+        e.einNumber = "EIN is required for the Grow plan";
       }
     }
     return e;
@@ -1081,36 +1083,41 @@ function SignUpPage({ onComplete, onGoSignIn }: {
                   <span style={{ fontSize: 14, fontWeight: 500 }}>Yes, we have a 501(c)(3) letter</span>
                 </div>
                 <div style={radioRow(has501c === false)} onClick={() => { setHas501c(false); setErrors(e => ({ ...e, has501c: '' })); }}>
-                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === false ? 'var(--error)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {has501c === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--error)' }} />}
+                  <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${has501c === false ? 'var(--forest)' : 'var(--border)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {has501c === false && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--forest)' }} />}
                   </div>
                   <div>
                     <span style={{ fontSize: 14, fontWeight: 500 }}>We don't have one yet</span>
-                    <div style={{ fontSize: 12, color: 'var(--error)', marginTop: 2 }}>A 501(c)(3) letter is required to register as a nonprofit</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>EIN is still required — you can upload your letter later in Settings</div>
                   </div>
                 </div>
                 {errors.has501c && <div className="auth-field-error">{errors.has501c}</div>}
               </div>
             )}
-            {isNonprofit && has501c && (
-              <div className="vf-fade-up">
-                <div className="auth-form-group">
-                  <label className="auth-form-label">EIN (Employer Identification Number)</label>
-                  <input className={`auth-input${errors.einNumber ? ' is-error' : ''}`} type="text" placeholder="12-3456789" value={einNumber} onChange={e => { setEinNumber(e.target.value); setErrors(er => ({ ...er, einNumber: '' })); }} />
-                  {errors.einNumber && <div className="auth-field-error">{errors.einNumber}</div>}
+            {/* EIN — shown for all org types, only on Grow plan */}
+            {plan === 'flow' && isNonprofit !== null && (isNonprofit === false || has501c !== null) && (
+              <div className="auth-form-group vf-fade-up">
+                <label className="auth-form-label">
+                  EIN (Employer Identification Number) <span style={{ color: 'var(--error)', fontWeight: 700 }}>*</span>
+                </label>
+                <div className="auth-field-hint" style={{ marginBottom: 6 }}>Required for all organizations on the Grow plan</div>
+                <input className={`auth-input${errors.einNumber ? ' is-error' : ''}`} type="text" placeholder="12-3456789" value={einNumber} onChange={e => { setEinNumber(e.target.value); setErrors(er => ({ ...er, einNumber: '' })); }} />
+                {errors.einNumber && <div className="auth-field-error">{errors.einNumber}</div>}
+              </div>
+            )}
+            {/* 501(c)(3) letter — shown for nonprofits who have the determination, any plan */}
+            {isNonprofit && has501c === true && (
+              <div className="auth-form-group vf-fade-up">
+                <label className="auth-form-label">Upload 501(c)(3) Determination Letter <span style={{ color: 'var(--error)', fontWeight: 700 }}>*</span></label>
+                <div onClick={() => document.getElementById('np-file-upload')?.click()} style={{ border: `2px dashed ${errors.file ? '#c0392b' : npFile ? 'var(--forest)' : 'var(--border)'}`, borderRadius: 10, padding: '18px 16px', textAlign: 'center', cursor: 'pointer', background: npFile ? 'var(--mint-pale)' : 'white' }}>
+                  {npFile ? (
+                    <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--forest)', marginBottom: 3 }}>{npFile.name}</div><div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{(npFile.size / 1024).toFixed(0)} KB · Click to replace</div></>
+                  ) : (
+                    <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-mid)', marginBottom: 3 }}>Click to upload</div><div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>PDF, JPG, or PNG · Max 10 MB</div></>
+                  )}
                 </div>
-                <div className="auth-form-group">
-                  <label className="auth-form-label">Upload 501(c)(3) Determination Letter</label>
-                  <div onClick={() => document.getElementById('np-file-upload')?.click()} style={{ border: `2px dashed ${errors.file ? '#c0392b' : npFile ? 'var(--forest)' : 'var(--border)'}`, borderRadius: 10, padding: '18px 16px', textAlign: 'center', cursor: 'pointer', background: npFile ? 'var(--mint-pale)' : 'white' }}>
-                    {npFile ? (
-                      <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--forest)', marginBottom: 3 }}>{npFile.name}</div><div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{(npFile.size / 1024).toFixed(0)} KB · Click to replace</div></>
-                    ) : (
-                      <><div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-mid)', marginBottom: 3 }}>Click to upload</div><div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>PDF, JPG, or PNG · Max 10 MB</div></>
-                    )}
-                  </div>
-                  <input id="np-file-upload" type="file" accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }} onChange={e => { setNpFile(e.target.files?.[0] ?? null); setErrors(er => ({ ...er, file: '' })); }} />
-                  {errors.file && <div className="auth-field-error">{errors.file}</div>}
-                </div>
+                <input id="np-file-upload" type="file" accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }} onChange={e => { setNpFile(e.target.files?.[0] ?? null); setErrors(er => ({ ...er, file: '' })); }} />
+                {errors.file && <div className="auth-field-error">{errors.file}</div>}
               </div>
             )}
             {errors.general && <div className="auth-field-error" style={{ marginBottom: 12 }}>{errors.general}</div>}
