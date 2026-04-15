@@ -24,6 +24,7 @@ export function StaffSidebar() {
   const router = useRouter();
   const { staffUser } = useStaffAuth();
   const permissions = staffUser?.permissions ?? [];
+  const isSystemOwner = staffUser?.isSystemOwner === true;
   return (
     <nav className="w-56 bg-gray-900 text-gray-100 flex flex-col h-full border-r border-gray-800">
       <div className="px-4 py-5 border-b border-gray-800">
@@ -58,6 +59,19 @@ export function StaffSidebar() {
             >
               <Terminal size={16} />
               Dev Console
+            </Link>
+          </li>
+        )}
+        {isSystemOwner && (
+          <li>
+            <Link
+              href="/staff/owner"
+              className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                router.pathname === '/staff/owner' ? 'bg-amber-500 text-gray-900 font-medium' : 'hover:bg-gray-800 text-gray-300'
+              }`}
+            >
+              <span>👑</span>
+              Owner Dashboard
             </Link>
           </li>
         )}
