@@ -165,4 +165,30 @@ async function logStaffAudit(pool, {
   ]);
 }
 
-module.exports = { requireStaffAuth, requirePermission, validateSupportSession, logStaffAudit };
+/**
+ * _ownerGuard — synchronous owner check. Exported for unit testing.
+ * Assumes requireStaffAuth has already run (req.staff is populated).
+ */
+function _ownerGuard(req, res, next) {
+  if (req.staff?.isSystemOwner !== true) {
+    return res.status(403).json({ error: 'Owner access required' });
+  }
+  next();
+}
+
+/**
+ * requireSystemOwner(pool) — middleware factory.
+ * Chains requireStaffAuth then the owner guard.
+ * Usage: router.use(requireSystemOwner(pool))
+ */
+function requireSystemOwner(pool) {
+  const authMiddleware = requireStaffAuth(pool);
+  return (req, res, next) => {
+    authMiddleware(req, res, (err) => {
+      if (err) return next(err);
+      _ownerGuard(req, res, next);
+    });
+  };
+}
+
+module.exports = { requireStaffAuth, requirePermission, validateSupportSession, logStaffAudit, requireSystemOwner, _ownerGuard };

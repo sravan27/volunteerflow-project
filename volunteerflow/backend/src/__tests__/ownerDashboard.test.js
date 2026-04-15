@@ -39,3 +39,46 @@ describe('trackEvent', () => {
     // No assertion needed — just must not throw
   });
 });
+
+describe('_ownerGuard middleware', () => {
+  function makeReq(isSystemOwner) {
+    return { staff: { staffId: 'staff_001', isSystemOwner } };
+  }
+  function makeRes() {
+    return {
+      statusCode: null,
+      body: null,
+      status(code) { this.statusCode = code; return this; },
+      json(b) { this.body = b; return this; },
+    };
+  }
+
+  it('calls next() when isSystemOwner is true', () => {
+    const { _ownerGuard } = require('../staff/middleware');
+    const req = makeReq(true);
+    const res = makeRes();
+    const next = jest.fn();
+    _ownerGuard(req, res, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.statusCode).toBeNull();
+  });
+
+  it('returns 403 when isSystemOwner is false', () => {
+    const { _ownerGuard } = require('../staff/middleware');
+    const req = makeReq(false);
+    const res = makeRes();
+    const next = jest.fn();
+    _ownerGuard(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('returns 403 when isSystemOwner is missing', () => {
+    const { _ownerGuard } = require('../staff/middleware');
+    const req = { staff: { staffId: 'staff_001' } };
+    const res = makeRes();
+    const next = jest.fn();
+    _ownerGuard(req, res, next);
+    expect(res.statusCode).toBe(403);
+  });
+});
