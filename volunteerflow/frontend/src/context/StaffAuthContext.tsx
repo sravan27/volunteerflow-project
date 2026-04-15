@@ -5,6 +5,7 @@ import { canDo, Permission } from '../lib/staffPermissions';
 interface StaffUser {
   staffId: string; email: string; name: string;
   roleId: string; permissions: string[]; sessionId: string;
+  isSystemOwner: boolean;
 }
 
 interface StaffAuthCtx {
