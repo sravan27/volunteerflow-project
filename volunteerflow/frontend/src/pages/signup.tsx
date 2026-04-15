@@ -343,6 +343,11 @@ export default function SignupPage() {
     try {
       const { apiBase } = await import('@/lib/apiBase');
       const base = apiBase;
+      let utmData: Record<string,string> = {};
+      try {
+        const raw = sessionStorage.getItem('vf_utm');
+        if (raw) utmData = JSON.parse(raw);
+      } catch {}
       const res = await fetch(`${base}/auth/register`, {
         method: 'POST',
         credentials: 'include', // receive httpOnly vf_token cookie
@@ -355,6 +360,7 @@ export default function SignupPage() {
           plan: selectedPlan,
           billingCycle,
           referralSource: form.referralSource,
+          ...utmData,
         }),
       });
       const json = await res.json();
@@ -373,6 +379,19 @@ export default function SignupPage() {
       setLoading(false);
     }
   };
+
+  // UTM capture — runs once on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const keys = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content','referrer'];
+    const captured: Record<string,string> = {};
+    keys.forEach(k => { const v = params.get(k); if (v) captured[k] = v; });
+    if (!params.get('referrer') && document.referrer) captured.referrer = document.referrer;
+    if (Object.keys(captured).length > 0) {
+      sessionStorage.setItem('vf_utm', JSON.stringify(captured));
+    }
+  }, []);
 
   // Poll for email verification — auto-login when verified
   useEffect(() => {

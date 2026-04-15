@@ -52,6 +52,16 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         }
       } catch (_) { /* fail open if table not yet ready */ }
       const { fullName, email, password, orgName, referralSource, plan, billingCycle } = req.body;
+      function sanitiseUtm(val) {
+        if (!val || typeof val !== 'string') return null;
+        return val.slice(0, 255).trim() || null;
+      }
+      const utmSource   = sanitiseUtm(req.body.utm_source);
+      const utmMedium   = sanitiseUtm(req.body.utm_medium);
+      const utmCampaign = sanitiseUtm(req.body.utm_campaign);
+      const utmTerm     = sanitiseUtm(req.body.utm_term);
+      const utmContent  = sanitiseUtm(req.body.utm_content);
+      const referrer    = sanitiseUtm(req.body.referrer);
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return res.status(400).json({ success: false, error: 'A valid email is required' });
       }
@@ -75,17 +85,22 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
         `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id,
           email_verified, email_verification_token, email_verification_expires,
           contact_name, contact_email, referral_source, plan, billing_cycle, trial_end_date,
-          email_poll_token, email_poll_expires)
+          email_poll_token, email_poll_expires,
+          utm_source, utm_medium, utm_campaign, utm_term, utm_content, referrer)
          VALUES ($1, $2, $3, $4, $5, $1, false, $6, $7, $4, $2, $8, $9, $10,
-           NOW() + INTERVAL '30 days', $11, $12)
+           NOW() + INTERVAL '30 days', $11, $12,
+           $13, $14, $15, $16, $17, $18)
          RETURNING id, email, full_name, org_name, plan, role, org_id, trial_end_date`,
         [id, email.trim().toLowerCase(), hash, fullName.trim(), (orgName || '').trim(),
          verifyTokenHash, verifyExpires, (referralSource || '').trim(), plan, billingCycle,
-         pollTokenHash, pollExpires]
+         pollTokenHash, pollExpires,
+         utmSource, utmMedium, utmCampaign, utmTerm, utmContent, referrer]
       );
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
       seedOrgMessageTemplates(user.id).catch(() => {});
+      const { trackEvent } = require('../services/analyticsTracker');
+      trackEvent(pool, user.id, user.id, 'organization_created', { plan: user.plan });
       // Fire staff alert: new org signed up
       createAlert(pool, io, {
         type: 'new_signup',
