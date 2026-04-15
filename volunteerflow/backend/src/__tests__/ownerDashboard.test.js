@@ -82,3 +82,67 @@ describe('_ownerGuard middleware', () => {
     expect(res.statusCode).toBe(403);
   });
 });
+
+const {
+  queryOverview, queryRevenue, queryHealth, queryAcquisition,
+  queryFinancial, queryPlatform, computeHealthScores, VALID_OWNER_RANGES,
+} = require('../staff/owner');
+
+function makeOwnerPool(rows = [{}]) {
+  return { query: jest.fn().mockResolvedValue({ rows }) };
+}
+
+describe('VALID_OWNER_RANGES', () => {
+  it('includes 7d, 30d, 90d, 12m', () => {
+    expect(VALID_OWNER_RANGES).toEqual(expect.arrayContaining(['7d','30d','90d','12m']));
+  });
+});
+
+describe('queryOverview', () => {
+  it('returns correct shape', async () => {
+    const row = {
+      total_active: 5, total_trials: 2, new_signups: 3, churned: 1,
+      mrr_cents: 20000, avg_health_score: 72,
+      org_health: [{ status: 'active', n: 5 }],
+      signups_series: [{ period: '2026-04', value: 3 }],
+      mrr_series: [{ period: '2026-04', value: 20000 }],
+      plan_series: [{ period: '2026-04', discover: 3, grow: 2 }],
+      recent_events: [{ event_type: 'event_created', org_name: 'Org A', created_at: '2026-04-01' }],
+    };
+    const pool = makeOwnerPool([row]);
+    const result = await queryOverview(pool, '30d');
+    expect(result.snapshot.total_active).toBe(5);
+    expect(result.snapshot.mrr_cents).toBe(20000);
+    expect(result.recent_events).toHaveLength(1);
+  });
+
+  it('rejects invalid range', async () => {
+    const pool = makeOwnerPool();
+    await expect(queryOverview(pool, 'bad')).rejects.toThrow('Invalid range');
+  });
+});
+
+describe('queryRevenue', () => {
+  it('returns revenue breakdown shape with ARR and delta', async () => {
+    const row = {
+      mrr_cents: 30000, prev_mrr_cents: 25000,
+      by_plan: [{ plan: 'grow', count: 3, mrr_cents: 20000 }],
+      by_cycle: [{ cycle: 'monthly', count: 4, mrr_cents: 30000 }],
+      invoice_series: [],
+      top_orgs: [],
+    };
+    const pool = makeOwnerPool([row]);
+    const result = await queryRevenue(pool, '30d');
+    expect(result.mrr_cents).toBe(30000);
+    expect(result.arr_cents).toBe(360000);
+    expect(result.mrr_delta_pct).toBeCloseTo(20, 0);
+  });
+});
+
+describe('computeHealthScores', () => {
+  it('calls pool.query at least once', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    await computeHealthScores(pool);
+    expect(pool.query.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
+});
