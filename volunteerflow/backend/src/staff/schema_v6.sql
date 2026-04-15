@@ -13,9 +13,14 @@ ALTER TABLE users
 -- Health score columns on users
 ALTER TABLE users
   ADD COLUMN IF NOT EXISTS health_score      INTEGER NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS health_status     TEXT NOT NULL DEFAULT 'Healthy'
-    CHECK (health_status IN ('Healthy','Watch','At Risk','Critical')),
+  ADD COLUMN IF NOT EXISTS health_status     TEXT NOT NULL DEFAULT 'Healthy',
   ADD COLUMN IF NOT EXISTS health_updated_at TIMESTAMPTZ;
+
+DO $$ BEGIN
+  ALTER TABLE users ADD CONSTRAINT chk_users_health_status
+    CHECK (health_status IN ('Healthy','Watch','At Risk','Critical'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Analytics events (product usage tracking)
 CREATE TABLE IF NOT EXISTS analytics_events (
@@ -27,6 +32,8 @@ CREATE TABLE IF NOT EXISTS analytics_events (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_analytics_events_org_id     ON analytics_events(org_id);
-CREATE INDEX IF NOT EXISTS idx_analytics_events_event_type ON analytics_events(event_type);
-CREATE INDEX IF NOT EXISTS idx_analytics_events_created_at ON analytics_events(created_at DESC);
+-- Composite index covers the most common query: events for org X in time range
+CREATE INDEX IF NOT EXISTS idx_analytics_events_org_created  ON analytics_events(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_analytics_events_event_type   ON analytics_events(event_type);
+CREATE INDEX IF NOT EXISTS idx_analytics_events_created_at   ON analytics_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_analytics_events_user_id ON analytics_events(user_id) WHERE user_id IS NOT NULL;
