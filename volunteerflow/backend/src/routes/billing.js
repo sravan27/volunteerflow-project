@@ -365,19 +365,21 @@ module.exports = function createBillingRouter({
           // first, but this is the authoritative cleanup event.
           pool.query('SELECT id FROM users WHERE stripe_customer_id = $1', [sub.customer])
             .then(({ rows: orgRows }) => {
-              if (orgRows.length) {
-                trackEvent(pool, orgRows[0].id, null, 'subscription_canceled', { provider: 'stripe' });
-              }
-            }).catch(() => {});
-          await pool.query(
-            `UPDATE users SET
-               subscription_status    = 'canceled',
-               stripe_subscription_id = NULL,
-               plan                   = 'launch',
-               billing_cycle          = 'monthly'
-             WHERE stripe_customer_id = $1`,
-            [sub.customer]
-          );
+              if (!orgRows.length) return;
+              const orgId = orgRows[0].id;
+              return pool.query(
+                `UPDATE users SET
+                   subscription_status    = 'canceled',
+                   stripe_subscription_id = NULL,
+                   plan                   = 'launch',
+                   billing_cycle          = 'monthly'
+                 WHERE stripe_customer_id = $1`,
+                [sub.customer]
+              ).then(() => {
+                trackEvent(pool, orgId, null, 'subscription_canceled', { provider: 'stripe' });
+              });
+            })
+            .catch(err => console.error('[billing/webhook] subscription.deleted error:', err));
           break;
         }
         case 'invoice.payment_failed': {

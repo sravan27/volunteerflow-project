@@ -21,6 +21,7 @@ const { sendEmail } = require('../mailer');
 const { seedDripWorkflows } = require('../services/onboardingDrip');
 const { validate, schemas } = require('../middleware/validate');
 const { createAlert } = require('../staff/alertService');
+const { trackEvent } = require('../services/analyticsTracker');
 
 const FRONTEND_URL = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -99,7 +100,6 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const user = rows[0];
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
       seedOrgMessageTemplates(user.id).catch(() => {});
-      const { trackEvent } = require('../services/analyticsTracker');
       trackEvent(pool, user.id, user.id, 'organization_created', { plan: user.plan });
       // Fire staff alert: new org signed up
       createAlert(pool, io, {
@@ -319,7 +319,6 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       );
       logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
         detail: `Login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
-      const { trackEvent } = require('../services/analyticsTracker');
       trackEvent(pool, user.org_id, user.id, 'user_login', {});
 
       // Set token in httpOnly cookie — prevents XSS-based session hijacking
