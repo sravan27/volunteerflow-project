@@ -319,6 +319,8 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       );
       logAudit({ req, category: 'auth', verb: 'login', resource: 'System',
         detail: `Login from ${req.headers['user-agent']?.slice(0, 80) || 'unknown client'}` });
+      const { trackEvent } = require('../services/analyticsTracker');
+      trackEvent(pool, user.org_id, user.id, 'user_login', {});
 
       // Set token in httpOnly cookie — prevents XSS-based session hijacking
       res.cookie('vf_token', token, {

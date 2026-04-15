@@ -1,6 +1,7 @@
 const express = require('express');
 const { validate, schemas } = require('../middleware/validate');
 const { parseUserAgent } = require('../middleware');
+const { trackEvent } = require('../services/analyticsTracker');
 
 module.exports = function createVolunteersRouter({
   pool,
@@ -158,6 +159,7 @@ module.exports = function createVolunteersRouter({
       logAudit({ req, category: 'volunteer', verb: 'created',
         resource: `${v.first_name} ${v.last_name}`,
         detail: `New volunteer profile created (${v.email})` });
+      trackEvent(pool, req.orgId, req.user.sub, 'volunteer_created', { volunteerId: v.id });
       fireWebhooks(pool, req.orgId, 'volunteer.created', mapVolunteer(v)).catch(() => {});
       fireChatNotifications(pool, req.orgId, 'volunteer.created', mapVolunteer(v)).catch(() => {});
       fireCrmSync(pool, req.orgId, mapVolunteer(v), 'create').catch(() => {});

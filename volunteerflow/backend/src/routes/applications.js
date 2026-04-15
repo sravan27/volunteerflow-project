@@ -4,6 +4,7 @@
  * Mounted at /api in index.js (handles /api/applications/*).
  */
 const express = require('express');
+const { trackEvent } = require('../services/analyticsTracker');
 const {
   mapApplication, pick, buildSet,
   APPLICATION_UPDATABLE, APPLICATION_COL_MAP, APPLICATION_JSONB,
@@ -115,6 +116,7 @@ module.exports = function createApplicationsRouter({
         subject: 'Application received',
         body: 'Thank you for applying! We will review your application and be in touch soon.',
       }).catch(() => {});
+      trackEvent(pool, req.orgId, req.user.sub, 'application_submitted', { applicationId: rows[0].id });
       fireWebhooks(pool, req.orgId, 'application.submitted', mapApplication(rows[0])).catch(() => {});
       fireChatNotifications(pool, req.orgId, 'application.submitted', mapApplication(rows[0])).catch(() => {});
       res.status(201).json({ success: true, data: mapApplication(rows[0]), message: 'Application submitted' });

@@ -2,6 +2,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { validate, schemas } = require('../middleware/validate');
+const { trackEvent } = require('../services/analyticsTracker');
 
 module.exports = function createEventsRouter({
   pool,
@@ -241,6 +242,7 @@ module.exports = function createEventsRouter({
         const { rows } = await pool.query(INSERT_SQL, commonValues(id, startDate, endDate, null));
         logAudit({ req, category: 'event', verb: 'created',
           resource: rows[0].title, detail: `New event created (${rows[0].status})` });
+        trackEvent(pool, req.orgId, req.user.sub, 'event_created', { eventId: rows[0].id });
         fireWebhooks(pool, req.orgId, 'event.created', mapEvent(rows[0])).catch(() => {});
         fireChatNotifications(pool, req.orgId, 'event.created', mapEvent(rows[0])).catch(() => {});
         fireAutomation(pool, 'event_created', { orgId: req.orgId, eventId: rows[0].id }).catch(() => {});

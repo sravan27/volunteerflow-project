@@ -13,6 +13,7 @@
  */
 const express        = require('express');
 const { randomUUID } = require('crypto');
+const { trackEvent } = require('../services/analyticsTracker');
 
 module.exports = function createTicketsRouter({ pool, requireAuth }) {
   const router = express.Router();
@@ -121,7 +122,9 @@ module.exports = function createTicketsRouter({ pool, requireAuth }) {
       );
 
       const result = await pool.query('SELECT * FROM support_tickets WHERE id = $1', [ticketId]);
-      res.status(201).json({ success: true, data: { ticket: result.rows[0] } });
+      const newTicket = result.rows[0];
+      trackEvent(pool, req.user.orgId, req.user.sub, 'support_ticket_created', { ticketId: newTicket.id });
+      res.status(201).json({ success: true, data: { ticket: newTicket } });
     } catch (err) {
       console.error('[tickets] POST / error:', err.message);
       res.status(500).json({ success: false, error: 'Internal server error' });

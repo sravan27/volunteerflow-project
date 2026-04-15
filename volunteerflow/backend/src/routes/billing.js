@@ -7,6 +7,7 @@ const express = require('express');
 const { PLAN_FEATURES } = require('../middleware');
 const { logAudit } = require('../helpers');
 const { createAlert } = require('../staff/alertService');
+const { trackEvent } = require('../services/analyticsTracker');
 
 const VALID_PLANS  = ['launch', 'flow', 'impact'];
 const VALID_CYCLES = ['monthly', 'yearly'];
@@ -291,6 +292,12 @@ module.exports = function createBillingRouter({
                WHERE stripe_customer_id = $2`,
               [s.subscription, s.customer, newPlan, newCycle]
             );
+            pool.query('SELECT id, plan FROM users WHERE stripe_customer_id = $1', [s.customer])
+              .then(({ rows: orgRows }) => {
+                if (orgRows.length) {
+                  trackEvent(pool, orgRows[0].id, null, 'subscription_started', { provider: 'stripe', plan: newPlan || orgRows[0].plan });
+                }
+              }).catch(() => {});
           }
           break;
         }
@@ -341,6 +348,14 @@ module.exports = function createBillingRouter({
              WHERE stripe_customer_id = $3`,
             [sub.id, mappedStatus, sub.customer, newPlan, newCycle, isCanceled]
           );
+          if (!isCanceled && newPlan) {
+            pool.query('SELECT id FROM users WHERE stripe_customer_id = $1', [sub.customer])
+              .then(({ rows: orgRows }) => {
+                if (orgRows.length) {
+                  trackEvent(pool, orgRows[0].id, null, 'subscription_upgraded', { provider: 'stripe', plan: newPlan });
+                }
+              }).catch(() => {});
+          }
           break;
         }
         case 'customer.subscription.deleted': {
@@ -348,6 +363,12 @@ module.exports = function createBillingRouter({
           // Downgrade to free plan immediately — do not leave plan = 'flow'/'impact'
           // after cancellation. subscription.updated with status=canceled usually fires
           // first, but this is the authoritative cleanup event.
+          pool.query('SELECT id FROM users WHERE stripe_customer_id = $1', [sub.customer])
+            .then(({ rows: orgRows }) => {
+              if (orgRows.length) {
+                trackEvent(pool, orgRows[0].id, null, 'subscription_canceled', { provider: 'stripe' });
+              }
+            }).catch(() => {});
           await pool.query(
             `UPDATE users SET
                subscription_status    = 'canceled',
@@ -539,6 +560,12 @@ module.exports = function createBillingRouter({
             `UPDATE users SET subscription_status = 'active' WHERE paypal_subscription_id = $1`,
             [resource.id]
           );
+          pool.query('SELECT id, plan FROM users WHERE paypal_subscription_id = $1', [resource.id])
+            .then(({ rows: orgRows }) => {
+              if (orgRows.length) {
+                trackEvent(pool, orgRows[0].id, null, 'subscription_started', { provider: 'paypal', plan: orgRows[0].plan });
+              }
+            }).catch(() => {});
           break;
         case 'BILLING.SUBSCRIPTION.UPDATED': {
           // Reflect the actual PayPal subscription status rather than always setting active.
@@ -557,6 +584,12 @@ module.exports = function createBillingRouter({
         }
         case 'BILLING.SUBSCRIPTION.CANCELLED':
         case 'BILLING.SUBSCRIPTION.EXPIRED':
+          pool.query('SELECT id FROM users WHERE paypal_subscription_id = $1', [resource.id])
+            .then(({ rows: orgRows }) => {
+              if (orgRows.length) {
+                trackEvent(pool, orgRows[0].id, null, 'subscription_canceled', { provider: 'paypal' });
+              }
+            }).catch(() => {});
           await pool.query(
             `UPDATE users SET subscription_status = 'canceled', paypal_subscription_id = NULL WHERE paypal_subscription_id = $1`,
             [resource.id]

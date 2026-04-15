@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const { trackEvent } = require('../services/analyticsTracker');
 
 module.exports = function createHoursRouter({
   pool,
@@ -98,6 +99,7 @@ module.exports = function createHoursRouter({
         'UPDATE volunteers SET hours_contributed = hours_contributed + $1 WHERE id = $2 AND org_id = $3',
         [hoursVal, volunteer_id, req.orgId]
       );
+      trackEvent(pool, req.orgId, req.user.sub, 'hours_logged', { hours: hoursVal });
       // Non-blocking: milestone check and webhooks must not block the response
       setImmediate(() => checkAndAwardMilestones(pool, req.orgId, volunteer_id).catch(() => {}));
       if ((status || 'confirmed') === 'confirmed') {
