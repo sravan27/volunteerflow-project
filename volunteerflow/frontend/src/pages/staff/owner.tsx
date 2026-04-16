@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { StaffLayout } from '@/components/staff/StaffLayout';
 import { useStaffAuth } from '@/context/StaffAuthContext';
@@ -778,17 +779,18 @@ export default function OwnerDashboardPage() {
   };
 
   // Three-state auth guard rendering
-  if (isLoading || !staffUser?.isSystemOwner) {
+  if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-gray-950">
-        <div className="h-8 w-8 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+      <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated || !staffUser?.isSystemOwner) return null;
 
   return (
     <StaffLayout>
+      <Head><title>Owner Dashboard — VolunteerFlow Staff</title></Head>
       <div className="max-w-7xl mx-auto space-y-6">
 
         {/* Header */}
