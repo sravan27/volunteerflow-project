@@ -18,19 +18,22 @@ type TabKey = 'overview' | 'revenue' | 'health' | 'acquisition' | 'financial' | 
 
 // Overview
 interface OverviewData {
-  mrr_cents:      number;
-  active_orgs:    number;
-  trial_orgs:     number;
-  churned:        number;
-  avg_health:     number;
-  new_signups:    number;
+  range: string;
+  snapshot: {
+    total_active:    number;
+    total_trials:    number;
+    new_signups:     number;
+    churned:         number;
+    mrr_cents:       number;
+    avg_health_score: number;
+  };
+  org_health: { active: number; trial: number; suspended: number; cancelled: number };
   series: {
     mrr_trend:         { period: string; value: number }[];
     signups:           { period: string; value: number }[];
-    plan_distribution: { period: string; launch: number; flow: number }[];
+    plan_distribution: { period: string; discover: number; grow: number }[];
   };
-  org_health: { active: number; trial: number; suspended: number; cancelled: number };
-  recent_events: { id: string; time: string; message: string; type: string }[];
+  recent_events: { event_type: string; org_name: string | null; created_at: string }[];
 }
 
 // Revenue
@@ -38,10 +41,8 @@ interface RevenuePlanRow {
   plan:     string;
   count:    number;
   mrr_cents: number;
-  pct:      number;
 }
 interface RevenueTopOrg {
-  org_id:   string;
   org_name: string;
   plan:     string;
   mrr_cents: number;
@@ -50,36 +51,34 @@ interface RevenueData {
   mrr_cents:       number;
   mrr_delta_pct:   number;
   arr_cents:       number;
-  prior_mrr_cents: number;
+  prev_mrr_cents:  number;
   by_plan:         RevenuePlanRow[];
+  by_cycle:        { cycle: string; count: number; mrr_cents: number }[];
+  invoice_series:  { period: string; paid: number; failed: number; pending: number }[];
   top_orgs:        RevenueTopOrg[];
 }
 
 // Health
 interface HealthOrg {
-  org_id:       string;
-  org_name:     string;
-  plan:         string;
-  health_label: string;
-  health_score: number;
-  last_login:   string | null;
-  open_tickets: number;
+  id:            string;
+  org_name:      string;
+  plan:          string;
+  health_score:  number;
+  health_status: string;
+  last_login:    string | null;
+  open_tickets:  number;
 }
 interface HealthData {
-  healthy:  number;
-  watch:    number;
-  at_risk:  number;
-  critical: number;
+  distribution: { health_status: string; count: number }[];
   at_risk_orgs: HealthOrg[];
 }
 
 // Acquisition
 interface AcqSourceRow {
-  source:     string;
-  signups:    number;
-  trials:     number;
-  converted:  number;
-  conv_rate:  number;
+  source:    string;
+  signups:   number;
+  trials:    number;
+  converted: number;
 }
 interface AcqCampaignRow {
   campaign:  string;
@@ -87,43 +86,54 @@ interface AcqCampaignRow {
   converted: number;
 }
 interface AcquisitionData {
-  signups:         number;
-  trials:          number;
-  converted:       number;
-  conversion_rate: number;
-  by_source:       AcqSourceRow[];
-  by_campaign:     AcqCampaignRow[];
+  funnel: {
+    total_signups:       number;
+    trials:              number;
+    converted:           number;
+    conversion_rate_pct: number;
+  };
+  by_source:   AcqSourceRow[];
+  by_medium:   { medium: string; count: number }[];
+  by_campaign: AcqCampaignRow[];
+  by_referrer: { referrer: string; count: number }[];
 }
 
 // Financial
 interface FinancialMonthRow {
-  month:          string;
+  period:         string;
   invoices_paid:  number;
   revenue_cents:  number;
 }
+interface FinancialLifetimeOrg {
+  id:                        string;
+  org_name:                  string;
+  plan:                      string;
+  lifetime_access_granted_at: string;
+}
 interface FinancialData {
-  avg_ltv_cents:       number;
-  outstanding_cents:   number;
-  trial_conversion_pct: number;
-  lifetime_orgs:       number;
-  monthly_revenue:     FinancialMonthRow[];
+  monthly_revenue:  FinancialMonthRow[];
+  outstanding:      { count: number; total_cents: number };
+  lifetime_orgs:    FinancialLifetimeOrg[];
+  trial_conversion: { started: number; converted: number; rate_pct: number };
+  avg_ltv_cents:    number;
 }
 
 // Platform
 interface AuditRow {
-  time:     string;
-  staff:    string;
-  category: string;
-  action:   string;
-  org:      string | null;
-  outcome:  string;
+  id:              string;
+  timestamp:       string;
+  staff_user_name: string;
+  category:        string;
+  action:          string;
+  target_org_name: string | null;
+  outcome:         string;
 }
 interface PlatformData {
   active_staff_sessions: number;
-  open_tickets:          number;
+  open_tickets:          { total: number; urgent: number };
   unread_alerts:         number;
-  db_latency_ms:         number;
   audit_log:             AuditRow[];
+  db_latency_ms:         number;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -259,11 +269,11 @@ function OverviewTab({ range }: { range: Range }) {
           <Empty msg="No recent events." />
         ) : (
           <ul className="divide-y divide-gray-800">
-            {data.recent_events.slice(0, 25).map(ev => (
-              <li key={ev.id} className="py-2 flex items-start gap-3 text-sm">
-                <span className="text-gray-500 whitespace-nowrap">{ev.time}</span>
-                <span className="text-gray-300">{ev.message}</span>
-                <span className="ml-auto text-xs text-gray-600 capitalize">{ev.type}</span>
+            {data.recent_events.slice(0, 25).map((ev, idx) => (
+              <li key={idx} className="py-2 flex items-start gap-3 text-sm">
+                <span className="text-gray-500 whitespace-nowrap">{ev.created_at}</span>
+                <span className="text-gray-300">{ev.org_name ?? '—'}</span>
+                <span className="ml-auto text-xs text-gray-600 capitalize">{ev.event_type}</span>
               </li>
             ))}
           </ul>
@@ -307,7 +317,7 @@ function RevenueTab({ range }: { range: Range }) {
           }
         />
         <KpiCard label="ARR Projection" value={formatCents(data.arr_cents)} />
-        <KpiCard label="Prior Month MRR" value={formatCents(data.prior_mrr_cents)} />
+        <KpiCard label="Prior Month MRR" value={formatCents(data.prev_mrr_cents)} />
       </div>
 
       {/* Revenue by Plan */}
@@ -331,7 +341,7 @@ function RevenueTab({ range }: { range: Range }) {
                   <td className="py-2 pr-4">{planBadge(row.plan)}</td>
                   <td className="py-2 pr-4 text-right text-gray-300">{row.count}</td>
                   <td className="py-2 pr-4 text-right text-gray-300">{formatCents(row.mrr_cents)}</td>
-                  <td className="py-2 text-right text-gray-400">{row.pct.toFixed(1)}%</td>
+                  <td className="py-2 text-right text-gray-400">—</td>
                 </tr>
               ))}
             </tbody>
@@ -355,7 +365,7 @@ function RevenueTab({ range }: { range: Range }) {
             </thead>
             <tbody>
               {data.top_orgs.slice(0, 25).map(org => (
-                <tr key={org.org_id} className="border-b border-gray-800/50 hover:bg-gray-800/30">
+                <tr key={org.org_name} className="border-b border-gray-800/50 hover:bg-gray-800/30">
                   <td className="py-2 pr-4 text-gray-200">{org.org_name}</td>
                   <td className="py-2 pr-4">{planBadge(org.plan)}</td>
                   <td className="py-2 text-right text-amber-400 font-semibold">{formatCents(org.mrr_cents)}</td>
@@ -408,14 +418,16 @@ function HealthTab({ range }: { range: Range }) {
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (!data) return <Empty msg="No health data." />;
 
+  const distMap = Object.fromEntries(data.distribution.map(d => [d.health_status, d.count]));
+
   return (
     <div className="space-y-6">
       {/* Status counts */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <KpiCard label="Healthy"  value={data.healthy}  />
-        <KpiCard label="Watch"    value={data.watch}    />
-        <KpiCard label="At Risk"  value={data.at_risk}  />
-        <KpiCard label="Critical" value={data.critical} />
+        <KpiCard label="Healthy"  value={distMap['healthy']  ?? 0} />
+        <KpiCard label="Watch"    value={distMap['watch']    ?? 0} />
+        <KpiCard label="At Risk"  value={distMap['at_risk']  ?? 0} />
+        <KpiCard label="Critical" value={distMap['critical'] ?? 0} />
       </div>
 
       {/* Recompute */}
@@ -452,13 +464,13 @@ function HealthTab({ range }: { range: Range }) {
             <tbody>
               {data.at_risk_orgs.slice(0, 25).map(org => (
                 <tr
-                  key={org.org_id}
+                  key={org.id}
                   className="border-b border-gray-800/50 hover:bg-gray-800/30 cursor-pointer"
-                  onClick={() => window.open(`/staff/orgs/${org.org_id}`, '_blank')}
+                  onClick={() => window.open(`/staff/orgs/${org.id}`, '_blank')}
                 >
                   <td className="py-2 pr-3 text-gray-200">{org.org_name}</td>
                   <td className="py-2 pr-3">{planBadge(org.plan)}</td>
-                  <td className="py-2 pr-3">{healthBadge(org.health_label)}</td>
+                  <td className="py-2 pr-3">{healthBadge(org.health_status)}</td>
                   <td className="py-2 pr-3 text-right text-gray-300">{org.health_score}</td>
                   <td className="py-2 pr-3 text-gray-400">{org.last_login ?? '—'}</td>
                   <td className="py-2 text-right text-gray-400">{org.open_tickets}</td>
@@ -498,10 +510,10 @@ function AcquisitionTab({ range }: { range: Range }) {
     <div className="space-y-6">
       {/* Funnel cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <KpiCard label="Signups"         value={data.signups} />
-        <KpiCard label="Trials"          value={data.trials} />
-        <KpiCard label="Converted"       value={data.converted} />
-        <KpiCard label="Conversion Rate" value={`${data.conversion_rate.toFixed(1)}%`} />
+        <KpiCard label="Signups"         value={data.funnel.total_signups} />
+        <KpiCard label="Trials"          value={data.funnel.trials} />
+        <KpiCard label="Converted"       value={data.funnel.converted} />
+        <KpiCard label="Conversion Rate" value={`${data.funnel.conversion_rate_pct.toFixed(1)}%`} />
       </div>
 
       {!hasAttribution ? (
@@ -518,8 +530,7 @@ function AcquisitionTab({ range }: { range: Range }) {
                     <th className="pb-2 pr-3 font-medium">Source</th>
                     <th className="pb-2 pr-3 font-medium text-right">Signups</th>
                     <th className="pb-2 pr-3 font-medium text-right">Trials</th>
-                    <th className="pb-2 pr-3 font-medium text-right">Converted</th>
-                    <th className="pb-2 font-medium text-right">Conv. Rate</th>
+                    <th className="pb-2 font-medium text-right">Converted</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -528,8 +539,7 @@ function AcquisitionTab({ range }: { range: Range }) {
                       <td className="py-2 pr-3 text-gray-200">{row.source}</td>
                       <td className="py-2 pr-3 text-right text-gray-300">{row.signups}</td>
                       <td className="py-2 pr-3 text-right text-gray-300">{row.trials}</td>
-                      <td className="py-2 pr-3 text-right text-gray-300">{row.converted}</td>
-                      <td className="py-2 text-right text-gray-400">{row.conv_rate.toFixed(1)}%</td>
+                      <td className="py-2 text-right text-gray-300">{row.converted}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -592,9 +602,9 @@ function FinancialTab({ range }: { range: Range }) {
       {/* KPI cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <KpiCard label="Avg LTV"           value={formatCents(data.avg_ltv_cents)} />
-        <KpiCard label="Outstanding"       value={formatCents(data.outstanding_cents)} />
-        <KpiCard label="Trial Conversion"  value={`${data.trial_conversion_pct.toFixed(1)}%`} />
-        <KpiCard label="Lifetime Orgs"     value={data.lifetime_orgs} />
+        <KpiCard label="Outstanding"       value={formatCents(data.outstanding.total_cents)} sub={`${data.outstanding.count} inv.`} />
+        <KpiCard label="Trial Conversion"  value={`${data.trial_conversion.rate_pct.toFixed(1)}%`} />
+        <KpiCard label="Lifetime Orgs"     value={data.lifetime_orgs.length} />
       </div>
 
       {/* Monthly revenue table */}
@@ -606,15 +616,15 @@ function FinancialTab({ range }: { range: Range }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-gray-500 border-b border-gray-800">
-                <th className="pb-2 pr-4 font-medium">Month</th>
+                <th className="pb-2 pr-4 font-medium">Period</th>
                 <th className="pb-2 pr-4 font-medium text-right">Invoices Paid</th>
                 <th className="pb-2 font-medium text-right">Revenue</th>
               </tr>
             </thead>
             <tbody>
               {data.monthly_revenue.slice(0, 25).map(row => (
-                <tr key={row.month} className="border-b border-gray-800/50 hover:bg-gray-800/30">
-                  <td className="py-2 pr-4 text-gray-200">{row.month}</td>
+                <tr key={row.period} className="border-b border-gray-800/50 hover:bg-gray-800/30">
+                  <td className="py-2 pr-4 text-gray-200">{row.period}</td>
                   <td className="py-2 pr-4 text-right text-gray-300">{row.invoices_paid}</td>
                   <td className="py-2 text-right text-amber-400 font-semibold">{formatCents(row.revenue_cents)}</td>
                 </tr>
@@ -652,7 +662,11 @@ function PlatformTab() {
       {/* Metric cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <KpiCard label="Active Staff Sessions" value={data.active_staff_sessions} />
-        <KpiCard label="Open Tickets"          value={data.open_tickets} />
+        <KpiCard
+          label="Open Tickets"
+          value={data.open_tickets.total}
+          sub={data.open_tickets.urgent > 0 ? `${data.open_tickets.urgent} urgent` : undefined}
+        />
         <KpiCard label="Unread Alerts"         value={data.unread_alerts} />
         <KpiCard label="DB Latency"            value={`${data.db_latency_ms}ms`} />
       </div>
@@ -676,13 +690,13 @@ function PlatformTab() {
                 </tr>
               </thead>
               <tbody>
-                {data.audit_log.slice(0, 25).map((row, idx) => (
-                  <tr key={idx} className="border-b border-gray-800/50 hover:bg-gray-800/30">
-                    <td className="py-2 pr-3 text-gray-500 whitespace-nowrap">{row.time}</td>
-                    <td className="py-2 pr-3 text-gray-200">{row.staff}</td>
+                {data.audit_log.slice(0, 25).map((row) => (
+                  <tr key={row.id} className="border-b border-gray-800/50 hover:bg-gray-800/30">
+                    <td className="py-2 pr-3 text-gray-500 whitespace-nowrap">{row.timestamp}</td>
+                    <td className="py-2 pr-3 text-gray-200">{row.staff_user_name}</td>
                     <td className="py-2 pr-3 text-gray-400 capitalize">{row.category}</td>
                     <td className="py-2 pr-3 text-gray-300">{row.action}</td>
-                    <td className="py-2 pr-3 text-gray-400">{row.org ?? '—'}</td>
+                    <td className="py-2 pr-3 text-gray-400">{row.target_org_name ?? '—'}</td>
                     <td className="py-2">
                       <span
                         className={`text-xs font-medium capitalize ${
@@ -717,14 +731,8 @@ const TABS: { key: TabKey; label: string }[] = [
 const RANGES: Range[] = ['7d', '30d', '90d', '12m'];
 
 // KPI strip loaded from overview endpoint (shared across all tabs)
-interface KpiStripData {
-  mrr_cents:   number;
-  active_orgs: number;
-  trial_orgs:  number;
-  churned:     number;
-  avg_health:  number;
-  new_signups: number;
-}
+// Backend returns the full OverviewData shape; we only need snapshot
+type KpiStripData = OverviewData;
 
 export default function OwnerDashboardPage() {
   const router = useRouter();
@@ -823,12 +831,12 @@ export default function OwnerDashboardPage() {
             ))
           ) : (
             <>
-              <KpiCard label="MRR"         value={formatCents(kpi.mrr_cents)} />
-              <KpiCard label="Active Orgs" value={kpi.active_orgs} />
-              <KpiCard label="Trial Orgs"  value={kpi.trial_orgs} />
-              <KpiCard label="Churned"     value={kpi.churned}     sub="period" />
-              <KpiCard label="Avg Health"  value={kpi.avg_health}  sub="/100" />
-              <KpiCard label="New Signups" value={kpi.new_signups} sub="period" />
+              <KpiCard label="MRR"         value={formatCents(kpi.snapshot.mrr_cents)} />
+              <KpiCard label="Active Orgs" value={kpi.snapshot.total_active} />
+              <KpiCard label="Trial Orgs"  value={kpi.snapshot.total_trials} />
+              <KpiCard label="Churned"     value={kpi.snapshot.churned}          sub="period" />
+              <KpiCard label="Avg Health"  value={kpi.snapshot.avg_health_score} sub="/100" />
+              <KpiCard label="New Signups" value={kpi.snapshot.new_signups}      sub="period" />
             </>
           )}
         </div>

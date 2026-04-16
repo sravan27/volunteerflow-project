@@ -24,7 +24,7 @@ interface Snapshot {
 interface Series {
   signups:           { period: string; value: number }[];
   mrr_trend:         { period: string; value: number }[];
-  plan_distribution: { period: string; launch: number; flow: number }[];
+  plan_distribution: { period: string; discover: number; grow: number }[];
 }
 
 interface OrgHealth {

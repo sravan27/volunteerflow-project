@@ -100,7 +100,7 @@ export function MrrTrendChart({ data }: { data: { period: string; value: number 
 
 // ── Plan distribution ────────────────────────────────────────────────────────
 
-export function PlanDistributionChart({ data }: { data: { period: string; launch: number; flow: number }[] }) {
+export function PlanDistributionChart({ data }: { data: { period: string; discover: number; grow: number }[] }) {
   return (
     <ChartCard title="New orgs by plan">
       {data.length === 0 ? <EmptyState /> : (
@@ -114,8 +114,8 @@ export function PlanDistributionChart({ data }: { data: { period: string; launch
               labelStyle={{ color: '#e5e7eb' }}
             />
             <Legend wrapperStyle={{ fontSize: 12, color: '#9ca3af' }} />
-            <Bar dataKey="launch" name="Discover" stackId="a" fill="#6b7280" radius={[0, 0, 0, 0]} />
-            <Bar dataKey="flow"     name="Grow"     stackId="a" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="discover" name="Discover" stackId="a" fill="#6b7280" radius={[0, 0, 0, 0]} />
+            <Bar dataKey="grow"     name="Grow"     stackId="a" fill="#3b82f6" radius={[3, 3, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       )}
