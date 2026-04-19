@@ -39,7 +39,7 @@ const PLAN_ICONS: Record<PlanId, typeof Zap> = {
 const PLAN_BORDER: Record<PlanId, string> = {
   launch: 'border-white/10',
   flow: 'border-emerald-500',
-  impact: 'border-amber-500',
+  impact: 'border-emerald-500/60',
 };
 
 const pageStyles = `
@@ -90,17 +90,6 @@ const pageStyles = `
     padding: 4px 12px;
     font-size: 11px; font-weight: 700;
     color: #34d399;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 20px;
-  }
-  .pricing-eyebrow-amber {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(245,158,11,0.12);
-    border: 1px solid rgba(245,158,11,0.25);
-    border-radius: 99px;
-    padding: 6px 14px;
-    font-size: 12px; font-weight: 700;
-    color: #fbbf24;
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
@@ -181,7 +170,7 @@ const pageStyles = `
     position: absolute;
     top: 0; left: 0; right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(16,185,129,0.5), rgba(245,158,11,0.3), transparent);
+    background: linear-gradient(90deg, transparent, rgba(16,185,129,0.4), rgba(16,185,129,0.12), transparent);
   }
   .pro-shine::after {
     content: '';
@@ -293,7 +282,7 @@ const pageStyles = `
 
   .cta-btn-dark {
     padding: 12px 20px;
-    border: 1px solid rgba(245,158,11,0.3);
+    border: 1px solid rgba(16,185,129,0.3);
     border-radius: 10px;
     font-size: 14px;
     font-weight: 700;
@@ -307,7 +296,7 @@ const pageStyles = `
     box-shadow: 0 4px 12px rgba(15,23,42,0.25);
     letter-spacing: 0.2px;
   }
-  .cta-btn-dark:hover { background: linear-gradient(135deg, #0f172a, #020617); box-shadow: 0 6px 20px rgba(245,158,11,0.2); transform: translateY(-1px); }
+  .cta-btn-dark:hover { background: linear-gradient(135deg, #0f172a, #020617); box-shadow: 0 6px 20px rgba(16,185,129,0.2); transform: translateY(-1px); }
 `;
 
 function Tooltip({ text }: { text: string }) {
@@ -391,7 +380,7 @@ function PlanCard({
           <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/40 tracking-wide">
             ✦ {plan.badge}
           </span>
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-400 text-white shadow-lg shadow-amber-500/30 tracking-wide">
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-gradient-to-r from-emerald-500 to-teal-400 text-white shadow-lg shadow-emerald-500/30 tracking-wide">
             ★ Best Value
           </span>
         </div>
@@ -411,7 +400,7 @@ function PlanCard({
               isPro
                 ? 'bg-emerald-500/20 text-emerald-400'
                 : planId === 'impact'
-                ? 'bg-amber-500/10 text-amber-400'
+                ? 'bg-emerald-500/10 text-emerald-400'
                 : 'bg-white/8 text-neutral-400'
             }`}
           >
@@ -493,10 +482,10 @@ function PlanCard({
             {topFeatures[planId].map((feat) => (
               <li key={feat} className={`flex items-center gap-2.5 text-sm feature-text ${isPro ? '' : 'text-neutral-300'}`}>
                 <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  isPro ? 'bg-emerald-500/30' : planId === 'impact' ? 'bg-amber-500/10' : 'bg-emerald-900/20'
+                  isPro ? 'bg-emerald-500/30' : planId === 'impact' ? 'bg-emerald-500/10' : 'bg-emerald-900/20'
                 }`}>
                   <Check className={`w-2.5 h-2.5 ${
-                    isPro ? 'text-emerald-400' : planId === 'impact' ? 'text-amber-500' : 'text-emerald-400'
+                    isPro ? 'text-emerald-400' : planId === 'impact' ? 'text-emerald-400' : 'text-emerald-400'
                   }`} />
                 </div>
                 {feat}
@@ -883,14 +872,14 @@ export default function PricingPage() {
 
       {/* ── Enterprise CTA — dark section with bottom glow, matches landing final-cta-bg ── */}
       <div style={{ background: '#060a14', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 100%, rgba(245,158,11,0.08) 0%, transparent 60%)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.08) 0%, transparent 60%)', pointerEvents: 'none' }} />
         <div className="pricing-container" style={{ padding: '96px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div className="pricing-eyebrow-amber" style={{ marginBottom: 24 }}>
-            <Crown style={{ width: 12, height: 12 }} />
-            Impact
+          <div className="pricing-eyebrow" style={{ marginBottom: 24 }}>
+            <div className="pricing-eyebrow-dot" />
+            Impact plan
           </div>
           <h2 className="pricing-h2">
-            Running a large-scale<br /><em style={{ color: '#fbbf24', fontStyle: 'italic' }}>volunteer program?</em>
+            Running a large-scale<br /><em style={{ color: '#10b981', fontStyle: 'italic' }}>volunteer program?</em>
           </h2>
           <p className="pricing-sub" style={{ margin: '0 auto 40px' }}>
             Built for orgs with compliance requirements. Field-level encryption for HIPAA/PHI data, data residency (US / EU / AU), IP allowlists, SSO enforcement, custom domain, and a dedicated Customer Success Manager — all on a contractual SLA.
@@ -906,7 +895,7 @@ export default function PricingPage() {
           <div style={{ marginTop: 56, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 24 }}>
             {[['50+', 'Admin seats'], ['99.9%', 'Uptime SLA'], ['< 2hr', 'Support response'], ['US/EU/AU', 'Data residency']].map(([val, label]) => (
               <div key={label}>
-                <div className="pricing-display" style={{ fontSize: 28, fontWeight: 600, color: '#fbbf24', marginBottom: 4, lineHeight: 1 }}>{val}</div>
+                <div className="pricing-display" style={{ fontSize: 28, fontWeight: 600, color: '#10b981', marginBottom: 4, lineHeight: 1 }}>{val}</div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', fontWeight: 500 }}>{label}</div>
               </div>
             ))}
