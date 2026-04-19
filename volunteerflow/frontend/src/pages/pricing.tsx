@@ -802,52 +802,18 @@ export default function PricingPage() {
         </div>
       </div>
 
-      {/* ── Add-ons — light section ── */}
+      {/* ── Add-ons — compact informational strip ── */}
       {addOnIds.length > 0 && (
-        <div className="pricing-bg-light" style={{ padding: '96px 0', borderTop: '1px solid #e2e8f0' }}>
-          <div className="pricing-container">
-          <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
-              <Plus style={{ width: 12, height: 12 }} />
-              Add-ons
-            </div>
-            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 16 }}>
-              Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
-            </h2>
-            <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
-              Add only what you need. Available on Launch and Flow — mix and match as your program grows.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
-            {addOnIds.map((id) => (
-              <AddOnCard
-                key={id}
-                addOnId={id}
-                billing={billing}
-                currentPlan={activePlan}
-                purchased={purchasedAddOns.includes(id)}
-                onToggle={() => toggleAddOn(id)}
-              />
-            ))}
-          </div>
-          {purchasedAddOns.length > 0 && (
-            <div style={{ marginTop: 32, maxWidth: 640, margin: '32px auto 0', padding: '16px 20px', borderRadius: 16, background: '#d1fae5', border: '1.5px solid #6ee7b7', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div>
-                <p style={{ fontSize: 14, fontWeight: 700, color: '#065f46' }}>
-                  {purchasedAddOns.length} add-on{purchasedAddOns.length > 1 ? 's' : ''} selected
-                </p>
-                <p style={{ fontSize: 13, color: '#047857', marginTop: 2 }}>
-                  +${addOnTotal}/mo added to your plan
-                </p>
-              </div>
-              <a
-                href="/signup"
-                style={{ flexShrink: 0, fontSize: 13, fontWeight: 700, color: 'white', background: '#10b981', padding: '10px 20px', borderRadius: 9999, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 2px 8px rgba(16,185,129,0.25)' }}
-              >
-                Get started with add-ons <ArrowRight style={{ width: 14, height: 14 }} />
+        <div style={{ borderTop: '1px solid #f1f5f9', padding: '28px 0' }}>
+          <div className="pricing-container" style={{ textAlign: 'center' }}>
+            <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6 }}>
+              Need more capacity?{' '}
+              <strong style={{ color: '#0f172a', fontWeight: 600 }}>Add-ons available</strong>
+              {' '}— extra SMS credits, additional volunteer seats, and priority onboarding.{' '}
+              <a href="/contact" style={{ color: '#10b981', fontWeight: 600, textDecoration: 'none' }}>
+                Ask about add-ons →
               </a>
-            </div>
-          )}
+            </p>
           </div>
         </div>
       )}
