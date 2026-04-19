@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS staff_alerts (
   metadata        JSONB DEFAULT '{}',
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   read_at         TIMESTAMPTZ,
-  read_by         UUID REFERENCES staff_users(id) ON DELETE SET NULL
+  read_by         TEXT REFERENCES staff_users(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_staff_alerts_type       ON staff_alerts(type);

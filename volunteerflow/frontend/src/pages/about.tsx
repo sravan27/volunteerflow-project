@@ -215,7 +215,7 @@ export default function AboutPage() {
                 <em>firsthand experience</em>
               </h1>
               <p className="about-sub-dark about-fade-up-2" style={{ margin: '0 0 32px' }}>
-                William Powers served in the U.S. Army before spending years running volunteer programs at a regional nonprofit. Every Saturday, he was wrestling with spreadsheets — tracking who showed up, who was certified, and who hadn&apos;t replied to his last three reminders. He built VolunteerFlow to fix the problem he lived every week.
+                William Powers served in the U.S. Marine Corps from 2012 to 2016. After leaving the service he threw himself into tech and got involved with nonprofit organizations — and kept running into the same wall: the software these groups depended on was clunky, confusing, and clearly designed by people who had never actually run a volunteer shift. He built VolunteerFlow to change that.
               </p>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                 <a href="/signup" className="btn-about-primary">
@@ -235,7 +235,7 @@ export default function AboutPage() {
                   Veteran-Owned Business
                 </div>
                 <div style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 22, fontWeight: 400, color: 'white', lineHeight: 1.2 }}>William Powers</div>
-                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginTop: 6, lineHeight: 1.5 }}>U.S. Army Veteran<br />Former Nonprofit Program Coordinator<br />Founder, VolunteerFlow</div>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginTop: 6, lineHeight: 1.5 }}>U.S. Marine Corps · 2012–2016<br />Tech Enthusiast &amp; Nonprofit Advocate<br />Founder, VolunteerFlow</div>
               </div>
               <div className="about-credential-card">
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.25)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 16 }}>Track record</div>
@@ -268,7 +268,7 @@ export default function AboutPage() {
                 Every volunteer hour should drive <em>real impact</em>
               </h2>
               <p className="about-sub-light">
-                We create powerful software that eliminates the operational burden of running a volunteer program — handling everything from scheduling and reminders to communication and tracking — so your team can focus on what truly matters. As a proudly veteran-owned business, we bring discipline, reliability, and mission-driven purpose to everything we build.
+                Too many nonprofits and event organizers are stuck using software that was clearly never designed for them — confusing interfaces, hidden features, and setup processes that feel like homework. We set out to change that. VolunteerFlow handles scheduling, reminders, communication, and tracking so your team can focus on what they actually showed up to do. Built by someone who&apos;s been in the trenches, for the people still there.
               </p>
             </div>
             <div className="about-stats-card">
