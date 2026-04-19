@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Palette Options</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #0f172a;
+    color: white;
+    padding: 32px 24px;
+    min-height: 100vh;
+  }
+  h1 { font-size: 22px; font-weight: 700; color: white; margin-bottom: 6px; }
+  .subtitle { font-size: 14px; color: rgba(255,255,255,0.5); margin-bottom: 32px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 960px; }
+
+  .palette-card {
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 2.5px solid transparent;
+    transition: border-color 0.2s, transform 0.15s;
+    position: relative;
+  }
+  .palette-card:hover { transform: translateY(-2px); }
+  .palette-card.selected { border-color: white; }
+  .palette-card.selected::after {
+    content: '✓ Selected';
+    position: absolute;
+    top: 10px; right: 10px;
+    background: white;
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 99px;
+  }
+
+  /* Hero preview */
+  .hero-preview {
+    padding: 28px 24px 20px;
+    position: relative;
+    overflow: hidden;
+    min-height: 180px;
+  }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 99px;
+    padding: 4px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 14px;
+  }
+  .hero-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+  }
+  .hero-h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: white;
+    line-height: 1.2;
+    margin-bottom: 8px;
+  }
+  .hero-em { font-style: italic; }
+  .hero-sub {
+    font-size: 11px;
+    color: rgba(255,255,255,0.6);
+    line-height: 1.5;
+    margin-bottom: 14px;
+    max-width: 260px;
+  }
+  .hero-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: white;
+    border: none;
+  }
+
+  /* Card bottom info */
+  .card-info {
+    padding: 14px 18px;
+    background: #1e293b;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-name { font-size: 14px; font-weight: 700; color: white; }
+  .card-desc { font-size: 12px; color: rgba(255,255,255,0.5); margin-top: 2px; }
+  .swatch-row { display: flex; gap: 6px; }
+  .swatch { width: 20px; height: 20px; border-radius: 50%; }
+
+  /* Mesh overlays */
+  .mesh-a {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 80% 50%, rgba(16,185,129,0.2) 0%, transparent 60%),
+                radial-gradient(ellipse at 20% 80%, rgba(16,185,129,0.08) 0%, transparent 50%);
+  }
+  .mesh-b {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 80% 50%, rgba(6,182,212,0.2) 0%, transparent 60%),
+                radial-gradient(ellipse at 20% 80%, rgba(6,182,212,0.08) 0%, transparent 50%);
+  }
+  .mesh-c {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 80% 50%, rgba(34,197,94,0.2) 0%, transparent 60%),
+                radial-gradient(ellipse at 20% 80%, rgba(34,197,94,0.08) 0%, transparent 50%);
+  }
+  .mesh-d {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 80% 50%, rgba(139,92,246,0.15) 0%, transparent 60%),
+                radial-gradient(ellipse at 20% 80%, rgba(16,185,129,0.1) 0%, transparent 50%);
+  }
+
+  .current-tag {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.4);
+    background: rgba(255,255,255,0.08);
+    padding: 2px 8px;
+    border-radius: 99px;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<h1>Which green direction feels right?</h1>
+<p class="subtitle">Click a card to select. The current palette uses a muted army green — pick a new direction.</p>
+
+<div class="grid">
+
+  <!-- A: Emerald / Navy -->
+  <div class="palette-card" data-choice="emerald" onclick="select(this)">
+    <div class="hero-preview" style="background: #0a0f1e;">
+      <div class="mesh-a"></div>
+      <div style="position:relative;z-index:1">
+        <div class="hero-badge" style="background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.25); color: #34d399;">
+          <div class="hero-dot" style="background:#10b981"></div>
+          Trusted by 1,200+ organizations
+        </div>
+        <div class="hero-h1">Volunteer management,<br><span class="hero-em" style="color:#10b981">finally simplified</span></div>
+        <p class="hero-sub">Replace spreadsheets with one modern platform that automates everything.</p>
+        <div class="hero-btn" style="background: linear-gradient(135deg,#10b981,#059669); box-shadow: 0 6px 20px rgba(16,185,129,0.4)">
+          Get started free →
+        </div>
+      </div>
+    </div>
+    <div class="card-info">
+      <div>
+        <div class="card-name">A — Emerald on Navy</div>
+        <div class="card-desc">Vibrant, energetic, modern</div>
+      </div>
+      <div class="swatch-row">
+        <div class="swatch" style="background:#0a0f1e; border: 1px solid rgba(255,255,255,0.15)"></div>
+        <div class="swatch" style="background:#10b981"></div>
+        <div class="swatch" style="background:#34d399"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B: Teal / Dark Slate -->
+  <div class="palette-card" data-choice="teal" onclick="select(this)">
+    <div class="hero-preview" style="background: #0c1821;">
+      <div class="mesh-b"></div>
+      <div style="position:relative;z-index:1">
+        <div class="hero-badge" style="background: rgba(6,182,212,0.12); border: 1px solid rgba(6,182,212,0.25); color: #22d3ee;">
+          <div class="hero-dot" style="background:#06b6d4"></div>
+          Trusted by 1,200+ organizations
+        </div>
+        <div class="hero-h1">Volunteer management,<br><span class="hero-em" style="color:#06b6d4">finally simplified</span></div>
+        <p class="hero-sub">Replace spreadsheets with one modern platform that automates everything.</p>
+        <div class="hero-btn" style="background: linear-gradient(135deg,#0891b2,#0e7490); box-shadow: 0 6px 20px rgba(8,145,178,0.4)">
+          Get started free →
+        </div>
+      </div>
+    </div>
+    <div class="card-info">
+      <div>
+        <div class="card-name">B — Teal on Dark Slate</div>
+        <div class="card-desc">Sophisticated, calm, professional</div>
+      </div>
+      <div class="swatch-row">
+        <div class="swatch" style="background:#0c1821; border: 1px solid rgba(255,255,255,0.15)"></div>
+        <div class="swatch" style="background:#06b6d4"></div>
+        <div class="swatch" style="background:#22d3ee"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- C: Lime Green / Charcoal -->
+  <div class="palette-card" data-choice="lime" onclick="select(this)">
+    <div class="hero-preview" style="background: #0d1117;">
+      <div class="mesh-c"></div>
+      <div style="position:relative;z-index:1">
+        <div class="hero-badge" style="background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.25); color: #4ade80;">
+          <div class="hero-dot" style="background:#22c55e"></div>
+          Trusted by 1,200+ organizations
+        </div>
+        <div class="hero-h1">Volunteer management,<br><span class="hero-em" style="color:#4ade80">finally simplified</span></div>
+        <p class="hero-sub">Replace spreadsheets with one modern platform that automates everything.</p>
+        <div class="hero-btn" style="background: linear-gradient(135deg,#22c55e,#16a34a); box-shadow: 0 6px 20px rgba(34,197,94,0.4)">
+          Get started free →
+        </div>
+      </div>
+    </div>
+    <div class="card-info">
+      <div>
+        <div class="card-name">C — Lime on Near-Black</div>
+        <div class="card-desc">Fresh, bold, high-contrast</div>
+      </div>
+      <div class="swatch-row">
+        <div class="swatch" style="background:#0d1117; border: 1px solid rgba(255,255,255,0.15)"></div>
+        <div class="swatch" style="background:#22c55e"></div>
+        <div class="swatch" style="background:#4ade80"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- D: Mint/Emerald on Purple-Dark -->
+  <div class="palette-card" data-choice="mint-purple" onclick="select(this)">
+    <div class="hero-preview" style="background: #0f0a1e;">
+      <div class="mesh-d"></div>
+      <div style="position:relative;z-index:1">
+        <div class="hero-badge" style="background: rgba(16,185,129,0.12); border: 1px solid rgba(139,92,246,0.25); color: #a78bfa;">
+          <div class="hero-dot" style="background:#8b5cf6"></div>
+          Trusted by 1,200+ organizations
+        </div>
+        <div class="hero-h1">Volunteer management,<br><span class="hero-em" style="color:#34d399">finally simplified</span></div>
+        <p class="hero-sub">Replace spreadsheets with one modern platform that automates everything.</p>
+        <div class="hero-btn" style="background: linear-gradient(135deg,#10b981,#7c3aed); box-shadow: 0 6px 20px rgba(124,58,237,0.35)">
+          Get started free →
+        </div>
+      </div>
+    </div>
+    <div class="card-info">
+      <div>
+        <div class="card-name">D — Emerald + Purple Depth</div>
+        <div class="card-desc">Premium, creative, distinctive</div>
+      </div>
+      <div class="swatch-row">
+        <div class="swatch" style="background:#0f0a1e; border: 1px solid rgba(255,255,255,0.15)"></div>
+        <div class="swatch" style="background:#8b5cf6"></div>
+        <div class="swatch" style="background:#10b981"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<p style="margin-top: 24px; font-size: 13px; color: rgba(255,255,255,0.35);">
+  Current: muted army green (#1a7a4a / #6bba8a) on dark forest (#0e1c14) — all 4 options above replace this.
+</p>
+
+<script>
+function select(el) {
+  document.querySelectorAll('.palette-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+
+  const choice = el.dataset.choice;
+  const name = el.querySelector('.card-name').textContent;
+
+  // Record event
+  const event = JSON.stringify({ type: 'click', choice, text: name, timestamp: Math.floor(Date.now()/1000) });
+  fetch('/event', { method: 'POST', headers: {'Content-Type':'application/json'}, body: event }).catch(()=>{});
+}
+</script>
+</body>
+</html>

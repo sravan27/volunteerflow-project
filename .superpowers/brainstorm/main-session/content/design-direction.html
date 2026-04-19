@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Design Direction</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #080d1a;
+    color: white;
+    padding: 32px 24px;
+    min-height: 100vh;
+  }
+  h1 { font-size: 22px; font-weight: 700; color: white; margin-bottom: 6px; }
+  .subtitle { font-size: 14px; color: rgba(255,255,255,0.5); margin-bottom: 32px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1100px; }
+
+  .dir-card {
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 2.5px solid transparent;
+    transition: border-color 0.2s, transform 0.15s;
+    position: relative;
+    background: #111827;
+  }
+  .dir-card:hover { transform: translateY(-2px); }
+  .dir-card.selected { border-color: #10b981; }
+  .dir-card.selected::after {
+    content: '✓';
+    position: absolute;
+    top: 10px; right: 10px;
+    background: #10b981;
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    line-height: 22px;
+    text-align: center;
+  }
+
+  .preview {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  /* ── Option A: Clean & Minimal ── */
+  .clean-hero {
+    background: #0a0f1e;
+    padding: 20px 18px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .clean-mesh {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 70% 40%, rgba(16,185,129,0.1) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .clean-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(16,185,129,0.1);
+    border: 1px solid rgba(16,185,129,0.2);
+    border-radius: 99px; padding: 3px 10px;
+    font-size: 10px; font-weight: 600; color: #34d399;
+    margin-bottom: 10px;
+  }
+  .clean-h1 { font-size: 18px; font-weight: 700; color: white; line-height: 1.25; margin-bottom: 6px; }
+  .clean-em { color: #10b981; font-style: italic; }
+  .clean-sub { font-size: 10px; color: rgba(255,255,255,0.55); line-height: 1.5; margin-bottom: 12px; max-width: 200px; }
+  .clean-btn { display: inline-block; padding: 6px 14px; background: #10b981; border-radius: 7px; font-size: 10px; font-weight: 700; color: white; }
+  .clean-section {
+    padding: 16px 18px;
+    background: white;
+  }
+  .clean-eyebrow { display: inline-block; background: #ecfdf5; color: #059669; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 3px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .clean-title { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 10px; }
+  .clean-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .clean-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
+  .clean-icon { width: 24px; height: 24px; border-radius: 6px; background: #d1fae5; display: flex; align-items: center; justify-content: center; margin-bottom: 6px; font-size: 12px; }
+  .clean-card-title { font-size: 10px; font-weight: 700; color: #0f172a; margin-bottom: 3px; }
+  .clean-card-desc { font-size: 9px; color: #64748b; line-height: 1.4; }
+
+  /* ── Option B: Bold & Rich ── */
+  .bold-hero {
+    background: linear-gradient(135deg, #030712 0%, #0a0f1e 50%, #052e16 100%);
+    padding: 20px 18px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .bold-mesh {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 80% 30%, rgba(16,185,129,0.25) 0%, transparent 50%),
+                radial-gradient(ellipse at 20% 80%, rgba(16,185,129,0.1) 0%, transparent 40%);
+    pointer-events: none;
+  }
+  .bold-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(16,185,129,0.2);
+    border: 1px solid rgba(16,185,129,0.4);
+    border-radius: 99px; padding: 3px 10px;
+    font-size: 10px; font-weight: 700; color: #6ee7b7;
+    margin-bottom: 10px;
+  }
+  .bold-h1 { font-size: 18px; font-weight: 800; color: white; line-height: 1.2; margin-bottom: 6px; letter-spacing: -0.3px; }
+  .bold-em { color: #10b981; font-style: italic; }
+  .bold-sub { font-size: 10px; color: rgba(255,255,255,0.6); line-height: 1.5; margin-bottom: 12px; max-width: 210px; }
+  .bold-btns { display: flex; gap: 6px; }
+  .bold-btn-pri { display: inline-block; padding: 7px 14px; background: linear-gradient(135deg,#10b981,#059669); border-radius: 7px; font-size: 10px; font-weight: 700; color: white; box-shadow: 0 4px 14px rgba(16,185,129,0.45); }
+  .bold-btn-sec { display: inline-block; padding: 7px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 7px; font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.7); }
+  .bold-section { padding: 16px 18px; background: #f8fafc; }
+  .bold-eyebrow { display: inline-block; background: #d1fae5; color: #065f46; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 3px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .bold-title { font-size: 14px; font-weight: 800; color: #0f172a; margin-bottom: 10px; letter-spacing: -0.2px; }
+  .bold-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bold-card { background: white; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 10px; position: relative; overflow: hidden; }
+  .bold-card-bar { position: absolute; top: 0; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg,#10b981,#059669); }
+  .bold-icon { width: 28px; height: 28px; border-radius: 7px; background: linear-gradient(135deg,#10b981,#059669); display: flex; align-items: center; justify-content: center; margin-bottom: 6px; font-size: 13px; color: white; }
+  .bold-card-title { font-size: 10px; font-weight: 700; color: #0f172a; margin-bottom: 3px; }
+  .bold-card-desc { font-size: 9px; color: #64748b; line-height: 1.4; }
+
+  /* ── Option C: Premium Dark ── */
+  .dark-hero {
+    background: #060b14;
+    padding: 20px 18px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .dark-mesh {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 60% 30%, rgba(16,185,129,0.12) 0%, transparent 55%),
+                radial-gradient(ellipse at 30% 70%, rgba(16,185,129,0.05) 0%, transparent 40%);
+    pointer-events: none;
+  }
+  .dark-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .dark-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(16,185,129,0.08);
+    border: 1px solid rgba(16,185,129,0.18);
+    border-radius: 6px; padding: 3px 10px;
+    font-size: 10px; font-weight: 600; color: #6ee7b7;
+    margin-bottom: 10px;
+  }
+  .dark-h1 { font-size: 18px; font-weight: 700; color: white; line-height: 1.2; margin-bottom: 6px; letter-spacing: -0.5px; }
+  .dark-em { color: #10b981; font-style: italic; }
+  .dark-sub { font-size: 10px; color: rgba(255,255,255,0.5); line-height: 1.5; margin-bottom: 12px; max-width: 210px; }
+  .dark-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 14px; background: #10b981; border-radius: 6px; font-size: 10px; font-weight: 700; color: white; }
+  .dark-section {
+    padding: 16px 18px;
+    background: #0d1117;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  .dark-eyebrow { display: inline-flex; align-items: center; gap: 4px; color: #10b981; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+  .dark-title { font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.9); margin-bottom: 10px; }
+  .dark-title em { color: #10b981; font-style: italic; }
+  .dark-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dark-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 10px; }
+  .dark-icon { width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(16,185,129,0.3); display: flex; align-items: center; justify-content: center; margin-bottom: 6px; font-size: 11px; color: #10b981; }
+  .dark-card-title { font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.85); margin-bottom: 3px; }
+  .dark-card-desc { font-size: 9px; color: rgba(255,255,255,0.4); line-height: 1.4; }
+
+  /* card footers */
+  .card-footer {
+    padding: 12px 18px;
+    background: #1e293b;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  .card-label { font-size: 13px; font-weight: 700; color: white; margin-bottom: 2px; }
+  .card-desc-text { font-size: 11px; color: rgba(255,255,255,0.45); }
+</style>
+</head>
+<body>
+<h1>How should the redesign feel?</h1>
+<p class="subtitle">All three use your chosen Emerald palette. Pick the personality that fits VolunteerFlow best.</p>
+
+<div class="grid">
+
+  <!-- A: Clean & Minimal -->
+  <div class="dir-card" data-choice="clean" onclick="select(this)">
+    <div class="clean-hero preview">
+      <div class="clean-mesh"></div>
+      <div style="position:relative;z-index:1">
+        <div class="clean-badge">⚡ 1,200+ organizations</div>
+        <div class="clean-h1">Volunteer management,<br><em class="clean-em">simplified</em></div>
+        <div class="clean-sub">Replace the spreadsheets. Automate the manual work.</div>
+        <div class="clean-btn">Get started free →</div>
+      </div>
+    </div>
+    <div class="clean-section preview">
+      <div class="clean-eyebrow">Why teams choose us</div>
+      <div class="clean-title">Built for the way<br>real organizations work</div>
+      <div class="clean-cards">
+        <div class="clean-card">
+          <div class="clean-icon">👥</div>
+          <div class="clean-card-title">Volunteer database</div>
+          <div class="clean-card-desc">Centralized profiles with full history</div>
+        </div>
+        <div class="clean-card">
+          <div class="clean-icon">📅</div>
+          <div class="clean-card-title">Shift scheduling</div>
+          <div class="clean-card-desc">Multi-shift events with waitlists</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer">
+      <div class="card-label">A — Clean & Minimal</div>
+      <div class="card-desc-text">White sections, soft borders, lots of breathing room</div>
+    </div>
+  </div>
+
+  <!-- B: Bold & Rich -->
+  <div class="dir-card" data-choice="bold" onclick="select(this)">
+    <div class="bold-hero preview">
+      <div class="bold-mesh"></div>
+      <div style="position:relative;z-index:1">
+        <div class="bold-badge">⚡ 1,200+ organizations</div>
+        <div class="bold-h1">Volunteer management,<br><em class="bold-em">simplified</em></div>
+        <div class="bold-sub">Replace the spreadsheets. Automate the manual work.</div>
+        <div class="bold-btns">
+          <div class="bold-btn-pri">Get started free →</div>
+          <div class="bold-btn-sec">See plans</div>
+        </div>
+      </div>
+    </div>
+    <div class="bold-section preview">
+      <div class="bold-eyebrow">Why teams choose us</div>
+      <div class="bold-title">Built for real<br>organizations</div>
+      <div class="bold-cards">
+        <div class="bold-card">
+          <div class="bold-card-bar"></div>
+          <div class="bold-icon">👥</div>
+          <div class="bold-card-title">Volunteer database</div>
+          <div class="bold-card-desc">Centralized profiles with full history</div>
+        </div>
+        <div class="bold-card">
+          <div class="bold-card-bar"></div>
+          <div class="bold-icon">📅</div>
+          <div class="bold-card-title">Shift scheduling</div>
+          <div class="bold-card-desc">Multi-shift events with waitlists</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer">
+      <div class="card-label">B — Bold & Rich</div>
+      <div class="card-desc-text">Strong gradients, green accent bars on cards, high energy</div>
+    </div>
+  </div>
+
+  <!-- C: Premium Dark -->
+  <div class="dir-card" data-choice="dark" onclick="select(this)">
+    <div class="dark-hero preview">
+      <div class="dark-mesh"></div>
+      <div class="dark-grid"></div>
+      <div style="position:relative;z-index:1">
+        <div class="dark-badge">◆ 1,200+ organizations</div>
+        <div class="dark-h1">Volunteer management,<br><em class="dark-em">simplified</em></div>
+        <div class="dark-sub">Replace the spreadsheets. Automate the manual work.</div>
+        <div class="dark-btn">Get started free →</div>
+      </div>
+    </div>
+    <div class="dark-section preview">
+      <div class="dark-eyebrow">▸ Why teams choose us</div>
+      <div class="dark-title">Built for real <em>organizations</em></div>
+      <div class="dark-cards">
+        <div class="dark-card">
+          <div class="dark-icon">👥</div>
+          <div class="dark-card-title">Volunteer database</div>
+          <div class="dark-card-desc">Centralized profiles with full history</div>
+        </div>
+        <div class="dark-card">
+          <div class="dark-icon">📅</div>
+          <div class="dark-card-title">Shift scheduling</div>
+          <div class="dark-card-desc">Multi-shift events with waitlists</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer">
+      <div class="card-label">C — Premium Dark</div>
+      <div class="card-desc-text">Dark body sections throughout, grid texture, elegant</div>
+    </div>
+  </div>
+
+</div>
+
+<p style="margin-top: 24px; font-size: 12px; color: rgba(255,255,255,0.3);">
+  All options use Emerald on Navy (#10b981 / #0a0f1e) you selected. Click to choose a direction.
+</p>
+
+<script>
+function select(el) {
+  document.querySelectorAll('.dir-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  const choice = el.dataset.choice;
+  const name = el.querySelector('.card-label').textContent;
+  const event = JSON.stringify({ type: 'click', choice, text: name, timestamp: Math.floor(Date.now()/1000) });
+  fetch('/event', { method: 'POST', headers: {'Content-Type':'application/json'}, body: event }).catch(()=>{});
+}
+</script>
+</body>
+</html>
