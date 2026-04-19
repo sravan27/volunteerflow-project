@@ -507,7 +507,6 @@ const STATS = [
   { raw: 50000, suffix: '+', decimals: 0, label: 'Volunteers managed' },
   { raw: 1200, suffix: '+', decimals: 0, label: 'Organizations' },
   { raw: 2.1, suffix: 'M+', decimals: 1, label: 'Hours tracked' },
-  { raw: 4.9, suffix: ' ★', decimals: 1, label: 'Customer rating' },
 ];
 
 function AnimatedStat({ raw, suffix, decimals = 0, duration = 1600, active }: {

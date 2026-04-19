@@ -246,7 +246,7 @@ const FAQS = [
   },
   {
     q: 'Is there a limit on volunteers or events?',
-    a: 'Limits depend on your plan. The Starter plan includes up to 250 volunteers and unlimited events. Growth and Pro plans have higher or unlimited volunteer counts. See our pricing page for details.',
+    a: 'The Launch plan includes unlimited volunteers and unlimited events. Flow and Impact plans add advanced capabilities like HIPAA controls, SSO, and dedicated support. See our pricing page for details.',
   },
 ];
 

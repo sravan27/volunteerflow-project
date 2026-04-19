@@ -188,8 +188,7 @@ export default function AboutPage() {
             <em>do more good</em>
           </h1>
           <p className="about-sub-dark about-fade-up-2" style={{ margin: '0 auto 40px' }}>
-            {/* TODO: Add founder name and specific founding story */}
-            Founded by [Founder Name], a veteran and former nonprofit coordinator, VolunteerFlow began with a simple realization: nonprofits were spending more time managing spreadsheets than actually managing their volunteers. After trying multiple existing platforms to solve this problem, we found that many were either missing essential features or weren&apos;t user-friendly. That&apos;s when we decided to create a better solution.
+            Founded by William Powers — U.S. Army veteran and former nonprofit program coordinator — VolunteerFlow came from a frustration he lived every Saturday: wrestling with spreadsheets to track who showed up, who was certified, and who hadn&apos;t replied to his last three reminders. After years running volunteer programs and finding every existing tool either half-built or built for someone else, he decided to build the right one.
           </p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
             <a href="/signup" className="btn-about-primary">
@@ -218,7 +217,6 @@ export default function AboutPage() {
                 We create powerful software that eliminates the operational burden of running a volunteer program — handling everything from scheduling and reminders to communication and tracking — so your team can focus on what truly matters. As a proudly veteran-owned business, we bring discipline, reliability, and mission-driven purpose to everything we build.
               </p>
             </div>
-            {/* TODO: Verify stat numbers match the rest of the site before launch */}
             <div className="about-stats-card">
               {[
                 { stat: 'Free', label: '30-day trial — no card required' },
@@ -247,7 +245,6 @@ export default function AboutPage() {
             </div>
             <h2 className="about-h2-light" style={{ marginBottom: 0 }}>Our values</h2>
           </div>
-          {/* TODO: Add 1-2 named customer organizations with quotes */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
             {VALUES.map(({ icon: Icon, title, body }) => (
               <div key={title} className="value-card">
