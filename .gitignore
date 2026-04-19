@@ -11,6 +11,18 @@ create-zip.js
 generate-complete.js
 generate-fixed.js
 generate-*.js
+generate_privacy_policy.js
+terms_of_service.js
+inspect-landing.js
+test-landing.js
+
+# Temp/one-off files at root
+volunteerflow-audit-report.docx
+
+# Claude Code internal files — not part of the project
+.claude/settings.local.json
+.superpowers/
+.playwright-mcp/
 
 # Uploaded files — keep directory, ignore contents
 volunteerflow/backend/uploads/tax-forms/*
