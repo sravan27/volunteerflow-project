@@ -47,7 +47,12 @@ const pageStyles = `
   .pricing-page {
     font-family: var(--font-dm-sans), sans-serif;
     color: #0f172a;
+    scrollbar-width: thin;
+    scrollbar-color: #d4d4d4 transparent;
   }
+  .pricing-page::-webkit-scrollbar { width: 6px; }
+  .pricing-page::-webkit-scrollbar-track { background: transparent; }
+  .pricing-page::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 3px; }
 
   .pricing-display { font-family: var(--font-playfair), serif; }
 
@@ -474,8 +479,8 @@ function PlanCard({
           </button>
           {!isCurrent && (
             <p className={`text-[11px] text-center mt-2 ${isPro ? 'text-white/30' : 'text-neutral-500'}`}>
-              {planId === 'launch' && 'No credit card required'}
-              {planId === 'flow' && '30-day free trial · No credit card required'}
+              {planId === 'launch' && 'Start free for 30 days'}
+              {planId === 'flow' && 'All features included during trial'}
               {planId === 'impact' && 'Personalized demo for your organization'}
             </p>
           )}
@@ -567,7 +572,7 @@ function AddOnCard({
 }
 
 function ComparisonTable({ billing }: { billing: BillingCycle }) {
-  const [openGroups, setOpenGroups] = useState<string[]>(['Platform Limits', 'Core Features', 'Flow Features', 'Approval Workflows']);
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
 
   const toggle = (title: string) =>
     setOpenGroups((g) => g.includes(title) ? g.filter((x) => x !== title) : [...g, title]);
@@ -706,7 +711,7 @@ export default function PricingPage() {
 
   const handleSelectPlan = (planId: PlanId) => {
     if (planId === 'impact') {
-      window.location.href = 'mailto:sales@volunteerflow.com';
+      router.push('/contact');
     } else {
       router.push(`/signup?plan=${planId}`);
     }
@@ -790,81 +795,6 @@ export default function PricingPage() {
         </div>
       </div>
 
-      {/* ── Why upgrade — ROI / value section ── */}
-      <div style={{ background: '#0d1220', padding: '72px 0' }}>
-        <div className="pricing-container">
-          <div style={{ textAlign: 'center', marginBottom: 44 }}>
-            <div className="pricing-eyebrow" style={{ marginBottom: 16 }}>
-              <Zap style={{ width: 12, height: 12 }} />
-              Why teams upgrade
-            </div>
-            <h2 className="pricing-h2" style={{ marginBottom: 12 }}>
-              Replace the chaos with <em>clarity</em>
-            </h2>
-            <p className="pricing-sub" style={{ margin: '0 auto' }}>
-              Organizations that move from spreadsheets and manual coordination to VolunteerFlow consistently see the same outcomes.
-            </p>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-            {[
-              {
-                Icon: Zap,
-                title: 'Save hours every week',
-                body: 'Automated reminders, shift confirmations, and hour logging replace manual follow-ups. Coordinators consistently reclaim hours they used to spend chasing volunteers.',
-              },
-              {
-                Icon: Heart,
-                title: 'Fewer no-shows, more engagement',
-                body: 'Scheduled nudges, badge milestones, and a self-service volunteer portal keep people showing up — without constant outreach from your team.',
-              },
-              {
-                Icon: Shield,
-                title: 'One source of truth',
-                body: 'Hours, waivers, certifications, and reports all in one place. Stop reconciling spreadsheets and start trusting your data.',
-              },
-            ].map(({ Icon, title, body }) => (
-              <div key={title} style={{ background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: '24px' }}>
-                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(26,122,74,0.10)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
-                  <Icon style={{ width: 18, height: 18, color: '#1a7a4a' }} />
-                </div>
-                <h3 style={{ fontSize: 15, fontWeight: 700, color: 'white', marginBottom: 8, lineHeight: 1.3 }}>{title}</h3>
-                <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', lineHeight: 1.7, margin: 0 }}>{body}</p>
-              </div>
-            ))}
-          </div>
-          <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-            {[
-              {
-                Icon: Crown,
-                accent: '#fbbf24',
-                title: 'Built for multi-location scale',
-                body: 'Manage volunteers, programs, and staff across dozens of sites from a single dashboard. Impact brings full multi-location visibility and control.',
-              },
-              {
-                Icon: Shield,
-                accent: '#fbbf24',
-                title: 'Compliance without custom engineering',
-                body: 'Field encryption, audit logs, and data residency controls satisfy HIPAA, GDPR, and SOC 2 requirements out of the box.',
-              },
-              {
-                Icon: ArrowRight,
-                accent: '#fbbf24',
-                title: 'Connects to your existing stack',
-                body: 'REST API, Zapier, Slack, Teams, and Mailchimp mean VolunteerFlow fits into what you already use — not the other way around.',
-              },
-            ].map(({ Icon, accent, title, body }) => (
-              <div key={title} style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(245,158,11,0.1)', borderRadius: 14, padding: '24px' }}>
-                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
-                  <Icon style={{ width: 18, height: 18, color: accent }} />
-                </div>
-                <h3 style={{ fontSize: 15, fontWeight: 700, color: 'white', marginBottom: 8, lineHeight: 1.3 }}>{title}</h3>
-                <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', lineHeight: 1.7, margin: 0 }}>{body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
       {/* ── Comparison Table — dark section ── */}
       <div className="pricing-bg-dark" style={{ padding: '96px 0' }}>
         <div className="pricing-container">
@@ -886,9 +816,25 @@ export default function PricingPage() {
         </div>
       </div>
 
+      {/* ── FAQ — light section ── */}
+      <div className="pricing-bg-light" style={{ padding: '96px 0' }}>
+        <div className="pricing-container" style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px' }}>
+          <div style={{ textAlign: 'center', marginBottom: 48 }}>
+            <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
+              <Info style={{ width: 12, height: 12 }} />
+              FAQ
+            </div>
+            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
+              Frequently asked <em style={{ color: '#1a7a4a', fontStyle: 'italic' }}>questions</em>
+            </h2>
+          </div>
+          <FAQ />
+        </div>
+      </div>
+
       {/* ── Add-ons — light section ── */}
       {addOnIds.length > 0 && (
-        <div className="pricing-bg-light" style={{ padding: '96px 0' }}>
+        <div className="pricing-bg-light" style={{ padding: '96px 0', borderTop: '1px solid #e2e8f0' }}>
           <div className="pricing-container">
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
             <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
@@ -951,11 +897,11 @@ export default function PricingPage() {
             Built for orgs with compliance requirements. Field-level encryption for HIPAA/PHI data, data residency (US / EU / AU), IP allowlists, SSO enforcement, custom domain, and a dedicated Customer Success Manager — all on a contractual SLA.
           </p>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <a href="mailto:sales@volunteerflow.com" className="cta-btn-dark" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', textDecoration: 'none' }}>
-              <Crown className="w-4 h-4" /> Talk to sales
+            <a href="/contact" className="cta-btn-dark" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', textDecoration: 'none' }}>
+              <Crown className="w-4 h-4" /> Talk to our team
             </a>
-            <a href="mailto:sales@volunteerflow.com" className="cta-btn-outline" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', background: 'transparent', color: 'white', borderColor: 'rgba(255,255,255,0.2)', textDecoration: 'none' }}>
-              Book a demo <ExternalLink className="w-3.5 h-3.5" />
+            <a href="/contact" className="cta-btn-outline" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', background: 'transparent', color: 'white', borderColor: 'rgba(255,255,255,0.2)', textDecoration: 'none' }}>
+              Book a demo <ArrowRight className="w-3.5 h-3.5" />
             </a>
           </div>
           <div style={{ marginTop: 56, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 24 }}>
@@ -966,22 +912,6 @@ export default function PricingPage() {
               </div>
             ))}
           </div>
-        </div>
-      </div>
-
-      {/* ── FAQ — light section ── */}
-      <div className="pricing-bg-light" style={{ padding: '96px 0' }}>
-        <div className="pricing-container" style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px' }}>
-          <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
-              <Info style={{ width: 12, height: 12 }} />
-              FAQ
-            </div>
-            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
-              Frequently asked <em style={{ color: '#1a7a4a', fontStyle: 'italic' }}>questions</em>
-            </h2>
-          </div>
-          <FAQ />
         </div>
       </div>
 

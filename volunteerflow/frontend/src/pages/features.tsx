@@ -81,12 +81,27 @@ const styles = `
   .fp-section-h2 em { color: #1a7a4a; font-style: italic; }
   .fp-section-sub { font-size: 16px; color: #64748b; line-height: 1.65; max-width: 500px; }
 
+  /* Category group */
+  .fp-category-group { margin-top: 64px; }
+  .fp-category-group + .fp-category-group { margin-top: 80px; }
+
+  .fp-category-label {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 11px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.9px;
+    color: #94a3b8;
+    margin-bottom: 20px;
+  }
+  .fp-category-label-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor; flex-shrink: 0;
+  }
+
   /* Feature card grid */
   .fp-card-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 24px;
-    margin-top: 56px;
+    gap: 20px;
   }
   .fp-card {
     background: white;
@@ -96,6 +111,15 @@ const styles = `
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
   .fp-card:hover { border-color: #b5ddc8; box-shadow: 0 16px 40px rgba(0,0,0,0.07); transform: translateY(-4px); }
+
+  /* Featured (first) card in each category gets extra weight */
+  .fp-card-featured {
+    background: #f8fdf9;
+    border-color: #c8e9d6;
+  }
+  .fp-card-featured .fp-card-title { font-size: 19px; }
+  .fp-card-featured:hover { border-color: #8bcfaa; box-shadow: 0 20px 48px rgba(26,122,74,0.10); transform: translateY(-4px); }
+
   .fp-card-icon {
     width: 52px; height: 52px; border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
@@ -161,101 +185,119 @@ const styles = `
   }
 `;
 
-const CORE_FEATURES = [
+const FEATURE_CATEGORIES = [
   {
-    icon: Users,
-    color: '#dcf5e8', iconColor: '#1a7a4a',
-    title: 'Volunteer database',
-    desc: 'One central hub for every volunteer in your organization — searchable, filterable, and always up to date.',
-    bullets: [
-      'Rich profiles: skills, certifications, availability & history',
-      'Custom fields for your organization\'s needs',
-      'Segment and search across your entire team instantly',
-      'Automated status tracking (active, inactive, onboarding)',
+    label: 'Volunteer Management',
+    labelColor: '#1a7a4a',
+    features: [
+      {
+        icon: Users,
+        color: '#dcf5e8', iconColor: '#1a7a4a',
+        title: 'Volunteer database',
+        desc: 'One central hub for every volunteer in your organization — searchable, filterable, and always up to date.',
+        bullets: [
+          'Rich profiles: skills, certifications, availability & history',
+          'Custom fields for your organization\'s needs',
+          'Segment and search across your entire team instantly',
+          'Automated status tracking (active, inactive, onboarding)',
+        ],
+      },
+      {
+        icon: FileText,
+        color: '#ede9fe', iconColor: '#8b5cf6',
+        title: 'Applications & approvals',
+        desc: 'Build custom application forms, review submissions, and run an automated approval workflow — all without leaving the platform.',
+        bullets: [
+          'Drag-and-drop custom form builder',
+          'One-click approve, reject, or request more info',
+          'Automated follow-up emails on every status change',
+          'Bulk review and approval tools',
+        ],
+      },
+      {
+        icon: Shield,
+        color: '#f0fdf4', iconColor: '#1a7a4a',
+        title: 'Vetting & compliance',
+        desc: 'Manage background checks, certifications, and required documents for every volunteer who joins your organization.',
+        bullets: [
+          'Document upload and verification queue',
+          'Certification expiry tracking and alerts',
+          'Vetting status visible across the platform',
+          'Audit-ready compliance reporting',
+        ],
+      },
     ],
   },
   {
-    icon: Calendar,
-    color: '#dbeafe', iconColor: '#3b82f6',
-    title: 'Event scheduling & shifts',
-    desc: 'Create multi-shift events with capacity limits, let volunteers self-register, and handle waitlists without the back-and-forth.',
-    bullets: [
-      'Multi-shift events with individual capacities',
-      'Volunteer self-registration portal',
-      'Automatic waitlists and spot release',
-      'QR code check-in for event day',
+    label: 'Scheduling & Operations',
+    labelColor: '#3b82f6',
+    features: [
+      {
+        icon: Calendar,
+        color: '#dbeafe', iconColor: '#3b82f6',
+        title: 'Event scheduling & shifts',
+        desc: 'Create multi-shift events with capacity limits, let volunteers self-register, and handle waitlists without the back-and-forth.',
+        bullets: [
+          'Multi-shift events with individual capacities',
+          'Volunteer self-registration portal',
+          'Automatic waitlists and spot release',
+          'QR code check-in for event day',
+        ],
+      },
+      {
+        icon: Clock,
+        color: '#fff7ed', iconColor: '#ea580c',
+        title: 'Hours & milestones',
+        desc: 'Log volunteer hours, recognize milestones, and give your volunteers the visibility they deserve into their contribution.',
+        bullets: [
+          'Manual and QR-scan hour logging',
+          'Automatic milestone badges and recognition',
+          'Individual and aggregate hours reporting',
+          'Volunteer leaderboards and engagement scores',
+        ],
+      },
+      {
+        icon: Bell,
+        color: '#fafafa', iconColor: '#64748b',
+        title: 'Automations',
+        desc: 'Set up triggers and automated actions so routine work happens without anyone having to remember to do it.',
+        bullets: [
+          'Onboarding email sequences for new volunteers',
+          'Reminder chains for upcoming events',
+          'Status-change triggered notifications',
+          'Custom automation rules for your workflow',
+        ],
+      },
     ],
   },
   {
-    icon: FileText,
-    color: '#ede9fe', iconColor: '#8b5cf6',
-    title: 'Applications & approvals',
-    desc: 'Build custom application forms, review submissions, and run an automated approval workflow — all without leaving the platform.',
-    bullets: [
-      'Drag-and-drop custom form builder',
-      'One-click approve, reject, or request more info',
-      'Automated follow-up emails on every status change',
-      'Bulk review and approval tools',
-    ],
-  },
-  {
-    icon: MessageSquare,
-    color: '#fef3c7', iconColor: '#f59e0b',
-    title: 'Messaging & notifications',
-    desc: 'Send targeted messages to your whole team or specific groups — event reminders, updates, and announcements — all from one place.',
-    bullets: [
-      'Targeted email campaigns by group, event, or status',
-      'Automated event reminders (24hr, 1hr before)',
-      'Broadcast messages to all active volunteers',
-      'Message history and open tracking',
-    ],
-  },
-  {
-    icon: BarChart2,
-    color: '#fce7f3', iconColor: '#ec4899',
-    title: 'Reporting & analytics',
-    desc: 'Track hours, attendance, and engagement trends. Generate grant-ready reports in one click.',
-    bullets: [
-      'Volunteer hours tracking and verification',
-      'Event attendance and no-show rates',
-      'Engagement trends over 12 months',
-      'Exportable reports for grants and boards',
-    ],
-  },
-  {
-    icon: Shield,
-    color: '#f0fdf4', iconColor: '#1a7a4a',
-    title: 'Vetting & compliance',
-    desc: 'Manage background checks, certifications, and required documents for every volunteer who joins your organization.',
-    bullets: [
-      'Document upload and verification queue',
-      'Certification expiry tracking and alerts',
-      'Vetting status visible across the platform',
-      'Audit-ready compliance reporting',
-    ],
-  },
-  {
-    icon: Clock,
-    color: '#fff7ed', iconColor: '#ea580c',
-    title: 'Hours & milestones',
-    desc: 'Log volunteer hours, recognize milestones, and give your volunteers the visibility they deserve into their contribution.',
-    bullets: [
-      'Manual and QR-scan hour logging',
-      'Automatic milestone badges and recognition',
-      'Individual and aggregate hours reporting',
-      'Volunteer leaderboards and engagement scores',
-    ],
-  },
-  {
-    icon: Bell,
-    color: '#fafafa', iconColor: '#64748b',
-    title: 'Automations',
-    desc: 'Set up triggers and automated actions so routine work happens without anyone having to remember to do it.',
-    bullets: [
-      'Onboarding email sequences for new volunteers',
-      'Reminder chains for upcoming events',
-      'Status-change triggered notifications',
-      'Custom automation rules for your workflow',
+    label: 'Communication & Insights',
+    labelColor: '#f59e0b',
+    features: [
+      {
+        icon: MessageSquare,
+        color: '#fef3c7', iconColor: '#f59e0b',
+        title: 'Messaging & notifications',
+        desc: 'Send targeted messages to your whole team or specific groups — event reminders, updates, and announcements — all from one place.',
+        bullets: [
+          'Targeted email campaigns by group, event, or status',
+          'Automated event reminders (24hr, 1hr before)',
+          'Broadcast messages to all active volunteers',
+          'Message history and open tracking',
+        ],
+      },
+      {
+        icon: BarChart2,
+        color: '#fce7f3', iconColor: '#ec4899',
+        title: 'Reporting & analytics',
+        desc: 'Track hours, attendance, and engagement trends. Generate grant-ready reports in one click.',
+        bullets: [
+          'Volunteer hours tracking and verification',
+          'Event attendance and no-show rates',
+          'Engagement trends over 12 months',
+          'Exportable reports for grants and boards',
+        ],
+      },
     ],
   },
 ];
@@ -304,7 +346,7 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      {/* Core features grid */}
+      {/* Core features grid — grouped by category */}
       <section className="fp-section" style={{ background: 'white' }}>
         <div className="fp-container">
           <div>
@@ -316,28 +358,38 @@ export default function FeaturesPage() {
               From the moment someone applies to the day you celebrate their 500th hour — every step is covered.
             </p>
           </div>
-          <div className="fp-card-grid">
-            {CORE_FEATURES.map((f) => {
-              const Icon = f.icon;
-              return (
-                <div key={f.title} className="fp-card">
-                  <div className="fp-card-icon" style={{ background: f.color }}>
-                    <Icon className="w-6 h-6" style={{ color: f.iconColor }} aria-hidden="true" />
-                  </div>
-                  <div className="fp-card-title">{f.title}</div>
-                  <div className="fp-card-desc">{f.desc}</div>
-                  <ul className="fp-card-bullets">
-                    {f.bullets.map((b) => (
-                      <li key={b}>
-                        <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#1a7a4a' }} aria-hidden="true" />
-                        {b}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
+
+          {FEATURE_CATEGORIES.map((category) => (
+            <div key={category.label} className="fp-category-group">
+              <div className="fp-category-label" style={{ color: category.labelColor }}>
+                <span className="fp-category-label-dot" />
+                {category.label}
+              </div>
+              <div className="fp-card-grid">
+                {category.features.map((f, idx) => {
+                  const Icon = f.icon;
+                  const isFeatured = idx === 0;
+                  return (
+                    <div key={f.title} className={`fp-card${isFeatured ? ' fp-card-featured' : ''}`}>
+                      <div className="fp-card-icon" style={{ background: f.color }}>
+                        <Icon className="w-6 h-6" style={{ color: f.iconColor }} aria-hidden="true" />
+                      </div>
+                      <div className="fp-card-title">{f.title}</div>
+                      <div className="fp-card-desc">{f.desc}</div>
+                      <ul className="fp-card-bullets">
+                        {f.bullets.map((b) => (
+                          <li key={b}>
+                            <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#1a7a4a' }} aria-hidden="true" />
+                            {b}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -407,7 +459,7 @@ export default function FeaturesPage() {
             Ready to put these features to work?
           </h2>
           <p style={{ fontSize: 17, color: 'rgba(255,255,255,0.55)', maxWidth: 480, margin: '0 auto 36px', lineHeight: 1.65 }}>
-            Start your free 30-day trial. No credit card, no setup fees — up and running in 15 minutes.
+            Start your free 30-day trial. All features included — up and running in 15 minutes.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             <a href="/signup" className="btn-primary" style={{ fontSize: 16 }}>

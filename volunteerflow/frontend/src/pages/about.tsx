@@ -1,22 +1,22 @@
 import Head from 'next/head';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
-import { ArrowRight, Heart, Users, Zap, Globe } from 'lucide-react';
+import { ArrowRight, Heart, Users, Zap, Globe, Shield } from 'lucide-react';
 
 const pageStyles = `
   .about-page { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
 
   /* ── Hero — matches landing/pricing hero exactly ── */
   .about-hero-bg {
-    background: #0a0f1e;
+    background: #0e1c14;
     position: relative;
     overflow: hidden;
   }
   .about-hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.12) 0%, transparent 55%),
-      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.06) 0%, transparent 45%),
+      radial-gradient(ellipse at 20% 50%, rgba(26,122,74,0.12) 0%, transparent 55%),
+      radial-gradient(ellipse at 80% 20%, rgba(26,122,74,0.06) 0%, transparent 45%),
       radial-gradient(ellipse at 60% 80%, rgba(245,158,11,0.07) 0%, transparent 40%);
   }
   .about-hero-grid {
@@ -30,13 +30,29 @@ const pageStyles = `
   /* ── Shared layout ── */
   .about-container { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
 
+  /* ── Veteran badge (hero pill) ── */
+  .about-veteran-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(26,122,74,0.12);
+    border: 1px solid rgba(107,186,138,0.30);
+    border-radius: 99px; padding: 6px 14px;
+    font-size: 12px; font-weight: 700; color: #6bba8a;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 14px;
+  }
+  .about-veteran-badge-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #6bba8a;
+    flex-shrink: 0;
+  }
+
   /* ── Dark section headings / body ── */
   .about-eyebrow-dark {
     display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(16,185,129,0.12);
-    border: 1px solid rgba(16,185,129,0.25);
+    background: rgba(26,122,74,0.12);
+    border: 1px solid rgba(26,122,74,0.25);
     border-radius: 99px; padding: 6px 14px;
-    font-size: 12px; font-weight: 700; color: #34d399;
+    font-size: 12px; font-weight: 700; color: #6bba8a;
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
@@ -47,14 +63,14 @@ const pageStyles = `
     line-height: 1.1; letter-spacing: -1.5px;
     margin-bottom: 24px;
   }
-  .about-h1 em { color: #10b981; font-style: italic; }
+  .about-h1 em { color: #6bba8a; font-style: italic; }
   .about-h2-dark {
     font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 44px);
     font-weight: 600; color: white;
     letter-spacing: -0.8px; line-height: 1.2; margin-bottom: 16px;
   }
-  .about-h2-dark em { color: #10b981; font-style: italic; }
+  .about-h2-dark em { color: #6bba8a; font-style: italic; }
   .about-sub-dark { font-size: 17px; color: rgba(255,255,255,0.55); line-height: 1.7; max-width: 560px; }
 
   /* ── Light section headings / body ── */
@@ -72,20 +88,19 @@ const pageStyles = `
     font-weight: 600; color: #0f172a;
     letter-spacing: -0.8px; line-height: 1.2; margin-bottom: 16px;
   }
-  .about-h2-light em { color: #10b981; font-style: italic; }
+  .about-h2-light em { color: #1a7a4a; font-style: italic; }
   .about-sub-light { font-size: 17px; color: #64748b; line-height: 1.7; max-width: 560px; }
 
   /* ── Buttons ── */
   .btn-about-primary {
     display: inline-flex; align-items: center; gap: 8px;
-    background: linear-gradient(135deg, #10b981, #059669);
+    background: #1a7a4a;
     color: white; font-weight: 700; font-size: 15px;
     padding: 13px 28px; border-radius: 10px;
     text-decoration: none;
-    box-shadow: 0 8px 24px rgba(16,185,129,0.35);
-    transition: transform 0.2s, box-shadow 0.2s;
+    transition: transform 0.2s, background 0.2s;
   }
-  .btn-about-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(16,185,129,0.45); }
+  .btn-about-primary:hover { transform: translateY(-2px); background: #155f3a; }
   .btn-about-secondary {
     display: inline-flex; align-items: center; gap: 8px;
     border: 1.5px solid rgba(255,255,255,0.15);
@@ -102,7 +117,7 @@ const pageStyles = `
     border-radius: 20px; padding: 32px;
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
-  .value-card:hover { border-color: #d1fae5; box-shadow: 0 16px 40px rgba(16,185,129,0.08); transform: translateY(-4px); }
+  .value-card:hover { border-color: #d1fae5; box-shadow: 0 16px 40px rgba(26,122,74,0.08); transform: translateY(-4px); }
   .value-icon {
     width: 52px; height: 52px; border-radius: 14px;
     background: #f0fdf4;
@@ -119,15 +134,15 @@ const pageStyles = `
   }
   .about-stat-divider { border: none; border-top: 1px solid #f1f5f9; margin: 28px 0; }
 
-  /* ── Final CTA — dark with radial glow ── */
+  /* ── Final CTA — dark ── */
   .about-cta-bg {
-    background: #0a0f1e;
+    background: #0e1c14;
     position: relative; overflow: hidden;
   }
   .about-cta-bg::before {
     content: '';
     position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.15) 0%, transparent 60%);
+    background: radial-gradient(ellipse at 50% 100%, rgba(26,122,74,0.15) 0%, transparent 60%);
     pointer-events: none;
   }
 
@@ -160,7 +175,13 @@ export default function AboutPage() {
         <div className="about-hero-mesh" />
         <div className="about-hero-grid" />
         <div className="about-container" style={{ padding: '140px 24px 96px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div className="about-eyebrow-dark about-fade-up">
+          {/* Veteran-owned badge — prominent hero eyebrow */}
+          <div className="about-veteran-badge about-fade-up">
+            <Shield style={{ width: 13, height: 13, flexShrink: 0 }} />
+            <span className="about-veteran-badge-dot" />
+            Veteran-Owned Business
+          </div>
+          <div className="about-eyebrow-dark about-fade-up" style={{ marginTop: 10 }}>
             Our story
           </div>
           <h1 className="about-h1 about-fade-up-1">
@@ -168,7 +189,8 @@ export default function AboutPage() {
             <em>do more good</em>
           </h1>
           <p className="about-sub-dark about-fade-up-2" style={{ margin: '0 auto 40px' }}>
-            VolunteerFlow began with a simple realization: nonprofits were spending more time managing spreadsheets than actually managing their volunteers. After trying multiple existing platforms to solve this problem, we found that many were either missing essential features or weren't user-friendly. That's when we decided to create a better solution.
+            {/* TODO: Add founder name and specific founding story */}
+            Founded by [Founder Name], a veteran and former nonprofit coordinator, VolunteerFlow began with a simple realization: nonprofits were spending more time managing spreadsheets than actually managing their volunteers. After trying multiple existing platforms to solve this problem, we found that many were either missing essential features or weren&apos;t user-friendly. That&apos;s when we decided to create a better solution.
           </p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
             <a href="/signup" className="btn-about-primary">
@@ -194,14 +216,16 @@ export default function AboutPage() {
                 We create powerful software that eliminates the operational burden of running a volunteer program — handling everything from scheduling and reminders to communication and tracking — so your team can focus on what truly matters. As a proudly veteran-owned business, we bring discipline, reliability, and mission-driven purpose to everything we build.
               </p>
             </div>
+            {/* TODO: Verify stat numbers match the rest of the site before launch */}
             <div className="about-stats-card">
               {[
                 { stat: 'Free', label: '30-day trial — no card required' },
-                { stat: '5 min', label: 'Average setup time' },
+                /* Setup time unified with index/features/how-it-works/pricing (was "5 min", corrected to "15 min") */
+                { stat: '15 min', label: 'Average setup time' },
                 { stat: '24/7', label: 'Support for every plan' },
               ].map(({ stat, label }, i, arr) => (
                 <div key={stat}>
-                  <div style={{ fontSize: 44, fontWeight: 700, color: '#10b981', fontFamily: 'var(--font-playfair), serif', lineHeight: 1 }}>{stat}</div>
+                  <div style={{ fontSize: 44, fontWeight: 700, color: '#1a7a4a', fontFamily: 'var(--font-playfair), serif', lineHeight: 1 }}>{stat}</div>
                   <div style={{ fontSize: 15, color: '#64748b', marginTop: 6 }}>{label}</div>
                   {i < arr.length - 1 && <hr className="about-stat-divider" />}
                 </div>
@@ -218,11 +242,12 @@ export default function AboutPage() {
             <div className="about-eyebrow-light">What drives us</div>
             <h2 className="about-h2-light" style={{ marginBottom: 0 }}>Our values</h2>
           </div>
+          {/* TODO: Add 1-2 named customer organizations with quotes */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
             {VALUES.map(({ icon: Icon, title, body }) => (
               <div key={title} className="value-card">
                 <div className="value-icon">
-                  <Icon style={{ width: 24, height: 24, color: '#10b981' }} />
+                  <Icon style={{ width: 24, height: 24, color: '#1a7a4a' }} />
                 </div>
                 <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', marginBottom: 10 }}>{title}</h3>
                 <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.75 }}>{body}</p>
@@ -232,7 +257,7 @@ export default function AboutPage() {
         </div>
       </div>
 
-      {/* ── CTA (dark with glow) ── */}
+      {/* ── CTA (dark) ── */}
       <div className="about-cta-bg">
         <div className="about-container" style={{ padding: '96px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
           <div className="about-eyebrow-dark" style={{ margin: '0 auto 24px' }}>

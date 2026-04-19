@@ -204,6 +204,64 @@ const styles = `
   .benefit-title { font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
   .benefit-desc { font-size: 15px; color: #64748b; line-height: 1.6; }
 
+  /* Alternating benefit rows */
+  .benefit-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 80px;
+    align-items: center;
+    padding: 64px 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .benefit-row:last-child { border-bottom: none; }
+  .benefit-row-text {}
+  .benefit-row-title {
+    font-family: var(--font-playfair), serif;
+    font-size: clamp(26px, 3vw, 36px);
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.2;
+    letter-spacing: -0.3px;
+    margin-bottom: 16px;
+  }
+  .benefit-row-desc {
+    font-size: 17px;
+    color: #64748b;
+    line-height: 1.7;
+    max-width: 440px;
+  }
+  .benefit-row-visual {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f8fafc;
+    border: 1.5px solid #f1f5f9;
+    border-radius: 24px;
+    padding: 48px 40px;
+    min-height: 200px;
+  }
+  .benefit-row-icon-cluster {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .benefit-row-icon-main {
+    width: 72px; height: 72px;
+    border-radius: 20px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .benefit-row-icon-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #94a3b8;
+    letter-spacing: 0.2px;
+  }
+  @media (max-width: 900px) {
+    .benefit-row { grid-template-columns: 1fr; gap: 32px; padding: 48px 0; }
+    .benefit-row-visual { min-height: 140px; padding: 32px 24px; }
+  }
+
   /* Use cases */
   .usecase-tab {
     padding: 10px 22px; border-radius: 99px;
@@ -460,7 +518,16 @@ export default function LandingPage() {
   const [activeTab, setActiveTab] = useState('nonprofits');
   const [statsActive, setStatsActive] = useState(false);
   const statsRef = useRef<HTMLElement>(null);
-  const [ctaVariant] = useState<'A' | 'B'>(() => Math.random() < 0.5 ? 'A' : 'B');
+  const [ctaVariant] = useState<'A' | 'B'>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('vf_cta_variant');
+      if (stored === 'A' || stored === 'B') return stored;
+      const chosen = Math.random() < 0.5 ? 'A' : 'B';
+      localStorage.setItem('vf_cta_variant', chosen);
+      return chosen;
+    }
+    return 'A';
+  });
 
   useEffect(() => {
     const el = statsRef.current;
@@ -614,6 +681,16 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* How it works nudge — guides new visitors toward the walkthrough page */}
+      <div style={{ background: 'white', borderBottom: '1px solid #f1f5f9', padding: '18px 0' }}>
+        <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+          <span style={{ fontSize: 14, color: '#94a3b8', fontWeight: 500 }}>New to VolunteerFlow?</span>
+          <a href="/how-it-works" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: '#1a7a4a', textDecoration: 'none' }}>
+            See how it works in 3 steps <ArrowRight className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
+
       {/* Benefits */}
       <section className="section" style={{ background: 'white' }}>
         <div className="container">
@@ -626,16 +703,30 @@ export default function LandingPage() {
               We replace the disconnected tools, the spreadsheets, and the manual emails — with one modern platform that automates the work you shouldn't have to do manually.
             </p>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 24 }}>
-            {BENEFITS.map((b) => {
+          <div>
+            {BENEFITS.map((b, idx) => {
               const Icon = b.icon;
-              return (
-                <div key={b.title} className="benefit-card">
-                  <div className="benefit-icon" style={{ background: b.color }}>
-                    <Icon className="w-6 h-6" style={{ color: b.iconColor }} />
+              const isEven = idx % 2 === 0;
+              const textCol = (
+                <div className="benefit-row-text">
+                  <div className="benefit-row-title">{b.title}</div>
+                  <p className="benefit-row-desc">{b.desc}</p>
+                </div>
+              );
+              const visualCol = (
+                <div className="benefit-row-visual">
+                  <div className="benefit-row-icon-cluster">
+                    <div className="benefit-row-icon-main" style={{ background: b.color }}>
+                      <Icon className="w-8 h-8" style={{ color: b.iconColor }} />
+                    </div>
+                    <span className="benefit-row-icon-label">{b.title.split(' ').slice(0, 3).join(' ')}</span>
                   </div>
-                  <div className="benefit-title">{b.title}</div>
-                  <div className="benefit-desc">{b.desc}</div>
+                </div>
+              );
+              return (
+                <div key={b.title} className="benefit-row">
+                  {isEven ? textCol : visualCol}
+                  {isEven ? visualCol : textCol}
                 </div>
               );
             })}
@@ -783,7 +874,7 @@ export default function LandingPage() {
         <div className="container" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(107,186,138,0.12)', border: '1px solid rgba(107,186,138,0.25)', borderRadius: 99, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: '#6bba8a', marginBottom: 28 }}>
             <Shield className="w-3.5 h-3.5" />
-            No credit card required
+            30 days, full access
           </div>
           <h2 className="lp-display" style={{ fontSize: 'clamp(36px, 5vw, 56px)', fontWeight: 600, color: 'white', letterSpacing: -1, lineHeight: 1.1, marginBottom: 20 }}>
             Your volunteer program deserves<br />
@@ -801,7 +892,7 @@ export default function LandingPage() {
             </a>
           </div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
-            {['Free 30-day trial', 'No credit card', 'Setup in 15 min', 'Cancel anytime'].map((t) => (
+            {['All features included', 'Free 30-day trial', 'Setup in 15 min', 'Cancel anytime'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.35)' }}>
                 <CheckCircle className="w-3.5 h-3.5" style={{ color: '#6bba8a' }} />
                 {t}

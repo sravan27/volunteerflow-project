@@ -50,15 +50,15 @@ const navStyles = `
     border: none; border-radius: 8px;
     font-size: 13.5px; font-weight: 700;
     color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
+    background: #1a7a4a;
     cursor: pointer;
     font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     text-decoration: none;
     display: inline-flex; align-items: center; gap: 6px;
-    box-shadow: 0 4px 12px rgba(16,185,129,0.35);
+    box-shadow: 0 4px 12px rgba(26,122,74,0.35);
   }
-  .btn-nav-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(16,185,129,0.45); }
+  .btn-nav-primary:hover { background: #155f3a; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(26,122,74,0.45); }
   .nav-hamburger {
     display: none;
     background: none; border: none; cursor: pointer;

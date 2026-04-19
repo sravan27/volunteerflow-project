@@ -28,6 +28,7 @@ export default function PublicFooter() {
           </div>
           <div>
             <div className="pub-footer-col-title">Product</div>
+            <a href="/how-it-works" className="pub-footer-link">How it works</a>
             <a href="/#features" className="pub-footer-link">Features</a>
             <a href="/pricing" className="pub-footer-link">Pricing</a>
           </div>
@@ -50,9 +51,6 @@ export default function PublicFooter() {
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 28, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>
             © {new Date().getFullYear()} VolunteerFlow. All rights reserved.
-          </p>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>
-            Developed by PowerHouseTech LLC
           </p>
           <a href="/status" style={{ fontSize: 13, color: 'rgba(255,255,255,0.25)', textDecoration: 'none' }}>Status</a>
         </div>
