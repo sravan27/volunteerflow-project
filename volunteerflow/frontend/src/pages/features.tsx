@@ -12,52 +12,77 @@ const styles = `
   .fp { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
   .fp-display { font-family: var(--font-playfair), serif; }
 
-  .fp-hero {
-    background: #060a14;
-    position: relative; overflow: hidden;
-    padding: 140px 0 96px;
+  /* ── Page header (replaces dark hero) ── */
+  .fp-page-header {
+    background: white;
+    border-bottom: 1px solid #f1f5f9;
+    padding: 80px 0 64px;
   }
-  .fp-hero-mesh {
-    position: absolute; inset: 0; pointer-events: none;
-    background:
-      radial-gradient(ellipse at 20% 60%, rgba(16,185,129,0.09) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 25%, rgba(16,185,129,0.04) 0%, transparent 45%);
+  .fp-header-inner {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 72px;
+    align-items: center;
   }
-  .fp-hero-grid {
-    position: absolute; inset: 0; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
-    background-size: 40px 40px;
-    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+  .fp-header-eyebrow {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 16px;
   }
+  .fp-header-h1 {
+    font-family: var(--font-playfair), serif;
+    font-size: clamp(34px, 4.5vw, 54px);
+    font-weight: 400; color: #0f172a;
+    line-height: 1.06; letter-spacing: -1.2px;
+    margin-bottom: 20px;
+  }
+  .fp-header-h1 em { color: #10b981; font-style: italic; }
+  .fp-header-sub {
+    font-size: 17px; color: #64748b; line-height: 1.65;
+    max-width: 440px; margin-bottom: 32px;
+  }
+  .fp-header-badges {
+    display: flex; gap: 16px; flex-wrap: wrap; margin-top: 20px;
+  }
+  .fp-header-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500; color: #64748b;
+  }
+  .fp-category-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .fp-category-chip {
+    border: 1px solid #f1f5f9;
+    border-radius: 12px; padding: 14px 16px;
+    display: flex; align-items: center; gap: 10px;
+    transition: border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: default;
+  }
+  .fp-category-chip:hover { border-color: rgba(16,185,129,0.3); }
+
+  .btn-primary {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: #10b981; color: white;
+    font-size: 15px; font-weight: 600;
+    padding: 10px 24px; border-radius: 9999px;
+    text-decoration: none;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s;
+  }
+  .btn-primary:hover { background: #059669; transform: translateY(-2px); }
+  .btn-primary:active { transform: translateY(1px) scale(0.98); }
+  .btn-outline-light {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1.5px solid #e2e8f0; color: #475569;
+    font-size: 15px; font-weight: 600;
+    padding: 10px 24px; border-radius: 9999px;
+    text-decoration: none;
+    transition: border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s;
+  }
+  .btn-outline-light:hover { border-color: #94a3b8; color: #0f172a; }
+  .btn-outline-light:active { transform: translateY(1px) scale(0.98); }
 
   .fp-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-
-  .fp-eyebrow {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(16,185,129,0.10);
-    border: 1px solid rgba(16,185,129,0.25);
-    border-radius: 9999px; padding: 4px 12px;
-    font-size: 11px; font-weight: 700;
-    color: #34d399;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 20px;
-  }
-
-  .fp-h1 {
-    font-family: var(--font-playfair), serif;
-    font-size: clamp(38px, 5vw, 62px);
-    font-weight: 400; color: white;
-    line-height: 1.02; letter-spacing: -1.5px;
-    margin-bottom: 20px;
-  }
-  .fp-h1 em { color: #10b981; font-style: italic; }
-
-  .fp-sub {
-    font-size: 18px; color: rgba(255,255,255,0.65);
-    line-height: 1.65; max-width: 560px;
-    margin-bottom: 36px;
-  }
 
   /* Main feature sections */
   .fp-section { padding: 96px 0; }
@@ -177,7 +202,9 @@ const styles = `
     .fp-feature-row { grid-template-columns: 1fr; gap: 40px; direction: ltr !important; }
     .fp-card-grid { grid-template-columns: 1fr; }
     .fp-section { padding: 64px 0; }
-    .fp-hero { padding: 120px 0 64px; }
+  }
+  @media (max-width: 800px) {
+    .fp-header-inner { grid-template-columns: 1fr; gap: 48px; }
   }
   @media (max-width: 600px) {
     .fp-section { padding: 52px 0; }
@@ -311,36 +338,54 @@ export default function FeaturesPage() {
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       <PublicNav />
 
-      {/* Hero */}
-      <section className="fp-hero">
-        <div className="fp-hero-mesh" />
-        <div className="fp-hero-grid" />
-        <div className="fp-container" style={{ position: 'relative', zIndex: 1 }}>
-          <div className="fp-eyebrow">
-            <Settings className="w-3 h-3" /> Platform features
-          </div>
-          <h1 className="fp-h1">
-            Everything your program<br />
-            <em>actually needs</em>
-          </h1>
-          <p className="fp-sub">
-            No bloated feature lists. No upsell gates. Just the tools that matter for running a volunteer program at any scale.
-          </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <a href="/signup" className="btn-primary">
-              Start free trial <ArrowRight className="w-4 h-4" />
-            </a>
-            <Link href="/how-it-works" className="btn-outline-light">
-              See how it works
-            </Link>
-          </div>
-          <div style={{ display: 'flex', gap: 20, marginTop: 24, flexWrap: 'wrap' }}>
-            {['8 core features', 'No feature gates', 'Free trial included'].map((t) => (
-              <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.4)' }}>
-                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
-                {t}
+      {/* Page header — light, two-column */}
+      <section className="fp-page-header">
+        <div className="fp-container">
+          <div className="fp-header-inner">
+            <div>
+              <div className="fp-header-eyebrow">
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+                Platform features
               </div>
-            ))}
+              <h1 className="fp-header-h1">
+                Everything your program<br />
+                <em>actually needs</em>
+              </h1>
+              <p className="fp-header-sub">
+                No bloated feature lists. No upsell gates. Just the tools that matter for running a volunteer program at any scale.
+              </p>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <a href="/signup" className="btn-primary">
+                  Start free trial <ArrowRight className="w-4 h-4" />
+                </a>
+                <Link href="/how-it-works" className="btn-outline-light">
+                  See how it works
+                </Link>
+              </div>
+              <div className="fp-header-badges">
+                {['8 core features', 'No feature gates', 'Free trial included'].map((t) => (
+                  <div key={t} className="fp-header-badge">
+                    <CheckCircle style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
+                    {t}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="fp-category-grid">
+              {[
+                { Icon: Users, label: 'Volunteer management', bg: 'rgba(16,185,129,0.04)' },
+                { Icon: Calendar, label: 'Event scheduling', bg: '#eff6ff' },
+                { Icon: Bell, label: 'Automated reminders', bg: '#fffbeb' },
+                { Icon: BarChart2, label: 'Reports & analytics', bg: '#f0fdf4' },
+                { Icon: MessageSquare, label: 'Communication', bg: '#fdf4ff' },
+                { Icon: Shield, label: 'Compliance tools', bg: '#f0f9ff' },
+              ].map(({ Icon, label, bg }) => (
+                <div key={label} className="fp-category-chip" style={{ background: bg }}>
+                  <Icon style={{ width: 16, height: 16, color: '#10b981', flexShrink: 0 }} />
+                  <span style={{ fontSize: 13, fontWeight: 500, color: '#334155' }}>{label}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
