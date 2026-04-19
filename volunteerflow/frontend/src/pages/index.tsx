@@ -15,16 +15,15 @@ const styles = `
 
   /* Hero */
   .hero-bg {
-    background: #0a0f1e;
+    background: #0e1c14;
     position: relative;
     overflow: hidden;
   }
   .hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.12) 0%, transparent 55%),
-      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.06) 0%, transparent 45%),
-      radial-gradient(ellipse at 60% 80%, rgba(245,158,11,0.07) 0%, transparent 40%);
+      radial-gradient(ellipse at 15% 60%, rgba(26,122,74,0.10) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 20%, rgba(26,122,74,0.05) 0%, transparent 45%);
   }
   .hero-grid {
     position: absolute; inset: 0; pointer-events: none;
@@ -37,15 +36,15 @@ const styles = `
   /* Hero content */
   .hero-badge {
     display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(16,185,129,0.12);
-    border: 1px solid rgba(16,185,129,0.25);
+    background: rgba(107,186,138,0.12);
+    border: 1px solid rgba(107,186,138,0.25);
     border-radius: 99px;
     padding: 6px 14px;
     font-size: 13px; font-weight: 600;
-    color: #34d399;
+    color: #6bba8a;
     margin-bottom: 28px;
   }
-  .hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: pulse-dot 2s infinite; }
+  .hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: #6bba8a; animation: pulse-dot 2s infinite; }
   @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
   .hero-h1 {
@@ -53,11 +52,11 @@ const styles = `
     font-size: clamp(42px, 6vw, 76px);
     font-weight: 600;
     color: white;
-    line-height: 1.08;
-    letter-spacing: -1.5px;
+    line-height: 1.1;
+    letter-spacing: -0.5px;
     margin-bottom: 24px;
   }
-  .hero-h1 em { color: #10b981; font-style: italic; }
+  .hero-h1 em { color: #6bba8a; font-style: italic; }
   .hero-h1 span { color: rgba(255,255,255,0.45); }
 
   .hero-sub {
@@ -74,14 +73,14 @@ const styles = `
     border: none; border-radius: 12px;
     font-size: 16px; font-weight: 700;
     color: white;
-    background: linear-gradient(135deg, #10b981, #059669);
+    background: #1a7a4a;
     cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.2s;
     display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 8px 24px rgba(16,185,129,0.35);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
     text-decoration: none;
   }
-  .btn-hero-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(16,185,129,0.45); }
+  .btn-hero-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.4); background: #155f3a; }
   .btn-hero-secondary {
     padding: 15px 28px;
     border: 1.5px solid rgba(255,255,255,0.15);
@@ -105,7 +104,7 @@ const styles = `
     font-size: 13px; font-weight: 500;
     color: rgba(255,255,255,0.4);
   }
-  .hero-micro-item svg { color: #10b981; }
+  .hero-micro-item svg { color: #6bba8a; }
 
   /* Audience chips */
   .hero-audience {
@@ -130,36 +129,37 @@ const styles = `
 
   /* Dashboard mockup */
   .dashboard-mockup {
-    background: #111827;
+    background: #111a14;
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 16px;
     overflow: hidden;
-    box-shadow: 0 40px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(16,185,129,0.1);
+    box-shadow: 0 40px 80px rgba(0,0,0,0.5);
   }
   .mockup-bar {
-    background: #0f172a;
+    background: #0e1c14;
     border-bottom: 1px solid rgba(255,255,255,0.06);
     padding: 12px 16px;
     display: flex; align-items: center; gap: 8px;
   }
   .mockup-dot { width: 10px; height: 10px; border-radius: 50%; }
-  .mockup-body { padding: 20px; }
-  .mockup-stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
-  .mockup-stat {
-    background: #1e293b;
+  .mockup-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .mockup-panel {
+    background: #1a2620;
     border: 1px solid rgba(255,255,255,0.06);
     border-radius: 10px; padding: 14px;
   }
-  .mockup-stat-val { font-size: 22px; font-weight: 700; color: white; font-family: var(--font-playfair), serif; }
-  .mockup-stat-label { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 3px; font-weight: 500; }
-  .mockup-stat-trend { font-size: 11px; color: #10b981; font-weight: 600; margin-top: 4px; }
-  .mockup-list { background: #1e293b; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 14px; }
-  .mockup-list-title { font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px; }
-  .mockup-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .mockup-panel-title { font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px; }
+  .mockup-event-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .mockup-event-name { font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.9); }
+  .mockup-event-date { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 2px; }
+  .mockup-progress-bar { height: 5px; background: rgba(255,255,255,0.08); border-radius: 99px; margin: 10px 0 8px; overflow: hidden; }
+  .mockup-progress-fill { height: 100%; background: #1a7a4a; border-radius: 99px; width: 67%; }
+  .mockup-slot-label { font-size: 11px; color: rgba(255,255,255,0.4); display: flex; justify-content: space-between; }
+  .mockup-slot-green { color: #6bba8a; font-weight: 600; }
+  .mockup-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
   .mockup-row:last-child { border: none; }
-  .mockup-avatar { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: white; flex-shrink: 0; }
+  .mockup-avatar { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: white; flex-shrink: 0; }
   .mockup-name { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.8); flex: 1; }
-  .mockup-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
 
   /* Sections */
   .section { padding: 96px 0; }
@@ -167,7 +167,7 @@ const styles = `
   .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   .section-eyebrow {
     display: inline-flex; align-items: center; gap: 8px;
-    background: #f0fdf4; color: #16a34a;
+    background: #dcf5e8; color: #1a7a4a;
     border-radius: 99px; padding: 5px 14px;
     font-size: 12px; font-weight: 700;
     text-transform: uppercase; letter-spacing: 0.5px;
@@ -177,10 +177,10 @@ const styles = `
     font-family: var(--font-playfair), serif;
     font-size: clamp(32px, 4vw, 48px);
     font-weight: 600; color: #0f172a;
-    letter-spacing: -0.8px; line-height: 1.15;
+    letter-spacing: -0.3px; line-height: 1.2;
     margin-bottom: 16px;
   }
-  .section-h2 em { color: #10b981; font-style: italic; }
+  .section-h2 em { color: #1a7a4a; font-style: italic; }
   .section-sub {
     font-size: 17px; color: #64748b;
     line-height: 1.65; max-width: 520px;
@@ -194,17 +194,8 @@ const styles = `
     border-radius: 20px;
     padding: 32px;
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
-    position: relative;
-    overflow: hidden;
   }
-  .benefit-card::before {
-    content: '';
-    position: absolute; top: 0; left: 0; right: 0; height: 3px;
-    border-radius: 20px 20px 0 0;
-    opacity: 0; transition: opacity 0.2s;
-  }
-  .benefit-card:hover { border-color: #d1fae5; box-shadow: 0 16px 40px rgba(16,185,129,0.08); transform: translateY(-4px); }
-  .benefit-card:hover::before { opacity: 1; background: linear-gradient(90deg, #10b981, #059669); }
+  .benefit-card:hover { border-color: #b5ddc8; box-shadow: 0 16px 40px rgba(0,0,0,0.07); transform: translateY(-4px); }
   .benefit-icon {
     width: 52px; height: 52px; border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
@@ -270,18 +261,12 @@ const styles = `
 
   /* Final CTA */
   .final-cta-bg {
-    background: #0a0f1e;
+    background: #0e1c14;
     position: relative; overflow: hidden;
-  }
-  .final-cta-bg::before {
-    content: '';
-    position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.15) 0%, transparent 60%);
-    pointer-events: none;
   }
 
   /* Footer */
-  .footer { background: #0f172a; }
+  .footer { background: #0d1a11; }
   .footer-link { font-size: 14px; color: rgba(255,255,255,0.45); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 10px; }
   .footer-link:hover { color: rgba(255,255,255,0.8); }
   .footer-col-title { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 16px; }
@@ -345,8 +330,8 @@ const BENEFITS = [
   },
   {
     icon: Users,
-    color: '#d1fae5',
-    iconColor: '#10b981',
+    color: '#dcf5e8',
+    iconColor: '#1a7a4a',
     title: 'One place for everything',
     desc: 'Volunteer profiles, event schedules, applications, and communication all live in a single organized platform. No more spreadsheets.',
   },
@@ -541,46 +526,56 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Dashboard mockup */}
+            {/* Dashboard mockup — workflow view */}
             <div className="hero-mockup-col dashboard-mockup fade-up-2" style={{ maxWidth: 480 }}>
               <div className="mockup-bar">
                 <div className="mockup-dot" style={{ background: '#ef4444' }} />
                 <div className="mockup-dot" style={{ background: '#f59e0b' }} />
-                <div className="mockup-dot" style={{ background: '#10b981' }} />
+                <div className="mockup-dot" style={{ background: '#1a7a4a' }} />
                 <div style={{ flex: 1, textAlign: 'center' }}>
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', fontWeight: 500 }}>VolunteerFlow Dashboard</span>
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', fontWeight: 500 }}>VolunteerFlow</span>
                 </div>
               </div>
               <div className="mockup-body">
-                <div className="mockup-stat-row">
-                  {[
-                    { val: '1,247', label: 'Volunteers', trend: '+12% this month' },
-                    { val: '48', label: 'Active Events', trend: '8 this week' },
-                    { val: '8,456', label: 'Hours Logged', trend: '+18% vs last month' },
-                  ].map((s) => (
-                    <div key={s.label} className="mockup-stat">
-                      <div className="mockup-stat-val">{s.val}</div>
-                      <div className="mockup-stat-label">{s.label}</div>
-                      <div className="mockup-stat-trend">{s.trend}</div>
+
+                {/* Upcoming event — shows shift management, not abstract KPIs */}
+                <div className="mockup-panel">
+                  <div className="mockup-panel-title">Upcoming shift</div>
+                  <div className="mockup-event-header">
+                    <div>
+                      <div className="mockup-event-name">Food Bank Drive</div>
+                      <div className="mockup-event-date">Saturday, Apr 19 · 9:00 am</div>
                     </div>
-                  ))}
+                    <div style={{ fontSize: 11, fontWeight: 700, background: 'rgba(107,186,138,0.15)', color: '#6bba8a', padding: '3px 10px', borderRadius: 99 }}>On track</div>
+                  </div>
+                  <div className="mockup-progress-bar">
+                    <div className="mockup-progress-fill" />
+                  </div>
+                  <div className="mockup-slot-label">
+                    <span><span className="mockup-slot-green">8 confirmed</span> of 12 slots</span>
+                    <span>4 open</span>
+                  </div>
                 </div>
-                <div className="mockup-list">
-                  <div className="mockup-list-title">Recent Applications</div>
+
+                {/* Applications needing action — shows real work, not vanity metrics */}
+                <div className="mockup-panel">
+                  <div className="mockup-panel-title">Applications to review</div>
                   {[
-                    { name: 'Sarah Johnson', event: 'Food Bank Drive', status: 'Approved', color: '#10b981', bg: 'rgba(16,185,129,0.15)', av: 'SJ', avc: '#059669' },
-                    { name: 'Marcus T.', event: 'Community Cleanup', status: 'Pending', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', av: 'MT', avc: '#b45309' },
-                    { name: 'Emily Davis', event: 'Youth Mentorship', status: 'Approved', color: '#10b981', bg: 'rgba(16,185,129,0.15)', av: 'ED', avc: '#0d9488' },
-                    { name: 'James W.', event: 'Senior Center', status: 'Review', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)', av: 'JW', avc: '#1d4ed8' },
+                    { name: 'Sarah Johnson', role: 'Shift lead · Food Bank Drive', av: 'SJ', avc: '#1a7a4a', action: 'Approve', actionBg: 'rgba(26,122,74,0.15)', actionColor: '#6bba8a' },
+                    { name: 'Marcus T.', role: 'Volunteer · Community Cleanup', av: 'MT', avc: '#b45309', action: 'Review', actionBg: 'rgba(245,158,11,0.12)', actionColor: '#d97706' },
+                    { name: 'Emily Davis', role: 'Mentor · Youth Program', av: 'ED', avc: '#0d9488', action: 'Approve', actionBg: 'rgba(26,122,74,0.15)', actionColor: '#6bba8a' },
                   ].map((r) => (
                     <div key={r.name} className="mockup-row">
                       <div className="mockup-avatar" style={{ background: r.avc }}>{r.av}</div>
-                      <div className="mockup-name">{r.name}</div>
-                      <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>{r.event}</div>
-                      <div className="mockup-badge" style={{ color: r.color, background: r.bg }}>{r.status}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{r.name}</div>
+                        <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.38)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.role}</div>
+                      </div>
+                      <div style={{ fontSize: 10, fontWeight: 700, padding: '3px 9px', borderRadius: 99, background: r.actionBg, color: r.actionColor, flexShrink: 0 }}>{r.action}</div>
                     </div>
                   ))}
                 </div>
+
               </div>
             </div>
           </div>
@@ -675,7 +670,7 @@ export default function LandingPage() {
               <div style={{ display: 'flex', gap: 32, marginBottom: 32 }}>
                 {activeCase.stats.map((s) => (
                   <div key={s.label}>
-                    <div className="lp-display" style={{ fontSize: 28, fontWeight: 600, color: '#10b981' }}>{s.val}</div>
+                    <div className="lp-display" style={{ fontSize: 28, fontWeight: 600, color: '#1a7a4a' }}>{s.val}</div>
                     <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500, marginTop: 2 }}>{s.label}</div>
                   </div>
                 ))}
@@ -690,8 +685,8 @@ export default function LandingPage() {
               </div>
               {activeCase.features.map((f, i) => (
                 <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: i < 4 ? '1px solid #f8fafc' : 'none' }}>
-                  <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
+                  <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#dcf5e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <CheckCircle className="w-3.5 h-3.5" style={{ color: '#1a7a4a' }} />
                   </div>
                   <span style={{ fontSize: 14, fontWeight: 500, color: '#334155' }}>{f}</span>
                 </div>
@@ -719,7 +714,7 @@ export default function LandingPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               {[
-                { icon: Users, color: '#d1fae5', iconColor: '#10b981', label: 'All your volunteers, organized' },
+                { icon: Users, color: '#dcf5e8', iconColor: '#1a7a4a', label: 'All your volunteers, organized' },
                 { icon: Bell, color: '#fef3c7', iconColor: '#f59e0b', label: 'Reminders that cut no-shows' },
                 { icon: Shield, color: '#f0fdf4', iconColor: '#16a34a', label: 'Background checks, built in' },
                 { icon: BarChart2, color: '#fce7f3', iconColor: '#ec4899', label: 'Reports that prove impact' },
@@ -786,13 +781,13 @@ export default function LandingPage() {
       {/* Final CTA */}
       <section className="final-cta-bg" style={{ padding: '96px 0' }}>
         <div className="container" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 99, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: '#34d399', marginBottom: 28 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(107,186,138,0.12)', border: '1px solid rgba(107,186,138,0.25)', borderRadius: 99, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: '#6bba8a', marginBottom: 28 }}>
             <Shield className="w-3.5 h-3.5" />
             No credit card required
           </div>
           <h2 className="lp-display" style={{ fontSize: 'clamp(36px, 5vw, 56px)', fontWeight: 600, color: 'white', letterSpacing: -1, lineHeight: 1.1, marginBottom: 20 }}>
             Your volunteer program deserves<br />
-            <em style={{ color: '#10b981' }}>better than spreadsheets.</em>
+            <em style={{ color: '#6bba8a' }}>better than spreadsheets.</em>
           </h2>
           <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 520, margin: '0 auto 40px' }}>
             Join 1,200+ organizations that replaced spreadsheets and manual work with VolunteerFlow. Get started free — your portal can be live in 15 minutes.
@@ -808,7 +803,7 @@ export default function LandingPage() {
           <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
             {['Free 30-day trial', 'No credit card', 'Setup in 15 min', 'Cancel anytime'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.35)' }}>
-                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
+                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#6bba8a' }} />
                 {t}
               </div>
             ))}

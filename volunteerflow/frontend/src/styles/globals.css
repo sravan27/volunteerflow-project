@@ -53,14 +53,14 @@
 .btn-primary {
   padding: 14px 28px; border: none; border-radius: 10px;
   font-size: 15px; font-weight: 700; color: white;
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: #1a7a4a;
   cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
   transition: all 0.18s;
   display: inline-flex; align-items: center; gap: 8px;
-  box-shadow: 0 4px 16px rgba(16,185,129,0.30);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.14);
   text-decoration: none;
 }
-.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,0,0,0.22); background: #155f3a; }
 .btn-outline-light {
   padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
   font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);

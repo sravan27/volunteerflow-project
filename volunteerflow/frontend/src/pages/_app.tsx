@@ -2,7 +2,7 @@
 import type { AppProps } from 'next/app';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
-import { Inter, Playfair_Display, DM_Sans } from 'next/font/google';
+import { Inter, Source_Serif_4, Figtree } from 'next/font/google';
 import { useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { registerSW } from '@/lib/pwa';
@@ -33,9 +33,9 @@ const inter = Inter({
 });
 
 // Public marketing pages and auth UI use these two typefaces.
-// Loaded here (app level) so every page gets the @font-face declarations
-// without reaching out to fonts.googleapis.com (blocked by CSP).
-const playfair = Playfair_Display({
+// Source Serif 4: warm editorial serif for display/headings
+// Figtree: friendly humanist sans for body and UI copy
+const playfair = Source_Serif_4({
   subsets: ['latin'],
   variable: '--font-playfair',
   display: 'swap',
@@ -43,11 +43,11 @@ const playfair = Playfair_Display({
   style: ['normal', 'italic'],
 });
 
-const dmSans = DM_Sans({
+const dmSans = Figtree({
   subsets: ['latin'],
   variable: '--font-dm-sans',
   display: 'swap',
-  weight: ['300', '400', '500', '600'],
+  weight: ['400', '500', '600', '700'],
 });
 
 

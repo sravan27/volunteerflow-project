@@ -13,15 +13,15 @@ const styles = `
   .fp-display { font-family: var(--font-playfair), serif; }
 
   .fp-hero {
-    background: #0a0f1e;
+    background: #0e1c14;
     position: relative; overflow: hidden;
     padding: 140px 0 96px;
   }
   .fp-hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 20% 60%, rgba(16,185,129,0.10) 0%, transparent 50%),
-      radial-gradient(ellipse at 80% 20%, rgba(59,130,246,0.06) 0%, transparent 45%);
+      radial-gradient(ellipse at 20% 60%, rgba(26,122,74,0.10) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 25%, rgba(26,122,74,0.05) 0%, transparent 45%);
   }
   .fp-hero-grid {
     position: absolute; inset: 0; pointer-events: none;
@@ -35,11 +35,11 @@ const styles = `
 
   .fp-eyebrow {
     display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(16,185,129,0.12);
-    border: 1px solid rgba(16,185,129,0.25);
+    background: rgba(107,186,138,0.12);
+    border: 1px solid rgba(107,186,138,0.25);
     border-radius: 99px; padding: 5px 14px;
     font-size: 12px; font-weight: 700;
-    color: #34d399;
+    color: #6bba8a;
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
@@ -48,10 +48,10 @@ const styles = `
     font-family: var(--font-playfair), serif;
     font-size: clamp(38px, 5vw, 62px);
     font-weight: 600; color: white;
-    line-height: 1.1; letter-spacing: -1px;
+    line-height: 1.1; letter-spacing: -0.4px;
     margin-bottom: 20px;
   }
-  .fp-h1 em { color: #10b981; font-style: italic; }
+  .fp-h1 em { color: #6bba8a; font-style: italic; }
 
   .fp-sub {
     font-size: 18px; color: rgba(255,255,255,0.65);
@@ -65,7 +65,7 @@ const styles = `
 
   .fp-section-eyebrow {
     display: inline-flex; align-items: center; gap: 8px;
-    background: #f0fdf4; color: #16a34a;
+    background: #dcf5e8; color: #1a7a4a;
     border-radius: 99px; padding: 5px 14px;
     font-size: 12px; font-weight: 700;
     text-transform: uppercase; letter-spacing: 0.5px;
@@ -75,10 +75,10 @@ const styles = `
     font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 42px);
     font-weight: 600; color: #0f172a;
-    letter-spacing: -0.6px; line-height: 1.15;
+    letter-spacing: -0.2px; line-height: 1.15;
     margin-bottom: 14px;
   }
-  .fp-section-h2 em { color: #10b981; font-style: italic; }
+  .fp-section-h2 em { color: #1a7a4a; font-style: italic; }
   .fp-section-sub { font-size: 16px; color: #64748b; line-height: 1.65; max-width: 500px; }
 
   /* Feature card grid */
@@ -94,17 +94,8 @@ const styles = `
     border-radius: 20px;
     padding: 32px;
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
-    position: relative; overflow: hidden;
   }
-  .fp-card::before {
-    content: '';
-    position: absolute; top: 0; left: 0; right: 0; height: 3px;
-    border-radius: 20px 20px 0 0;
-    background: linear-gradient(90deg, #10b981, #059669);
-    opacity: 0; transition: opacity 0.2s;
-  }
-  .fp-card:hover { border-color: #d1fae5; box-shadow: 0 16px 40px rgba(16,185,129,0.08); transform: translateY(-4px); }
-  .fp-card:hover::before { opacity: 1; }
+  .fp-card:hover { border-color: #b5ddc8; box-shadow: 0 16px 40px rgba(0,0,0,0.07); transform: translateY(-4px); }
   .fp-card-icon {
     width: 52px; height: 52px; border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
@@ -155,14 +146,8 @@ const styles = `
 
   /* CTA */
   .fp-cta-bg {
-    background: #0a0f1e; position: relative; overflow: hidden;
+    background: #0e1c14; position: relative; overflow: hidden;
     padding: 96px 0;
-  }
-  .fp-cta-bg::before {
-    content: '';
-    position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.15) 0%, transparent 60%);
-    pointer-events: none;
   }
 
   @media (max-width: 900px) {
@@ -179,7 +164,7 @@ const styles = `
 const CORE_FEATURES = [
   {
     icon: Users,
-    color: '#d1fae5', iconColor: '#10b981',
+    color: '#dcf5e8', iconColor: '#1a7a4a',
     title: 'Volunteer database',
     desc: 'One central hub for every volunteer in your organization — searchable, filterable, and always up to date.',
     bullets: [
@@ -239,7 +224,7 @@ const CORE_FEATURES = [
   },
   {
     icon: Shield,
-    color: '#f0fdf4', iconColor: '#16a34a',
+    color: '#f0fdf4', iconColor: '#1a7a4a',
     title: 'Vetting & compliance',
     desc: 'Manage background checks, certifications, and required documents for every volunteer who joins your organization.',
     bullets: [
@@ -311,7 +296,7 @@ export default function FeaturesPage() {
           <div style={{ display: 'flex', gap: 20, marginTop: 24, flexWrap: 'wrap' }}>
             {['8 core features', 'No feature gates', 'Free trial included'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.4)' }}>
-                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
+                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#1a7a4a' }} />
                 {t}
               </div>
             ))}
@@ -344,7 +329,7 @@ export default function FeaturesPage() {
                   <ul className="fp-card-bullets">
                     {f.bullets.map((b) => (
                       <li key={b}>
-                        <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#10b981' }} aria-hidden="true" />
+                        <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#1a7a4a' }} aria-hidden="true" />
                         {b}
                       </li>
                     ))}
@@ -377,8 +362,8 @@ export default function FeaturesPage() {
                   'Document upload for certifications',
                 ].map((item) => (
                   <li key={item} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, color: '#334155' }}>
-                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <CheckCircle className="w-3 h-3" style={{ color: '#10b981' }} aria-hidden="true" />
+                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#dcf5e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <CheckCircle className="w-3 h-3" style={{ color: '#1a7a4a' }} aria-hidden="true" />
                     </div>
                     {item}
                   </li>
@@ -393,7 +378,7 @@ export default function FeaturesPage() {
                 My Volunteer Portal
               </div>
               {[
-                { name: 'Sarah Johnson', event: 'Food Bank Drive · Sat 9am', status: 'Confirmed', bg: '#d1fae5', color: '#16a34a', avc: '#059669', av: 'SJ' },
+                { name: 'Sarah Johnson', event: 'Food Bank Drive · Sat 9am', status: 'Confirmed', bg: '#dcf5e8', color: '#1a7a4a', avc: '#155f3a', av: 'SJ' },
                 { name: 'Marcus T.', event: 'Community Cleanup · Sun 10am', status: 'Registered', bg: '#dbeafe', color: '#2563eb', avc: '#1d4ed8', av: 'MT' },
                 { name: 'Emily Davis', event: 'Youth Mentorship · Mon 4pm', status: 'Pending', bg: '#fef3c7', color: '#b45309', avc: '#0d9488', av: 'ED' },
               ].map((r) => (
