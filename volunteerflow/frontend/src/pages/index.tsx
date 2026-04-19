@@ -469,7 +469,7 @@ const USE_CASES = [
     headline: 'Build a thriving volunteer community',
     body: 'Schools and faith communities rely on deeply engaged, trusted volunteers. VolunteerFlow makes it easy to manage background checks, certifications, recurring schedules, and communication — all within a platform your entire community will love using.',
     stats: [
-      { val: '4.9★', label: 'avg volunteer satisfaction' },
+      { val: '3min', label: 'average check-in time' },
       { val: '60%', label: 'higher volunteer retention' },
       { val: '15min', label: 'setup time' },
     ],
