@@ -350,10 +350,10 @@ const styles = `
     border: none; border-radius: 9999px;
     font-size: 14px; font-weight: 600; color: white;
     cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
-    transition: all 0.18s; text-decoration: none;
-    box-shadow: 0 4px 14px rgba(16,185,129,0.3);
+    transition: background 0.2s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); text-decoration: none;
   }
-  .btn-primary:hover { background: #059669; transform: translateY(-1px); }
+  .btn-primary:hover { background: #059669; transform: translateY(-2px); }
+  .btn-primary:active { transform: translateY(1px) scale(0.98); }
   .btn-outline-dark {
     padding: 10px 20px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 9999px;
     font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.7);
