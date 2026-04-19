@@ -96,10 +96,10 @@ const pageStyles = `
     color: white; font-weight: 600; font-size: 15px;
     padding: 10px 24px; border-radius: 9999px;
     text-decoration: none;
-    transition: transform 0.2s, background 0.2s;
-    box-shadow: 0 4px 14px rgba(16,185,129,0.3);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s;
   }
   .btn-about-primary:hover { transform: translateY(-2px); background: #059669; }
+  .btn-about-primary:active { transform: translateY(1px) scale(0.98); }
   .btn-about-secondary {
     display: inline-flex; align-items: center; gap: 8px;
     border: 1.5px solid rgba(255,255,255,0.15);

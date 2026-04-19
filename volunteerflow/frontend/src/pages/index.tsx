@@ -76,12 +76,12 @@ const styles = `
     color: white;
     background: #10b981;
     cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
-    transition: all 0.2s;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s;
     display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 16px rgba(16,185,129,0.35);
     text-decoration: none;
   }
-  .btn-hero-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16,185,129,0.45); background: #059669; }
+  .btn-hero-primary:hover { transform: translateY(-2px); background: #059669; }
+  .btn-hero-primary:active { transform: translateY(1px) scale(0.98); }
   .btn-hero-secondary {
     padding: 10px 20px;
     border: 1.5px solid rgba(255,255,255,0.15);
