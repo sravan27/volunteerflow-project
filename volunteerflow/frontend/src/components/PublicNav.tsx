@@ -13,7 +13,7 @@ const navStyles = `
     transition: background 0.3s, box-shadow 0.3s;
   }
   .lp-nav.scrolled {
-    background: rgba(10,15,30,0.95);
+    background: rgba(14,28,20,0.95);
     backdrop-filter: blur(12px);
     box-shadow: 0 1px 0 rgba(255,255,255,0.06);
   }
@@ -66,7 +66,7 @@ const navStyles = `
   }
   .mobile-menu {
     position: fixed; top: 80px; left: 0; right: 0; z-index: 99;
-    background: rgba(10,15,30,0.97);
+    background: rgba(14,28,20,0.97);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(255,255,255,0.08);
     padding: 16px 24px 24px;
