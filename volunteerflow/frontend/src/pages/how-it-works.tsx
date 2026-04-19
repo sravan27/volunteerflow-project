@@ -4,7 +4,7 @@ import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
 import {
   ArrowRight, CheckCircle, Zap, Settings, Users,
-  MessageSquare, BarChart2,
+  MessageSquare, BarChart2, FileText, Calendar, Clock, User,
 } from 'lucide-react';
 
 const styles = `
@@ -342,9 +342,15 @@ export default function HowItWorksPage() {
                         <div style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: '#10b981', background: 'rgba(16,185,129,0.10)', padding: '3px 10px', borderRadius: 99 }}>Live</div>
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        {[{ label: 'Application form', icon: '📋' }, { label: 'Event calendar', icon: '📅' }, { label: 'Hour logging', icon: '⏱️' }, { label: 'Profile & docs', icon: '👤' }].map((item) => (
-                          <div key={item.label} style={{ background: 'white', border: '1px solid #f1f5f9', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 500, color: '#334155' }}>
-                            <span>{item.icon}</span> {item.label}
+                        {[
+                          { label: 'Application form', Icon: FileText },
+                          { label: 'Event calendar', Icon: Calendar },
+                          { label: 'Hour logging', Icon: Clock },
+                          { label: 'Profile & docs', Icon: User },
+                        ].map(({ label, Icon }) => (
+                          <div key={label} style={{ background: 'white', border: '1px solid #f1f5f9', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 500, color: '#334155' }}>
+                            <Icon style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
+                            {label}
                           </div>
                         ))}
                       </div>
