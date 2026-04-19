@@ -10,11 +10,11 @@ const navStyles = `
     padding: 0 24px;
     height: 80px;
     display: flex; align-items: center; justify-content: space-between;
-    transition: background 0.3s, box-shadow 0.3s;
-  }
-  .lp-nav.scrolled {
     background: rgba(6,10,20,0.97);
     backdrop-filter: blur(12px);
+    transition: box-shadow 0.3s;
+  }
+  .lp-nav.scrolled {
     box-shadow: 0 1px 0 rgba(255,255,255,0.06);
   }
   .nav-logo {
