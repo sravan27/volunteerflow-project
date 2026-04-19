@@ -12,57 +12,57 @@ const styles = `
   .hiw { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
   .hiw-display { font-family: var(--font-playfair), serif; }
 
-  .hiw-hero {
-    background: #060a14;
-    position: relative; overflow: hidden;
-    padding: 140px 0 96px;
+  .hiw-page-intro {
+    background: white;
+    border-bottom: 1px solid #f1f5f9;
+    padding: 80px 0 64px;
   }
-  .hiw-hero-mesh {
-    position: absolute; inset: 0; pointer-events: none;
-    background:
-      radial-gradient(ellipse at 15% 60%, rgba(16,185,129,0.09) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 25%, rgba(16,185,129,0.04) 0%, transparent 45%);
+  .hiw-intro-h1 {
+    font-family: var(--font-playfair), serif;
+    font-size: clamp(34px, 4.5vw, 54px);
+    font-weight: 400; color: #0f172a;
+    line-height: 1.06; letter-spacing: -1.2px;
+    margin-bottom: 20px;
   }
-  .hiw-hero-grid {
-    position: absolute; inset: 0; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
-    background-size: 40px 40px;
-    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+  .hiw-intro-h1 em { color: #10b981; font-style: italic; }
+  .hiw-intro-sub {
+    font-size: 17px; color: #64748b;
+    line-height: 1.65; max-width: 520px; margin-bottom: 32px;
+  }
+  .hiw-intro-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: #10b981; color: white;
+    font-size: 15px; font-weight: 600;
+    padding: 10px 24px; border-radius: 9999px;
+    text-decoration: none; transition: background 0.2s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hiw-intro-btn:hover { background: #059669; transform: translateY(-2px); }
+  .hiw-intro-btn:active { transform: translateY(1px) scale(0.98); }
+  .hiw-intro-btn-outline {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1.5px solid #e2e8f0; color: #475569;
+    font-size: 15px; font-weight: 600;
+    padding: 10px 24px; border-radius: 9999px;
+    text-decoration: none; transition: border-color 0.2s, color 0.2s;
+  }
+  .hiw-intro-btn-outline:hover { border-color: #94a3b8; color: #0f172a; }
+  .hiw-intro-badges {
+    display: flex; gap: 20px; flex-wrap: wrap; margin-top: 20px;
+  }
+  .hiw-intro-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500; color: #64748b;
   }
 
   .hiw-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   .hiw-container-narrow { max-width: 760px; margin: 0 auto; padding: 0 24px; }
 
-  .hiw-eyebrow-dark {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(16,185,129,0.10);
-    border: 1px solid rgba(16,185,129,0.25);
-    border-radius: 9999px; padding: 4px 12px;
-    font-size: 11px; font-weight: 700;
-    color: #34d399;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 20px;
-  }
   .hiw-eyebrow {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: 11px; font-weight: 700;
     color: #94a3b8;
     text-transform: uppercase; letter-spacing: 1.2px;
     margin-bottom: 14px;
-  }
-
-  .hiw-h1 {
-    font-family: var(--font-playfair), serif;
-    font-size: clamp(38px, 5vw, 62px);
-    font-weight: 400; color: white;
-    line-height: 1.02; letter-spacing: -1.5px;
-    margin-bottom: 20px;
-  }
-  .hiw-h1 em { color: #10b981; font-style: italic; }
-  .hiw-hero-sub {
-    font-size: 18px; color: rgba(255,255,255,0.65);
-    line-height: 1.65; max-width: 540px; margin-bottom: 36px;
   }
 
   .hiw-section { padding: 96px 0; }
@@ -175,7 +175,7 @@ const styles = `
 
   @media (max-width: 900px) {
     .hiw-section { padding: 64px 0; }
-    .hiw-hero { padding: 120px 0 64px; }
+    .hiw-page-intro { padding: 60px 0 48px; }
     .hiw-step { grid-template-columns: 60px 1fr; gap: 0 24px; }
   }
   @media (max-width: 600px) {
@@ -260,37 +260,37 @@ export default function HowItWorksPage() {
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       <PublicNav />
 
-      {/* Hero */}
-      <section className="hiw-hero">
-        <div className="hiw-hero-mesh" />
-        <div className="hiw-hero-grid" />
-        <div className="hiw-container" style={{ position: 'relative', zIndex: 1 }}>
-          <div className="hiw-eyebrow-dark">
-            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
-            Get started in minutes
-          </div>
-          <h1 className="hiw-h1">
-            Three steps to a<br />
-            <em>better-run program</em>
-          </h1>
-          <p className="hiw-hero-sub">
-            No complicated onboarding. No IT department needed. Most organizations are fully set up and running their first event within the same day they sign up.
-          </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <a href="/signup" className="btn-primary">
-              Start free trial <ArrowRight className="w-4 h-4" />
-            </a>
-            <Link href="/features" className="btn-outline-light">
-              Explore features
-            </Link>
-          </div>
-          <div style={{ display: 'flex', gap: 20, marginTop: 24, flexWrap: 'wrap' }}>
-            {['Up and running today', 'No IT needed', 'Cancel anytime'].map((t) => (
-              <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.4)' }}>
-                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} aria-hidden="true" />
-                {t}
-              </div>
-            ))}
+      {/* Page intro — light, left-aligned */}
+      <section className="hiw-page-intro">
+        <div className="hiw-container">
+          <div style={{ maxWidth: 580 }}>
+            <div className="hiw-eyebrow" style={{ marginBottom: 16 }}>
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+              Get started in minutes
+            </div>
+            <h1 className="hiw-intro-h1">
+              Three steps to a<br />
+              <em>better-run program</em>
+            </h1>
+            <p className="hiw-intro-sub">
+              No complicated onboarding. No IT department needed. Most organizations are fully set up and running their first event within the same day they sign up.
+            </p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <a href="/signup" className="hiw-intro-btn">
+                Start free trial <ArrowRight className="w-4 h-4" />
+              </a>
+              <Link href="/features" className="hiw-intro-btn-outline">
+                Explore features
+              </Link>
+            </div>
+            <div className="hiw-intro-badges">
+              {['Up and running today', 'No IT needed', 'Cancel anytime'].map((t) => (
+                <div key={t} className="hiw-intro-badge">
+                  <CheckCircle style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} aria-hidden="true" />
+                  {t}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
