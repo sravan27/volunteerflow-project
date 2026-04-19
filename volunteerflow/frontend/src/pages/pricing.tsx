@@ -56,25 +56,20 @@ const pageStyles = `
 
   .pricing-display { font-family: var(--font-playfair), serif; }
 
-  /* ── Hero background — matches landing hero-bg exactly ─────────────────── */
-  .pricing-hero-bg {
-    background: #060a14;
-    position: relative;
-    overflow: hidden;
+  /* ── Light page header (replaces dark hero) ── */
+  .pricing-page-header {
+    background: white;
+    border-bottom: 1px solid #f1f5f9;
+    padding: 72px 0 48px;
   }
-  .pricing-hero-mesh {
-    position: absolute; inset: 0; pointer-events: none;
-    background:
-      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.09) 0%, transparent 55%),
-      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.04) 0%, transparent 45%);
+  .pricing-page-h1 {
+    font-family: var(--font-playfair), serif;
+    font-size: clamp(34px, 4.5vw, 54px);
+    font-weight: 400; color: #0f172a;
+    line-height: 1.06; letter-spacing: -1.2px;
+    margin-bottom: 16px;
   }
-  .pricing-hero-grid {
-    position: absolute; inset: 0; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
-    background-size: 40px 40px;
-    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
-  }
+  .pricing-page-h1 em { color: #10b981; font-style: italic; }
 
   /* ── Section containers ─────────────────────────────────────────────────── */
   .pricing-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
@@ -106,18 +101,6 @@ const pageStyles = `
     animation: pulse-dot 2s infinite;
   }
   @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-
-  /* Hero H1 — matches landing .hero-h1 */
-  .pricing-h1 {
-    font-family: var(--font-playfair), serif;
-    font-size: clamp(38px, 5.5vw, 60px);
-    font-weight: 400;
-    color: white;
-    line-height: 1.02;
-    letter-spacing: -1.5px;
-    margin-bottom: 20px;
-  }
-  .pricing-h1 em { color: #10b981; font-style: italic; }
 
   /* Section H2 — matches landing .section-h2 for dark backgrounds */
   .pricing-h2 {
@@ -207,10 +190,10 @@ const pageStyles = `
 
   .billing-toggle {
     display: inline-flex;
-    background: rgba(255,255,255,0.08);
+    background: #f1f5f9;
     border-radius: 99px;
     padding: 3px;
-    border: 1px solid rgba(255,255,255,0.1);
+    border: 1px solid #e2e8f0;
   }
   .billing-opt {
     padding: 8px 20px;
@@ -221,13 +204,14 @@ const pageStyles = `
     transition: all 0.2s;
     border: none;
     background: transparent;
-    color: rgba(255,255,255,0.45);
+    color: #475569;
     font-family: var(--font-dm-sans), sans-serif;
   }
   .billing-opt.is-active {
-    background: rgba(255,255,255,0.12);
-    color: white;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    background: white;
+    color: #0f172a;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    border: 1px solid #e2e8f0;
   }
 
   .feature-row:nth-child(even) { background: rgba(255,255,255,0.02); }
@@ -719,38 +703,36 @@ export default function PricingPage() {
       <style dangerouslySetInnerHTML={{ __html: pageStyles }} />
       <PublicNav />
 
-      {/* ── Hero ── */}
-      <div className="pricing-hero-bg" style={{ paddingBottom: 80 }}>
-        <div className="pricing-hero-mesh" />
-        <div className="pricing-hero-grid" />
-        <div className="pricing-container" style={{ paddingTop: 120, textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div className="pricing-eyebrow fade-up" style={{ marginBottom: 24 }}>
-            <div className="pricing-eyebrow-dot" />
+      {/* ── Page header — light, minimal ── */}
+      <div className="pricing-page-header">
+        <div className="pricing-container" style={{ textAlign: 'center' }}>
+          <div className="pricing-eyebrow-light" style={{ marginBottom: 16, justifyContent: 'center' }}>
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
             Simple, transparent pricing
           </div>
-          <h1 className="pricing-h1 fade-up-1">
+          <h1 className="pricing-page-h1">
             Pricing that grows<br />
             <em>with your mission</em>
           </h1>
-          <p className="pricing-sub fade-up-2" style={{ margin: '0 auto 40px', textAlign: 'center' }}>
+          <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 460, margin: '0 auto 32px' }}>
             Start free. Scale to thousands of volunteers. No hidden fees, no lock-in.
           </p>
-          <div className="fade-up-3" style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
             <div className="billing-toggle">
               <button className={`billing-opt ${billing === 'monthly' ? 'is-active' : ''}`} onClick={() => setBilling('monthly')}>Monthly</button>
               <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>
                 Yearly
                 {billing !== 'yearly' && (
-                  <span className="ml-2 text-[10px] font-bold text-emerald-400 bg-emerald-900/40 px-1.5 py-0.5 rounded-full">up to 20% off</span>
+                  <span className="ml-2 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">up to 20% off</span>
                 )}
               </button>
             </div>
             {billing === 'yearly' ? (
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#34d399', background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.25)', padding: '6px 16px', borderRadius: 9999 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#059669', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.2)', padding: '5px 14px', borderRadius: 9999 }}>
                 You save up to 20% with annual billing
               </span>
             ) : (
-              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', cursor: 'pointer' }} onClick={() => setBilling('yearly')}>
+              <span style={{ fontSize: 13, color: '#94a3b8', cursor: 'pointer' }} onClick={() => setBilling('yearly')}>
                 Switch to yearly and save up to 20% →
               </span>
             )}
