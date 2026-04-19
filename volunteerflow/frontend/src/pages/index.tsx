@@ -379,8 +379,10 @@ const styles = `
     .lp-grid-2, .lp-grid-2-start { grid-template-columns: 1fr; gap: 48px; }
     .lp-grid-3 { grid-template-columns: 1fr 1fr; gap: 32px; }
     .lp-feat-sticky { position: static !important; }
-    .dashboard-mockup { max-width: 100% !important; }
+    .dashboard-mockup { max-width: 480px !important; margin: 0 auto; }
     .section { padding: 64px 0; }
+  }
+  @media (max-width: 560px) {
     .hero-mockup-col { display: none; }
   }
   @media (max-width: 600px) {
