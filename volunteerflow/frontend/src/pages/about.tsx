@@ -8,22 +8,21 @@ const pageStyles = `
 
   /* ── Hero — matches landing/pricing hero exactly ── */
   .about-hero-bg {
-    background: #0e1c14;
+    background: #060a14;
     position: relative;
     overflow: hidden;
   }
   .about-hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 20% 50%, rgba(26,122,74,0.12) 0%, transparent 55%),
-      radial-gradient(ellipse at 80% 20%, rgba(26,122,74,0.06) 0%, transparent 45%),
-      radial-gradient(ellipse at 60% 80%, rgba(245,158,11,0.07) 0%, transparent 40%);
+      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.05) 0%, transparent 45%);
   }
   .about-hero-grid {
     position: absolute; inset: 0; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
-    background-size: 60px 60px;
+    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
   }
 
@@ -33,79 +32,79 @@ const pageStyles = `
   /* ── Veteran badge (hero pill) ── */
   .about-veteran-badge {
     display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(26,122,74,0.12);
-    border: 1px solid rgba(107,186,138,0.30);
-    border-radius: 99px; padding: 6px 14px;
-    font-size: 12px; font-weight: 700; color: #6bba8a;
-    text-transform: uppercase; letter-spacing: 0.5px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px; padding: 5px 12px;
+    font-size: 11px; font-weight: 700; color: #34d399;
+    text-transform: uppercase; letter-spacing: 0.3px;
     margin-bottom: 14px;
   }
   .about-veteran-badge-dot {
-    width: 6px; height: 6px; border-radius: 50%;
-    background: #6bba8a;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #10b981;
     flex-shrink: 0;
   }
 
   /* ── Dark section headings / body ── */
   .about-eyebrow-dark {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(26,122,74,0.12);
-    border: 1px solid rgba(26,122,74,0.25);
-    border-radius: 99px; padding: 6px 14px;
-    font-size: 12px; font-weight: 700; color: #6bba8a;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px; padding: 4px 12px;
+    font-size: 11px; font-weight: 700; color: #34d399;
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
   .about-h1 {
     font-family: var(--font-playfair), serif;
-    font-size: clamp(40px, 5.5vw, 64px);
-    font-weight: 600; color: white;
-    line-height: 1.1; letter-spacing: -1.5px;
+    font-size: clamp(38px, 5.5vw, 60px);
+    font-weight: 400; color: white;
+    line-height: 1.02; letter-spacing: -1.5px;
     margin-bottom: 24px;
   }
-  .about-h1 em { color: #6bba8a; font-style: italic; }
+  .about-h1 em { color: #10b981; font-style: italic; }
   .about-h2-dark {
     font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 44px);
-    font-weight: 600; color: white;
-    letter-spacing: -0.8px; line-height: 1.2; margin-bottom: 16px;
+    font-weight: 400; color: white;
+    letter-spacing: -1px; line-height: 1.08; margin-bottom: 16px;
   }
-  .about-h2-dark em { color: #6bba8a; font-style: italic; }
+  .about-h2-dark em { color: #10b981; font-style: italic; }
   .about-sub-dark { font-size: 17px; color: rgba(255,255,255,0.55); line-height: 1.7; max-width: 560px; }
 
   /* ── Light section headings / body ── */
   .about-eyebrow-light {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: #f0fdf4; color: #16a34a;
-    border-radius: 99px; padding: 5px 14px;
-    font-size: 12px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 16px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 14px;
   }
   .about-h2-light {
     font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 44px);
-    font-weight: 600; color: #0f172a;
-    letter-spacing: -0.8px; line-height: 1.2; margin-bottom: 16px;
+    font-weight: 400; color: #0f172a;
+    letter-spacing: -1px; line-height: 1.08; margin-bottom: 16px;
   }
-  .about-h2-light em { color: #1a7a4a; font-style: italic; }
+  .about-h2-light em { color: #10b981; font-style: italic; }
   .about-sub-light { font-size: 17px; color: #64748b; line-height: 1.7; max-width: 560px; }
 
   /* ── Buttons ── */
   .btn-about-primary {
     display: inline-flex; align-items: center; gap: 8px;
-    background: #1a7a4a;
-    color: white; font-weight: 700; font-size: 15px;
-    padding: 13px 28px; border-radius: 10px;
+    background: #10b981;
+    color: white; font-weight: 600; font-size: 15px;
+    padding: 10px 24px; border-radius: 9999px;
     text-decoration: none;
     transition: transform 0.2s, background 0.2s;
+    box-shadow: 0 4px 14px rgba(16,185,129,0.3);
   }
-  .btn-about-primary:hover { transform: translateY(-2px); background: #155f3a; }
+  .btn-about-primary:hover { transform: translateY(-2px); background: #059669; }
   .btn-about-secondary {
     display: inline-flex; align-items: center; gap: 8px;
     border: 1.5px solid rgba(255,255,255,0.15);
     color: rgba(255,255,255,0.75); font-weight: 600; font-size: 15px;
-    padding: 13px 28px; border-radius: 10px;
+    padding: 10px 24px; border-radius: 9999px;
     text-decoration: none; transition: border-color 0.2s, color 0.2s;
   }
   .btn-about-secondary:hover { border-color: rgba(255,255,255,0.35); color: white; }
@@ -117,10 +116,10 @@ const pageStyles = `
     border-radius: 20px; padding: 32px;
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
-  .value-card:hover { border-color: #d1fae5; box-shadow: 0 16px 40px rgba(26,122,74,0.08); transform: translateY(-4px); }
+  .value-card:hover { border-color: rgba(16,185,129,0.3); box-shadow: none; transform: translateY(-3px); }
   .value-icon {
     width: 52px; height: 52px; border-radius: 14px;
-    background: #f0fdf4;
+    background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.15);
     display: flex; align-items: center; justify-content: center;
     margin-bottom: 20px;
   }
@@ -136,13 +135,13 @@ const pageStyles = `
 
   /* ── Final CTA — dark ── */
   .about-cta-bg {
-    background: #0e1c14;
+    background: #060a14;
     position: relative; overflow: hidden;
   }
   .about-cta-bg::before {
     content: '';
     position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 50% 100%, rgba(26,122,74,0.15) 0%, transparent 60%);
+    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.12) 0%, transparent 60%);
     pointer-events: none;
   }
 
@@ -208,7 +207,10 @@ export default function AboutPage() {
         <div className="about-container">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 64, alignItems: 'center' }}>
             <div>
-              <div className="about-eyebrow-light">Our mission</div>
+              <div className="about-eyebrow-light">
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+                Our mission
+              </div>
               <h2 className="about-h2-light">
                 Every volunteer hour should drive <em>real impact</em>
               </h2>
@@ -225,7 +227,7 @@ export default function AboutPage() {
                 { stat: '24/7', label: 'Support for every plan' },
               ].map(({ stat, label }, i, arr) => (
                 <div key={stat}>
-                  <div style={{ fontSize: 44, fontWeight: 700, color: '#1a7a4a', fontFamily: 'var(--font-playfair), serif', lineHeight: 1 }}>{stat}</div>
+                  <div style={{ fontSize: 40, fontWeight: 400, color: '#10b981', fontFamily: 'var(--font-playfair), serif', lineHeight: 1, letterSpacing: '-0.5px' }}>{stat}</div>
                   <div style={{ fontSize: 15, color: '#64748b', marginTop: 6 }}>{label}</div>
                   {i < arr.length - 1 && <hr className="about-stat-divider" />}
                 </div>
@@ -239,7 +241,10 @@ export default function AboutPage() {
       <div style={{ background: 'white', padding: '96px 0' }}>
         <div className="about-container">
           <div style={{ textAlign: 'center', marginBottom: 56 }}>
-            <div className="about-eyebrow-light">What drives us</div>
+            <div className="about-eyebrow-light">
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+              What drives us
+            </div>
             <h2 className="about-h2-light" style={{ marginBottom: 0 }}>Our values</h2>
           </div>
           {/* TODO: Add 1-2 named customer organizations with quotes */}
@@ -247,7 +252,7 @@ export default function AboutPage() {
             {VALUES.map(({ icon: Icon, title, body }) => (
               <div key={title} className="value-card">
                 <div className="value-icon">
-                  <Icon style={{ width: 24, height: 24, color: '#1a7a4a' }} />
+                  <Icon style={{ width: 22, height: 22, color: '#10b981' }} />
                 </div>
                 <h3 style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', marginBottom: 10 }}>{title}</h3>
                 <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.75 }}>{body}</p>

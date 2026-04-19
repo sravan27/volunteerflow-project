@@ -13,21 +13,21 @@ const styles = `
   .hiw-display { font-family: var(--font-playfair), serif; }
 
   .hiw-hero {
-    background: #0e1c14;
+    background: #060a14;
     position: relative; overflow: hidden;
     padding: 140px 0 96px;
   }
   .hiw-hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 15% 60%, rgba(26,122,74,0.10) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 25%, rgba(245,158,11,0.06) 0%, transparent 45%);
+      radial-gradient(ellipse at 15% 60%, rgba(16,185,129,0.09) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 25%, rgba(16,185,129,0.04) 0%, transparent 45%);
   }
   .hiw-hero-grid {
     position: absolute; inset: 0; pointer-events: none;
     background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
                       linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
-    background-size: 60px 60px;
+    background-size: 40px 40px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
   }
 
@@ -35,32 +35,31 @@ const styles = `
   .hiw-container-narrow { max-width: 760px; margin: 0 auto; padding: 0 24px; }
 
   .hiw-eyebrow-dark {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(26,122,74,0.12);
-    border: 1px solid rgba(26,122,74,0.25);
-    border-radius: 99px; padding: 5px 14px;
-    font-size: 12px; font-weight: 700;
-    color: #6bba8a;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px; padding: 4px 12px;
+    font-size: 11px; font-weight: 700;
+    color: #34d399;
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
   .hiw-eyebrow {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: #f0fdf4; color: #16a34a;
-    border-radius: 99px; padding: 5px 14px;
-    font-size: 12px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 16px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 14px;
   }
 
   .hiw-h1 {
     font-family: var(--font-playfair), serif;
     font-size: clamp(38px, 5vw, 62px);
-    font-weight: 600; color: white;
-    line-height: 1.1; letter-spacing: -1px;
+    font-weight: 400; color: white;
+    line-height: 1.02; letter-spacing: -1.5px;
     margin-bottom: 20px;
   }
-  .hiw-h1 em { color: #6bba8a; font-style: italic; }
+  .hiw-h1 em { color: #10b981; font-style: italic; }
   .hiw-hero-sub {
     font-size: 18px; color: rgba(255,255,255,0.65);
     line-height: 1.65; max-width: 540px; margin-bottom: 36px;
@@ -72,11 +71,11 @@ const styles = `
   .hiw-h2 {
     font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 42px);
-    font-weight: 600; color: #0f172a;
-    letter-spacing: -0.6px; line-height: 1.15;
+    font-weight: 400; color: #0f172a;
+    letter-spacing: -1px; line-height: 1.08;
     margin-bottom: 14px;
   }
-  .hiw-h2 em { color: #1a7a4a; font-style: italic; }
+  .hiw-h2 em { color: #10b981; font-style: italic; }
   .hiw-section-sub { font-size: 16px; color: #64748b; line-height: 1.65; max-width: 520px; }
 
   /* Steps */
@@ -89,16 +88,15 @@ const styles = `
     display: flex; flex-direction: column; align-items: center;
   }
   .hiw-step-num {
-    width: 56px; height: 56px; border-radius: 50%;
-    background: #0f172a; color: white;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: #060a14; color: white;
     font-family: var(--font-playfair), serif;
-    font-size: 22px; font-weight: 600;
+    font-size: 20px; font-weight: 400;
     display: flex; align-items: center; justify-content: center;
     flex-shrink: 0; z-index: 1;
-    border: 3px solid white;
-    box-shadow: 0 0 0 2px #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.12);
   }
-  .hiw-step-num.active { background: #1a7a4a; box-shadow: 0 0 0 2px #d1fae5; }
+  .hiw-step-num.active { background: #10b981; border-color: rgba(16,185,129,0.5); }
   .hiw-step-line {
     width: 2px; background: #e2e8f0; flex: 1;
     min-height: 40px; margin: 8px 0;
@@ -111,13 +109,13 @@ const styles = `
   .hiw-step:last-child .hiw-step-body { padding-bottom: 0; }
 
   .hiw-step-label {
-    font-size: 11px; font-weight: 700; color: #1a7a4a;
+    font-size: 11px; font-weight: 700; color: #10b981;
     text-transform: uppercase; letter-spacing: 0.8px;
     margin-bottom: 8px; margin-top: 14px;
   }
   .hiw-step-title {
     font-family: var(--font-playfair), serif;
-    font-size: 24px; font-weight: 600; color: #0f172a;
+    font-size: 24px; font-weight: 400; color: #0f172a;
     line-height: 1.2; margin-bottom: 12px;
   }
   .hiw-step-desc { font-size: 15px; color: #64748b; line-height: 1.7; margin-bottom: 20px; }
@@ -166,12 +164,12 @@ const styles = `
 
   /* CTA */
   .hiw-cta-bg {
-    background: #0e1c14; position: relative; overflow: hidden; padding: 96px 0;
+    background: #060a14; position: relative; overflow: hidden; padding: 96px 0;
   }
   .hiw-cta-bg::before {
     content: '';
     position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 50% 100%, rgba(26,122,74,0.15) 0%, transparent 60%);
+    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.12) 0%, transparent 60%);
     pointer-events: none;
   }
 
@@ -268,7 +266,8 @@ export default function HowItWorksPage() {
         <div className="hiw-hero-grid" />
         <div className="hiw-container" style={{ position: 'relative', zIndex: 1 }}>
           <div className="hiw-eyebrow-dark">
-            <Zap className="w-3 h-3" /> Get started in minutes
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+            Get started in minutes
           </div>
           <h1 className="hiw-h1">
             Three steps to a<br />
@@ -288,7 +287,7 @@ export default function HowItWorksPage() {
           <div style={{ display: 'flex', gap: 20, marginTop: 24, flexWrap: 'wrap' }}>
             {['Up and running today', 'No IT needed', 'Cancel anytime'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.4)' }}>
-                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#1a7a4a' }} aria-hidden="true" />
+                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} aria-hidden="true" />
                 {t}
               </div>
             ))}
@@ -300,7 +299,8 @@ export default function HowItWorksPage() {
       <section className="hiw-section" style={{ background: 'white' }}>
         <div className="hiw-container-narrow">
           <div className="hiw-eyebrow">
-            <Settings className="w-3 h-3" /> The process
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+            The process
           </div>
           <h2 className="hiw-h2">Simple from <em>day one</em></h2>
           <p className="hiw-section-sub">
@@ -321,7 +321,7 @@ export default function HowItWorksPage() {
                   <ul className="hiw-step-bullets">
                     {step.bullets.map((b) => (
                       <li key={b}>
-                        <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#1a7a4a' }} aria-hidden="true" />
+                        <CheckCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#10b981' }} aria-hidden="true" />
                         {b}
                       </li>
                     ))}
@@ -332,14 +332,14 @@ export default function HowItWorksPage() {
                     <div className="hiw-step-visual">
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Your volunteer portal</div>
                       <div style={{ background: 'white', border: '1px solid #f1f5f9', borderRadius: 10, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: 8, background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Users className="w-4 h-4" style={{ color: '#1a7a4a' }} aria-hidden="true" />
+                        <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(16,185,129,0.10)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Users className="w-4 h-4" style={{ color: '#10b981' }} aria-hidden="true" />
                         </div>
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>yourorg.volunteerflow.us</div>
                           <div style={{ fontSize: 11, color: '#94a3b8' }}>Branded portal · Live in minutes</div>
                         </div>
-                        <div style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: '#1a7a4a', background: '#d1fae5', padding: '3px 10px', borderRadius: 99 }}>Live</div>
+                        <div style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: '#10b981', background: 'rgba(16,185,129,0.10)', padding: '3px 10px', borderRadius: 99 }}>Live</div>
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         {[{ label: 'Application form', icon: '📋' }, { label: 'Event calendar', icon: '📅' }, { label: 'Hour logging', icon: '⏱️' }, { label: 'Profile & docs', icon: '👤' }].map((item) => (
@@ -355,9 +355,9 @@ export default function HowItWorksPage() {
                     <div className="hiw-step-visual">
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Recent applications</div>
                       {[
-                        { name: 'Alex Rivera', event: 'Food Bank Drive', status: 'Approved', bg: '#d1fae5', color: '#16a34a', avc: '#155f3a', av: 'AR' },
+                        { name: 'Alex Rivera', event: 'Food Bank Drive', status: 'Approved', bg: 'rgba(16,185,129,0.10)', color: '#10b981', avc: '#0d9488', av: 'AR' },
                         { name: 'Jordan Kim', event: 'Community Cleanup', status: 'Pending', bg: '#fef3c7', color: '#b45309', avc: '#1d4ed8', av: 'JK' },
-                        { name: 'Taylor B.', event: 'Youth Mentorship', status: 'Approved', bg: '#d1fae5', color: '#16a34a', avc: '#0d9488', av: 'TB' },
+                        { name: 'Taylor B.', event: 'Youth Mentorship', status: 'Approved', bg: '#d1fae5', color: '#10b981', avc: '#0d9488', av: 'TB' },
                       ].map((r) => (
                         <div key={r.name} className="hiw-mini-row">
                           <div className="hiw-mini-avatar" style={{ background: r.avc }}>{r.av}</div>
@@ -386,9 +386,9 @@ export default function HowItWorksPage() {
                           </div>
                         ))}
                       </div>
-                      <div style={{ background: '#f0fdf4', border: '1px solid #d1fae5', borderRadius: 10, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <BarChart2 className="w-4 h-4 shrink-0" style={{ color: '#1a7a4a' }} aria-hidden="true" />
-                        <div style={{ fontSize: 12, fontWeight: 600, color: '#15803d' }}>Retention rate: 78% — Healthy</div>
+                      <div style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: 10, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <BarChart2 className="w-4 h-4 shrink-0" style={{ color: '#10b981' }} aria-hidden="true" />
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#10b981' }}>Retention rate: 78% — Healthy</div>
                       </div>
                     </div>
                   )}
@@ -405,7 +405,7 @@ export default function HowItWorksPage() {
           <p style={{ fontSize: 16, color: '#64748b', marginBottom: 16 }}>
             Every plan includes the full platform — no features locked behind expensive tiers.
           </p>
-          <Link href="/features" style={{ fontSize: 15, fontWeight: 600, color: '#1a7a4a', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Link href="/features" style={{ fontSize: 15, fontWeight: 600, color: '#10b981', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             See everything that's included <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -415,7 +415,8 @@ export default function HowItWorksPage() {
       <section className="hiw-section" style={{ background: 'white' }}>
         <div className="hiw-container-narrow">
           <div className="hiw-eyebrow">
-            <MessageSquare className="w-3 h-3" /> Common questions
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+            Common questions
           </div>
           <h2 className="hiw-h2">Questions about <em>getting started</em></h2>
           <div className="hiw-faq">
@@ -432,7 +433,7 @@ export default function HowItWorksPage() {
       {/* CTA */}
       <section className="hiw-cta-bg">
         <div className="hiw-container" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <h2 className="hiw-display" style={{ fontSize: 'clamp(32px, 4.5vw, 52px)', fontWeight: 600, color: 'white', letterSpacing: -1, lineHeight: 1.1, marginBottom: 18 }}>
+          <h2 className="hiw-display" style={{ fontSize: 'clamp(32px, 4.5vw, 52px)', fontWeight: 400, color: 'white', letterSpacing: '-1px', lineHeight: 1.08, marginBottom: 18 }}>
             Ready to get started?
           </h2>
           <p style={{ fontSize: 17, color: 'rgba(255,255,255,0.55)', maxWidth: 460, margin: '0 auto 36px', lineHeight: 1.65 }}>

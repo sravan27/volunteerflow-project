@@ -1,10 +1,10 @@
 import Image from 'next/image';
 
 const footerStyles = `
-  .pub-footer { background: #0e1c14; font-family: var(--font-dm-sans), sans-serif; }
-  .pub-footer-link { font-size: 14px; color: rgba(255,255,255,0.45); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 10px; }
-  .pub-footer-link:hover { color: rgba(255,255,255,0.8); }
-  .pub-footer-col-title { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 16px; }
+  .pub-footer { background: #060a14; font-family: var(--font-dm-sans), sans-serif; }
+  .pub-footer-link { font-size: 12px; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 8px; }
+  .pub-footer-link:hover { color: rgba(255,255,255,0.75); }
+  .pub-footer-col-title { font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.25); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
   .pub-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   .pub-nav-logo { display: flex; align-items: center; text-decoration: none; }
   @media (max-width: 768px) {

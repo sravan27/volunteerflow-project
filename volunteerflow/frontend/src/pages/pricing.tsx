@@ -58,21 +58,21 @@ const pageStyles = `
 
   /* ── Hero background — matches landing hero-bg exactly ─────────────────── */
   .pricing-hero-bg {
-    background: #0e1c14;
+    background: #060a14;
     position: relative;
     overflow: hidden;
   }
   .pricing-hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 20% 50%, rgba(26,122,74,0.10) 0%, transparent 55%),
-      radial-gradient(ellipse at 80% 20%, rgba(26,122,74,0.05) 0%, transparent 45%);
+      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.09) 0%, transparent 55%),
+      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.04) 0%, transparent 45%);
   }
   .pricing-hero-grid {
     position: absolute; inset: 0; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
-    background-size: 60px 60px;
+    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
   }
 
@@ -83,13 +83,13 @@ const pageStyles = `
 
   /* ── Section headers — matches landing .section-eyebrow / .section-h2 ─── */
   .pricing-eyebrow {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(107,186,138,0.12);
-    border: 1px solid rgba(107,186,138,0.25);
-    border-radius: 99px;
-    padding: 6px 14px;
-    font-size: 12px; font-weight: 700;
-    color: #6bba8a;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px;
+    padding: 4px 12px;
+    font-size: 11px; font-weight: 700;
+    color: #34d399;
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
@@ -104,17 +104,16 @@ const pageStyles = `
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
-  /* Light-section eyebrow — matches landing .section-eyebrow exactly */
+  /* Light-section eyebrow */
   .pricing-eyebrow-light {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: #dcf5e8; color: #1a7a4a;
-    border-radius: 99px; padding: 5px 14px;
-    font-size: 12px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 16px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 14px;
   }
   .pricing-eyebrow-dot {
-    width: 6px; height: 6px; border-radius: 50%; background: #6bba8a;
+    width: 5px; height: 5px; border-radius: 50%; background: #10b981;
     animation: pulse-dot 2s infinite;
   }
   @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -122,26 +121,26 @@ const pageStyles = `
   /* Hero H1 — matches landing .hero-h1 */
   .pricing-h1 {
     font-family: var(--font-playfair), serif;
-    font-size: clamp(42px, 6vw, 68px);
-    font-weight: 600;
+    font-size: clamp(38px, 5.5vw, 60px);
+    font-weight: 400;
     color: white;
-    line-height: 1.08;
-    letter-spacing: -0.5px;
+    line-height: 1.02;
+    letter-spacing: -1.5px;
     margin-bottom: 20px;
   }
-  .pricing-h1 em { color: #6bba8a; font-style: italic; }
+  .pricing-h1 em { color: #10b981; font-style: italic; }
 
   /* Section H2 — matches landing .section-h2 for dark backgrounds */
   .pricing-h2 {
     font-family: var(--font-playfair), serif;
-    font-size: clamp(32px, 4vw, 48px);
-    font-weight: 600;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 400;
     color: white;
-    letter-spacing: -0.3px;
-    line-height: 1.15;
+    letter-spacing: -1px;
+    line-height: 1.08;
     margin-bottom: 16px;
   }
-  .pricing-h2 em { color: #6bba8a; font-style: italic; }
+  .pricing-h2 em { color: #10b981; font-style: italic; }
 
   /* Section sub — matches landing .section-sub for dark backgrounds */
   .pricing-sub {
@@ -159,15 +158,15 @@ const pageStyles = `
   .fade-up-3 { animation: fade-up 0.6s ease 0.3s both; }
 
   /* ── Section background rhythm ──────────────────────────────────────────── */
-  .pricing-bg-dark  { background: #0e1c14; }
-  .pricing-bg-mid   { background: #112017; }   /* cards/table rows */
+  .pricing-bg-dark  { background: #060a14; }
+  .pricing-bg-mid   { background: #0d1420; }   /* cards/table rows */
   .pricing-bg-light { background: #f8fafc; }   /* alternating light sections */
 
   .plan-card-pro {
     background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
   }
 
-  .plan-card-pro .plan-price { color: #f0fdf4; }
+  .plan-card-pro .plan-price { color: white; }
   .plan-card-pro .plan-name { color: #ffffff; }
   .plan-card-pro .plan-desc { color: rgba(255,255,255,0.65); }
   .plan-card-pro .plan-divider { border-color: rgba(255,255,255,0.12); }
@@ -182,7 +181,7 @@ const pageStyles = `
     position: absolute;
     top: 0; left: 0; right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(107,186,138,0.5), rgba(245,158,11,0.3), transparent);
+    background: linear-gradient(90deg, transparent, rgba(16,185,129,0.5), rgba(245,158,11,0.3), transparent);
   }
   .pro-shine::after {
     content: '';
@@ -190,7 +189,7 @@ const pageStyles = `
     top: -80px; right: -80px;
     width: 200px; height: 200px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(26,122,74,0.07) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba(16,185,129,0.07) 0%, transparent 70%);
     pointer-events: none;
   }
 
@@ -261,7 +260,7 @@ const pageStyles = `
   .cta-btn-outline {
     padding: 12px 20px;
     border: 1px solid rgba(255,255,255,0.18);
-    border-radius: 10px;
+    border-radius: 9999px;
     font-size: 14px;
     font-weight: 600;
     color: rgba(255,255,255,0.8);
@@ -277,20 +276,20 @@ const pageStyles = `
   .cta-btn-primary {
     padding: 12px 20px;
     border: none;
-    border-radius: 10px;
+    border-radius: 9999px;
     font-size: 14px;
     font-weight: 700;
     color: white;
-    background: #1a7a4a;
+    background: #10b981;
     cursor: pointer;
     font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     width: 100%;
     display: flex; align-items: center; justify-content: center; gap: 6px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 8px rgba(16,185,129,0.25);
     letter-spacing: 0.2px;
   }
-  .cta-btn-primary:hover { background: #155f3a; box-shadow: 0 4px 16px rgba(0,0,0,0.28); transform: translateY(-1px); }
+  .cta-btn-primary:hover { background: #059669; box-shadow: 0 4px 16px rgba(16,185,129,0.35); transform: translateY(-1px); }
 
   .cta-btn-dark {
     padding: 12px 20px;
@@ -682,7 +681,7 @@ function FAQ() {
           >
             <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.q}</span>
             {open === i
-              ? <ChevronUp style={{ width: 16, height: 16, color: '#1a7a4a', flexShrink: 0 }} />
+              ? <ChevronUp style={{ width: 16, height: 16, color: '#10b981', flexShrink: 0 }} />
               : <ChevronDown style={{ width: 16, height: 16, color: '#94a3b8', flexShrink: 0 }} />}
           </button>
           {open === i && (
@@ -758,7 +757,7 @@ export default function PricingPage() {
               </button>
             </div>
             {billing === 'yearly' ? (
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#6bba8a', background: 'rgba(26,122,74,0.10)', border: '1px solid rgba(26,122,74,0.25)', padding: '6px 16px', borderRadius: 99 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#34d399', background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.25)', padding: '6px 16px', borderRadius: 9999 }}>
                 You save up to 20% with annual billing
               </span>
             ) : (
@@ -787,7 +786,7 @@ export default function PricingPage() {
               { icon: Check, text: 'HIPAA-ready on Impact' },
             ].map(({ icon: Icon, text }) => (
               <span key={text} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: '#64748b' }}>
-                <Icon style={{ width: 14, height: 14, color: '#1a7a4a', flexShrink: 0 }} />
+                <Icon style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
                 {text}
               </span>
             ))}
@@ -825,7 +824,7 @@ export default function PricingPage() {
               FAQ
             </div>
             <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
-              Frequently asked <em style={{ color: '#1a7a4a', fontStyle: 'italic' }}>questions</em>
+              Frequently asked <em style={{ color: '#10b981', fontStyle: 'italic' }}>questions</em>
             </h2>
           </div>
           <FAQ />
@@ -842,7 +841,7 @@ export default function PricingPage() {
               Add-ons
             </div>
             <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 16 }}>
-              Supercharge your <em style={{ color: '#1a7a4a', fontStyle: 'italic' }}>plan</em>
+              Supercharge your <em style={{ color: '#10b981', fontStyle: 'italic' }}>plan</em>
             </h2>
             <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
               Add only what you need. Available on Launch and Flow — mix and match as your program grows.
@@ -872,7 +871,7 @@ export default function PricingPage() {
               </div>
               <a
                 href="/signup"
-                style={{ flexShrink: 0, fontSize: 13, fontWeight: 700, color: 'white', background: '#1a7a4a', padding: '10px 20px', borderRadius: 10, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 2px 8px rgba(0,0,0,0.18)' }}
+                style={{ flexShrink: 0, fontSize: 13, fontWeight: 700, color: 'white', background: '#10b981', padding: '10px 20px', borderRadius: 9999, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, boxShadow: '0 2px 8px rgba(16,185,129,0.25)' }}
               >
                 Get started with add-ons <ArrowRight style={{ width: 14, height: 14 }} />
               </a>
@@ -883,7 +882,7 @@ export default function PricingPage() {
       )}
 
       {/* ── Enterprise CTA — dark section with bottom glow, matches landing final-cta-bg ── */}
-      <div style={{ background: '#0e1c14', position: 'relative', overflow: 'hidden' }}>
+      <div style={{ background: '#060a14', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 100%, rgba(245,158,11,0.08) 0%, transparent 60%)', pointerEvents: 'none' }} />
         <div className="pricing-container" style={{ padding: '96px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
           <div className="pricing-eyebrow-amber" style={{ marginBottom: 24 }}>
@@ -916,7 +915,7 @@ export default function PricingPage() {
       </div>
 
       {/* ── Footer nudge — dark, matches landing final-cta bottom strip ── */}
-      <div style={{ background: '#0e1c14', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ background: '#060a14', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
         <div className="pricing-container" style={{ padding: '40px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 24 }}>
           <div>
             <p style={{ fontSize: 16, fontWeight: 700, color: 'white', marginBottom: 4 }}>Still have questions?</p>

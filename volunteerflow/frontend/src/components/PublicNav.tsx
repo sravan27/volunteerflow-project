@@ -13,7 +13,7 @@ const navStyles = `
     transition: background 0.3s, box-shadow 0.3s;
   }
   .lp-nav.scrolled {
-    background: rgba(14,28,20,0.95);
+    background: rgba(6,10,20,0.97);
     backdrop-filter: blur(12px);
     box-shadow: 0 1px 0 rgba(255,255,255,0.06);
   }
@@ -34,7 +34,7 @@ const navStyles = `
   .btn-nav-secondary {
     padding: 8px 18px;
     border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 8px;
+    border-radius: 9999px;
     font-size: 13.5px; font-weight: 600;
     color: rgba(255,255,255,0.8);
     background: transparent;
@@ -47,18 +47,18 @@ const navStyles = `
   .btn-nav-secondary:hover { background: rgba(255,255,255,0.08); color: white; }
   .btn-nav-primary {
     padding: 8px 20px;
-    border: none; border-radius: 8px;
+    border: none; border-radius: 9999px;
     font-size: 13.5px; font-weight: 700;
     color: white;
-    background: #1a7a4a;
+    background: #10b981;
     cursor: pointer;
     font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
     text-decoration: none;
     display: inline-flex; align-items: center; gap: 6px;
-    box-shadow: 0 4px 12px rgba(26,122,74,0.35);
+    box-shadow: 0 4px 12px rgba(16,185,129,0.35);
   }
-  .btn-nav-primary:hover { background: #155f3a; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(26,122,74,0.45); }
+  .btn-nav-primary:hover { background: #059669; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(16,185,129,0.45); }
   .nav-hamburger {
     display: none;
     background: none; border: none; cursor: pointer;
@@ -66,7 +66,7 @@ const navStyles = `
   }
   .mobile-menu {
     position: fixed; top: 80px; left: 0; right: 0; z-index: 99;
-    background: rgba(14,28,20,0.97);
+    background: rgba(6,10,20,0.97);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(255,255,255,0.08);
     padding: 16px 24px 24px;

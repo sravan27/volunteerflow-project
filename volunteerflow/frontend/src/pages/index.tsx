@@ -15,48 +15,49 @@ const styles = `
 
   /* Hero */
   .hero-bg {
-    background: #0e1c14;
+    background: #060a14;
     position: relative;
     overflow: hidden;
   }
   .hero-mesh {
     position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse at 15% 60%, rgba(26,122,74,0.10) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 20%, rgba(26,122,74,0.05) 0%, transparent 45%);
+      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.05) 0%, transparent 45%);
   }
   .hero-grid {
     position: absolute; inset: 0; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
-    background-size: 60px 60px;
+    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
     mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
   }
 
   /* Hero content */
   .hero-badge {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(107,186,138,0.12);
-    border: 1px solid rgba(107,186,138,0.25);
-    border-radius: 99px;
-    padding: 6px 14px;
-    font-size: 13px; font-weight: 600;
-    color: #6bba8a;
-    margin-bottom: 28px;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px;
+    padding: 4px 12px;
+    font-size: 11px; font-weight: 700;
+    color: #34d399;
+    margin-bottom: 24px;
+    text-transform: uppercase; letter-spacing: 0.3px;
   }
-  .hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: #6bba8a; animation: pulse-dot 2s infinite; }
+  .hero-badge-dot { width: 5px; height: 5px; border-radius: 50%; background: #10b981; animation: pulse-dot 2s infinite; }
   @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
   .hero-h1 {
     font-family: var(--font-playfair), serif;
-    font-size: clamp(42px, 6vw, 76px);
-    font-weight: 600;
+    font-size: clamp(38px, 5.5vw, 60px);
+    font-weight: 400;
     color: white;
-    line-height: 1.1;
-    letter-spacing: -0.5px;
-    margin-bottom: 24px;
+    line-height: 1.02;
+    letter-spacing: -1.5px;
+    margin-bottom: 20px;
   }
-  .hero-h1 em { color: #6bba8a; font-style: italic; }
+  .hero-h1 em { color: #10b981; font-style: italic; }
   .hero-h1 span { color: rgba(255,255,255,0.45); }
 
   .hero-sub {
@@ -69,23 +70,23 @@ const styles = `
 
   .hero-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .btn-hero-primary {
-    padding: 15px 32px;
-    border: none; border-radius: 12px;
-    font-size: 16px; font-weight: 700;
+    padding: 10px 24px;
+    border: none; border-radius: 9999px;
+    font-size: 15px; font-weight: 600;
     color: white;
-    background: #1a7a4a;
+    background: #10b981;
     cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.2s;
     display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    box-shadow: 0 4px 16px rgba(16,185,129,0.35);
     text-decoration: none;
   }
-  .btn-hero-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.4); background: #155f3a; }
+  .btn-hero-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16,185,129,0.45); background: #059669; }
   .btn-hero-secondary {
-    padding: 15px 28px;
+    padding: 10px 20px;
     border: 1.5px solid rgba(255,255,255,0.15);
-    border-radius: 12px;
-    font-size: 16px; font-weight: 600;
+    border-radius: 9999px;
+    font-size: 15px; font-weight: 600;
     color: rgba(255,255,255,0.75);
     background: transparent;
     cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
@@ -104,7 +105,7 @@ const styles = `
     font-size: 13px; font-weight: 500;
     color: rgba(255,255,255,0.4);
   }
-  .hero-micro-item svg { color: #6bba8a; }
+  .hero-micro-item svg { color: #10b981; }
 
   /* Audience chips */
   .hero-audience {
@@ -129,14 +130,14 @@ const styles = `
 
   /* Dashboard mockup */
   .dashboard-mockup {
-    background: #111a14;
+    background: #0d1420;
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 16px;
     overflow: hidden;
-    box-shadow: 0 40px 80px rgba(0,0,0,0.5);
+    box-shadow: 0 40px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(16,185,129,0.08);
   }
   .mockup-bar {
-    background: #0e1c14;
+    background: #060a14;
     border-bottom: 1px solid rgba(255,255,255,0.06);
     padding: 12px 16px;
     display: flex; align-items: center; gap: 8px;
@@ -144,7 +145,7 @@ const styles = `
   .mockup-dot { width: 10px; height: 10px; border-radius: 50%; }
   .mockup-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .mockup-panel {
-    background: #1a2620;
+    background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.06);
     border-radius: 10px; padding: 14px;
   }
@@ -153,34 +154,33 @@ const styles = `
   .mockup-event-name { font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.9); }
   .mockup-event-date { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 2px; }
   .mockup-progress-bar { height: 5px; background: rgba(255,255,255,0.08); border-radius: 99px; margin: 10px 0 8px; overflow: hidden; }
-  .mockup-progress-fill { height: 100%; background: #1a7a4a; border-radius: 99px; width: 67%; }
+  .mockup-progress-fill { height: 100%; background: #10b981; border-radius: 99px; width: 67%; }
   .mockup-slot-label { font-size: 11px; color: rgba(255,255,255,0.4); display: flex; justify-content: space-between; }
-  .mockup-slot-green { color: #6bba8a; font-weight: 600; }
+  .mockup-slot-green { color: #10b981; font-weight: 600; }
   .mockup-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
   .mockup-row:last-child { border: none; }
   .mockup-avatar { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: white; flex-shrink: 0; }
   .mockup-name { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.8); flex: 1; }
 
   /* Sections */
-  .section { padding: 96px 0; }
+  .section { padding: 80px 0; }
   .section-sm { padding: 64px 0; }
   .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   .section-eyebrow {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: #dcf5e8; color: #1a7a4a;
-    border-radius: 99px; padding: 5px 14px;
-    font-size: 12px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 16px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 14px;
   }
   .section-h2 {
     font-family: var(--font-playfair), serif;
-    font-size: clamp(32px, 4vw, 48px);
-    font-weight: 600; color: #0f172a;
-    letter-spacing: -0.3px; line-height: 1.2;
-    margin-bottom: 16px;
+    font-size: clamp(28px, 4vw, 40px);
+    font-weight: 400; color: #0f172a;
+    letter-spacing: -1px; line-height: 1.08;
+    margin-bottom: 14px;
   }
-  .section-h2 em { color: #1a7a4a; font-style: italic; }
+  .section-h2 em { color: #10b981; font-style: italic; }
   .section-sub {
     font-size: 17px; color: #64748b;
     line-height: 1.65; max-width: 520px;
@@ -195,7 +195,7 @@ const styles = `
     padding: 32px;
     transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
-  .benefit-card:hover { border-color: #b5ddc8; box-shadow: 0 16px 40px rgba(0,0,0,0.07); transform: translateY(-4px); }
+  .benefit-card:hover { border-color: rgba(16,185,129,0.3); box-shadow: none; transform: translateY(-3px); }
   .benefit-icon {
     width: 52px; height: 52px; border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
@@ -290,10 +290,11 @@ const styles = `
 
   /* How it works */
   .step-num {
-    width: 48px; height: 48px; border-radius: 50%;
-    background: #0f172a; color: white;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: #060a14; color: white;
+    border: 1px solid rgba(255,255,255,0.12);
     font-family: var(--font-playfair), serif;
-    font-size: 20px; font-weight: 600;
+    font-size: 18px; font-weight: 400;
     display: flex; align-items: center; justify-content: center;
     flex-shrink: 0;
     position: relative; z-index: 1;
@@ -319,15 +320,21 @@ const styles = `
 
   /* Final CTA */
   .final-cta-bg {
-    background: #0e1c14;
+    background: #060a14;
     position: relative; overflow: hidden;
+  }
+  .final-cta-bg::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.12) 0%, transparent 60%);
+    pointer-events: none;
   }
 
   /* Footer */
-  .footer { background: #0d1a11; }
-  .footer-link { font-size: 14px; color: rgba(255,255,255,0.45); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 10px; }
-  .footer-link:hover { color: rgba(255,255,255,0.8); }
-  .footer-col-title { font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 16px; }
+  .footer { background: #060a14; }
+  .footer-link { font-size: 12px; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.15s; display: block; margin-bottom: 8px; }
+  .footer-link:hover { color: rgba(255,255,255,0.75); }
+  .footer-col-title { font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.25); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
 
   /* Animations */
   @keyframes fade-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
@@ -337,9 +344,19 @@ const styles = `
   .fade-up-3 { animation: fade-up 0.6s ease 0.3s both; }
 
   /* Buttons */
+  .btn-primary {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 22px; background: #10b981;
+    border: none; border-radius: 9999px;
+    font-size: 14px; font-weight: 600; color: white;
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
+    transition: all 0.18s; text-decoration: none;
+    box-shadow: 0 4px 14px rgba(16,185,129,0.3);
+  }
+  .btn-primary:hover { background: #059669; transform: translateY(-1px); }
   .btn-outline-dark {
-    padding: 14px 28px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 10px;
-    font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.7);
+    padding: 10px 20px; border: 1.5px solid rgba(255,255,255,0.15); border-radius: 9999px;
+    font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.7);
     background: transparent;
     cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
@@ -388,8 +405,8 @@ const BENEFITS = [
   },
   {
     icon: Users,
-    color: '#dcf5e8',
-    iconColor: '#1a7a4a',
+    color: 'rgba(16,185,129,0.08)',
+    iconColor: '#10b981',
     title: 'One place for everything',
     desc: 'Volunteer profiles, event schedules, applications, and communication all live in a single organized platform. No more spreadsheets.',
   },
@@ -598,7 +615,7 @@ export default function LandingPage() {
               <div className="mockup-bar">
                 <div className="mockup-dot" style={{ background: '#ef4444' }} />
                 <div className="mockup-dot" style={{ background: '#f59e0b' }} />
-                <div className="mockup-dot" style={{ background: '#1a7a4a' }} />
+                <div className="mockup-dot" style={{ background: '#10b981' }} />
                 <div style={{ flex: 1, textAlign: 'center' }}>
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', fontWeight: 500 }}>VolunteerFlow</span>
                 </div>
@@ -613,7 +630,7 @@ export default function LandingPage() {
                       <div className="mockup-event-name">Food Bank Drive</div>
                       <div className="mockup-event-date">Saturday, Apr 19 · 9:00 am</div>
                     </div>
-                    <div style={{ fontSize: 11, fontWeight: 700, background: 'rgba(107,186,138,0.15)', color: '#6bba8a', padding: '3px 10px', borderRadius: 99 }}>On track</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, background: 'rgba(16,185,129,0.12)', color: '#10b981', padding: '3px 10px', borderRadius: 99 }}>On track</div>
                   </div>
                   <div className="mockup-progress-bar">
                     <div className="mockup-progress-fill" />
@@ -628,9 +645,9 @@ export default function LandingPage() {
                 <div className="mockup-panel">
                   <div className="mockup-panel-title">Applications to review</div>
                   {[
-                    { name: 'Sarah Johnson', role: 'Shift lead · Food Bank Drive', av: 'SJ', avc: '#1a7a4a', action: 'Approve', actionBg: 'rgba(26,122,74,0.15)', actionColor: '#6bba8a' },
+                    { name: 'Sarah Johnson', role: 'Shift lead · Food Bank Drive', av: 'SJ', avc: '#0d9488', action: 'Approve', actionBg: 'rgba(16,185,129,0.12)', actionColor: '#10b981' },
                     { name: 'Marcus T.', role: 'Volunteer · Community Cleanup', av: 'MT', avc: '#b45309', action: 'Review', actionBg: 'rgba(245,158,11,0.12)', actionColor: '#d97706' },
-                    { name: 'Emily Davis', role: 'Mentor · Youth Program', av: 'ED', avc: '#0d9488', action: 'Approve', actionBg: 'rgba(26,122,74,0.15)', actionColor: '#6bba8a' },
+                    { name: 'Emily Davis', role: 'Mentor · Youth Program', av: 'ED', avc: '#1d4ed8', action: 'Approve', actionBg: 'rgba(16,185,129,0.12)', actionColor: '#10b981' },
                   ].map((r) => (
                     <div key={r.name} className="mockup-row">
                       <div className="mockup-avatar" style={{ background: r.avc }}>{r.av}</div>
@@ -685,7 +702,7 @@ export default function LandingPage() {
       <div style={{ background: 'white', borderBottom: '1px solid #f1f5f9', padding: '18px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
           <span style={{ fontSize: 14, color: '#94a3b8', fontWeight: 500 }}>New to VolunteerFlow?</span>
-          <a href="/how-it-works" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: '#1a7a4a', textDecoration: 'none' }}>
+          <a href="/how-it-works" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: '#10b981', textDecoration: 'none' }}>
             See how it works in 3 steps <ArrowRight className="w-3.5 h-3.5" />
           </a>
         </div>
@@ -696,7 +713,8 @@ export default function LandingPage() {
         <div className="container">
           <div style={{ textAlign: 'center', marginBottom: 60 }}>
             <div className="section-eyebrow">
-              <Zap className="w-3 h-3" /> Why teams choose VolunteerFlow
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+              Why teams choose VolunteerFlow
             </div>
             <h2 className="section-h2">Purpose-built for <em>volunteer coordinators</em></h2>
             <p className="section-sub" style={{ margin: '0 auto' }}>
@@ -739,7 +757,8 @@ export default function LandingPage() {
         <div className="container">
           <div style={{ marginBottom: 48 }}>
             <div className="section-eyebrow">
-              <Heart className="w-3 h-3" /> Built for your organization
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+              Built for your organization
             </div>
             <h2 className="section-h2">Proven results for <em>every mission</em></h2>
           </div>
@@ -752,7 +771,7 @@ export default function LandingPage() {
           </div>
           <div className="lp-grid-2">
             <div>
-              <h3 className="lp-display" style={{ fontSize: 28, fontWeight: 600, color: '#0f172a', marginBottom: 16, lineHeight: 1.25 }}>
+              <h3 className="lp-display" style={{ fontSize: 28, fontWeight: 400, color: '#0f172a', marginBottom: 16, lineHeight: 1.25, letterSpacing: '-0.5px' }}>
                 {activeCase.headline}
               </h3>
               <p style={{ fontSize: 16, color: '#64748b', lineHeight: 1.7, marginBottom: 32 }}>
@@ -761,7 +780,7 @@ export default function LandingPage() {
               <div style={{ display: 'flex', gap: 32, marginBottom: 32 }}>
                 {activeCase.stats.map((s) => (
                   <div key={s.label}>
-                    <div className="lp-display" style={{ fontSize: 28, fontWeight: 600, color: '#1a7a4a' }}>{s.val}</div>
+                    <div className="lp-display" style={{ fontSize: 28, fontWeight: 400, color: '#10b981', letterSpacing: '-0.5px' }}>{s.val}</div>
                     <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 500, marginTop: 2 }}>{s.label}</div>
                   </div>
                 ))}
@@ -776,8 +795,8 @@ export default function LandingPage() {
               </div>
               {activeCase.features.map((f, i) => (
                 <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: i < 4 ? '1px solid #f8fafc' : 'none' }}>
-                  <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#dcf5e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <CheckCircle className="w-3.5 h-3.5" style={{ color: '#1a7a4a' }} />
+                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <CheckCircle className="w-3 h-3" style={{ color: '#10b981' }} />
                   </div>
                   <span style={{ fontSize: 14, fontWeight: 500, color: '#334155' }}>{f}</span>
                 </div>
@@ -793,7 +812,8 @@ export default function LandingPage() {
           <div className="lp-grid-2">
             <div>
               <div className="section-eyebrow">
-                <Settings className="w-3 h-3" /> Platform features
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+                Platform features
               </div>
               <h2 className="section-h2">Everything your team <em>actually needs</em></h2>
               <p className="section-sub" style={{ marginBottom: 32 }}>
@@ -805,9 +825,9 @@ export default function LandingPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               {[
-                { icon: Users, color: '#dcf5e8', iconColor: '#1a7a4a', label: 'All your volunteers, organized' },
+                { icon: Users, color: 'rgba(16,185,129,0.08)', iconColor: '#10b981', label: 'All your volunteers, organized' },
                 { icon: Bell, color: '#fef3c7', iconColor: '#f59e0b', label: 'Reminders that cut no-shows' },
-                { icon: Shield, color: '#f0fdf4', iconColor: '#16a34a', label: 'Background checks, built in' },
+                { icon: Shield, color: 'rgba(16,185,129,0.08)', iconColor: '#10b981', label: 'Background checks, built in' },
                 { icon: BarChart2, color: '#fce7f3', iconColor: '#ec4899', label: 'Reports that prove impact' },
               ].map((item) => {
                 const Icon = item.icon;
@@ -829,7 +849,8 @@ export default function LandingPage() {
       <section className="section" id="how-it-works" style={{ background: '#f8fafc' }}>
         <div className="container" style={{ textAlign: 'center' }}>
           <div className="section-eyebrow" style={{ margin: '0 auto 16px' }}>
-            <Zap className="w-3 h-3" /> Simple setup
+            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+            Simple setup
           </div>
           <h2 className="section-h2">Up and running in <em>15 minutes</em></h2>
           <p className="section-sub" style={{ margin: '0 auto 32px' }}>
@@ -847,7 +868,8 @@ export default function LandingPage() {
           <div className="container">
             <div style={{ textAlign: 'center', marginBottom: 56 }}>
               <div className="section-eyebrow">
-                <Star className="w-3 h-3" /> Real stories
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+                Real stories
               </div>
               <h2 className="section-h2">Organizations that <em>transformed</em> their programs</h2>
             </div>
@@ -872,13 +894,13 @@ export default function LandingPage() {
       {/* Final CTA */}
       <section className="final-cta-bg" style={{ padding: '96px 0' }}>
         <div className="container" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(107,186,138,0.12)', border: '1px solid rgba(107,186,138,0.25)', borderRadius: 99, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: '#6bba8a', marginBottom: 28 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 700, color: '#34d399', marginBottom: 28, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
             <Shield className="w-3.5 h-3.5" />
             30 days, full access
           </div>
-          <h2 className="lp-display" style={{ fontSize: 'clamp(36px, 5vw, 56px)', fontWeight: 600, color: 'white', letterSpacing: -1, lineHeight: 1.1, marginBottom: 20 }}>
+          <h2 className="lp-display" style={{ fontSize: 'clamp(32px, 4.5vw, 52px)', fontWeight: 400, color: 'white', letterSpacing: '-1px', lineHeight: 1.08, marginBottom: 20 }}>
             Your volunteer program deserves<br />
-            <em style={{ color: '#6bba8a' }}>better than spreadsheets.</em>
+            <em style={{ color: '#10b981' }}>better than spreadsheets.</em>
           </h2>
           <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 520, margin: '0 auto 40px' }}>
             Join 1,200+ organizations that replaced spreadsheets and manual work with VolunteerFlow. Get started free — your portal can be live in 15 minutes.
@@ -894,7 +916,7 @@ export default function LandingPage() {
           <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
             {['All features included', 'Free 30-day trial', 'Setup in 15 min', 'Cancel anytime'].map((t) => (
               <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.35)' }}>
-                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#6bba8a' }} />
+                <CheckCircle className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
                 {t}
               </div>
             ))}
