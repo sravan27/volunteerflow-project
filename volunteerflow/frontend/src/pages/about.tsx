@@ -150,6 +150,36 @@ const pageStyles = `
   .about-fade-up { animation: about-fade-up 0.6s ease both; }
   .about-fade-up-1 { animation: about-fade-up 0.6s ease 0.1s both; }
   .about-fade-up-2 { animation: about-fade-up 0.6s ease 0.2s both; }
+
+  /* ── Asymmetric hero layout ── */
+  .about-hero-inner {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 80px;
+    align-items: center;
+  }
+  .about-credential-panel {
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .about-credential-card {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 20px 24px;
+  }
+  .about-credential-card-green {
+    background: rgba(16,185,129,0.06);
+    border: 1px solid rgba(16,185,129,0.15);
+    border-radius: 16px;
+    padding: 20px 24px;
+  }
+  .about-stat-row { margin-bottom: 10px; }
+  .about-stat-row:last-child { margin-bottom: 0; }
+  @media (max-width: 900px) {
+    .about-hero-inner { grid-template-columns: 1fr; gap: 48px; }
+    .about-credential-panel { flex-direction: row; flex-wrap: wrap; }
+    .about-credential-card, .about-credential-card-green { flex: 1; min-width: 220px; }
+  }
 `;
 
 const VALUES = [
@@ -169,34 +199,58 @@ export default function AboutPage() {
       <style dangerouslySetInnerHTML={{ __html: pageStyles }} />
       <PublicNav />
 
-      {/* ── Hero (dark) ── */}
+      {/* ── Hero (dark, asymmetric) ── */}
       <div className="about-hero-bg">
         <div className="about-hero-mesh" />
         <div className="about-hero-grid" />
-        <div className="about-container" style={{ padding: '140px 24px 96px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          {/* Veteran-owned badge — prominent hero eyebrow */}
-          <div className="about-veteran-badge about-fade-up">
-            <Shield style={{ width: 13, height: 13, flexShrink: 0 }} />
-            <span className="about-veteran-badge-dot" />
-            Veteran-Owned Business
-          </div>
-          <div className="about-eyebrow-dark about-fade-up" style={{ marginTop: 10 }}>
-            Our story
-          </div>
-          <h1 className="about-h1 about-fade-up-1">
-            Built to help organizations<br />
-            <em>do more good</em>
-          </h1>
-          <p className="about-sub-dark about-fade-up-2" style={{ margin: '0 auto 40px' }}>
-            Founded by William Powers — U.S. Army veteran and former nonprofit program coordinator — VolunteerFlow came from a frustration he lived every Saturday: wrestling with spreadsheets to track who showed up, who was certified, and who hadn&apos;t replied to his last three reminders. After years running volunteer programs and finding every existing tool either half-built or built for someone else, he decided to build the right one.
-          </p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <a href="/signup" className="btn-about-primary">
-              Start for free <ArrowRight style={{ width: 16, height: 16 }} />
-            </a>
-            <a href="/contact" className="btn-about-secondary">
-              Contact us
-            </a>
+        <div className="about-container" style={{ padding: '120px 24px 80px', position: 'relative', zIndex: 1 }}>
+          <div className="about-hero-inner">
+            {/* Left: Story */}
+            <div>
+              <div className="about-eyebrow-dark about-fade-up" style={{ marginBottom: 20 }}>
+                Our story
+              </div>
+              <h1 className="about-h1 about-fade-up-1" style={{ textAlign: 'left' }}>
+                Built from<br />
+                <em>firsthand experience</em>
+              </h1>
+              <p className="about-sub-dark about-fade-up-2" style={{ margin: '0 0 32px' }}>
+                William Powers served in the U.S. Army before spending years running volunteer programs at a regional nonprofit. Every Saturday, he was wrestling with spreadsheets — tracking who showed up, who was certified, and who hadn&apos;t replied to his last three reminders. He built VolunteerFlow to fix the problem he lived every week.
+              </p>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <a href="/signup" className="btn-about-primary">
+                  Start for free <ArrowRight style={{ width: 16, height: 16 }} />
+                </a>
+                <a href="/contact" className="btn-about-secondary">
+                  Contact us
+                </a>
+              </div>
+            </div>
+            {/* Right: Founder credential panel */}
+            <div className="about-credential-panel about-fade-up-1">
+              <div className="about-credential-card-green">
+                <div className="about-veteran-badge" style={{ marginBottom: 14 }}>
+                  <Shield style={{ width: 13, height: 13, flexShrink: 0 }} />
+                  <span className="about-veteran-badge-dot" />
+                  Veteran-Owned Business
+                </div>
+                <div style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 22, fontWeight: 400, color: 'white', lineHeight: 1.2 }}>William Powers</div>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginTop: 6, lineHeight: 1.5 }}>U.S. Army Veteran<br />Former Nonprofit Program Coordinator<br />Founder, VolunteerFlow</div>
+              </div>
+              <div className="about-credential-card">
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.25)', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 16 }}>Track record</div>
+                {[
+                  { val: '1,200+', label: 'Organizations trust us' },
+                  { val: '50,000+', label: 'Volunteers managed' },
+                  { val: '2M+', label: 'Hours tracked' },
+                ].map(({ val, label }) => (
+                  <div key={label} className="about-stat-row">
+                    <div style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 28, fontWeight: 400, color: '#10b981', lineHeight: 1 }}>{val}</div>
+                    <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -222,7 +276,7 @@ export default function AboutPage() {
                 { stat: 'Free', label: '30-day trial — no card required' },
                 /* Setup time unified with index/features/how-it-works/pricing (was "5 min", corrected to "15 min") */
                 { stat: '15 min', label: 'Average setup time' },
-                { stat: '24/7', label: 'Support for every plan' },
+                { stat: 'All', label: 'Plans include support' },
               ].map(({ stat, label }, i, arr) => (
                 <div key={stat}>
                   <div style={{ fontSize: 40, fontWeight: 400, color: '#10b981', fontFamily: 'var(--font-playfair), serif', lineHeight: 1, letterSpacing: '-0.5px' }}>{stat}</div>
