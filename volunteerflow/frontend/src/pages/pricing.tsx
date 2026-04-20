@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
@@ -36,269 +36,203 @@ const PLAN_ICONS: Record<PlanId, typeof Zap> = {
   impact: Crown,
 };
 
-const PLAN_BORDER: Record<PlanId, string> = {
-  launch: 'border-white/10',
-  flow: 'border-emerald-500',
-  impact: 'border-emerald-500/60',
-};
-
 const pageStyles = `
 
   .pricing-page {
     font-family: var(--font-dm-sans), sans-serif;
     color: #0f172a;
-    scrollbar-width: thin;
-    scrollbar-color: #d4d4d4 transparent;
+    background: white;
   }
-  .pricing-page::-webkit-scrollbar { width: 6px; }
-  .pricing-page::-webkit-scrollbar-track { background: transparent; }
-  .pricing-page::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 3px; }
-
   .pricing-display { font-family: var(--font-playfair), serif; }
 
-  /* ── Dark page header ── */
-  .pricing-page-header {
-    background: radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.08) 0%, transparent 55%), #060a14;
-    border-bottom: 1px solid rgba(255,255,255,0.07);
+  /* ── Hero (dark) ── */
+  .pricing-hero {
+    background: #060a14;
+    position: relative; overflow: hidden;
     padding: 120px 0 72px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
   }
-  .pricing-page-h1 {
+  .pricing-hero::before {
+    content: '';
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.09) 0%, transparent 55%),
+      radial-gradient(ellipse at 80% 20%, rgba(16,185,129,0.04) 0%, transparent 45%);
+  }
+  .pricing-hero-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+  }
+
+  .pricing-hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10); border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px; padding: 4px 12px;
+    font-size: 11px; font-weight: 700; color: #34d399;
+    text-transform: uppercase; letter-spacing: 0.3px;
+    margin-bottom: 20px;
+  }
+  .pricing-hero-badge-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #10b981; animation: pricing-pulse 2s infinite;
+  }
+  @keyframes pricing-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .pricing-h1 {
     font-family: var(--font-playfair), serif;
     font-size: clamp(34px, 4.5vw, 54px);
     font-weight: 400; color: white;
     line-height: 1.06; letter-spacing: -1.2px;
     margin-bottom: 16px;
   }
-  .pricing-page-h1 em { color: #10b981; font-style: italic; }
+  .pricing-h1 em { color: #10b981; font-style: italic; }
 
-  /* ── Section containers ─────────────────────────────────────────────────── */
-  .pricing-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-  .pricing-section { padding: 96px 0; }
-  .pricing-section-sm { padding: 64px 0; }
-
-  /* ── Section headers — matches landing .section-eyebrow / .section-h2 ─── */
-  .pricing-eyebrow {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(16,185,129,0.10);
-    border: 1px solid rgba(16,185,129,0.25);
-    border-radius: 9999px;
-    padding: 4px 12px;
-    font-size: 11px; font-weight: 700;
-    color: #34d399;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 20px;
-  }
-  /* Light-section eyebrow — reused in dark header */
-  .pricing-eyebrow-light {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(16,185,129,0.10);
-    border: 1px solid rgba(16,185,129,0.25);
-    border-radius: 9999px; padding: 4px 12px;
-    font-size: 11px; font-weight: 700;
-    color: #34d399;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    margin-bottom: 14px;
-  }
-  .pricing-eyebrow-dot {
-    width: 5px; height: 5px; border-radius: 50%; background: #10b981;
-    animation: pulse-dot 2s infinite;
-  }
-  @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-
-  /* Section H2 — matches landing .section-h2 for dark backgrounds */
-  .pricing-h2 {
-    font-family: var(--font-playfair), serif;
-    font-size: clamp(28px, 4vw, 42px);
-    font-weight: 400;
-    color: white;
-    letter-spacing: -1px;
-    line-height: 1.08;
-    margin-bottom: 16px;
-  }
-  .pricing-h2 em { color: #10b981; font-style: italic; }
-
-  /* Section sub — matches landing .section-sub for dark backgrounds */
-  .pricing-sub {
-    font-size: 17px;
-    color: rgba(255,255,255,0.55);
-    line-height: 1.65;
-    max-width: 520px;
-  }
-
-  /* ── Entrance animations — identical to landing ─────────────────────────── */
-  @keyframes fade-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
-  .fade-up   { animation: fade-up 0.6s ease both; }
-  .fade-up-1 { animation: fade-up 0.6s ease 0.1s both; }
-  .fade-up-2 { animation: fade-up 0.6s ease 0.2s both; }
-  .fade-up-3 { animation: fade-up 0.6s ease 0.3s both; }
-
-  /* ── Section background rhythm ──────────────────────────────────────────── */
-  .pricing-bg-dark  { background: #060a14; }
-  .pricing-bg-mid   { background: #0d1420; }
-  .pricing-bg-light { background: white; }
-
-  /* Light-section eyebrow — gray text, no pill background */
-  .pricing-section-eyebrow {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-size: 11px; font-weight: 700;
-    color: #94a3b8;
-    text-transform: uppercase; letter-spacing: 1.2px;
-    margin-bottom: 14px;
-  }
-
-  .plan-card-pro {
-    background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
-  }
-
-  .plan-card-pro .plan-price { color: white; }
-  .plan-card-pro .plan-name { color: #ffffff; }
-  .plan-card-pro .plan-desc { color: rgba(255,255,255,0.65); }
-  .plan-card-pro .plan-divider { border-color: rgba(255,255,255,0.12); }
-  .plan-card-pro .feature-text { color: rgba(255,255,255,0.85); }
-
-  .pro-shine {
-    position: relative;
-    overflow: hidden;
-  }
-  .pro-shine::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(16,185,129,0.4), rgba(16,185,129,0.12), transparent);
-  }
-  .pro-shine::after {
-    content: '';
-    position: absolute;
-    top: -80px; right: -80px;
-    width: 200px; height: 200px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(16,185,129,0.07) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
-  .tooltip-wrap { position: relative; display: inline-flex; align-items: center; }
-  .tooltip-box {
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    transform: translateX(-50%);
-    background: #0f172a;
-    color: #f1f5f9;
-    font-size: 11px;
-    line-height: 1.5;
-    padding: 6px 10px;
-    border-radius: 7px;
-    white-space: normal;
-    max-width: 220px;
-    text-align: center;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.15s;
-    z-index: 50;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-  }
-  .tooltip-wrap:hover .tooltip-box { opacity: 1; }
-
+  /* ── Billing toggle (dark hero context) ── */
   .billing-toggle {
     display: inline-flex;
     background: rgba(255,255,255,0.06);
-    border-radius: 99px;
-    padding: 3px;
+    border-radius: 99px; padding: 3px;
     border: 1px solid rgba(255,255,255,0.1);
   }
   .billing-opt {
-    padding: 8px 20px;
-    border-radius: 99px;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-    border: none;
-    background: transparent;
-    color: rgba(255,255,255,0.5);
+    padding: 8px 20px; border-radius: 99px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; border: none;
+    background: transparent; color: rgba(255,255,255,0.5);
     font-family: var(--font-dm-sans), sans-serif;
   }
   .billing-opt.is-active {
-    background: rgba(255,255,255,0.12);
-    color: white;
+    background: rgba(255,255,255,0.12); color: white;
     box-shadow: 0 1px 4px rgba(0,0,0,0.3);
     border: 1px solid rgba(255,255,255,0.15);
   }
 
-  .feature-row:nth-child(even) { background: rgba(255,255,255,0.02); }
+  /* ── Layout helpers ── */
+  .pricing-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .pricing-section { padding: 96px 0; }
 
-  @keyframes price-fade {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
+  /* ── Light section eyebrow ── */
+  .pricing-section-eyebrow {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 14px;
   }
-  .price-animate { animation: price-fade 0.25s ease both; }
 
-  .addon-card {
-    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+  /* ── Dark section styles (comparison table, enterprise CTA) ── */
+  .pricing-eyebrow {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10); border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px; padding: 4px 12px;
+    font-size: 11px; font-weight: 700; color: #34d399;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 20px;
   }
-  .addon-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  .pricing-h2-dark {
+    font-family: var(--font-playfair), serif;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 400; color: white;
+    letter-spacing: -1px; line-height: 1.08; margin-bottom: 16px;
   }
+  .pricing-h2-dark em { color: #10b981; font-style: italic; }
+  .pricing-sub-dark {
+    font-size: 17px; color: rgba(255,255,255,0.55);
+    line-height: 1.65; max-width: 520px;
+  }
+  .pricing-h2-light {
+    font-family: var(--font-playfair), serif;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 400; color: #0f172a;
+    letter-spacing: -1px; line-height: 1.08; margin-bottom: 14px;
+  }
+  .pricing-h2-light em { color: #10b981; font-style: italic; }
+
+  /* ── Plan card buttons ── */
+  .cta-btn-primary {
+    padding: 12px 20px; border: none; border-radius: 9999px;
+    font-size: 14px; font-weight: 700; color: white;
+    background: #10b981; cursor: pointer;
+    font-family: var(--font-dm-sans), sans-serif;
+    transition: background 0.2s, transform 0.2s;
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 2px 8px rgba(16,185,129,0.25);
+  }
+  .cta-btn-primary:hover { background: #059669; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(16,185,129,0.35); }
 
   .cta-btn-outline {
-    padding: 12px 20px;
-    border: 1px solid rgba(255,255,255,0.18);
-    border-radius: 9999px;
-    font-size: 14px;
-    font-weight: 600;
-    color: rgba(255,255,255,0.8);
-    background: rgba(255,255,255,0.06);
-    cursor: pointer;
+    padding: 12px 20px; border-radius: 9999px;
+    font-size: 14px; font-weight: 600; color: #475569;
+    background: white; border: 1.5px solid #e2e8f0; cursor: pointer;
     font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
-    width: 100%;
-    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
   }
-  .cta-btn-outline:hover { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: white; }
-
-  .cta-btn-primary {
-    padding: 12px 20px;
-    border: none;
-    border-radius: 9999px;
-    font-size: 14px;
-    font-weight: 700;
-    color: white;
-    background: #10b981;
-    cursor: pointer;
-    font-family: var(--font-dm-sans), sans-serif;
-    transition: all 0.18s;
-    width: 100%;
-    display: flex; align-items: center; justify-content: center; gap: 6px;
-    box-shadow: 0 2px 8px rgba(16,185,129,0.25);
-    letter-spacing: 0.2px;
-  }
-  .cta-btn-primary:hover { background: #059669; box-shadow: 0 4px 16px rgba(16,185,129,0.35); transform: translateY(-1px); }
+  .cta-btn-outline:hover { border-color: #cbd5e1; background: #f8fafc; color: #334155; }
 
   .cta-btn-dark {
-    padding: 12px 20px;
-    border: 1px solid rgba(16,185,129,0.3);
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 700;
-    color: white;
-    background: linear-gradient(135deg, #1e293b, #0f172a);
-    cursor: pointer;
+    padding: 12px 20px; border: none; border-radius: 9999px;
+    font-size: 14px; font-weight: 700; color: white;
+    background: #0f172a; cursor: pointer;
     font-family: var(--font-dm-sans), sans-serif;
     transition: all 0.18s;
-    width: 100%;
-    display: flex; align-items: center; justify-content: center; gap: 6px;
-    box-shadow: 0 4px 12px rgba(15,23,42,0.25);
-    letter-spacing: 0.2px;
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.2);
   }
-  .cta-btn-dark:hover { background: linear-gradient(135deg, #0f172a, #020617); box-shadow: 0 6px 20px rgba(16,185,129,0.2); transform: translateY(-1px); }
+  .cta-btn-dark:hover { background: #1e293b; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(15,23,42,0.3); }
+
+  /* ── Tooltip ── */
+  .tooltip-wrap { position: relative; display: inline-flex; align-items: center; }
+  .tooltip-box {
+    position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: #0f172a; color: #f1f5f9;
+    font-size: 11px; line-height: 1.5; padding: 6px 10px;
+    border-radius: 7px; white-space: normal; max-width: 220px;
+    text-align: center; pointer-events: none;
+    opacity: 0; transition: opacity 0.15s; z-index: 50;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  .tooltip-wrap:hover .tooltip-box { opacity: 1; }
+
+  /* ── Price animation ── */
+  @keyframes price-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .price-animate { animation: price-fade 0.25s ease both; }
+
+  /* ── Add-on card ── */
+  .addon-card { transition: border-color 0.2s, transform 0.2s; }
+  .addon-card:hover { transform: translateY(-2px); }
+
+  /* ── CTA dark section ── */
+  .pricing-cta-dark {
+    background: #060a14; position: relative; overflow: hidden;
+  }
+  .pricing-cta-dark::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .pricing-eyebrow-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #10b981; animation: pricing-pulse 2s infinite;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .pricing-hero { padding: 80px 0 56px; }
+    .pricing-section { padding: 64px 0; }
+  }
+  @media (max-width: 600px) {
+    .pricing-section { padding: 52px 0; }
+  }
 `;
 
 function Tooltip({ text }: { text: string }) {
   return (
     <span className="tooltip-wrap ml-1 cursor-help">
-      <Info className="w-3 h-3 text-neutral-400 hover:text-neutral-300" />
+      <Info className="w-3 h-3" style={{ color: '#94a3b8' }} />
       <span className="tooltip-box">{text}</span>
     </span>
   );
@@ -317,28 +251,35 @@ function FeatureCell({
     if (value)
       return (
         <div className="flex justify-center">
-          <div className={`w-5 h-5 rounded-full flex items-center justify-center ${isPro ? 'bg-emerald-500' : 'bg-emerald-900/40'}`}>
-            <Check className={`w-3 h-3 ${isPro ? 'text-white' : 'text-emerald-400'}`} />
+          <div
+            style={{
+              width: 20, height: 20, borderRadius: '50%',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: isPro ? '#10b981' : 'rgba(16,185,129,0.08)',
+              border: isPro ? 'none' : '1px solid rgba(16,185,129,0.2)',
+            }}
+          >
+            <Check style={{ width: 11, height: 11, color: isPro ? 'white' : '#10b981' }} />
           </div>
         </div>
       );
     return (
       <div className="flex justify-center">
-        <Minus className="w-4 h-4 text-neutral-600" />
+        <Minus style={{ width: 16, height: 16, color: '#e2e8f0' }} />
       </div>
     );
   }
 
   if (formatValue) {
     return (
-      <div className={`text-center text-sm font-semibold ${isPro ? 'text-emerald-400' : 'text-neutral-300'}`}>
+      <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 600, color: isPro ? '#10b981' : '#475569' }}>
         {formatValue(value)}
       </div>
     );
   }
 
   return (
-    <div className={`text-center text-sm font-semibold ${isPro ? 'text-emerald-400' : 'text-neutral-300'}`}>
+    <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 600, color: isPro ? '#10b981' : '#475569' }}>
       {value === 'unlimited' ? '∞' : String(value)}
     </div>
   );
@@ -358,10 +299,7 @@ function PlanCard({
   const plan = PLANS[planId];
   const Icon = PLAN_ICONS[planId];
   const isCurrent = currentPlan === planId;
-  const isPro = planId === 'flow';
-
-  const price = billing === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice;
-  const savings = getYearlySavings(plan);
+  const isFlow = planId === 'flow';
 
   const topFeatures: Record<PlanId, string[]> = {
     launch: ['5 admin seats · unlimited volunteers', 'Email & SMS + 10,000 credits/yr', 'Automated event reminders', 'QR code check-ins for events', 'CSV export & data management', 'Mobile-friendly for staff & volunteers'],
@@ -370,126 +308,131 @@ function PlanCard({
   };
 
   return (
-    <div className="relative">
+    <div style={{ position: 'relative', paddingTop: plan.badge ? 20 : 0 }}>
       {plan.badge && (
-        <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/40 tracking-wide">
+        <div style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', zIndex: 10, display: 'flex', gap: 6 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 14px', borderRadius: 9999, fontSize: 11, fontWeight: 700, background: '#10b981', color: 'white', whiteSpace: 'nowrap', boxShadow: '0 4px 12px rgba(16,185,129,0.35)' }}>
             ✦ {plan.badge}
-          </span>
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-gradient-to-r from-emerald-500 to-teal-400 text-white shadow-lg shadow-emerald-500/30 tracking-wide">
-            ★ Best Value
           </span>
         </div>
       )}
-      <div
-        className={`rounded-2xl border-2 transition-all ${PLAN_BORDER[planId]} ${
-          isPro
-            ? 'plan-card-pro pro-shine shadow-2xl scale-[1.02]'
-            : 'bg-[#111827] shadow-lg shadow-slate-900/30 hover:shadow-xl hover:shadow-slate-900/40'
-        }`}
-      >
 
-      <div className="p-7">
-        <div className="mb-5">
-          <div
-            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs font-bold tracking-wider uppercase mb-2.5 ${
-              isPro
-                ? 'bg-emerald-500/20 text-emerald-400'
-                : planId === 'impact'
-                ? 'bg-emerald-500/10 text-emerald-400'
-                : 'bg-white/8 text-neutral-400'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
+      <div
+        style={{
+          background: 'white',
+          border: isFlow ? '2px solid rgba(16,185,129,0.35)' : '1.5px solid #f1f5f9',
+          borderRadius: 20,
+          transform: isFlow ? 'scale(1.02)' : 'none',
+          boxShadow: isFlow
+            ? '0 8px 32px rgba(16,185,129,0.10), 0 2px 8px rgba(0,0,0,0.06)'
+            : '0 2px 8px rgba(0,0,0,0.04)',
+          position: 'relative',
+          overflow: 'hidden',
+          transition: 'box-shadow 0.2s, transform 0.2s',
+        }}
+      >
+        {/* Green top bar on featured plan */}
+        {isFlow && (
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: '#10b981' }} />
+        )}
+
+        <div style={{ padding: 28 }}>
+          {/* Plan badge */}
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            background: isFlow ? 'rgba(16,185,129,0.08)' : planId === 'impact' ? 'rgba(16,185,129,0.06)' : '#f8fafc',
+            borderRadius: 8, padding: '4px 10px',
+            fontSize: 11, fontWeight: 800, letterSpacing: '0.8px',
+            textTransform: 'uppercase' as const,
+            color: isFlow ? '#10b981' : planId === 'impact' ? '#10b981' : '#94a3b8',
+            marginBottom: 10,
+          }}>
+            <Icon style={{ width: 12, height: 12 }} />
             {plan.name}
           </div>
-          <p className={`text-sm leading-relaxed ${isPro ? 'plan-desc' : 'text-neutral-400'}`}>
+
+          <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6, marginBottom: 20 }}>
             {plan.description}
           </p>
-        </div>
 
-        <div className="mb-6 price-animate" key={billing}>
-          {price !== null ? (
-            <div>
-              {billing === 'yearly' ? (
-                <>
-                  <div className="flex items-end gap-1.5">
-                    <span className={`pricing-display text-5xl font-bold leading-none ${isPro ? 'plan-price' : 'text-white'}`}>
-                      ${Math.round(plan.yearlyPrice! / 12)}
-                    </span>
-                    <span className={`text-sm font-medium mb-1.5 ${isPro ? 'text-white/50' : 'text-neutral-400'}`}>/mo</span>
-                  </div>
-                  <p className={`text-xs mt-1 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
-                    billed as ${plan.yearlyPrice!.toLocaleString()}/yr
-                  </p>
-                  <p className="text-xs font-semibold text-emerald-500 mt-0.5">
-                    Save {getYearlySavings(plan)}% vs monthly
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-end gap-1.5">
-                    <span className={`pricing-display text-5xl font-bold leading-none ${isPro ? 'plan-price' : 'text-white'}`}>
-                      ${plan.monthlyPrice}
-                    </span>
-                    <span className={`text-sm font-medium mb-1.5 ${isPro ? 'text-white/50' : 'text-neutral-400'}`}>/mo</span>
-                  </div>
-                  <p className={`text-xs mt-1.5 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
-                    or ${plan.yearlyPrice!.toLocaleString()}/yr — save {getYearlySavings(plan)}%
-                  </p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div>
-              <div className={`pricing-display text-3xl font-semibold leading-none ${isPro ? 'plan-price' : 'text-white'}`}>
-                Custom pricing
+          {/* Price */}
+          <div className="price-animate" key={billing} style={{ marginBottom: 24 }}>
+            {plan.monthlyPrice !== null ? (
+              <div>
+                {billing === 'yearly' ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4 }}>
+                      <span className="pricing-display" style={{ fontSize: 48, fontWeight: 700, lineHeight: 1, color: '#0f172a' }}>
+                        ${Math.round(plan.yearlyPrice! / 12)}
+                      </span>
+                      <span style={{ fontSize: 14, fontWeight: 500, marginBottom: 6, color: '#94a3b8' }}>/mo</span>
+                    </div>
+                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>billed as ${plan.yearlyPrice!.toLocaleString()}/yr</p>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: '#10b981', marginTop: 2 }}>Save {getYearlySavings(plan)}% vs monthly</p>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4 }}>
+                      <span className="pricing-display" style={{ fontSize: 48, fontWeight: 700, lineHeight: 1, color: '#0f172a' }}>
+                        ${plan.monthlyPrice}
+                      </span>
+                      <span style={{ fontSize: 14, fontWeight: 500, marginBottom: 6, color: '#94a3b8' }}>/mo</span>
+                    </div>
+                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
+                      or ${plan.yearlyPrice!.toLocaleString()}/yr — save {getYearlySavings(plan)}%
+                    </p>
+                  </>
+                )}
               </div>
-              <p className={`text-sm font-medium mt-1 ${isPro ? 'text-white/50' : 'text-neutral-400'}`}>
-                Annual contract · Volume discounts
+            ) : (
+              <div>
+                <div className="pricing-display" style={{ fontSize: 30, fontWeight: 600, color: '#0f172a', lineHeight: 1 }}>Custom pricing</div>
+                <p style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>Annual contract · Volume discounts</p>
+              </div>
+            )}
+          </div>
+
+          {/* CTA */}
+          <div style={{ marginBottom: 20 }}>
+            <button
+              onClick={() => !isCurrent && onSelect(planId)}
+              className={`cta-btn-${plan.ctaVariant}`}
+              style={isCurrent ? { opacity: 0.5, cursor: 'default' } : {}}
+            >
+              {isCurrent ? 'Current plan' : plan.ctaLabel}
+              {!isCurrent && <ArrowRight style={{ width: 15, height: 15 }} />}
+            </button>
+            {!isCurrent && (
+              <p style={{ fontSize: 11, textAlign: 'center', marginTop: 8, color: '#94a3b8' }}>
+                {planId === 'launch' && 'Start free for 30 days'}
+                {planId === 'flow' && 'All features included during trial'}
+                {planId === 'impact' && 'Personalized demo for your organization'}
               </p>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
 
-        <div className="mb-5">
-          <button
-            onClick={() => !isCurrent && onSelect(planId)}
-            className={`cta-btn-${plan.ctaVariant}`}
-            style={isCurrent ? { opacity: 0.6, cursor: 'default' } : {}}
-          >
-            {isCurrent ? 'Current plan' : plan.ctaLabel}
-            {!isCurrent && <ArrowRight className="w-4 h-4" />}
-          </button>
-          {!isCurrent && (
-            <p className={`text-[11px] text-center mt-2 ${isPro ? 'text-white/30' : 'text-neutral-500'}`}>
-              {planId === 'launch' && 'Start free for 30 days'}
-              {planId === 'flow' && 'All features included during trial'}
-              {planId === 'impact' && 'Personalized demo for your organization'}
+          {/* Feature list */}
+          <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20 }}>
+            <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' as const, letterSpacing: '0.8px', marginBottom: 14 }}>
+              {planId === 'launch' ? 'Includes' : planId === 'flow' ? 'Everything in Launch, plus' : 'Everything in Flow, plus'}
             </p>
-          )}
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {topFeatures[planId].map((feat) => (
+                <li key={feat} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
+                  <div style={{
+                    width: 16, height: 16, borderRadius: '50%', flexShrink: 0, marginTop: 1,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    background: isFlow ? 'rgba(16,185,129,0.10)' : '#f1f5f9',
+                    border: isFlow ? '1px solid rgba(16,185,129,0.2)' : '1px solid #e2e8f0',
+                  }}>
+                    <Check style={{ width: 9, height: 9, color: '#10b981' }} />
+                  </div>
+                  {feat}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-
-        <div className={`pt-5 border-t plan-divider ${isPro ? '' : 'border-white/10'}`}>
-          <p className={`text-xs font-bold uppercase tracking-widest mb-3.5 ${isPro ? 'text-white/40' : 'text-neutral-400'}`}>
-            {planId === 'launch' ? 'Includes' : planId === 'flow' ? 'Everything in Launch, plus' : 'Everything in Flow, plus'}
-          </p>
-          <ul className="space-y-2.5">
-            {topFeatures[planId].map((feat) => (
-              <li key={feat} className={`flex items-center gap-2.5 text-sm feature-text ${isPro ? '' : 'text-neutral-300'}`}>
-                <div className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  isPro ? 'bg-emerald-500/30' : planId === 'impact' ? 'bg-emerald-500/10' : 'bg-emerald-900/20'
-                }`}>
-                  <Check className={`w-2.5 h-2.5 ${
-                    isPro ? 'text-emerald-400' : planId === 'impact' ? 'text-emerald-400' : 'text-emerald-400'
-                  }`} />
-                </div>
-                {feat}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
       </div>
     </div>
   );
@@ -513,25 +456,28 @@ function AddOnCard({
   const canBuy = currentPlan ? addOn.availableFor.includes(currentPlan) : true;
 
   return (
-    <div className={`addon-card rounded-xl border-2 p-4 ${
-      purchased
-        ? 'border-emerald-500/60 bg-emerald-500/5'
-        : 'border-white/10 bg-white/4'
-    }`}>
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <h4 className="text-sm font-bold text-white">{addOn.name}</h4>
-        <span className={`text-sm font-bold flex-shrink-0 ${purchased ? 'text-emerald-400' : 'text-white'}`}>
-          +${price}<span className="text-xs font-normal text-white/40">/mo</span>
+    <div
+      className="addon-card"
+      style={{
+        borderRadius: 16, padding: 16,
+        background: purchased ? 'rgba(16,185,129,0.03)' : 'white',
+        border: purchased ? '1.5px solid rgba(16,185,129,0.25)' : '1.5px solid #f1f5f9',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
+        <h4 style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', margin: 0 }}>{addOn.name}</h4>
+        <span style={{ fontSize: 14, fontWeight: 700, flexShrink: 0, color: purchased ? '#10b981' : '#0f172a' }}>
+          +${price}<span style={{ fontSize: 12, fontWeight: 400, color: '#94a3b8' }}>/mo</span>
         </span>
       </div>
-      <p className="text-xs text-white/50 mb-3 leading-relaxed">{addOn.description}</p>
-      <div className="flex items-center justify-between">
+      <p style={{ fontSize: 12, color: '#64748b', marginBottom: 12, lineHeight: 1.6 }}>{addOn.description}</p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div className="tooltip-wrap">
-          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-            canBuy
-              ? 'bg-emerald-500/15 text-emerald-400'
-              : 'bg-white/8 text-white/40'
-          }`}>
+          <span style={{
+            fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 9999,
+            background: canBuy ? 'rgba(16,185,129,0.08)' : '#f1f5f9',
+            color: canBuy ? '#10b981' : '#94a3b8',
+          }}>
             {canBuy ? 'Available for your plan' : 'Included in Flow+'}
           </span>
           <span className="tooltip-box">{addOn.tooltip}</span>
@@ -539,16 +485,18 @@ function AddOnCard({
         {canBuy ? (
           <button
             onClick={onToggle}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              purchased
-                ? 'bg-emerald-500/20 text-emerald-400 hover:bg-red-500/20 hover:text-red-400'
-                : 'bg-white/10 text-white hover:bg-white/15'
-            }`}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
+              border: 'none', cursor: 'pointer', transition: 'all 0.15s',
+              background: purchased ? 'rgba(16,185,129,0.08)' : '#f1f5f9',
+              color: purchased ? '#10b981' : '#475569',
+            }}
           >
-            {purchased ? <><Check className="w-3 h-3" />Added</> : <><Plus className="w-3 h-3" />Add</>}
+            {purchased ? <><Check style={{ width: 12, height: 12 }} />Added</> : <><Plus style={{ width: 12, height: 12 }} />Add</>}
           </button>
         ) : (
-          <span className="text-[10px] text-white/30 italic">Upgrade plan to enable</span>
+          <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic' }}>Upgrade to enable</span>
         )}
       </div>
     </div>
@@ -562,11 +510,11 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
     setOpenGroups((g) => g.includes(title) ? g.filter((x) => x !== title) : [...g, title]);
 
   return (
-    <div className="rounded-2xl border border-white/10 overflow-hidden">
+    <div style={{ borderRadius: 16, border: '1.5px solid #f1f5f9', overflow: 'hidden', background: 'white' }}>
       {/* Header */}
-      <div className="grid grid-cols-4">
-        <div className="px-5 py-4 bg-white/3 border-b border-r border-white/10 flex items-end">
-          <span className="text-xs font-bold text-neutral-500 uppercase tracking-widest">Feature</span>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr' }}>
+        <div style={{ padding: '16px 20px', background: '#f8fafc', borderBottom: '1px solid #f1f5f9', borderRight: '1px solid #f1f5f9', display: 'flex', alignItems: 'flex-end' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase' as const, letterSpacing: '0.8px' }}>Feature</span>
         </div>
         {PLAN_ORDER.map((pid) => {
           const plan = PLANS[pid];
@@ -575,18 +523,22 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
           return (
             <div
               key={pid}
-              className={`px-4 py-4 text-center border-b border-r border-white/10 last:border-r-0 relative ${
-                isFlow ? 'bg-emerald-950/40' : 'bg-white/3'
-              }`}
+              style={{
+                padding: '16px 16px', textAlign: 'center',
+                borderBottom: '1px solid #f1f5f9',
+                borderRight: pid !== 'impact' ? '1px solid #f1f5f9' : 'none',
+                background: isFlow ? 'rgba(16,185,129,0.04)' : '#f8fafc',
+                position: 'relative',
+              }}
             >
               {isFlow && (
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500/0 via-emerald-500 to-emerald-500/0" />
+                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: '#10b981' }} />
               )}
-              <div className={`inline-flex items-center gap-1.5 text-sm font-bold mb-1 ${isFlow ? 'text-emerald-400' : 'text-white/80'}`}>
-                <Icon className="w-3.5 h-3.5" />
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 700, marginBottom: 4, color: isFlow ? '#10b981' : '#334155' }}>
+                <Icon style={{ width: 13, height: 13 }} />
                 {plan.name}
               </div>
-              <p className="text-xs text-neutral-500">
+              <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>
                 {plan.monthlyPrice === null
                   ? 'Custom pricing'
                   : billing === 'yearly'
@@ -599,36 +551,45 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
       </div>
 
       {/* Feature Groups */}
-      {FEATURE_GROUPS.map((group, gi) => {
+      {FEATURE_GROUPS.map((group) => {
         const isOpen = openGroups.includes(group.title);
         return (
           <div key={group.title}>
-            {/* Group header */}
             <button
               onClick={() => toggle(group.title)}
-              className="w-full grid grid-cols-4 border-t border-white/8 hover:bg-white/3 transition-colors group"
+              style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', borderTop: '1px solid #f1f5f9', background: 'none', border: 'none', cursor: 'pointer', borderTop: '1px solid #f1f5f9' }}
             >
-              <div className="px-5 py-3 flex items-center gap-2 col-span-1">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors">{group.title}</span>
-                {isOpen ? <ChevronUp className="w-3.5 h-3.5 text-neutral-600 group-hover:text-neutral-400 transition-colors" /> : <ChevronDown className="w-3.5 h-3.5 text-neutral-600 group-hover:text-neutral-400 transition-colors" />}
+              <div style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 6, gridColumn: '1', borderTop: '1px solid #f1f5f9', borderBottom: isOpen ? '1px solid #f1f5f9' : 'none' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.8px', color: '#64748b' }}>{group.title}</span>
+                {isOpen
+                  ? <ChevronUp style={{ width: 13, height: 13, color: '#94a3b8' }} />
+                  : <ChevronDown style={{ width: 13, height: 13, color: '#94a3b8' }} />}
               </div>
-              <div className="border-l border-white/5" />
-              <div className="bg-emerald-950/20 border-l border-white/5" />
-              <div className="border-l border-white/5" />
+              {PLAN_ORDER.map((pid) => (
+                <div key={pid} style={{
+                  borderTop: '1px solid #f1f5f9',
+                  borderLeft: '1px solid #f1f5f9',
+                  borderBottom: isOpen ? '1px solid #f1f5f9' : 'none',
+                  background: pid === 'flow' ? 'rgba(16,185,129,0.025)' : 'transparent',
+                }} />
+              ))}
             </button>
 
-            {/* Feature rows */}
-            {isOpen && group.features.map((feat, fi) => (
-              <div key={feat.key} className="grid grid-cols-4 border-t border-white/5 hover:bg-white/2 transition-colors">
-                <div className="px-5 py-3.5 flex items-center gap-1.5 border-r border-white/5">
-                  <span className="text-sm text-neutral-300">{feat.label}</span>
+            {isOpen && group.features.map((feat) => (
+              <div key={feat.key} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', borderTop: '1px solid #f1f5f9' }}>
+                <div style={{ padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 4, borderRight: '1px solid #f1f5f9' }}>
+                  <span style={{ fontSize: 13, color: '#475569' }}>{feat.label}</span>
                   <Tooltip text={feat.tooltip} />
                 </div>
                 {PLAN_ORDER.map((pid) => {
                   const val = PLANS[pid].features[feat.key as keyof typeof PLANS[typeof pid]['features']];
                   const isFlow = pid === 'flow';
                   return (
-                    <div key={pid} className={`px-4 py-3.5 flex items-center justify-center border-r border-white/5 last:border-r-0 ${isFlow ? 'bg-emerald-950/25' : ''}`}>
+                    <div key={pid} style={{
+                      padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      borderRight: pid !== 'impact' ? '1px solid #f1f5f9' : 'none',
+                      background: isFlow ? 'rgba(16,185,129,0.025)' : 'transparent',
+                    }}>
                       <FeatureCell value={val as FeatureValue} formatValue={feat.formatValue} isPro={isFlow} />
                     </div>
                   );
@@ -659,7 +620,15 @@ function FAQ() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {FAQ_ITEMS.map((item, i) => (
-        <div key={i} style={{ border: '1.5px solid #f1f5f9', borderRadius: 14, overflow: 'hidden', background: 'white', transition: 'border-color 0.15s', ...(open === i ? { borderColor: 'rgba(16,185,129,0.3)' } : {}) }}>
+        <div
+          key={i}
+          style={{
+            border: '1.5px solid',
+            borderColor: open === i ? 'rgba(16,185,129,0.3)' : '#f1f5f9',
+            borderRadius: 14, overflow: 'hidden',
+            background: 'white', transition: 'border-color 0.15s',
+          }}
+        >
           <button
             onClick={() => setOpen(open === i ? null : i)}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', gap: 16 }}
@@ -680,7 +649,6 @@ function FAQ() {
   );
 }
 
-
 export default function PricingPage() {
   const router = useRouter();
   const [billing, setBilling] = useState<BillingCycle>('monthly');
@@ -690,7 +658,6 @@ export default function PricingPage() {
   useEffect(() => {
     setIsLoggedIn(Boolean(sessionStorage.getItem('vf_user')));
   }, []);
-  // Only highlight a current plan when the user is actually signed in
   const activePlan: PlanId | null = isLoggedIn ? currentPlan : null;
 
   const handleSelectPlan = (planId: PlanId) => {
@@ -705,28 +672,25 @@ export default function PricingPage() {
     setPurchasedAddOns((p) => p.includes(id) ? p.filter((a) => a !== id) : [...p, id]);
 
   const addOnIds = Object.keys(ADD_ONS) as AddOnId[];
-  const addOnTotal = purchasedAddOns.reduce(
-    (sum, id) => sum + (billing === 'yearly' ? ADD_ONS[id].yearlyPrice : ADD_ONS[id].monthlyPrice),
-    0
-  );
 
   return (
     <div className="pricing-page min-h-screen">
       <style dangerouslySetInnerHTML={{ __html: pageStyles }} />
       <PublicNav />
 
-      {/* ── Page header — light, minimal ── */}
-      <div className="pricing-page-header">
-        <div className="pricing-container" style={{ textAlign: 'center' }}>
-          <div className="pricing-eyebrow-light" style={{ marginBottom: 16, justifyContent: 'center' }}>
-            <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+      {/* Hero — dark, matches home page hero */}
+      <section className="pricing-hero">
+        <div className="pricing-hero-grid" />
+        <div className="pricing-container" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
+          <div className="pricing-hero-badge" style={{ marginBottom: 20 }}>
+            <div className="pricing-hero-badge-dot" />
             Simple, transparent pricing
           </div>
-          <h1 className="pricing-page-h1">
+          <h1 className="pricing-h1">
             Pricing that grows<br />
             <em>with your mission</em>
           </h1>
-          <p style={{ fontSize: 17, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 460, margin: '0 auto 32px' }}>
+          <p style={{ fontSize: 17, color: 'rgba(255,255,255,0.6)', lineHeight: 1.65, maxWidth: 460, margin: '0 auto 32px' }}>
             Start free. Scale to thousands of volunteers. No hidden fees, no lock-in.
           </p>
           <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
@@ -735,38 +699,38 @@ export default function PricingPage() {
               <button className={`billing-opt ${billing === 'yearly' ? 'is-active' : ''}`} onClick={() => setBilling('yearly')}>
                 Yearly
                 {billing !== 'yearly' && (
-                  <span className="ml-2 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">up to 20% off</span>
+                  <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 700, background: 'rgba(16,185,129,0.15)', color: '#34d399', padding: '2px 8px', borderRadius: 9999 }}>up to 20% off</span>
                 )}
               </button>
             </div>
             {billing === 'yearly' ? (
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#059669', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.2)', padding: '5px 14px', borderRadius: 9999 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#34d399', background: 'rgba(16,185,129,0.10)', border: '1px solid rgba(16,185,129,0.2)', padding: '5px 14px', borderRadius: 9999 }}>
                 You save up to 20% with annual billing
               </span>
             ) : (
-              <span style={{ fontSize: 13, color: '#94a3b8', cursor: 'pointer' }} onClick={() => setBilling('yearly')}>
+              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', cursor: 'pointer' }} onClick={() => setBilling('yearly')}>
                 Switch to yearly and save up to 20% →
               </span>
             )}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ── Plan Cards — light section, matches landing's benefit-cards section ── */}
-      <div className="pricing-bg-light" style={{ padding: '72px 0 56px' }}>
+      {/* Plan cards — white, matches home page body sections */}
+      <section className="pricing-section" style={{ background: 'white' }}>
         <div className="pricing-container">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20, alignItems: 'start' }}>
             {PLAN_ORDER.map((pid) => (
               <PlanCard key={pid} planId={pid} billing={billing} currentPlan={activePlan} onSelect={handleSelectPlan} />
             ))}
           </div>
-          <div style={{ marginTop: 36, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '12px 24px' }}>
+          <div style={{ marginTop: 36, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '12px 28px' }}>
             {[
               { icon: Shield, text: 'Encrypted at rest & in transit' },
               { icon: Heart, text: 'Built for mission-driven orgs' },
               { icon: Zap, text: 'No credit card for free plan' },
-              { icon: ArrowRight, text: 'Cancel anytime' },
               { icon: Check, text: 'HIPAA-ready on Impact' },
+              { icon: ArrowRight, text: 'Cancel anytime' },
             ].map(({ icon: Icon, text }) => (
               <span key={text} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: '#64748b' }}>
                 <Icon style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
@@ -775,18 +739,18 @@ export default function PricingPage() {
             ))}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ── Comparison Table — dark section ── */}
-      <div className="pricing-bg-dark" style={{ padding: '96px 0' }}>
+      {/* Comparison table — light alt, f8fafc */}
+      <section className="pricing-section" style={{ background: '#f8fafc', borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9' }}>
         <div className="pricing-container">
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <div className="pricing-eyebrow" style={{ marginBottom: 16 }}>
-              <Check style={{ width: 12, height: 12 }} />
+            <div className="pricing-section-eyebrow" style={{ justifyContent: 'center' }}>
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
               Everything side by side
             </div>
-            <h2 className="pricing-h2">Full feature <em>comparison</em></h2>
-            <p className="pricing-sub" style={{ margin: '0 auto' }}>
+            <h2 className="pricing-h2-light">Full feature <em>comparison</em></h2>
+            <p style={{ fontSize: 16, color: '#64748b', lineHeight: 1.65, maxWidth: 480, margin: '0 auto' }}>
               Expand each section to compare every feature across all plans.
             </p>
           </div>
@@ -796,27 +760,25 @@ export default function PricingPage() {
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ── FAQ — light section ── */}
-      <div className="pricing-bg-light" style={{ padding: '96px 0', borderTop: '1px solid #f1f5f9' }}>
+      {/* FAQ — white */}
+      <section className="pricing-section" style={{ background: 'white' }}>
         <div className="pricing-container" style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px' }}>
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <div className="pricing-section-eyebrow" style={{ marginBottom: 16, justifyContent: 'center' }}>
+            <div className="pricing-section-eyebrow" style={{ justifyContent: 'center' }}>
               <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
               Common questions
             </div>
-            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(28px, 4vw, 42px)', fontWeight: 400, color: '#0f172a', letterSpacing: '-1px', lineHeight: 1.08, marginBottom: 0 }}>
-              Frequently asked <em style={{ color: '#10b981', fontStyle: 'italic' }}>questions</em>
-            </h2>
+            <h2 className="pricing-h2-light">Frequently asked <em>questions</em></h2>
           </div>
           <FAQ />
         </div>
-      </div>
+      </section>
 
-      {/* ── Add-ons — compact informational strip ── */}
+      {/* Add-ons strip */}
       {addOnIds.length > 0 && (
-        <div style={{ borderTop: '1px solid #f1f5f9', padding: '28px 0' }}>
+        <div style={{ background: '#f8fafc', borderTop: '1px solid #f1f5f9', padding: '28px 0' }}>
           <div className="pricing-container" style={{ textAlign: 'center' }}>
             <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6 }}>
               Need more capacity?{' '}
@@ -830,26 +792,42 @@ export default function PricingPage() {
         </div>
       )}
 
-      {/* ── Enterprise CTA — dark section with bottom glow, matches landing final-cta-bg ── */}
-      <div style={{ background: '#060a14', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 100%, rgba(16,185,129,0.08) 0%, transparent 60%)', pointerEvents: 'none' }} />
+      {/* Enterprise CTA — dark, matches home page final CTA */}
+      <div className="pricing-cta-dark">
         <div className="pricing-container" style={{ padding: '96px 24px', textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <div className="pricing-eyebrow" style={{ marginBottom: 24 }}>
+          <div className="pricing-eyebrow" style={{ marginBottom: 24, justifyContent: 'center' }}>
             <div className="pricing-eyebrow-dot" />
             Impact plan
           </div>
-          <h2 className="pricing-h2">
-            Running a large-scale<br /><em style={{ color: '#10b981', fontStyle: 'italic' }}>volunteer program?</em>
+          <h2 className="pricing-h2-dark">
+            Running a large-scale<br /><em>volunteer program?</em>
           </h2>
-          <p className="pricing-sub" style={{ margin: '0 auto 40px' }}>
-            Built for orgs with compliance requirements. Field-level encryption for HIPAA/PHI data, data residency (US / EU / AU), IP allowlists, SSO enforcement, custom domain, and a dedicated Customer Success Manager — all on a contractual SLA.
+          <p className="pricing-sub-dark" style={{ margin: '0 auto 40px' }}>
+            Field-level encryption for HIPAA/PHI data, data residency (US / EU / AU), IP allowlists, SSO enforcement, custom domain, and a dedicated Customer Success Manager — all on a contractual SLA.
           </p>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <a href="/contact" className="cta-btn-dark" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', textDecoration: 'none' }}>
-              <Crown className="w-4 h-4" /> Talk to our team
+            <a
+              href="/contact"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                padding: '12px 28px', borderRadius: 9999, fontSize: 15, fontWeight: 700,
+                background: '#10b981', color: 'white', textDecoration: 'none',
+                transition: 'background 0.2s, transform 0.2s',
+              }}
+            >
+              <Crown style={{ width: 16, height: 16 }} /> Talk to our team
             </a>
-            <a href="/contact" className="cta-btn-outline" style={{ width: 'auto', padding: '14px 28px', fontSize: '15px', background: 'transparent', color: 'white', borderColor: 'rgba(255,255,255,0.2)', textDecoration: 'none' }}>
-              Book a demo <ArrowRight className="w-3.5 h-3.5" />
+            <a
+              href="/contact"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                padding: '12px 28px', borderRadius: 9999, fontSize: 15, fontWeight: 600,
+                border: '1.5px solid rgba(255,255,255,0.15)', color: 'rgba(255,255,255,0.75)',
+                background: 'transparent', textDecoration: 'none',
+                transition: 'all 0.2s',
+              }}
+            >
+              Book a demo <ArrowRight style={{ width: 14, height: 14 }} />
             </a>
           </div>
           <div style={{ marginTop: 56, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 24 }}>
@@ -863,7 +841,7 @@ export default function PricingPage() {
         </div>
       </div>
 
-      {/* ── Footer nudge — dark, matches landing final-cta bottom strip ── */}
+      {/* Footer nudge */}
       <div style={{ background: '#060a14', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
         <div className="pricing-container" style={{ padding: '40px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 24 }}>
           <div>
@@ -871,10 +849,26 @@ export default function PricingPage() {
             <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)' }}>Our team responds within a few hours on business days.</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <a href="/#features" className="cta-btn-outline" style={{ width: 'auto', padding: '10px 20px', textDecoration: 'none' }}>
-              View features <ExternalLink className="w-3.5 h-3.5" />
+            <a
+              href="/features"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '10px 20px', borderRadius: 9999, fontSize: 14, fontWeight: 600,
+                border: '1.5px solid rgba(255,255,255,0.15)', color: 'rgba(255,255,255,0.75)',
+                background: 'transparent', textDecoration: 'none', transition: 'all 0.2s',
+              }}
+            >
+              View features <ExternalLink style={{ width: 13, height: 13 }} />
             </a>
-            <a href="mailto:support@volunteerflow.com" className="cta-btn-primary" style={{ width: 'auto', padding: '10px 20px', textDecoration: 'none' }}>
+            <a
+              href="mailto:support@volunteerflow.com"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '10px 20px', borderRadius: 9999, fontSize: 14, fontWeight: 600,
+                background: '#10b981', color: 'white', textDecoration: 'none',
+                border: 'none', transition: 'background 0.2s',
+              }}
+            >
               Contact support
             </a>
           </div>
