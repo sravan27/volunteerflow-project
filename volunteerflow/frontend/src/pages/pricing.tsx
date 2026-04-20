@@ -557,7 +557,7 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
           <div key={group.title}>
             <button
               onClick={() => toggle(group.title)}
-              style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', borderTop: '1px solid #f1f5f9', background: 'none', border: 'none', cursor: 'pointer', borderTop: '1px solid #f1f5f9' }}
+              style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', background: 'none', border: 'none', borderTop: '1px solid #f1f5f9', cursor: 'pointer' }}
             >
               <div style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 6, gridColumn: '1', borderTop: '1px solid #f1f5f9', borderBottom: isOpen ? '1px solid #f1f5f9' : 'none' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.8px', color: '#64748b' }}>{group.title}</span>
