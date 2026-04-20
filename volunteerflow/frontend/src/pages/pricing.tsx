@@ -134,8 +134,17 @@ const pageStyles = `
 
   /* ── Section background rhythm ──────────────────────────────────────────── */
   .pricing-bg-dark  { background: #060a14; }
-  .pricing-bg-mid   { background: #0d1420; }   /* cards/table rows */
-  .pricing-bg-light { background: #060a14; }   /* alternating sections */
+  .pricing-bg-mid   { background: #0d1420; }
+  .pricing-bg-light { background: white; }
+
+  /* Light-section eyebrow — gray text, no pill background */
+  .pricing-section-eyebrow {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    margin-bottom: 14px;
+  }
 
   .plan-card-pro {
     background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
@@ -650,19 +659,19 @@ function FAQ() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {FAQ_ITEMS.map((item, i) => (
-        <div key={i} style={{ border: '1.5px solid rgba(255,255,255,0.08)', borderRadius: 14, overflow: 'hidden', background: 'rgba(255,255,255,0.04)', transition: 'border-color 0.15s', ...(open === i ? { borderColor: 'rgba(16,185,129,0.3)' } : {}) }}>
+        <div key={i} style={{ border: '1.5px solid #f1f5f9', borderRadius: 14, overflow: 'hidden', background: 'white', transition: 'border-color 0.15s', ...(open === i ? { borderColor: 'rgba(16,185,129,0.3)' } : {}) }}>
           <button
             onClick={() => setOpen(open === i ? null : i)}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', gap: 16 }}
           >
-            <span style={{ fontSize: 14, fontWeight: 600, color: 'white', fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.q}</span>
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.q}</span>
             {open === i
               ? <ChevronUp style={{ width: 16, height: 16, color: '#10b981', flexShrink: 0 }} />
-              : <ChevronDown style={{ width: 16, height: 16, color: 'rgba(255,255,255,0.35)', flexShrink: 0 }} />}
+              : <ChevronDown style={{ width: 16, height: 16, color: '#94a3b8', flexShrink: 0 }} />}
           </button>
           {open === i && (
             <div style={{ padding: '0 20px 16px' }}>
-              <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)', lineHeight: 1.7, fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.a}</p>
+              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.a}</p>
             </div>
           )}
         </div>
@@ -790,14 +799,14 @@ export default function PricingPage() {
       </div>
 
       {/* ── FAQ — light section ── */}
-      <div className="pricing-bg-light" style={{ padding: '96px 0' }}>
+      <div className="pricing-bg-light" style={{ padding: '96px 0', borderTop: '1px solid #f1f5f9' }}>
         <div className="pricing-container" style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px' }}>
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <div className="pricing-eyebrow-light" style={{ marginBottom: 16 }}>
-              <Info style={{ width: 12, height: 12 }} />
-              FAQ
+            <div className="pricing-section-eyebrow" style={{ marginBottom: 16, justifyContent: 'center' }}>
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
+              Common questions
             </div>
-            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(32px, 4vw, 48px)', fontWeight: 600, color: '#0f172a', letterSpacing: '-0.8px', lineHeight: 1.15, marginBottom: 0 }}>
+            <h2 style={{ fontFamily: 'var(--font-playfair), serif', fontSize: 'clamp(28px, 4vw, 42px)', fontWeight: 400, color: '#0f172a', letterSpacing: '-1px', lineHeight: 1.08, marginBottom: 0 }}>
               Frequently asked <em style={{ color: '#10b981', fontStyle: 'italic' }}>questions</em>
             </h2>
           </div>
