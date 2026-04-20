@@ -56,16 +56,16 @@ const pageStyles = `
 
   .pricing-display { font-family: var(--font-playfair), serif; }
 
-  /* ── Light page header (replaces dark hero) ── */
+  /* ── Dark page header ── */
   .pricing-page-header {
-    background: white;
-    border-bottom: 1px solid #f1f5f9;
-    padding: 72px 0 48px;
+    background: radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.08) 0%, transparent 55%), #060a14;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    padding: 120px 0 72px;
   }
   .pricing-page-h1 {
     font-family: var(--font-playfair), serif;
     font-size: clamp(34px, 4.5vw, 54px);
-    font-weight: 400; color: #0f172a;
+    font-weight: 400; color: white;
     line-height: 1.06; letter-spacing: -1.2px;
     margin-bottom: 16px;
   }
@@ -88,12 +88,15 @@ const pageStyles = `
     text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 20px;
   }
-  /* Light-section eyebrow */
+  /* Light-section eyebrow — reused in dark header */
   .pricing-eyebrow-light {
     display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px; padding: 4px 12px;
     font-size: 11px; font-weight: 700;
-    color: #94a3b8;
-    text-transform: uppercase; letter-spacing: 1.2px;
+    color: #34d399;
+    text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 14px;
   }
   .pricing-eyebrow-dot {
@@ -132,7 +135,7 @@ const pageStyles = `
   /* ── Section background rhythm ──────────────────────────────────────────── */
   .pricing-bg-dark  { background: #060a14; }
   .pricing-bg-mid   { background: #0d1420; }   /* cards/table rows */
-  .pricing-bg-light { background: #f8fafc; }   /* alternating light sections */
+  .pricing-bg-light { background: #060a14; }   /* alternating sections */
 
   .plan-card-pro {
     background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
@@ -190,10 +193,10 @@ const pageStyles = `
 
   .billing-toggle {
     display: inline-flex;
-    background: #f1f5f9;
+    background: rgba(255,255,255,0.06);
     border-radius: 99px;
     padding: 3px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid rgba(255,255,255,0.1);
   }
   .billing-opt {
     padding: 8px 20px;
@@ -204,14 +207,14 @@ const pageStyles = `
     transition: all 0.2s;
     border: none;
     background: transparent;
-    color: #475569;
+    color: rgba(255,255,255,0.5);
     font-family: var(--font-dm-sans), sans-serif;
   }
   .billing-opt.is-active {
-    background: white;
-    color: #0f172a;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
-    border: 1px solid #e2e8f0;
+    background: rgba(255,255,255,0.12);
+    color: white;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.15);
   }
 
   .feature-row:nth-child(even) { background: rgba(255,255,255,0.02); }
@@ -503,22 +506,22 @@ function AddOnCard({
   return (
     <div className={`addon-card rounded-xl border-2 p-4 ${
       purchased
-        ? 'border-emerald-500 bg-emerald-50'
-        : 'border-slate-200 bg-white'
+        ? 'border-emerald-500/60 bg-emerald-500/5'
+        : 'border-white/10 bg-white/4'
     }`}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <h4 className="text-sm font-bold text-slate-800">{addOn.name}</h4>
-        <span className={`text-sm font-bold flex-shrink-0 ${purchased ? 'text-emerald-600' : 'text-slate-800'}`}>
-          +${price}<span className="text-xs font-normal text-slate-500">/mo</span>
+        <h4 className="text-sm font-bold text-white">{addOn.name}</h4>
+        <span className={`text-sm font-bold flex-shrink-0 ${purchased ? 'text-emerald-400' : 'text-white'}`}>
+          +${price}<span className="text-xs font-normal text-white/40">/mo</span>
         </span>
       </div>
-      <p className="text-xs text-slate-500 mb-3 leading-relaxed">{addOn.description}</p>
+      <p className="text-xs text-white/50 mb-3 leading-relaxed">{addOn.description}</p>
       <div className="flex items-center justify-between">
         <div className="tooltip-wrap">
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
             canBuy
-              ? 'bg-emerald-100 text-emerald-700'
-              : 'bg-slate-100 text-slate-500'
+              ? 'bg-emerald-500/15 text-emerald-400'
+              : 'bg-white/8 text-white/40'
           }`}>
             {canBuy ? 'Available for your plan' : 'Included in Flow+'}
           </span>
@@ -529,14 +532,14 @@ function AddOnCard({
             onClick={onToggle}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
               purchased
-                ? 'bg-emerald-100 text-emerald-700 hover:bg-red-100 hover:text-red-600'
-                : 'bg-slate-800 text-white hover:bg-slate-700'
+                ? 'bg-emerald-500/20 text-emerald-400 hover:bg-red-500/20 hover:text-red-400'
+                : 'bg-white/10 text-white hover:bg-white/15'
             }`}
           >
             {purchased ? <><Check className="w-3 h-3" />Added</> : <><Plus className="w-3 h-3" />Add</>}
           </button>
         ) : (
-          <span className="text-[10px] text-slate-400 italic">Upgrade plan to enable</span>
+          <span className="text-[10px] text-white/30 italic">Upgrade plan to enable</span>
         )}
       </div>
     </div>
@@ -647,19 +650,19 @@ function FAQ() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {FAQ_ITEMS.map((item, i) => (
-        <div key={i} style={{ border: '1.5px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', background: 'white', transition: 'border-color 0.15s', ...(open === i ? { borderColor: '#6ee7b7' } : {}) }}>
+        <div key={i} style={{ border: '1.5px solid rgba(255,255,255,0.08)', borderRadius: 14, overflow: 'hidden', background: 'rgba(255,255,255,0.04)', transition: 'border-color 0.15s', ...(open === i ? { borderColor: 'rgba(16,185,129,0.3)' } : {}) }}>
           <button
             onClick={() => setOpen(open === i ? null : i)}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', gap: 16 }}
           >
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.q}</span>
+            <span style={{ fontSize: 14, fontWeight: 600, color: 'white', fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.q}</span>
             {open === i
               ? <ChevronUp style={{ width: 16, height: 16, color: '#10b981', flexShrink: 0 }} />
-              : <ChevronDown style={{ width: 16, height: 16, color: '#94a3b8', flexShrink: 0 }} />}
+              : <ChevronDown style={{ width: 16, height: 16, color: 'rgba(255,255,255,0.35)', flexShrink: 0 }} />}
           </button>
           {open === i && (
             <div style={{ padding: '0 20px 16px' }}>
-              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.a}</p>
+              <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)', lineHeight: 1.7, fontFamily: 'var(--font-dm-sans), sans-serif' }}>{item.a}</p>
             </div>
           )}
         </div>
@@ -714,7 +717,7 @@ export default function PricingPage() {
             Pricing that grows<br />
             <em>with your mission</em>
           </h1>
-          <p style={{ fontSize: 17, color: '#64748b', lineHeight: 1.65, maxWidth: 460, margin: '0 auto 32px' }}>
+          <p style={{ fontSize: 17, color: 'rgba(255,255,255,0.55)', lineHeight: 1.65, maxWidth: 460, margin: '0 auto 32px' }}>
             Start free. Scale to thousands of volunteers. No hidden fees, no lock-in.
           </p>
           <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>

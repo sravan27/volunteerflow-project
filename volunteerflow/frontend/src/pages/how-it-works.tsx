@@ -9,24 +9,24 @@ import {
 
 const styles = `
 
-  .hiw { font-family: var(--font-dm-sans), sans-serif; color: #0f172a; }
+  .hiw { font-family: var(--font-dm-sans), sans-serif; color: white; background: #0a0f1e; }
   .hiw-display { font-family: var(--font-playfair), serif; }
 
   .hiw-page-intro {
-    background: white;
-    border-bottom: 1px solid #f1f5f9;
-    padding: 80px 0 64px;
+    background: #060a14;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    padding: 120px 0 80px;
   }
   .hiw-intro-h1 {
     font-family: var(--font-playfair), serif;
     font-size: clamp(34px, 4.5vw, 54px);
-    font-weight: 400; color: #0f172a;
+    font-weight: 400; color: white;
     line-height: 1.06; letter-spacing: -1.2px;
     margin-bottom: 20px;
   }
   .hiw-intro-h1 em { color: #10b981; font-style: italic; }
   .hiw-intro-sub {
-    font-size: 17px; color: #64748b;
+    font-size: 17px; color: rgba(255,255,255,0.55);
     line-height: 1.65; max-width: 520px; margin-bottom: 32px;
   }
   .hiw-intro-btn {
@@ -40,18 +40,18 @@ const styles = `
   .hiw-intro-btn:active { transform: translateY(1px) scale(0.98); }
   .hiw-intro-btn-outline {
     display: inline-flex; align-items: center; gap: 8px;
-    border: 1.5px solid #e2e8f0; color: #475569;
+    border: 1.5px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.75);
     font-size: 15px; font-weight: 600;
     padding: 10px 24px; border-radius: 9999px;
     text-decoration: none; transition: border-color 0.2s, color 0.2s;
   }
-  .hiw-intro-btn-outline:hover { border-color: #94a3b8; color: #0f172a; }
+  .hiw-intro-btn-outline:hover { border-color: rgba(255,255,255,0.35); color: white; }
   .hiw-intro-badges {
     display: flex; gap: 20px; flex-wrap: wrap; margin-top: 20px;
   }
   .hiw-intro-badge {
     display: flex; align-items: center; gap: 6px;
-    font-size: 13px; font-weight: 500; color: #64748b;
+    font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.55);
   }
 
   .hiw-container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
@@ -59,24 +59,28 @@ const styles = `
 
   .hiw-eyebrow {
     display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(16,185,129,0.10);
+    border: 1px solid rgba(16,185,129,0.25);
+    border-radius: 9999px;
+    padding: 4px 12px;
     font-size: 11px; font-weight: 700;
-    color: #94a3b8;
-    text-transform: uppercase; letter-spacing: 1.2px;
+    color: #34d399;
+    text-transform: uppercase; letter-spacing: 0.5px;
     margin-bottom: 14px;
   }
 
   .hiw-section { padding: 96px 0; }
-  .hiw-section-alt { background: #f8fafc; }
+  .hiw-section-alt { background: #060a14; }
 
   .hiw-h2 {
     font-family: var(--font-playfair), serif;
     font-size: clamp(28px, 3.5vw, 42px);
-    font-weight: 400; color: #0f172a;
+    font-weight: 400; color: white;
     letter-spacing: -1px; line-height: 1.08;
     margin-bottom: 14px;
   }
   .hiw-h2 em { color: #10b981; font-style: italic; }
-  .hiw-section-sub { font-size: 16px; color: #64748b; line-height: 1.65; max-width: 520px; }
+  .hiw-section-sub { font-size: 16px; color: rgba(255,255,255,0.55); line-height: 1.65; max-width: 520px; }
 
   /* Steps */
   .hiw-steps { display: flex; flex-direction: column; gap: 0; margin-top: 64px; }
@@ -89,7 +93,7 @@ const styles = `
   }
   .hiw-step-num {
     width: 48px; height: 48px; border-radius: 50%;
-    background: #060a14; color: white;
+    background: rgba(255,255,255,0.06); color: white;
     font-family: var(--font-playfair), serif;
     font-size: 20px; font-weight: 400;
     display: flex; align-items: center; justify-content: center;
@@ -98,7 +102,7 @@ const styles = `
   }
   .hiw-step-num.active { background: #10b981; border-color: rgba(16,185,129,0.5); }
   .hiw-step-line {
-    width: 2px; background: #e2e8f0; flex: 1;
+    width: 2px; background: rgba(255,255,255,0.1); flex: 1;
     min-height: 40px; margin: 8px 0;
   }
   .hiw-step:last-child .hiw-step-line { display: none; }
@@ -115,32 +119,32 @@ const styles = `
   }
   .hiw-step-title {
     font-family: var(--font-playfair), serif;
-    font-size: 24px; font-weight: 400; color: #0f172a;
+    font-size: 24px; font-weight: 400; color: white;
     line-height: 1.2; margin-bottom: 12px;
   }
-  .hiw-step-desc { font-size: 15px; color: #64748b; line-height: 1.7; margin-bottom: 20px; }
+  .hiw-step-desc { font-size: 15px; color: rgba(255,255,255,0.55); line-height: 1.7; margin-bottom: 20px; }
   .hiw-step-bullets { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
   .hiw-step-bullets li {
     display: flex; align-items: flex-start; gap: 8px;
-    font-size: 14px; color: #475569; line-height: 1.5;
+    font-size: 14px; color: rgba(255,255,255,0.55); line-height: 1.5;
   }
 
   .hiw-step-visual {
-    background: #f8fafc; border: 1.5px solid #f1f5f9;
+    background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.08);
     border-radius: 16px; padding: 20px;
     margin-top: 20px; display: flex; flex-direction: column; gap: 10px;
   }
   .hiw-mini-stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .hiw-mini-stat {
-    background: white; border: 1px solid #f1f5f9;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
     border-radius: 10px; padding: 12px;
     text-align: center;
   }
-  .hiw-mini-stat-val { font-size: 20px; font-weight: 700; color: #0f172a; font-family: var(--font-playfair), serif; }
-  .hiw-mini-stat-label { font-size: 10px; color: #94a3b8; margin-top: 2px; font-weight: 500; }
+  .hiw-mini-stat-val { font-size: 20px; font-weight: 700; color: white; font-family: var(--font-playfair), serif; }
+  .hiw-mini-stat-label { font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 2px; font-weight: 500; }
   .hiw-mini-row {
     display: flex; align-items: center; gap: 10px;
-    background: white; border: 1px solid #f1f5f9;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
     border-radius: 10px; padding: 10px 14px;
   }
   .hiw-mini-avatar {
@@ -156,11 +160,11 @@ const styles = `
   /* FAQ */
   .hiw-faq { display: flex; flex-direction: column; gap: 16px; margin-top: 48px; }
   .hiw-faq-item {
-    background: white; border: 1.5px solid #f1f5f9;
+    background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.08);
     border-radius: 16px; padding: 24px 28px;
   }
-  .hiw-faq-q { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
-  .hiw-faq-a { font-size: 14px; color: #64748b; line-height: 1.65; }
+  .hiw-faq-q { font-size: 15px; font-weight: 700; color: white; margin-bottom: 8px; }
+  .hiw-faq-a { font-size: 14px; color: rgba(255,255,255,0.55); line-height: 1.65; }
 
   /* CTA */
   .hiw-cta-bg {
@@ -296,7 +300,7 @@ export default function HowItWorksPage() {
       </section>
 
       {/* Steps */}
-      <section className="hiw-section" style={{ background: 'white' }}>
+      <section className="hiw-section" style={{ background: '#0a0f1e' }}>
         <div className="hiw-container-narrow">
           <div className="hiw-eyebrow">
             <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
@@ -330,14 +334,14 @@ export default function HowItWorksPage() {
                   {/* Inline visual */}
                   {step.visual === 'setup' && (
                     <div className="hiw-step-visual">
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Your volunteer portal</div>
-                      <div style={{ background: 'white', border: '1px solid #f1f5f9', borderRadius: 10, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Your volunteer portal</div>
+                      <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(16,185,129,0.10)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Users className="w-4 h-4" style={{ color: '#10b981' }} aria-hidden="true" />
                         </div>
                         <div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>yourorg.volunteerflow.us</div>
-                          <div style={{ fontSize: 11, color: '#94a3b8' }}>Branded portal · Live in minutes</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: 'white' }}>yourorg.volunteerflow.us</div>
+                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>Branded portal · Live in minutes</div>
                         </div>
                         <div style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: '#10b981', background: 'rgba(16,185,129,0.10)', padding: '3px 10px', borderRadius: 99 }}>Live</div>
                       </div>
@@ -348,7 +352,7 @@ export default function HowItWorksPage() {
                           { label: 'Hour logging', Icon: Clock },
                           { label: 'Profile & docs', Icon: User },
                         ].map(({ label, Icon }) => (
-                          <div key={label} style={{ background: 'white', border: '1px solid #f1f5f9', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 500, color: '#334155' }}>
+                          <div key={label} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,0.7)' }}>
                             <Icon style={{ width: 14, height: 14, color: '#10b981', flexShrink: 0 }} />
                             {label}
                           </div>
@@ -359,7 +363,7 @@ export default function HowItWorksPage() {
 
                   {step.visual === 'volunteers' && (
                     <div className="hiw-step-visual">
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Recent applications</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Recent applications</div>
                       {[
                         { name: 'Alex Rivera', event: 'Food Bank Drive', status: 'Approved', bg: 'rgba(16,185,129,0.10)', color: '#10b981', avc: '#0d9488', av: 'AR' },
                         { name: 'Jordan Kim', event: 'Community Cleanup', status: 'Pending', bg: '#fef3c7', color: '#b45309', avc: '#1d4ed8', av: 'JK' },
@@ -368,8 +372,8 @@ export default function HowItWorksPage() {
                         <div key={r.name} className="hiw-mini-row">
                           <div className="hiw-mini-avatar" style={{ background: r.avc }}>{r.av}</div>
                           <div>
-                            <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a' }}>{r.name}</div>
-                            <div style={{ fontSize: 11, color: '#94a3b8' }}>{r.event}</div>
+                            <div style={{ fontSize: 12, fontWeight: 600, color: 'white' }}>{r.name}</div>
+                            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{r.event}</div>
                           </div>
                           <div className="hiw-mini-badge" style={{ background: r.bg, color: r.color }}>{r.status}</div>
                         </div>
@@ -379,7 +383,7 @@ export default function HowItWorksPage() {
 
                   {step.visual === 'dashboard' && (
                     <div className="hiw-step-visual">
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Dashboard overview</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 6 }}>Dashboard overview</div>
                       <div className="hiw-mini-stat-row">
                         {[
                           { val: '142', label: 'Active volunteers' },
@@ -408,7 +412,7 @@ export default function HowItWorksPage() {
       {/* Features link */}
       <section className="hiw-section hiw-section-alt">
         <div className="hiw-container" style={{ textAlign: 'center' }}>
-          <p style={{ fontSize: 16, color: '#64748b', marginBottom: 16 }}>
+          <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.55)', marginBottom: 16 }}>
             Every plan includes the full platform — no features locked behind expensive tiers.
           </p>
           <Link href="/features" style={{ fontSize: 15, fontWeight: 600, color: '#10b981', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -418,7 +422,7 @@ export default function HowItWorksPage() {
       </section>
 
       {/* FAQ */}
-      <section className="hiw-section" style={{ background: 'white' }}>
+      <section className="hiw-section" style={{ background: '#0a0f1e' }}>
         <div className="hiw-container-narrow">
           <div className="hiw-eyebrow">
             <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10b981', display: 'inline-block', flexShrink: 0 }} />
