@@ -668,36 +668,6 @@ export default function LandingPage() {
       </section>
 
 
-      {/* Social proof — stats bar */}
-      <section ref={statsRef} style={{ background: '#f8fafc', borderBottom: '1px solid #f1f5f9', padding: '48px 0' }}>
-        <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '1.5px', marginBottom: 14 }}>
-              Trusted by organizations making a real difference
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {['Nonprofits', 'Schools', 'Faith Communities', 'Event Teams', 'Community Groups'].map((type) => (
-                <span key={type} style={{ fontSize: 12, fontWeight: 500, color: '#94a3b8', background: 'white', borderRadius: 99, padding: '4px 12px', border: '1px solid #e2e8f0' }}>
-                  {type}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0, flexWrap: 'wrap' }}>
-            {STATS.map((s, i, arr) => (
-              <div key={s.label} style={{ display: 'flex', alignItems: 'center' }}>
-                <div style={{ textAlign: 'center', padding: '0 36px' }}>
-                  <div className="lp-display" style={{ fontSize: 30, fontWeight: 600, color: '#0f172a', lineHeight: 1, marginBottom: 6 }}>
-                    <AnimatedStat raw={s.raw} suffix={s.suffix} decimals={s.decimals} active={statsActive} />
-                  </div>
-                  <div style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>{s.label}</div>
-                </div>
-                {i < arr.length - 1 && <div className="trust-bar-divider" style={{ width: 1, height: 40, background: '#e2e8f0', flexShrink: 0 }} />}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* How it works nudge — guides new visitors toward the walkthrough page */}
       <div style={{ background: 'white', borderBottom: '1px solid #f1f5f9', padding: '18px 0' }}>
