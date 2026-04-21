@@ -321,16 +321,37 @@ async function queryPlatform(pool) {
 }
 
 async function computeHealthScores(pool) {
-  const { rows } = await pool.query(`
-    SELECT
-      u.id,
-      (SELECT MAX(ae.created_at) FROM analytics_events ae WHERE ae.org_id = u.id AND ae.event_type = 'user_login') AS last_login,
-      (SELECT COUNT(*)::int FROM analytics_events ae WHERE ae.org_id = u.id AND ae.created_at >= NOW() - INTERVAL '30 days') AS event_count_30d,
-      (SELECT COUNT(*)::int FROM support_tickets st WHERE st.org_id = u.id AND st.status NOT IN ('resolved','closed')) AS open_tickets,
-      u.status
-    FROM users u
-    WHERE u.id = u.org_id AND u.status IN ('active','trial','suspended')
+  // Check whether migration v6 columns exist before attempting to write them
+  const colCheck = await pool.query(`
+    SELECT COUNT(*)::int AS n FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'health_score'
   `);
+  if (!colCheck.rows[0]?.n) {
+    return { updated: 0, skipped: 'health_score column not yet migrated' };
+  }
+
+  // Fetch org list; sub-selects fall back gracefully if tables missing
+  let rows = [];
+  try {
+    const res = await pool.query(`
+      SELECT
+        u.id,
+        (SELECT MAX(ae.created_at) FROM analytics_events ae WHERE ae.org_id = u.id AND ae.event_type = 'user_login') AS last_login,
+        (SELECT COUNT(*)::int FROM analytics_events ae WHERE ae.org_id = u.id AND ae.created_at >= NOW() - INTERVAL '30 days') AS event_count_30d,
+        (SELECT COUNT(*)::int FROM support_tickets st WHERE st.org_id = u.id AND st.status NOT IN ('resolved','closed')) AS open_tickets,
+        u.status
+      FROM users u
+      WHERE u.id = u.org_id AND u.status IN ('active','trial','suspended')
+    `);
+    rows = res.rows;
+  } catch {
+    // analytics_events or support_tickets not yet migrated — score on status only
+    const res = await pool.query(`
+      SELECT id, status FROM users u
+      WHERE u.id = u.org_id AND u.status IN ('active','trial','suspended')
+    `);
+    rows = res.rows.map(r => ({ ...r, last_login: null, event_count_30d: 0, open_tickets: 0 }));
+  }
 
   const now = Date.now();
   const updates = rows.map(org => {

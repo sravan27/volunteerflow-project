@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { StaffLayout } from '@/components/staff/StaffLayout';
@@ -763,9 +763,14 @@ export default function OwnerDashboardPage() {
   const [range, setRange] = useState<Range>('30d');
 
   // Track which tabs have been activated (for lazy loading)
-  const activated = useRef<Set<TabKey>>(new Set<TabKey>(['overview']));
+  const [activated, setActivated] = useState<ReadonlySet<TabKey>>(() => new Set<TabKey>(['overview']));
   useEffect(() => {
-    activated.current.add(activeTab);
+    setActivated(prev => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
   }, [activeTab]);
 
   // KPI strip
