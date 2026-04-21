@@ -135,28 +135,32 @@ async function queryRevenue(pool, range) {
 
 async function queryHealth(pool, range) {
   validateRange(range);
-  const sql = `
-    WITH
-      dist AS (SELECT health_status, COUNT(*)::int AS count FROM users WHERE id = org_id GROUP BY health_status),
-      at_risk AS (
-        SELECT u.id, u.org_name, u.plan, u.health_score, u.health_status,
-               (SELECT MAX(created_at) FROM analytics_events WHERE org_id = u.id AND event_type = 'user_login') AS last_login,
-               (SELECT COUNT(*)::int FROM support_tickets WHERE org_id = u.id AND status NOT IN ('resolved','closed')) AS open_tickets
-        FROM users u
-        WHERE u.id = u.org_id AND u.status IN ('active','trial')
-        ORDER BY u.health_score ASC
-        LIMIT 25
-      )
-    SELECT
-      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT health_status, count FROM dist) x) AS distribution,
-      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT id, org_name, plan, health_score, health_status, last_login, open_tickets FROM at_risk) x) AS at_risk_orgs
-  `;
-  const { rows } = await pool.query(sql);
-  const row = rows[0];
-  return {
-    distribution: row.distribution || [],
-    at_risk_orgs: row.at_risk_orgs || [],
-  };
+
+  // health_status column — added by migration v6; fall back if not yet present
+  let distribution = [];
+  try {
+    const { rows } = await pool.query(
+      `SELECT health_status, COUNT(*)::int AS count FROM users WHERE id = org_id GROUP BY health_status`
+    );
+    distribution = rows;
+  } catch { /* health_status not yet migrated */ }
+
+  // at_risk query — requires health_score (v6), analytics_events (v6), support_tickets (v5)
+  let at_risk_orgs = [];
+  try {
+    const { rows } = await pool.query(`
+      SELECT u.id, u.org_name, u.plan, u.health_score, u.health_status,
+             (SELECT MAX(created_at) FROM analytics_events WHERE org_id = u.id AND event_type = 'user_login') AS last_login,
+             (SELECT COUNT(*)::int FROM support_tickets WHERE org_id = u.id AND status NOT IN ('resolved','closed')) AS open_tickets
+      FROM users u
+      WHERE u.id = u.org_id AND u.status IN ('active','trial')
+      ORDER BY u.health_score ASC
+      LIMIT 25
+    `);
+    at_risk_orgs = rows;
+  } catch { /* analytics_events or support_tickets not yet migrated */ }
+
+  return { distribution, at_risk_orgs };
 }
 
 async function queryAcquisition(pool, range) {
@@ -217,11 +221,13 @@ async function queryAcquisition(pool, range) {
 
 async function queryFinancial(pool, range) {
   validateRange(range);
-  const sql = `
+
+  // monthly revenue + outstanding — base invoices table, always safe
+  const baseRow = await pool.query(`
     WITH
       monthly AS (
         SELECT to_char(DATE_TRUNC('month',created_at),'YYYY-MM') AS period,
-               COUNT(*) FILTER (WHERE status='paid')::int AS invoices_paid,
+               (COUNT(*) FILTER (WHERE status='paid'))::int AS invoices_paid,
                COALESCE(SUM(amount_cents) FILTER (WHERE status='paid'),0)::int AS revenue_cents
         FROM invoices WHERE created_at >= NOW() - INTERVAL '12 months'
         GROUP BY 1 ORDER BY 1
@@ -229,15 +235,6 @@ async function queryFinancial(pool, range) {
       outstanding AS (
         SELECT COUNT(*)::int AS count, COALESCE(SUM(amount_cents),0)::int AS total_cents
         FROM invoices WHERE status IN ('pending','failed')
-      ),
-      lifetime AS (
-        SELECT id, org_name, plan, lifetime_access_granted_at
-        FROM users WHERE id = org_id AND lifetime_access = true ORDER BY lifetime_access_granted_at DESC
-      ),
-      trials AS (
-        SELECT COUNT(*) FILTER (WHERE status='trial')::int AS started,
-               COUNT(*) FILTER (WHERE status='active' AND trial_end_date IS NOT NULL)::int AS converted
-        FROM users WHERE id = org_id AND created_at >= NOW() - INTERVAL '12 months'
       ),
       lv AS (
         SELECT COALESCE(AVG(rev),0)::int AS avg_rev_cents FROM (
@@ -247,46 +244,79 @@ async function queryFinancial(pool, range) {
     SELECT
       (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, invoices_paid, revenue_cents FROM monthly) x) AS monthly_revenue,
       (SELECT row_to_json(o) FROM (SELECT count, total_cents FROM outstanding) o) AS outstanding,
-      (SELECT COALESCE(json_agg(x ORDER BY x.lifetime_access_granted_at DESC), '[]'::json) FROM (SELECT id, org_name, plan, lifetime_access_granted_at FROM lifetime) x) AS lifetime_orgs,
-      (SELECT row_to_json(t) FROM (SELECT started, converted FROM trials) t) AS trial_conversion,
       (SELECT avg_rev_cents FROM lv) AS avg_ltv_cents
-  `;
-  const { rows } = await pool.query(sql);
-  const row = rows[0];
-  const tc = row.trial_conversion || { started: 0, converted: 0 };
-  const convRate = tc.started > 0 ? Math.round((tc.converted / tc.started) * 1000) / 10 : 0;
+  `).then(r => r.rows[0]);
+
+  // lifetime orgs — requires lifetime_access column (migration v6)
+  let lifetime_orgs = [];
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, org_name, plan, lifetime_access_granted_at
+       FROM users WHERE id = org_id AND lifetime_access = true
+       ORDER BY lifetime_access_granted_at DESC`
+    );
+    lifetime_orgs = rows;
+  } catch { /* lifetime_access not yet migrated */ }
+
+  // trial conversion — requires trial_end_date column (migration v6)
+  let trial_conversion = { started: 0, converted: 0, rate_pct: 0 };
+  try {
+    const { rows } = await pool.query(`
+      SELECT (COUNT(*) FILTER (WHERE status='trial'))::int AS started,
+             (COUNT(*) FILTER (WHERE status='active' AND trial_end_date IS NOT NULL))::int AS converted
+      FROM users WHERE id = org_id AND created_at >= NOW() - INTERVAL '12 months'
+    `);
+    const tc = rows[0] || { started: 0, converted: 0 };
+    const rate_pct = tc.started > 0 ? Math.round((tc.converted / tc.started) * 1000) / 10 : 0;
+    trial_conversion = { ...tc, rate_pct };
+  } catch { /* trial_end_date not yet migrated */ }
+
   return {
-    monthly_revenue: row.monthly_revenue || [],
-    outstanding: row.outstanding || { count: 0, total_cents: 0 },
-    lifetime_orgs: row.lifetime_orgs || [],
-    trial_conversion: { ...tc, rate_pct: convRate },
-    avg_ltv_cents: row.avg_ltv_cents || 0,
+    monthly_revenue: baseRow.monthly_revenue || [],
+    outstanding: baseRow.outstanding || { count: 0, total_cents: 0 },
+    lifetime_orgs,
+    trial_conversion,
+    avg_ltv_cents: baseRow.avg_ltv_cents || 0,
   };
 }
 
 async function queryPlatform(pool) {
-  const sql = `
-    WITH
-      sessions      AS (SELECT COUNT(*)::int AS n FROM staff_sessions WHERE is_active = true),
-      open_tickets  AS (SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE priority='urgent')::int AS urgent FROM support_tickets WHERE status NOT IN ('resolved','closed')),
-      unread_alerts AS (SELECT COUNT(*)::int AS n FROM staff_alerts WHERE read_at IS NULL),
-      recent_audit  AS (SELECT id, timestamp, staff_user_name, category, action, target_org_name, outcome FROM staff_audit_logs ORDER BY timestamp DESC LIMIT 20)
-    SELECT
-      (SELECT n FROM sessions)                  AS active_staff_sessions,
-      (SELECT row_to_json(t) FROM (SELECT total, urgent FROM open_tickets) t) AS open_tickets,
-      (SELECT n FROM unread_alerts)             AS unread_alerts,
-      (SELECT COALESCE(json_agg(x ORDER BY x.timestamp DESC), '[]'::json) FROM (SELECT id, timestamp, staff_user_name, category, action, target_org_name, outcome FROM recent_audit) x) AS audit_log
-  `;
   const t0 = Date.now();
-  const { rows } = await pool.query(sql);
-  const latency = Date.now() - t0;
-  const row = rows[0];
+
+  let active_staff_sessions = 0;
+  try {
+    const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM staff_sessions WHERE is_active = true`);
+    active_staff_sessions = rows[0]?.n ?? 0;
+  } catch { /* staff_sessions not yet migrated */ }
+
+  let open_tickets = { total: 0, urgent: 0 };
+  try {
+    const { rows } = await pool.query(
+      `SELECT COUNT(*)::int AS total, (COUNT(*) FILTER (WHERE priority='urgent'))::int AS urgent FROM support_tickets WHERE status NOT IN ('resolved','closed')`
+    );
+    open_tickets = rows[0] ?? open_tickets;
+  } catch { /* support_tickets not yet migrated */ }
+
+  let unread_alerts = 0;
+  try {
+    const { rows } = await pool.query(`SELECT COUNT(*)::int AS n FROM staff_alerts WHERE read_at IS NULL`);
+    unread_alerts = rows[0]?.n ?? 0;
+  } catch { /* staff_alerts not yet migrated */ }
+
+  let audit_log = [];
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, timestamp, staff_user_name, category, action, target_org_name, outcome FROM staff_audit_logs ORDER BY timestamp DESC LIMIT 20`
+    );
+    audit_log = rows;
+  } catch { /* staff_audit_logs not yet migrated */ }
+
   return {
-    active_staff_sessions: row.active_staff_sessions || 0,
-    open_tickets: row.open_tickets || { total: 0, urgent: 0 },
-    unread_alerts: row.unread_alerts || 0,
-    audit_log: row.audit_log || [],
-    db_latency_ms: latency,
+    active_staff_sessions,
+    open_tickets,
+    unread_alerts,
+    audit_log,
+    db_latency_ms: Date.now() - t0,
   };
 }
 
