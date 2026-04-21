@@ -61,7 +61,8 @@ module.exports = function staffOrgsRouter(pool) {
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
       const orgsResult = await pool.query(`
-        SELECT u.id, u.org_name, u.email, u.contact_name, u.plan, u.status, u.created_at, u.last_login, u.activity_score
+        SELECT u.id, u.org_name, u.email, u.contact_name, u.plan, u.status, u.created_at, u.last_login, u.activity_score,
+               u.trial_end_date, u.lifetime_access
         FROM users u
         ${where}
         ORDER BY u.created_at DESC

@@ -15,6 +15,8 @@ export interface Org {
   created_at: string;
   last_activity?: string;
   activity_score?: number;
+  trial_end_date?: string | null;
+  lifetime_access?: boolean;
 }
 
 export interface OrgSearchTableProps {
@@ -116,9 +118,24 @@ export function OrgSearchTable({ orgs, loading, onOpen }: OrgSearchTableProps) {
                 </td>
                 {/* Status badge */}
                 <td className="px-4 py-3">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE[org.status] ?? 'bg-gray-700 text-gray-400'}`}>
-                    {org.status}
-                  </span>
+                  <div className="flex flex-col gap-1">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE[org.status] ?? 'bg-gray-700 text-gray-400'}`}>
+                      {org.lifetime_access ? 'lifetime' : org.status}
+                    </span>
+                    {org.lifetime_access ? (
+                      <span className="text-xs text-emerald-400">Lifetime access</span>
+                    ) : org.trial_end_date ? (() => {
+                      const end = new Date(org.trial_end_date);
+                      const now = new Date();
+                      const expired = end < now;
+                      const daysLeft = Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+                      if (expired) {
+                        return <span className="text-xs text-red-400">Trial expired</span>;
+                      }
+                      const color = daysLeft <= 3 ? 'text-red-400' : daysLeft <= 7 ? 'text-amber-400' : 'text-yellow-400';
+                      return <span className={`text-xs ${color}`}>{daysLeft}d left</span>;
+                    })() : null}
+                  </div>
                 </td>
                 {/* Volunteers */}
                 <td className="px-4 py-3 text-right tabular-nums">

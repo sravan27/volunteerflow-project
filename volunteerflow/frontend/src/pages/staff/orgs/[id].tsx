@@ -39,6 +39,8 @@ interface OrgDetail {
   tax_exempt?: boolean;
   ein_number?: string;
   tax_form_path?: string;
+  trial_end_date?: string | null;
+  lifetime_access?: boolean;
 }
 
 interface Note {
@@ -1315,6 +1317,30 @@ export default function OrgWorkspacePage() {
                 >
                   {org.status}
                 </span>
+                {org.lifetime_access && (
+                  <span className="rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-900/60 text-emerald-300 border border-emerald-700/40">
+                    Lifetime Access
+                  </span>
+                )}
+                {!org.lifetime_access && org.trial_end_date && (() => {
+                  const end = new Date(org.trial_end_date);
+                  const now = new Date();
+                  const expired = end < now;
+                  const daysLeft = Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+                  if (expired) {
+                    return (
+                      <span className="rounded-full px-2.5 py-0.5 text-xs font-medium bg-red-900/60 text-red-300 border border-red-700/40">
+                        Trial expired {formatDate(org.trial_end_date)}
+                      </span>
+                    );
+                  }
+                  const urgency = daysLeft <= 3 ? 'bg-red-900/60 text-red-300 border-red-700/40' : daysLeft <= 7 ? 'bg-amber-900/60 text-amber-300 border-amber-700/40' : 'bg-yellow-900/60 text-yellow-300 border-yellow-700/40';
+                  return (
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium border ${urgency}`}>
+                      Trial ends {formatDate(org.trial_end_date)} ({daysLeft}d left)
+                    </span>
+                  );
+                })()}
               </div>
 
               <p className="text-sm text-gray-400">
