@@ -244,12 +244,15 @@ function OverviewTab({ range }: { range: Range }) {
     staffApi
       .get(`/owner/overview?range=${range}`)
       .then(raw => setData(raw as OverviewData))
-      .catch(e => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .catch(e => {
+        const detail = (e as { data?: { detail?: string } })?.data?.detail;
+        setError(detail || (e instanceof Error ? e.message : 'Failed to load'));
+      })
       .finally(() => setLoading(false));
   }, [range]);
 
   if (loading) return <Skeleton />;
-  if (error) return <p className="text-sm text-red-400">{error}</p>;
+  if (error) return <p className="text-sm text-red-400 whitespace-pre-wrap">{error}</p>;
   if (!data) return <Empty msg="No overview data." />;
 
   return (

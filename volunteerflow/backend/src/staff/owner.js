@@ -76,10 +76,10 @@ async function queryRevenue(pool, range) {
     WITH
       curr_mrr AS (SELECT COALESCE(SUM(amount_cents),0)::int AS n FROM invoices WHERE status='paid' AND created_at >= DATE_TRUNC('month',NOW()) AND created_at < DATE_TRUNC('month',NOW()) + INTERVAL '1 month'),
       prev_mrr AS (SELECT COALESCE(SUM(amount_cents),0)::int AS n FROM invoices WHERE status='paid' AND created_at >= DATE_TRUNC('month',NOW()) - INTERVAL '1 month' AND created_at < DATE_TRUNC('month',NOW())),
-      by_plan  AS (SELECT u.plan, COUNT(*)::int AS count, COALESCE(SUM(i.amount_cents),0)::int AS mrr_cents FROM users u LEFT JOIN invoices i ON i.org_id = u.id AND i.status='paid' AND i.created_at >= DATE_TRUNC('month',NOW()) WHERE u.id = u.org_id AND u.status = 'active' GROUP BY u.plan),
-      by_cycle AS (SELECT u.billing_cycle AS cycle, COUNT(*)::int AS count, COALESCE(SUM(i.amount_cents),0)::int AS mrr_cents FROM users u LEFT JOIN invoices i ON i.org_id = u.id AND i.status='paid' AND i.created_at >= DATE_TRUNC('month',NOW()) WHERE u.id = u.org_id AND u.status = 'active' GROUP BY u.billing_cycle),
+      by_plan  AS (SELECT u.plan, COUNT(*)::int AS count, COALESCE(SUM(i.amount_cents),0)::int AS mrr_cents FROM users u LEFT JOIN invoices i ON i.user_id = u.id AND i.status='paid' AND i.created_at >= DATE_TRUNC('month',NOW()) WHERE u.id = u.org_id AND u.status = 'active' GROUP BY u.plan),
+      by_cycle AS (SELECT u.billing_cycle AS cycle, COUNT(*)::int AS count, COALESCE(SUM(i.amount_cents),0)::int AS mrr_cents FROM users u LEFT JOIN invoices i ON i.user_id = u.id AND i.status='paid' AND i.created_at >= DATE_TRUNC('month',NOW()) WHERE u.id = u.org_id AND u.status = 'active' GROUP BY u.billing_cycle),
       inv_ser  AS (SELECT to_char(DATE_TRUNC('month',created_at),'YYYY-MM') AS period, COUNT(*) FILTER (WHERE status='paid')::int AS paid, COUNT(*) FILTER (WHERE status='failed')::int AS failed, COUNT(*) FILTER (WHERE status='pending')::int AS pending FROM invoices WHERE created_at >= ${periodSql} GROUP BY 1 ORDER BY 1),
-      top_orgs AS (SELECT u.org_name, u.plan, COALESCE(SUM(i.amount_cents),0)::int AS mrr_cents FROM users u LEFT JOIN invoices i ON i.org_id = u.id AND i.status='paid' AND i.created_at >= DATE_TRUNC('month',NOW()) WHERE u.id = u.org_id AND u.status = 'active' GROUP BY u.id, u.org_name, u.plan ORDER BY mrr_cents DESC LIMIT 10)
+      top_orgs AS (SELECT u.org_name, u.plan, COALESCE(SUM(i.amount_cents),0)::int AS mrr_cents FROM users u LEFT JOIN invoices i ON i.user_id = u.id AND i.status='paid' AND i.created_at >= DATE_TRUNC('month',NOW()) WHERE u.id = u.org_id AND u.status = 'active' GROUP BY u.id, u.org_name, u.plan ORDER BY mrr_cents DESC LIMIT 10)
     SELECT
       (SELECT n FROM curr_mrr) AS mrr_cents,
       (SELECT n FROM prev_mrr) AS prev_mrr_cents,
@@ -213,7 +213,7 @@ async function queryFinancial(pool, range) {
       ),
       lv AS (
         SELECT COALESCE(AVG(rev),0)::int AS avg_rev_cents FROM (
-          SELECT org_id, SUM(amount_cents) AS rev FROM invoices WHERE status='paid' GROUP BY org_id
+          SELECT user_id, SUM(amount_cents) AS rev FROM invoices WHERE status='paid' GROUP BY user_id
         ) s
       )
     SELECT
@@ -307,13 +307,18 @@ module.exports = function ownerRouter(pool) {
   const router = express.Router();
   router.use(requireSystemOwner(pool));
 
+  const logQueryError = (label, err) => {
+    console.error(`[${label}] ${err.message}`);
+    if (err.code) console.error(`[${label}] PG code=${err.code} detail=${err.detail} hint=${err.hint} position=${err.position}`);
+  };
+
   router.get('/overview', async (req, res) => {
     const range = req.query.range || '30d';
     try { res.json(await queryOverview(pool, range)); }
     catch (err) {
       if (err.message.startsWith('Invalid range')) return res.status(400).json({ error: err.message });
-      console.error('[owner/overview]', err.message);
-      res.status(500).json({ error: 'Failed to load overview' });
+      logQueryError('owner/overview', err);
+      res.status(500).json({ error: 'Failed to load overview', detail: err.message });
     }
   });
 
@@ -322,8 +327,8 @@ module.exports = function ownerRouter(pool) {
     try { res.json(await queryRevenue(pool, range)); }
     catch (err) {
       if (err.message.startsWith('Invalid range')) return res.status(400).json({ error: err.message });
-      console.error('[owner/revenue]', err.message);
-      res.status(500).json({ error: 'Failed to load revenue' });
+      logQueryError('owner/revenue', err);
+      res.status(500).json({ error: 'Failed to load revenue', detail: err.message });
     }
   });
 
@@ -332,16 +337,16 @@ module.exports = function ownerRouter(pool) {
     try { res.json(await queryHealth(pool, range)); }
     catch (err) {
       if (err.message.startsWith('Invalid range')) return res.status(400).json({ error: err.message });
-      console.error('[owner/health]', err.message);
-      res.status(500).json({ error: 'Failed to load health' });
+      logQueryError('owner/health', err);
+      res.status(500).json({ error: 'Failed to load health', detail: err.message });
     }
   });
 
   router.post('/health/recompute', async (req, res) => {
     try { res.json(await computeHealthScores(pool)); }
     catch (err) {
-      console.error('[owner/health/recompute]', err.message);
-      res.status(500).json({ error: 'Recompute failed' });
+      logQueryError('owner/health/recompute', err);
+      res.status(500).json({ error: 'Recompute failed', detail: err.message });
     }
   });
 
@@ -350,8 +355,8 @@ module.exports = function ownerRouter(pool) {
     try { res.json(await queryAcquisition(pool, range)); }
     catch (err) {
       if (err.message.startsWith('Invalid range')) return res.status(400).json({ error: err.message });
-      console.error('[owner/acquisition]', err.message);
-      res.status(500).json({ error: 'Failed to load acquisition' });
+      logQueryError('owner/acquisition', err);
+      res.status(500).json({ error: 'Failed to load acquisition', detail: err.message });
     }
   });
 
@@ -360,16 +365,16 @@ module.exports = function ownerRouter(pool) {
     try { res.json(await queryFinancial(pool, range)); }
     catch (err) {
       if (err.message.startsWith('Invalid range')) return res.status(400).json({ error: err.message });
-      console.error('[owner/financial]', err.message);
-      res.status(500).json({ error: 'Failed to load financial' });
+      logQueryError('owner/financial', err);
+      res.status(500).json({ error: 'Failed to load financial', detail: err.message });
     }
   });
 
   router.get('/platform', async (req, res) => {
     try { res.json(await queryPlatform(pool)); }
     catch (err) {
-      console.error('[owner/platform]', err.message);
-      res.status(500).json({ error: 'Failed to load platform' });
+      logQueryError('owner/platform', err);
+      res.status(500).json({ error: 'Failed to load platform', detail: err.message });
     }
   });
 
