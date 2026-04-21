@@ -868,22 +868,22 @@ export default function OwnerDashboardPage() {
 
         {/* Tab content — lazy: only render once a tab has been activated */}
         <div className={activeTab === 'overview'    ? '' : 'hidden'}>
-          {activated.current.has('overview')    && <OverviewTab    range={range} />}
+          {activated.has('overview')    && <OverviewTab    range={range} />}
         </div>
         <div className={activeTab === 'revenue'     ? '' : 'hidden'}>
-          {activated.current.has('revenue')     && <RevenueTab     range={range} />}
+          {activated.has('revenue')     && <RevenueTab     range={range} />}
         </div>
         <div className={activeTab === 'health'      ? '' : 'hidden'}>
-          {activated.current.has('health')      && <HealthTab      range={range} />}
+          {activated.has('health')      && <HealthTab      range={range} />}
         </div>
         <div className={activeTab === 'acquisition' ? '' : 'hidden'}>
-          {activated.current.has('acquisition') && <AcquisitionTab range={range} />}
+          {activated.has('acquisition') && <AcquisitionTab range={range} />}
         </div>
         <div className={activeTab === 'financial'   ? '' : 'hidden'}>
-          {activated.current.has('financial')   && <FinancialTab   range={range} />}
+          {activated.has('financial')   && <FinancialTab   range={range} />}
         </div>
         <div className={activeTab === 'platform'    ? '' : 'hidden'}>
-          {activated.current.has('platform')    && <PlatformTab />}
+          {activated.has('platform')    && <PlatformTab />}
         </div>
 
       </div>
