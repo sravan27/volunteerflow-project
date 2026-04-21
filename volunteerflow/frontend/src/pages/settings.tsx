@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
 import { usePlan } from '@/context/usePlan';
 import { FeatureKey } from '@/lib/pricing.config';
@@ -99,8 +100,14 @@ const TABS: TabDef[] = TAB_SECTIONS.flatMap((s) => s.tabs);
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function Settings() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<SettingsTab>('organization');
   const { can } = usePlan();
+
+  useEffect(() => {
+    const tab = router.query.tab as string | undefined;
+    if (tab && TABS.some(t => t.id === tab)) setActiveTab(tab as SettingsTab);
+  }, [router.query.tab]);
 
   const renderTab = () => {
     switch (activeTab) {

@@ -19,7 +19,7 @@ const STEP_META: Record<string, { label: string; actionLabel: string; href: stri
   volunteers: { label: 'Add volunteers',                actionLabel: 'Add Volunteers',  href: '/volunteers' },
   event:      { label: 'Create first event',            actionLabel: 'Create Event',    href: '/events' },
   roles:      { label: 'Assign roles & permissions',   actionLabel: 'Manage Roles',    href: '/settings?tab=roles' },
-  reports:    { label: 'Explore reporting dashboard',  actionLabel: 'Go to Reports',   href: '/analytics' },
+  reports:    { label: 'Explore reporting dashboard',  actionLabel: 'Go to Reports',   href: '/grant-report' },
 };
 
 export default function OnboardingChecklist() {
