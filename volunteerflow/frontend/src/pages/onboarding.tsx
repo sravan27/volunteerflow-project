@@ -390,7 +390,7 @@ export default function OnboardingPage() {
     setReady(true);
   }, [router]);
 
-  const markComplete = async (href = '/') => {
+  const markComplete = async (href = '/dashboard') => {
     try {
       await api.post('/onboarding/complete', {});
       try {
