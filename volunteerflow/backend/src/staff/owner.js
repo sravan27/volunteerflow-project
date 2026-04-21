@@ -21,51 +21,79 @@ function validateRange(range) {
 async function queryOverview(pool, range) {
   validateRange(range);
   const { periodSql, bucketSql } = RANGE_CONFIG[range];
-  const sql = `
+
+  // Core stats — only baseline columns that have always existed
+  const mainSql = `
     WITH
       snap_active  AS (SELECT COUNT(*)::int AS n FROM users WHERE id = org_id AND status = 'active'),
       snap_trial   AS (SELECT COUNT(*)::int AS n FROM users WHERE id = org_id AND status = 'trial'),
       snap_signups AS (SELECT COUNT(*)::int AS n FROM users WHERE id = org_id AND created_at >= ${periodSql}),
       snap_churned AS (SELECT COUNT(*)::int AS n FROM users WHERE id = org_id AND status = 'cancelled' AND plan_updated_at >= ${periodSql}),
       snap_mrr     AS (SELECT COALESCE(SUM(amount_cents),0)::int AS n FROM invoices WHERE status='paid' AND created_at >= DATE_TRUNC('month',NOW()) AND created_at < DATE_TRUNC('month',NOW()) + INTERVAL '1 month'),
-      snap_health  AS (SELECT COALESCE(ROUND(AVG(health_score)),0)::int AS n FROM users WHERE id = org_id AND status = 'active'),
       org_health   AS (SELECT status, COUNT(*)::int AS n FROM users WHERE id = org_id GROUP BY status),
-      sig_raw      AS (SELECT ${bucketSql} AS period, COUNT(*)::int AS value FROM users WHERE id = org_id AND created_at >= ${periodSql} GROUP BY 1 ORDER BY 1),
-      mrr_raw      AS (SELECT ${bucketSql} AS period, COALESCE(SUM(amount_cents),0)::int AS value FROM invoices WHERE status='paid' AND created_at >= ${periodSql} GROUP BY 1 ORDER BY 1),
-      plan_raw     AS (SELECT ${bucketSql} AS period, COUNT(*) FILTER (WHERE plan='discover')::int AS discover, COUNT(*) FILTER (WHERE plan='grow')::int AS grow FROM users WHERE id = org_id AND created_at >= ${periodSql} GROUP BY 1 ORDER BY 1),
-      recent_ev    AS (SELECT ae.event_type, u.org_name, ae.created_at FROM analytics_events ae LEFT JOIN users u ON u.id = ae.org_id ORDER BY ae.created_at DESC LIMIT 10)
+      sig_raw      AS (SELECT ${bucketSql} AS period, COUNT(*)::int AS value FROM users WHERE id = org_id AND created_at >= ${periodSql} GROUP BY 1),
+      mrr_raw      AS (SELECT ${bucketSql} AS period, COALESCE(SUM(amount_cents),0)::int AS value FROM invoices WHERE status='paid' AND created_at >= ${periodSql} GROUP BY 1),
+      plan_raw     AS (SELECT ${bucketSql} AS period,
+                         (COUNT(*) FILTER (WHERE plan='discover'))::int AS discover,
+                         (COUNT(*) FILTER (WHERE plan='grow'))::int    AS grow
+                       FROM users WHERE id = org_id AND created_at >= ${periodSql} GROUP BY 1)
     SELECT
       (SELECT n FROM snap_active)  AS total_active,
       (SELECT n FROM snap_trial)   AS total_trials,
       (SELECT n FROM snap_signups) AS new_signups,
       (SELECT n FROM snap_churned) AS churned,
       (SELECT n FROM snap_mrr)     AS mrr_cents,
-      (SELECT n FROM snap_health)  AS avg_health_score,
-      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT status, n FROM org_health) x) AS org_health,
-      (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, value FROM sig_raw) x) AS signups_series,
-      (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, value FROM mrr_raw) x) AS mrr_series,
-      (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, discover, grow FROM plan_raw) x) AS plan_series,
-      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT event_type, org_name, created_at FROM recent_ev) x) AS recent_events
+      (SELECT COALESCE(json_agg(x), '[]'::json) FROM (SELECT status, n FROM org_health) x)         AS org_health,
+      (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, value FROM sig_raw) x)        AS signups_series,
+      (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, value FROM mrr_raw) x)        AS mrr_series,
+      (SELECT COALESCE(json_agg(x ORDER BY x.period), '[]'::json) FROM (SELECT period, discover, grow FROM plan_raw) x) AS plan_series
   `;
-  const { rows } = await pool.query(sql);
+  const { rows } = await pool.query(mainSql);
   const row = rows[0];
+
+  // health_score — added by migration v6; fall back to 0 if column not yet present
+  let avgHealthScore = 0;
+  try {
+    const { rows: hr } = await pool.query(
+      `SELECT COALESCE(ROUND(AVG(health_score)), 0)::int AS n
+         FROM users WHERE id = org_id AND status = 'active'`
+    );
+    avgHealthScore = hr[0]?.n ?? 0;
+  } catch { /* column not yet migrated */ }
+
+  // analytics_events — added by migration v6; omit gracefully if table absent
+  let recentEvents = [];
+  try {
+    const { rows: er } = await pool.query(
+      `SELECT ae.event_type, u.org_name, ae.created_at
+         FROM analytics_events ae
+         LEFT JOIN users u ON u.id = ae.org_id
+         ORDER BY ae.created_at DESC LIMIT 10`
+    );
+    recentEvents = er;
+  } catch { /* table not yet migrated */ }
+
   const orgHealth = Array.isArray(row.org_health) ? row.org_health : [];
   const healthMap = { active: 0, trial: 0, suspended: 0, cancelled: 0 };
   orgHealth.forEach(({ status, n }) => { if (status in healthMap) healthMap[status] = n; });
+
   return {
     range,
     snapshot: {
-      total_active: row.total_active, total_trials: row.total_trials,
-      new_signups: row.new_signups, churned: row.churned,
-      mrr_cents: row.mrr_cents, avg_health_score: row.avg_health_score,
+      total_active: row.total_active,
+      total_trials: row.total_trials,
+      new_signups:  row.new_signups,
+      churned:      row.churned,
+      mrr_cents:    row.mrr_cents,
+      avg_health_score: avgHealthScore,
     },
     org_health: healthMap,
     series: {
-      signups: row.signups_series || [],
-      mrr_trend: row.mrr_series || [],
-      plan_distribution: row.plan_series || [],
+      signups:           row.signups_series   || [],
+      mrr_trend:         row.mrr_series       || [],
+      plan_distribution: row.plan_series      || [],
     },
-    recent_events: row.recent_events || [],
+    recent_events: recentEvents,
   };
 }
 
