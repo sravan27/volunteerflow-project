@@ -25,7 +25,11 @@ module.exports = function createVolunteersRouter({
   VOLUNTEER_UPDATABLE,
   VOLUNTEER_COL_MAP,
   VOLUNTEER_JSONB,
+  sendEmail,
+  buildFrom,
+  getOrgSettings,
 }) {
+  const crypto = require('crypto');
   const router = express.Router();
 
   // ===== VOLUNTEERS CRUD =====
@@ -299,6 +303,56 @@ module.exports = function createVolunteersRouter({
     } catch (err) {
       console.error('DELETE /api/volunteers/:id/sessions/:sessionId error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to revoke session' });
+    }
+  });
+
+  // POST /api/volunteers/invite-batch — send portal invite emails to a list of addresses
+  router.post('/invite-batch', requireAuth, async (req, res) => {
+    try {
+      const { emails } = req.body;
+      if (!Array.isArray(emails) || !emails.length) {
+        return res.status(400).json({ success: false, error: 'No valid emails provided' });
+      }
+      const valid = emails.map(e => String(e).trim().toLowerCase()).filter(e => e.includes('@')).slice(0, 100);
+      if (!valid.length) return res.status(400).json({ success: false, error: 'No valid emails provided' });
+
+      const orgCfg = await getOrgSettings(req.orgId).catch(() => ({}));
+      const from = buildFrom(orgCfg || {});
+      const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+
+      const results = await Promise.allSettled(valid.map(async (email) => {
+        const token = crypto.randomBytes(32).toString('hex');
+        const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        const volId = generateId();
+
+        await pool.query(
+          `INSERT INTO volunteers (id, org_id, email, status, join_date, portal_invite_token, portal_invite_expires)
+           VALUES ($1, $2, $3, 'PENDING', NOW()::date, $4, $5)
+           ON CONFLICT (email, org_id) DO UPDATE SET
+             portal_invite_token   = EXCLUDED.portal_invite_token,
+             portal_invite_expires = EXCLUDED.portal_invite_expires`,
+          [volId, req.orgId, email, token, expires]
+        );
+
+        const setupUrl = `${frontendUrl}/volunteer-portal?setup=${token}`;
+        const orgName = orgCfg.orgName || orgCfg.name || 'Your organization';
+        await sendEmail(
+          email,
+          `You've been invited to join ${orgName} on VolunteerFlow`,
+          `You've been invited to volunteer with ${orgName}.\n\nClick the link below to set up your account and get started:\n\n${setupUrl}\n\nThis link expires in 7 days.\n\n— The VolunteerFlow Team`,
+          from,
+          `<p>You've been invited to volunteer with <strong>${orgName}</strong>.</p>
+           <p><a href="${setupUrl}" style="background:#10b981;color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;margin:16px 0">Set up your account</a></p>
+           <p style="color:#64748b;font-size:13px">This link expires in 7 days. If you weren't expecting this, you can ignore this email.</p>`
+        );
+      }));
+
+      const failed = results.filter(r => r.status === 'rejected').length;
+      logAudit({ req, category: 'volunteer', verb: 'invite-batch', resource: 'volunteers', detail: `Invited ${valid.length - failed}/${valid.length} volunteers` });
+      res.json({ success: true, sent: valid.length - failed, failed });
+    } catch (err) {
+      console.error('POST /volunteers/invite-batch error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to send invites' });
     }
   });
 

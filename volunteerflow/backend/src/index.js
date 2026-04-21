@@ -932,7 +932,7 @@ app.use('/api/tickets',          require('./routes/tickets')({ pool, requireAuth
 app.use('/api/training',         createTrainingRouter({ pool, requireAuth, writeLimiter, generateId, logAudit, jsn }));
 app.use('/api',                  createPeopleRouter({ pool, requireAuth, requirePlan, writeLimiter, logAudit }));
 app.use('/api',                  createDataRouter({ pool, requireAuth, requireAdmin, generateId, logAudit, io: staffNs }));
-app.use('/api/volunteers',       createVolunteersRouter({ pool, requireAuth, requirePlan, writeLimiter, parseIntParam, generateId, mapVolunteer, logAudit, fireWebhooks, fireChatNotifications, fireCrmSync, fireQboVendorSync, jsn, pick, buildSet, storageEnabled, supabase, SUPABASE_BUCKET, VOLUNTEER_STATUSES, VOLUNTEER_UPDATABLE, VOLUNTEER_COL_MAP, VOLUNTEER_JSONB }));
+app.use('/api/volunteers',       createVolunteersRouter({ pool, requireAuth, requirePlan, writeLimiter, parseIntParam, generateId, mapVolunteer, logAudit, fireWebhooks, fireChatNotifications, fireCrmSync, fireQboVendorSync, jsn, pick, buildSet, storageEnabled, supabase, SUPABASE_BUCKET, VOLUNTEER_STATUSES, VOLUNTEER_UPDATABLE, VOLUNTEER_COL_MAP, VOLUNTEER_JSONB, sendEmail, buildFrom, getOrgSettings }));
 app.use('/api/hours',            createHoursRouter({ pool, requireAuth, requirePlan, checkAndAwardMilestones, fireWebhooks, fireChatNotifications, fireQboBillSync }));
 app.use('/api/programs',         createProgramsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 app.use('/api',                  createBackgroundChecksRouter({ pool, requireAuth, requirePlan, writeLimiter, logAudit, getOrgSettings, buildFrom, sendEmail, escHtml }));
