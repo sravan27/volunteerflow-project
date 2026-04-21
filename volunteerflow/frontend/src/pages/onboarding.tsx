@@ -5,9 +5,9 @@ import { api } from '@/lib/api';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Step = 'org' | 'branding' | 'event' | 'invite' | 'done';
+type Step = 'org' | 'branding' | 'done';
 
-const STEPS: Step[] = ['org', 'branding', 'event', 'invite', 'done'];
+const STEPS: Step[] = ['org', 'branding', 'done'];
 
 const ACCENT_OPTIONS = [
   { name: 'Blue',     value: 'blue',     hex: '#3b82f6' },
@@ -519,13 +519,7 @@ export default function OnboardingPage() {
                 <OrgStep onNext={(name, _type, _ein, _file) => { setOrgName(name); setStep('branding'); }} />
               )}
               {step === 'branding' && (
-                <BrandingStep orgName={orgName} onNext={() => setStep('event')} onBack={() => setStep('org')} />
-              )}
-              {step === 'event' && (
-                <EventStep onNext={() => setStep('invite')} onSkip={() => setStep('invite')} onBack={() => setStep('branding')} />
-              )}
-              {step === 'invite' && (
-                <InviteStep onNext={() => setStep('done')} onBack={() => setStep('event')} />
+                <BrandingStep orgName={orgName} onNext={() => setStep('done')} onBack={() => setStep('org')} />
               )}
               {step === 'done' && (
                 <DoneStep orgName={orgName} onFinish={markComplete} />
