@@ -3218,6 +3218,104 @@ app.get('/api/analytics/sales', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/analytics/dashboard — volunteer / hours / event KPIs + retention cohorts
+app.get('/api/analytics/dashboard', requireAuth, async (req, res) => {
+  try {
+    const orgId = req.orgId;
+    const cacheKey = `analytics:dashboard:${orgId}`;
+    const cached = cacheGet(cacheKey);
+    if (cached) return res.json(cached);
+
+    const now = new Date();
+    const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+
+    const [volTotals, hourTotals, eventTotals, cohortRows] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::text AS total,
+                COUNT(*) FILTER (WHERE created_at >= $2)::text AS new_this_month
+         FROM volunteers WHERE org_id = $1 AND status != 'archived'`,
+        [orgId, firstOfMonth]
+      ),
+      pool.query(
+        `SELECT COALESCE(SUM(hours_logged), 0)::text AS total,
+                COALESCE(SUM(hours_logged) FILTER (WHERE date >= $2::date), 0)::text AS this_month
+         FROM volunteer_hours_log WHERE org_id = $1 AND status = 'confirmed'`,
+        [orgId, firstOfMonth]
+      ),
+      pool.query(
+        `SELECT COUNT(*)::text AS total,
+                COUNT(*) FILTER (WHERE created_at >= $2)::text AS this_month
+         FROM events WHERE org_id = $1`,
+        [orgId, firstOfMonth]
+      ),
+      pool.query(
+        `SELECT TO_CHAR(DATE_TRUNC('month', v.created_at), 'YYYY-MM-DD') AS cohort_month,
+                COUNT(DISTINCT v.id)::int AS cohort_size,
+                COUNT(DISTINCT h1.volunteer_id)::int AS retained_m1,
+                COUNT(DISTINCT h3.volunteer_id)::int AS retained_m3,
+                COUNT(DISTINCT h6.volunteer_id)::int AS retained_m6
+         FROM volunteers v
+         LEFT JOIN volunteer_hours_log h1 ON h1.volunteer_id = v.id
+           AND h1.date >= DATE_TRUNC('month', v.created_at) + INTERVAL '1 month'
+           AND h1.date <  DATE_TRUNC('month', v.created_at) + INTERVAL '2 months'
+         LEFT JOIN volunteer_hours_log h3 ON h3.volunteer_id = v.id
+           AND h3.date >= DATE_TRUNC('month', v.created_at) + INTERVAL '3 months'
+           AND h3.date <  DATE_TRUNC('month', v.created_at) + INTERVAL '4 months'
+         LEFT JOIN volunteer_hours_log h6 ON h6.volunteer_id = v.id
+           AND h6.date >= DATE_TRUNC('month', v.created_at) + INTERVAL '6 months'
+           AND h6.date <  DATE_TRUNC('month', v.created_at) + INTERVAL '7 months'
+         WHERE v.org_id = $1 AND v.created_at >= NOW() - INTERVAL '12 months'
+         GROUP BY cohort_month
+         ORDER BY cohort_month`,
+        [orgId]
+      ),
+    ]);
+
+    const result = {
+      volunteers: volTotals.rows[0],
+      hours:      hourTotals.rows[0],
+      events:     eventTotals.rows[0],
+      retentionCohorts: cohortRows.rows,
+    };
+    cacheSet(cacheKey, result, 5 * 60 * 1000);
+    res.json(result);
+  } catch (err) {
+    console.error('GET /api/analytics/dashboard error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch analytics dashboard' });
+  }
+});
+
+// GET /api/analytics/programs — per-program volunteer / hours / event breakdown
+app.get('/api/analytics/programs', requireAuth, async (req, res) => {
+  try {
+    const orgId = req.orgId;
+    const cacheKey = `analytics:programs:${orgId}`;
+    const cached = cacheGet(cacheKey);
+    if (cached) return res.json(cached);
+
+    const { rows } = await pool.query(
+      `SELECT p.id, p.name,
+              COUNT(DISTINCT ev.id)::int            AS event_count,
+              COUNT(DISTINCT h.volunteer_id)::int   AS volunteer_count,
+              COALESCE(SUM(h.hours_logged), 0)::float AS total_hours
+       FROM programs p
+       LEFT JOIN events ev ON ev.program_id = p.id AND ev.org_id = $1
+       LEFT JOIN volunteer_hours_log h ON h.program_id = p.id AND h.org_id = $1
+         AND h.status = 'confirmed'
+       WHERE p.org_id = $1 AND p.is_active = TRUE
+       GROUP BY p.id, p.name
+       ORDER BY total_hours DESC`,
+      [orgId]
+    );
+
+    cacheSet(cacheKey, { data: rows }, 5 * 60 * 1000);
+    res.json({ data: rows });
+  } catch (err) {
+    console.error('GET /api/analytics/programs error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch program analytics' });
+  }
+});
+
 // ─── Push notification routes ─────────────────────────────────────────────────
 
 
