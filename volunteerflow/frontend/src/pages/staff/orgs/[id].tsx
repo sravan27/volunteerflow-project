@@ -40,6 +40,7 @@ interface OrgDetail {
   ein_number?: string;
   tax_form_path?: string;
   trial_end_date?: string | null;
+  trial_extended_count?: number;
   lifetime_access?: boolean;
 }
 
@@ -314,6 +315,221 @@ function NonprofitSection({ org, onRevoked }: { org: OrgDetail; onRevoked: () =>
   );
 }
 
+function TrialSection({ org, onRefresh }: { org: OrgDetail; onRefresh: () => void }) {
+  const { canDo } = useStaffAuth();
+  const canManageTrial    = canDo('orgs.manage_trial');
+  const canManageLifetime = canDo('orgs.manage_lifetime');
+
+  // Extend trial state
+  const [showExtend, setShowExtend] = useState(false);
+  const [extendDays, setExtendDays] = useState(14);
+  const [extendReason, setExtendReason] = useState('');
+  const [extending, setExtending] = useState(false);
+  const [extendError, setExtendError] = useState('');
+
+  // Lifetime access state
+  const [lifetimeMode, setLifetimeMode] = useState<'grant' | 'revoke' | null>(null);
+  const [lifetimeReason, setLifetimeReason] = useState('');
+  const [lifetimeSaving, setLifetimeSaving] = useState(false);
+  const [lifetimeError, setLifetimeError] = useState('');
+
+  const trialEnd = org.trial_end_date ? new Date(org.trial_end_date) : null;
+  const trialExpired = trialEnd ? trialEnd < new Date() : false;
+  const daysLeft = trialEnd ? Math.ceil((trialEnd.getTime() - Date.now()) / 86400000) : null;
+
+  async function handleExtend(e: React.FormEvent) {
+    e.preventDefault();
+    if (extendDays < 1) return;
+    setExtending(true);
+    setExtendError('');
+    try {
+      await staffApi.post(`/orgs/${org.id}/trial-extension`, {
+        days: extendDays,
+        reason: extendReason.trim() || undefined,
+      });
+      setShowExtend(false);
+      setExtendReason('');
+      onRefresh();
+    } catch (err: unknown) {
+      setExtendError((err as { data?: { error?: string } })?.data?.error ?? 'Failed to extend trial');
+    } finally {
+      setExtending(false);
+    }
+  }
+
+  async function handleLifetime(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lifetimeMode) return;
+    setLifetimeSaving(true);
+    setLifetimeError('');
+    try {
+      if (lifetimeMode === 'grant') {
+        await staffApi.post(`/orgs/${org.id}/lifetime-access`, { reason: lifetimeReason.trim() || undefined });
+      } else {
+        await staffApi.delete(`/orgs/${org.id}/lifetime-access`);
+      }
+      setLifetimeMode(null);
+      setLifetimeReason('');
+      onRefresh();
+    } catch (err: unknown) {
+      setLifetimeError((err as { data?: { error?: string } })?.data?.error ?? `Failed to ${lifetimeMode} lifetime access`);
+    } finally {
+      setLifetimeSaving(false);
+    }
+  }
+
+  if (!canManageTrial && !canManageLifetime) return null;
+
+  const newTrialEnd = trialEnd
+    ? new Date(Math.max(Date.now(), trialEnd.getTime()) + extendDays * 86400000)
+    : new Date(Date.now() + extendDays * 86400000);
+
+  return (
+    <div className="bg-gray-800 rounded-lg border border-gray-700 p-5">
+      <h3 className="text-sm font-semibold text-gray-300 mb-4">Trial &amp; Access</h3>
+
+      {/* Current status */}
+      <div className="space-y-2 mb-4">
+        <div className="flex items-center justify-between py-2 border-b border-gray-700">
+          <span className="text-sm text-gray-400">Lifetime Access</span>
+          {org.lifetime_access
+            ? <span className="text-sm font-medium text-emerald-400">Active</span>
+            : <span className="text-sm text-gray-500">—</span>}
+        </div>
+        <div className="flex items-center justify-between py-2 border-b border-gray-700">
+          <span className="text-sm text-gray-400">Trial End Date</span>
+          {trialEnd ? (
+            <span className={`text-sm font-medium ${trialExpired ? 'text-red-400' : daysLeft !== null && daysLeft <= 3 ? 'text-red-400' : daysLeft !== null && daysLeft <= 7 ? 'text-amber-400' : 'text-gray-200'}`}>
+              {formatDate(org.trial_end_date!)}
+              {trialExpired ? ' (expired)' : daysLeft !== null ? ` (${daysLeft}d left)` : ''}
+            </span>
+          ) : <span className="text-sm text-gray-500">—</span>}
+        </div>
+        {(org.trial_extended_count ?? 0) > 0 && (
+          <div className="flex items-center justify-between py-2 border-b border-gray-700">
+            <span className="text-sm text-gray-400">Times Extended</span>
+            <span className="text-sm text-gray-300">{org.trial_extended_count}×</span>
+          </div>
+        )}
+      </div>
+
+      {/* Actions */}
+      <div className="flex flex-wrap gap-2">
+        {canManageTrial && !org.lifetime_access && (
+          <button
+            onClick={() => { setShowExtend(true); setExtendError(''); }}
+            className="rounded-lg bg-amber-900/40 hover:bg-amber-900/70 border border-amber-700/50 text-amber-400 hover:text-amber-300 text-sm font-medium px-4 py-2 transition-colors"
+          >
+            Extend Trial
+          </button>
+        )}
+        {canManageLifetime && !org.lifetime_access && (
+          <button
+            onClick={() => { setLifetimeMode('grant'); setLifetimeReason(''); setLifetimeError(''); }}
+            className="rounded-lg bg-emerald-900/40 hover:bg-emerald-900/70 border border-emerald-700/50 text-emerald-400 hover:text-emerald-300 text-sm font-medium px-4 py-2 transition-colors"
+          >
+            Grant Lifetime Access
+          </button>
+        )}
+        {canManageLifetime && org.lifetime_access && (
+          <button
+            onClick={() => { setLifetimeMode('revoke'); setLifetimeReason(''); setLifetimeError(''); }}
+            className="rounded-lg bg-red-900/40 hover:bg-red-900/70 border border-red-700/50 text-red-400 hover:text-red-300 text-sm font-medium px-4 py-2 transition-colors"
+          >
+            Revoke Lifetime Access
+          </button>
+        )}
+      </div>
+
+      {/* Extend trial form */}
+      {showExtend && (
+        <form onSubmit={handleExtend} className="mt-4 bg-gray-900 border border-gray-700 rounded-lg p-4 space-y-3">
+          <p className="text-sm font-medium text-gray-300">Extend Trial Period</p>
+          <div className="flex items-center gap-3">
+            <label className="text-xs text-gray-400 w-24 flex-shrink-0">Days to add</label>
+            <input
+              type="number" min={1} max={365}
+              value={extendDays}
+              onChange={e => setExtendDays(Number(e.target.value))}
+              className="w-24 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-amber-500"
+            />
+            <span className="text-xs text-gray-500">→ new end: {formatDate(newTrialEnd.toISOString())}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <label className="text-xs text-gray-400 w-24 flex-shrink-0">Reason</label>
+            <input
+              type="text"
+              value={extendReason}
+              onChange={e => setExtendReason(e.target.value)}
+              placeholder="e.g. Sales request, onboarding…"
+              className="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+          {extendError && <p className="text-xs text-red-400">{extendError}</p>}
+          <div className="flex gap-2">
+            <button
+              type="submit" disabled={extending}
+              className="rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-sm font-semibold px-4 py-1.5 transition-colors"
+            >
+              {extending ? 'Extending…' : 'Extend'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowExtend(false); setExtendError(''); }}
+              className="rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm px-4 py-1.5 transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Lifetime access form */}
+      {lifetimeMode && (
+        <form onSubmit={handleLifetime} className={`mt-4 border rounded-lg p-4 space-y-3 ${lifetimeMode === 'grant' ? 'bg-emerald-950/30 border-emerald-700/40' : 'bg-red-950/30 border-red-700/40'}`}>
+          <p className={`text-sm font-medium ${lifetimeMode === 'grant' ? 'text-emerald-300' : 'text-red-300'}`}>
+            {lifetimeMode === 'grant' ? 'Grant Lifetime Access' : 'Revoke Lifetime Access'}
+          </p>
+          <p className="text-xs text-gray-400">
+            {lifetimeMode === 'grant'
+              ? 'This org will have permanent free access. Action is audited and reversible.'
+              : 'Lifetime access will be removed. The org returns to their plan status.'}
+          </p>
+          <div className="flex items-center gap-3">
+            <label className="text-xs text-gray-400 w-24 flex-shrink-0">
+              Reason {lifetimeMode === 'grant' ? '(required)' : '(optional)'}
+            </label>
+            <input
+              type="text"
+              required={lifetimeMode === 'grant'}
+              value={lifetimeReason}
+              onChange={e => setLifetimeReason(e.target.value)}
+              placeholder={lifetimeMode === 'grant' ? 'e.g. Investor deal, lifetime campaign…' : 'e.g. Org upgraded to paid plan…'}
+              className="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+          {lifetimeError && <p className="text-xs text-red-400">{lifetimeError}</p>}
+          <div className="flex gap-2">
+            <button
+              type="submit" disabled={lifetimeSaving}
+              className={`rounded-lg disabled:opacity-50 text-white text-sm font-semibold px-4 py-1.5 transition-colors ${lifetimeMode === 'grant' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-red-600 hover:bg-red-500'}`}
+            >
+              {lifetimeSaving ? 'Saving…' : lifetimeMode === 'grant' ? 'Grant Access' : 'Revoke Access'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setLifetimeMode(null); setLifetimeError(''); }}
+              className="rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm px-4 py-1.5 transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function AccountTab({
   org,
   editingOrg,
@@ -425,6 +641,9 @@ function AccountTab({
 
       {/* Nonprofit & Tax Status */}
       <NonprofitSection org={org} onRevoked={onOrgRefresh} />
+
+      {/* Trial & Access */}
+      <TrialSection org={org} onRefresh={onOrgRefresh} />
 
       {/* Save / Cancel */}
       {editingOrg && (
