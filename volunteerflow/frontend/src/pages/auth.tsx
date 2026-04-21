@@ -400,7 +400,7 @@ const styles = `
     pointer-events: none;
   }
   .welcome-card {
-    background: var(--warm-white); border-radius: var(--radius-xl); border: 1px solid var(--border);
+    background: rgba(255,255,255,0.07); border-radius: var(--radius-xl); border: 1px solid rgba(255,255,255,0.15);
     box-shadow: var(--shadow-xl); max-width: 600px; width: 100%; padding: 60px 56px;
     text-align: center; position: relative; z-index: 1; overflow: hidden;
   }
@@ -423,7 +423,7 @@ const styles = `
     font-family: var(--font-playfair), serif; font-size: 34px; font-weight: 700;
     color: var(--ink); letter-spacing: -0.6px; line-height: 1.2; margin-bottom: 10px; position: relative; z-index: 1;
   }
-  .welcome-sub { color: var(--ink-soft); font-size: 16px; line-height: 1.6; margin-bottom: 36px; position: relative; z-index: 1; }
+  .welcome-sub { color: var(--ink-mid); font-size: 16px; line-height: 1.6; margin-bottom: 36px; position: relative; z-index: 1; }
   .welcome-plan-badge {
     display: inline-flex; align-items: center; gap: 8px; background: var(--mint);
     color: var(--forest-mid); border-radius: var(--radius-sm); padding: 10px 18px;
@@ -1203,7 +1203,7 @@ function VerifyWaitPage({ pollToken, email, onVerified }: { pollToken: string; e
           We sent a verification link to <strong>{email}</strong>.<br />
           Click the link in that email and you'll be automatically signed in here.
         </p>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', marginBottom: 28, color: 'var(--ink-soft)', fontSize: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', marginBottom: 28, color: 'var(--ink-mid)', fontSize: 14 }}>
           <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'vf-spin 2s linear infinite', flexShrink: 0 }}>
             <path d="M21 12a9 9 0 1 1-6.219-8.56" />
           </svg>
@@ -1212,14 +1212,14 @@ function VerifyWaitPage({ pollToken, email, onVerified }: { pollToken: string; e
         {resentMsg ? (
           <p style={{ fontSize: 13, color: resent ? 'var(--success)' : 'var(--error)', marginBottom: 20, textAlign: 'center' }}>{resentMsg}</p>
         ) : (
-          <p style={{ fontSize: 13, color: 'var(--ink-soft)', textAlign: 'center', marginBottom: 20 }}>
+          <p style={{ fontSize: 13, color: 'var(--ink-mid)', textAlign: 'center', marginBottom: 20 }}>
             Didn't get the email?{' '}
             <button type="button" onClick={handleResend} style={{ background: 'none', border: 'none', color: 'var(--sage)', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: 0, textDecoration: 'underline', textUnderlineOffset: 2 }}>
               Resend it
             </button>
           </p>
         )}
-        <p style={{ fontSize: 12, color: 'var(--ink-soft)', textAlign: 'center' }}>
+        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>
           The link expires in 1 hour. Check your spam folder if you don't see it.
         </p>
       </div>
