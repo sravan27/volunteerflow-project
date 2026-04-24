@@ -379,6 +379,7 @@ const createIncidentsRouter          = require('./routes/incidents');
 const createBadgesRouter             = require('./routes/badges');
 const createWaiversRouter            = require('./routes/waivers');
 const createAnnouncementsRouter      = require('./routes/announcements');
+const createForumRouter              = require('./routes/forum');
 const createSwapRequestsRouter       = require('./routes/swap-requests');
 const createMilestonesRouter         = require('./routes/milestones');
 const createPushRouter               = require('./routes/push');
@@ -944,6 +945,7 @@ app.use('/api',                  createIncidentsRouter({ pool, requireAuth, requ
 app.use('/api/badges',           createBadgesRouter({ pool, requireAuth, requirePlan, logAudit, buildSet }));
 app.use('/api/waivers',          createWaiversRouter({ pool, requireAuth, requirePlan, generateId, logAudit }));
 app.use('/api',                  createAnnouncementsRouter({ pool, requireAuth, generateId, logAudit, mapAnnouncement }));
+app.use('/api/forum',            createForumRouter({ pool, requireAuth, requireAdmin, writeLimiter, logAudit }));
 app.use('/api',                  createSwapRequestsRouter({ pool, requireAuth, generateId, logAudit, writeLimiter }));
 app.use('/api',                  createMilestonesRouter({ pool, requireAuth, MILESTONE_DEFS, checkAndAwardMilestones }));
 app.use('/api/push',             createPushRouter({ pool, requireAuth }));

@@ -88,6 +88,7 @@ export default function Layout({ children }: LayoutProps) {
           onboardingCompleted: user.onboardingCompleted ?? true,
           plan: user.plan ?? 'launch',
           trialEndDate: user.trialEndDate ?? '',
+          role: user.role ?? '',
         }));
         if (user.onboardingCompleted === false) {
           setAuthState('redirecting');

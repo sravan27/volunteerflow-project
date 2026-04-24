@@ -12,6 +12,8 @@ import {
   Settings,
   MessageSquare,
   MessageCircle,
+  Users2,
+  ShieldAlert,
   Folder,
   ShieldCheck,
   ScrollText,
@@ -81,6 +83,7 @@ const NAV_SECTIONS: NavSection[] = [
       { name: 'QR Codes', href: '/qr', icon: QrCode },
       { name: 'Messages', href: '/messages', icon: MessageSquare },
       { name: 'Chat', href: '/chat', icon: MessageCircle },
+      { name: 'Community', href: '/community', icon: Users2 },
       { name: 'Sales', href: '/analytics/sales', icon: ShoppingCart },
     ],
   },
@@ -125,12 +128,24 @@ function isDevUser(): boolean {
   }
 }
 
+function getSessionRole(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = sessionStorage.getItem('vf_user');
+    if (!raw) return '';
+    return JSON.parse(raw).role ?? '';
+  } catch {
+    return '';
+  }
+}
+
 const NAV_SCROLL_KEY = 'vf_sidebar_scroll';
 
 export default function Sidebar() {
   const router = useRouter();
   const { can } = usePlan();
-  const [showDev, setShowDev] = useState(false);
+  const [showDev,   setShowDev]   = useState(false);
+  const [isAdmin,   setIsAdmin]   = useState(false);
   const [locations, setLocations] = useState<Location[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<{ id: string; name: string } | null>(null);
   const [locOpen, setLocOpen] = useState(false);
@@ -138,6 +153,7 @@ export default function Sidebar() {
 
   useEffect(() => {
     setShowDev(isDevUser());
+    setIsAdmin(getSessionRole() === 'admin');
     setSelectedLoc(getStoredLocation());
     if (!can('locations')) return;
     api.get<{ data: Location[] }>('/locations')
@@ -235,6 +251,22 @@ export default function Sidebar() {
 
         {/* Settings — always at the bottom of nav */}
         <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800 space-y-0.5">
+          {isAdmin && (
+            <Link
+              href="/admin/forum"
+              aria-current={router.pathname.startsWith('/admin/forum') ? 'page' : undefined}
+              className={`group flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all duration-150 ${
+                router.pathname.startsWith('/admin/forum')
+                  ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-800 dark:hover:text-neutral-100'
+              }`}
+            >
+              <ShieldAlert className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+              <span className={`text-sm ${router.pathname.startsWith('/admin/forum') ? 'font-semibold' : 'font-medium'}`}>
+                Forum Admin
+              </span>
+            </Link>
+          )}
           <Link
             href="/settings"
             aria-current={router.pathname === '/settings' ? 'page' : undefined}

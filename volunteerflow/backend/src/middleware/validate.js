@@ -237,6 +237,72 @@ const portalSchemas = {
   }),
 };
 
+// ─── Forum schemas ────────────────────────────────────────────────────────────
+const FORUM_POST_TYPES     = ['discussion', 'question', 'announcement', 'resource'];
+const FORUM_REPORT_REASONS = ['spam', 'harassment', 'hate_speech', 'misinformation', 'doxxing', 'off_topic', 'inappropriate', 'other'];
+const MODERATION_ACTIONS   = ['approve', 'restore', 'remove', 'lock', 'unlock', 'warn', 'pending_review'];
+const MODERATION_SOURCES   = ['manual', 'automated', 'ai'];
+
+const forumSchemas = {
+  createPost: z.object({
+    community_id   : uuid,
+    title          : nonEmpty(300),
+    body           : nonEmpty(50_000),
+    post_type      : z.enum(FORUM_POST_TYPES).optional().default('discussion'),
+    tags           : z.array(z.string().max(50)).max(20).optional().default([]),
+    external_link  : z.string().url('Must be a valid URL').max(2000).optional().or(z.literal('')),
+    related_event_id: z.string().max(100).optional(),
+  }),
+
+  updatePost: z.object({
+    title          : z.string().min(1).max(300).transform(s => s.trim()).optional(),
+    body           : z.string().min(1).max(50_000).transform(s => s.trim()).optional(),
+    tags           : z.array(z.string().max(50)).max(20).optional(),
+    external_link  : z.string().url().max(2000).optional().or(z.literal('')),
+  }),
+
+  createComment: z.object({
+    post_id           : uuid,
+    body              : nonEmpty(10_000),
+    parent_comment_id : uuid.optional(),
+  }),
+
+  updateComment: z.object({
+    body: z.string().min(1).max(10_000).transform(s => s.trim()),
+  }),
+
+  vote: z.object({
+    // Exactly one target
+    post_id    : uuid.optional(),
+    comment_id : uuid.optional(),
+    value      : z.union([z.literal(1), z.literal(-1)]),
+  }).refine(
+    d => (d.post_id != null) !== (d.comment_id != null),
+    { message: 'Exactly one of post_id or comment_id must be provided' }
+  ),
+
+  report: z.object({
+    post_id    : uuid.optional(),
+    comment_id : uuid.optional(),
+    reason     : z.enum(FORUM_REPORT_REASONS),
+    details    : z.string().max(2000).optional(),
+  }).refine(
+    d => (d.post_id != null) !== (d.comment_id != null),
+    { message: 'Exactly one of post_id or comment_id must be provided' }
+  ),
+
+  moderationAction: z.object({
+    post_id    : uuid.optional(),
+    comment_id : uuid.optional(),
+    action     : z.enum(MODERATION_ACTIONS),
+    reason     : z.string().max(2000).optional(),
+    source     : z.enum(MODERATION_SOURCES).optional().default('manual'),
+  }).refine(
+    d => (d.post_id != null) !== (d.comment_id != null),
+    { message: 'Exactly one of post_id or comment_id must be provided' }
+  ),
+};
+
 // ─── Exports ─────────────────────────────────────────────────────────────────
 module.exports = {
   validate,
@@ -245,6 +311,7 @@ module.exports = {
     volunteer : volunteerSchemas,
     event     : eventSchemas,
     portal    : portalSchemas,
+    forum     : forumSchemas,
   },
   z, // re-export for ad-hoc schemas in individual routes
 };
