@@ -37,6 +37,41 @@ async function resolvePayPalPlanId(pool, planId, cycle) {
   return id || null;
 }
 
+/**
+ * Idempotently create-or-fetch a Stripe customer for an org.
+ * Uses an atomic UPDATE with AND stripe_customer_id IS NULL to prevent
+ * duplicate customers under concurrent requests.
+ * Returns the stripe_customer_id string.
+ */
+async function ensureStripeCustomer(stripe, pool, orgId) {
+  const { rows } = await pool.query(
+    'SELECT stripe_customer_id, email, full_name, tax_exempt FROM users WHERE id = $1',
+    [orgId]
+  );
+  if (!rows.length) throw new Error(`ensureStripeCustomer: org ${orgId} not found`);
+  const user = rows[0];
+  if (user.stripe_customer_id) return user.stripe_customer_id;
+
+  const customer = await stripe.customers.create({
+    email: user.email,
+    name:  user.full_name,
+    ...(user.tax_exempt ? { tax_exempt: 'exempt' } : {}),
+  });
+
+  const claim = await pool.query(
+    'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
+    [customer.id, orgId]
+  );
+  if (claim.rowCount === 0) {
+    // Concurrent request claimed the slot first — use whatever is in DB now
+    const { rows: refetch } = await pool.query(
+      'SELECT stripe_customer_id FROM users WHERE id = $1', [orgId]
+    );
+    return refetch[0]?.stripe_customer_id ?? customer.id;
+  }
+  return customer.id;
+}
+
 async function generateInvoicePdf({ invoice, orgName, orgEmail }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -186,6 +221,7 @@ module.exports = {
   invalidatePlansCache,
   resolveStripePrice,
   resolvePayPalPlanId,
+  ensureStripeCustomer,
   generateInvoicePdf,
   uploadInvoicePdf,
   sendReceiptEmail,
