@@ -115,7 +115,7 @@ module.exports = function staffAuthRouter(pool) {
 
     res.json({ user: { staffId: user.id, email: user.email, name: user.full_name, roleId: user.role_id, permissions: effectivePerms, isSystemOwner, sessionId } });
     } catch (err) {
-      console.error('[staff/auth] login error:', err.message);
+      console.error('[staff/auth] login error:', err.message, { code: err.code, detail: err.detail });
       res.status(500).json({ error: 'Login failed. Please try again.' });
     }
   });

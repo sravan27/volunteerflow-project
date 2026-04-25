@@ -11,16 +11,19 @@ CREATE TABLE IF NOT EXISTS staff_roles (
 
 -- Staff users
 CREATE TABLE IF NOT EXISTS staff_users (
-  id            TEXT PRIMARY KEY,
-  email         TEXT UNIQUE NOT NULL,
-  password_hash TEXT NOT NULL,
-  full_name     TEXT NOT NULL,
-  title         TEXT,
-  role_id       TEXT NOT NULL REFERENCES staff_roles(id),
-  is_active     BOOLEAN DEFAULT true,
-  created_at    TIMESTAMPTZ DEFAULT NOW(),
-  last_login    TIMESTAMPTZ,
-  created_by    TEXT REFERENCES staff_users(id)
+  id              TEXT PRIMARY KEY,
+  email           TEXT UNIQUE NOT NULL,
+  password_hash   TEXT NOT NULL,
+  full_name       TEXT NOT NULL,
+  title           TEXT,
+  role_id         TEXT NOT NULL REFERENCES staff_roles(id),
+  is_active       BOOLEAN DEFAULT true,
+  is_system_owner BOOLEAN NOT NULL DEFAULT false,
+  login_attempts  INTEGER NOT NULL DEFAULT 0,
+  locked_until    TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ DEFAULT NOW(),
+  last_login      TIMESTAMPTZ,
+  created_by      TEXT REFERENCES staff_users(id)
 );
 
 -- Staff sessions
