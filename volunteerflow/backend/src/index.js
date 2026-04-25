@@ -898,7 +898,7 @@ app.use('/api', (req, res, next) => {
 });
 
 // ===== AUTH ROUTES (mounted via routes/auth.js) =====
-app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io: staffNs }));
+app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io: staffNs, stripe }));
 app.use('/api', createNonprofitRouter({ pool, supabase, SUPABASE_BUCKET }));
 
 // ===== CHAT REST + SOCKET.IO =====

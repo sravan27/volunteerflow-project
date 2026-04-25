@@ -22,10 +22,11 @@ const { seedDripWorkflows } = require('../services/onboardingDrip');
 const { validate, schemas } = require('../middleware/validate');
 const { createAlert } = require('../staff/alertService');
 const { trackEvent } = require('../services/analyticsTracker');
+const billingService = require('../services/billing.service');
 
 const FRONTEND_URL = () => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 
-module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io }) {
+module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, seedOrgMessageTemplates, io, stripe }) {
   const router = express.Router();
 
   // Bind logAudit to pool so callers don't need to pass it
@@ -101,6 +102,11 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       pool.query('INSERT INTO org_settings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [user.id]).catch(() => {});
       seedOrgMessageTemplates(user.id).catch(() => {});
       trackEvent(pool, user.id, user.id, 'organization_created', { plan: user.plan });
+      if (stripe) {
+        billingService.ensureStripeCustomer(stripe, pool, user.id).catch((err) =>
+          console.error('[auth] ensureStripeCustomer error:', err.message),
+        );
+      }
       // Fire staff alert: new org signed up
       createAlert(pool, io, {
         type: 'new_signup',
