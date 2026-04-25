@@ -264,7 +264,9 @@ app.use(cors({
     if (EXACT_ORIGINS.includes(origin)) return callback(null, true);
     if (ORIGIN_PATTERNS.some(p => p.test(origin))) return callback(null, true);
     if (ALLOW_VERCEL_PREVIEW && origin.endsWith('.vercel.app')) return callback(null, true);
-    callback(new Error(`CORS: origin '${origin}' not allowed`));
+    const err = new Error(`CORS: origin '${origin}' not allowed`);
+    err.status = 403;
+    callback(err);
   },
   credentials: true,
 }));
