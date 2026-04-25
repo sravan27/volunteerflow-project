@@ -178,25 +178,7 @@ module.exports = function createBillingRouter({
         }
       }
 
-      let { stripe_customer_id } = rows[0];
-      if (!stripe_customer_id) {
-        // Guard against concurrent requests creating duplicate Stripe customers.
-        const customer = await stripe.customers.create({
-          email: rows[0].email,
-          name: rows[0].full_name,
-          ...(rows[0].tax_exempt ? { tax_exempt: 'exempt' } : {}),
-        });
-        const claimResult = await pool.query(
-          'UPDATE users SET stripe_customer_id = $1 WHERE id = $2 AND stripe_customer_id IS NULL RETURNING stripe_customer_id',
-          [customer.id, req.orgId]
-        );
-        if (claimResult.rowCount === 0) {
-          const { rows: refetch } = await pool.query('SELECT stripe_customer_id FROM users WHERE id = $1', [req.orgId]);
-          stripe_customer_id = refetch[0]?.stripe_customer_id ?? customer.id;
-        } else {
-          stripe_customer_id = customer.id;
-        }
-      }
+      const stripe_customer_id = await billingService.ensureStripeCustomer(stripe, pool, req.orgId);
 
       const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
       const windowSlot = Math.floor(Date.now() / (30 * 60 * 1000));
