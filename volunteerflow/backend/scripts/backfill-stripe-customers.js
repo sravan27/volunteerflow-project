@@ -21,6 +21,7 @@ const pool   = new Pool({ connectionString: process.env.DATABASE_URL });
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' });
 
 async function main() {
+  // org_id = id selects only org owner rows (team members have org_id = owner's id)
   const { rows } = await pool.query(
     `SELECT id, email, full_name, tax_exempt, plan
      FROM users
@@ -79,7 +80,8 @@ async function main() {
   await pool.end();
 }
 
-main().catch(err => {
+main().catch(async err => {
   console.error('Fatal:', err.message);
+  await pool.end();
   process.exit(1);
 });
