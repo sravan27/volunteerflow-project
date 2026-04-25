@@ -2366,6 +2366,11 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
         ADD COLUMN IF NOT EXISTS paypal_subscription_id TEXT
     `);
 
+    // ── org_id — owner row: same as id; team member row: owner's id ──────────────
+    // Added to SCHEMA_SQL after initial deployment; no ALTER TABLE existed for it.
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id TEXT NOT NULL DEFAULT ''`);
+    await client.query(`UPDATE users SET org_id = id WHERE org_id = ''`);
+
     await client.query(`
       DO $$ BEGIN
         IF NOT EXISTS (
