@@ -74,11 +74,11 @@ function buildVars(ctx) {
     shift_time:       shiftTime,
     hours_total:      String(v.hours_contributed || v.total_hours || 0),
     org_name:         o.org_name         || 'Your Organization',
-    org_email:        o.contact_email    || '',
+    org_email:        o.org_email         || '',
     // Org-admin variables (populated when ctx.orgAdmin is set)
     organization_name: o.org_name         || ctx.orgAdmin?.org_name     || 'Your Organization',
     admin_name:        ctx.orgAdmin?.full_name                           || '',
-    admin_email:       ctx.orgAdmin?.email                               || o.contact_email || '',
+    admin_email:       ctx.orgAdmin?.email                               || o.org_email     || '',
     incomplete_step:   ctx.raw?.stepLabel                                || '',
     days_active:       ctx.raw?.daysActive != null
                          ? String(ctx.raw.daysActive)
@@ -131,7 +131,7 @@ async function hydrateContext(pool, orgId, triggerData) {
 
   // Org settings (for email from name, contact email, etc.)
   const { rows: orgRows } = await pool.query(
-    `SELECT org_name, contact_email FROM org_settings WHERE org_id = $1 LIMIT 1`,
+    `SELECT org_name, org_email FROM org_settings WHERE org_id = $1 LIMIT 1`,
     [orgId],
   );
   ctx.org = orgRows[0] || {};
