@@ -2178,6 +2178,10 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 
     // Load staff schema (tables + seed roles) — runs after customer tables exist
     await loadStaffSchema(client);
+    // Ensure staff_users columns used by auth.js exist even if migration v12 hasn't
+    // been recorded yet (e.g. the DB was in a crash-loop before runMigrations ran).
+    await client.query(`ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS login_attempts INTEGER NOT NULL DEFAULT 0`);
+    await client.query(`ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS locked_until   TIMESTAMPTZ`);
     // Seed user-configurable system_settings (DO NOTHING preserves any admin changes)
     const systemSettingSeeds = [
       ['signup_enabled', 'true'],
