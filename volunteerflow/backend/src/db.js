@@ -1781,6 +1781,10 @@ async function initDb() {
   const client = await pool.connect();
   try {
     await client.query(SCHEMA_SQL);
+    // Ensure org_id column exists before the backfill UPDATE below.
+    // SCHEMA_SQL only adds it via CREATE TABLE IF NOT EXISTS (no-op on existing DBs),
+    // so we need the ALTER TABLE here for pre-existing databases.
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id TEXT NOT NULL DEFAULT ''`);
     // Backfill org_id for existing users (no-op for users already set)
     await client.query(`UPDATE users SET org_id = id WHERE org_id = ''`);
     // Seed default portal_settings rows for the default org
@@ -2365,11 +2369,6 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
         ADD COLUMN IF NOT EXISTS subscription_status    TEXT,
         ADD COLUMN IF NOT EXISTS paypal_subscription_id TEXT
     `);
-
-    // ── org_id — owner row: same as id; team member row: owner's id ──────────────
-    // Added to SCHEMA_SQL after initial deployment; no ALTER TABLE existed for it.
-    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id TEXT NOT NULL DEFAULT ''`);
-    await client.query(`UPDATE users SET org_id = id WHERE org_id = ''`);
 
     await client.query(`
       DO $$ BEGIN
