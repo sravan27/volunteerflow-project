@@ -3332,7 +3332,7 @@ app.use((_req, res) => {
 // ===== ERROR HANDLER =====
 app.use((err, _req, res, _next) => {
   console.error('[Unhandled error]', err.message);
-  res.status(500).json({ success: false, error: 'Internal server error' });
+  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
 });
 
 // ===== AUTO-REMINDER SCHEDULER ==============================================
