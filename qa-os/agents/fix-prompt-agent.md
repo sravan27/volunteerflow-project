@@ -37,7 +37,6 @@ Validation tests to run after fix:
   - [specific test name]
 --- PROMPT ---
 [The complete Claude Code prompt the developer can paste directly]
---- END PROMPT ---
 ```
 
 ## Failure Handling

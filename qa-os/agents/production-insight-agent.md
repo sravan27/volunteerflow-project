@@ -16,20 +16,16 @@ Reserved for future integration with Sentry, Vercel Analytics, Supabase logs, an
 ## Web Access
 No (future: yes for fetching logs).
 
-## Current Status
-Not yet automated. Manual steps below.
-
 ## Steps
+Not yet automated. Manual steps:
+
 1. Open Sentry dashboard → check for new errors in the last 24h.
 2. Open Vercel dashboard → check Functions logs for 5xx.
 3. Open Supabase → check Logs for auth errors or RLS denials.
 4. Open PostHog → check for funnel drop-offs or rage clicks.
 5. Record findings manually in `qa-os/reports/release-readiness-report.md`.
 
-## Setup Notes for Future Automation
-- Set `SENTRY_AUTH_TOKEN` and `SENTRY_ORG` / `SENTRY_PROJECT` in `.env.qa`
-- Set `VERCEL_TOKEN` and `VERCEL_PROJECT_ID` for log fetching
-- Set `POSTHOG_API_KEY` for event queries
+Future automation setup: set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `POSTHOG_API_KEY` in `.env.qa`.
 
 ## Output Format
 ```
