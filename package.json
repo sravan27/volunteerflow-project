@@ -5,6 +5,23 @@
     "docx": "^9.6.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.11.2",
+    "@playwright/test": "^1.59.1",
+    "dotenv": "^17.4.2",
     "playwright": "^1.59.1"
+  },
+  "scripts": {
+    "qa:install": "playwright install",
+    "qa:smoke": "playwright test qa-os/playwright/tests/smoke.spec.ts",
+    "qa:auth": "playwright test qa-os/playwright/tests/auth.spec.ts",
+    "qa:roles": "playwright test qa-os/playwright/tests/roles.spec.ts",
+    "qa:billing": "playwright test qa-os/playwright/tests/billing.spec.ts",
+    "qa:a11y": "playwright test qa-os/playwright/tests/a11y.spec.ts",
+    "qa:security": "playwright test qa-os/playwright/tests/security.spec.ts",
+    "qa:visual": "playwright test qa-os/playwright/tests/visual.spec.ts",
+    "qa:performance": "playwright test qa-os/playwright/tests/performance.spec.ts",
+    "qa:chaos": "playwright test qa-os/playwright/tests/chaos.spec.ts",
+    "qa:all": "playwright test qa-os/playwright/tests",
+    "qa:report": "playwright show-report qa-os/playwright/reports/html"
   }
 }
