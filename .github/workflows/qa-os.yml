@@ -1,0 +1,104 @@
+name: QA OS — Live Site Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Test suite to run'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - smoke
+          - auth
+          - roles
+          - billing
+          - a11y
+          - security
+          - visual
+          - performance
+          - chaos
+          - network
+  schedule:
+    # Daily at 6am UTC — smoke + auth + roles only
+    - cron: '0 6 * * *'
+
+# Cancel in-flight runs on the same branch when a new run starts
+concurrency:
+  group: qa-os-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    name: QA OS Live Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      BASE_URL: ${{ secrets.QA_BASE_URL }}
+      QA_OWNER_EMAIL: ${{ secrets.QA_OWNER_EMAIL }}
+      QA_OWNER_PASSWORD: ${{ secrets.QA_OWNER_PASSWORD }}
+      QA_ADMIN_EMAIL: ${{ secrets.QA_ADMIN_EMAIL }}
+      QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
+      QA_MEMBER_EMAIL: ${{ secrets.QA_MEMBER_EMAIL }}
+      QA_MEMBER_PASSWORD: ${{ secrets.QA_MEMBER_PASSWORD }}
+      QA_VOLUNTEER_EMAIL: ${{ secrets.QA_VOLUNTEER_EMAIL }}
+      QA_VOLUNTEER_PASSWORD: ${{ secrets.QA_VOLUNTEER_PASSWORD }}
+      QA_ALLOW_DESTRUCTIVE_TESTS: 'false'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run QA suite (scheduled — smoke + auth + roles)
+        if: github.event_name == 'schedule'
+        run: |
+          npx playwright test \
+            qa-os/playwright/tests/smoke.spec.ts \
+            qa-os/playwright/tests/auth.spec.ts \
+            qa-os/playwright/tests/roles.spec.ts \
+            --reporter=list,html
+        env:
+          CI: 'true'
+
+      - name: Run QA suite (manual dispatch — all)
+        if: github.event_name == 'workflow_dispatch' && inputs.suite == 'all'
+        run: npm run qa:all -- --reporter=list,html
+        env:
+          CI: 'true'
+
+      - name: Run QA suite (manual dispatch — specific suite)
+        if: github.event_name == 'workflow_dispatch' && inputs.suite != 'all'
+        run: npm run qa:${{ inputs.suite }} -- --reporter=list,html
+        env:
+          CI: 'true'
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: qa-os/playwright/reports/html/
+          retention-days: 7
+
+      - name: Upload release readiness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-readiness-${{ github.run_id }}
+          path: qa-os/reports/release-readiness-report.md
+          retention-days: 7
+          if-no-files-found: ignore
