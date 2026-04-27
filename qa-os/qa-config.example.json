@@ -1,0 +1,28 @@
+{
+  "baseUrl": "https://YOUR-LIVE-SITE.com",
+  "testUsers": {
+    "owner": { "email": "", "password": "" },
+    "admin": { "email": "", "password": "" },
+    "member": { "email": "", "password": "" },
+    "volunteer": { "email": "", "password": "" }
+  },
+  "criticalRoutes": [
+    "/",
+    "/auth",
+    "/signup",
+    "/dashboard",
+    "/pricing",
+    "/support"
+  ],
+  "forbiddenRoleRoutes": [
+    "/owner",
+    "/admin",
+    "/billing"
+  ],
+  "webResearchEnabledAgents": [
+    "benchmark-agent",
+    "security-research-agent",
+    "accessibility-agent",
+    "performance-agent"
+  ]
+}

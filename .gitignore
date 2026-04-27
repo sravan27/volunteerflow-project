@@ -27,3 +27,8 @@ volunteerflow-audit-report.docx
 # Uploaded files — keep directory, ignore contents
 volunteerflow/backend/uploads/tax-forms/*
 !volunteerflow/backend/uploads/tax-forms/.gitkeep
+
+# QA OS
+qa-os/playwright/.auth/
+qa-os/playwright/reports/
+.env.qa
