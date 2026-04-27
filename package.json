@@ -21,7 +21,9 @@
     "qa:visual": "playwright test qa-os/playwright/tests/visual.spec.ts",
     "qa:performance": "playwright test qa-os/playwright/tests/performance.spec.ts",
     "qa:chaos": "playwright test qa-os/playwright/tests/chaos.spec.ts",
+    "qa:network": "playwright test qa-os/playwright/tests/network.spec.ts",
     "qa:all": "playwright test qa-os/playwright/tests",
+    "qa:setup": "playwright test qa-os/playwright/tests/smoke.spec.ts --project=desktop-chrome",
     "qa:report": "playwright show-report qa-os/playwright/reports/html"
   }
 }
