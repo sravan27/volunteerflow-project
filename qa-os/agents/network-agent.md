@@ -9,7 +9,7 @@ Watch for failed requests, 4xx/5xx API responses, slow APIs, duplicate calls, an
 - `qa-os/playwright/tests/network.spec.ts`
 
 ## Tools
-- Run: `npm run qa:all` (or specifically network tests)
+- Run: `npm run qa:network`
 
 ## Web Access
 No.

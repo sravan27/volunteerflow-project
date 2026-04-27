@@ -17,13 +17,12 @@ Reserved for future integration with Sentry, Vercel Analytics, Supabase logs, an
 No (future: yes for fetching logs).
 
 ## Steps
-Not yet automated. Manual steps:
-
-1. Open Sentry dashboard → check for new errors in the last 24h.
-2. Open Vercel dashboard → check Functions logs for 5xx.
-3. Open Supabase → check Logs for auth errors or RLS denials.
-4. Open PostHog → check for funnel drop-offs or rage clicks.
-5. Record findings manually in `qa-os/reports/release-readiness-report.md`.
+1. If none of `SENTRY_AUTH_TOKEN`, `VERCEL_TOKEN`, `POSTHOG_API_KEY` are set in `.env.qa`, write `Production Insights: SKIPPED — credentials not configured` to the report and stop.
+2. Open Sentry dashboard → check for new errors in the last 24h.
+3. Open Vercel dashboard → check Functions logs for 5xx.
+4. Open Supabase → check Logs for auth errors or RLS denials.
+5. Open PostHog → check for funnel drop-offs or rage clicks.
+6. Record findings in `qa-os/reports/release-readiness-report.md`.
 
 Future automation setup: set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `POSTHOG_API_KEY` in `.env.qa`.
 
