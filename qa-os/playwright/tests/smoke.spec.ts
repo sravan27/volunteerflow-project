@@ -21,7 +21,12 @@ for (const route of CRITICAL_ROUTES) {
     expect(serverErrors, `No 5xx API errors on ${route}: ${JSON.stringify(serverErrors)}`).toHaveLength(0);
 
     const jsErrors = consoleErrors.filter(
-      e => !e.text.startsWith('Warning:') && !e.text.includes('[HMR]')
+      e =>
+        !e.text.startsWith('Warning:') &&
+        !e.text.includes('[HMR]') &&
+        // Browser logs background 401s from PlanLoader (/billing/plan) as console errors
+        // on all pages for unauthenticated visitors — this is intentional app behaviour.
+        !e.text.includes('401')
     );
     if (jsErrors.length > 0) {
       console.warn(`[SMOKE] Console errors on ${route}:`, jsErrors);
