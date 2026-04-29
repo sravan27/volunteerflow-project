@@ -44,7 +44,7 @@ export default function DpaPage() {
         </div>
 
         <p>
-          This Data Processing Agreement ("DPA") is entered into between the nonprofit organization using VolunteerFlow (the "Controller") and VolunteerFlow, Inc. (the "Processor"), and is incorporated into and governed by the VolunteerFlow <a href="/terms" className="legal-link">Terms of Service</a>.
+          This Data Processing Agreement ("DPA") is entered into between the nonprofit organization using VolunteerFlow (the "Controller") and PowerHouseTech LLC, a New York limited liability company doing business as VolunteerFlow (the "Processor"), and is incorporated into and governed by the VolunteerFlow <a href="/terms" className="legal-link">Terms of Service</a>.
         </p>
 
         <hr className="legal-divider" />
@@ -207,7 +207,7 @@ export default function DpaPage() {
         <h2>18. Contact</h2>
         <p>
           For questions regarding this DPA, data protection practices, or privacy concerns, contact:<br />
-          Email: <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>
+          Email: <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>
         </p>
         <p>
           This DPA should be read together with our <a href="/privacy" className="legal-link">Privacy Policy</a> and <a href="/terms" className="legal-link">Terms of Service</a>.

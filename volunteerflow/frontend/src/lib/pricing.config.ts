@@ -154,6 +154,12 @@ export interface Plan {
   description: string;
   monthlyPrice: number | null;
   yearlyPrice: number | null;
+  /**
+   * If true, the UI prepends "Starting at" to the displayed price (used for
+   * the Impact tier — published floor with sales-led upsell via the staff
+   * dashboard custom-pricing flow). Default false. See [DECISION-006] amendment.
+   */
+  startingAt?: boolean;
   highlighted: boolean;
   badge?: string;
   ctaLabel: string;
@@ -346,10 +352,10 @@ export const PLANS: Record<PlanId, Plan> = {
   launch: {
     id: 'launch',
     name: 'Launch',
-    tagline: '$600 / year',
+    tagline: '$990 / year',
     description: 'The fastest way to get your volunteer program off the ground — manage signups, send reminders, and track attendance from day one.',
-    monthlyPrice: 59,
-    yearlyPrice: 600,
+    monthlyPrice: 99,
+    yearlyPrice: 990,
     highlighted: false,
     ctaLabel: 'Start free trial',
     ctaVariant: 'outline',
@@ -429,10 +435,10 @@ export const PLANS: Record<PlanId, Plan> = {
   flow: {
     id: 'flow',
     name: 'Flow',
-    tagline: '$2,500 / year',
+    tagline: '$2,490 / year',
     description: 'Run a professional volunteer operation. Automate admin work, track hours and certifications, and keep your whole team coordinated.',
     monthlyPrice: 249,
-    yearlyPrice: 2500,
+    yearlyPrice: 2490,
     highlighted: true,
     badge: 'Most Popular',
     ctaLabel: 'Start free trial',
@@ -516,7 +522,8 @@ export const PLANS: Record<PlanId, Plan> = {
     tagline: 'Starting at $999 / month',
     description: 'Enterprise-grade infrastructure for multi-location, compliance-driven organizations running volunteer programs at scale.',
     monthlyPrice: 999,
-    yearlyPrice: 9590,
+    yearlyPrice: 9990,
+    startingAt: true,
     highlighted: false,
     ctaLabel: 'Schedule a demo',
     ctaVariant: 'dark',

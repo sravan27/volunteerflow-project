@@ -324,7 +324,7 @@ export default function PrivacyPage() {
 
         <h3>11.2 How to Exercise Your Rights</h3>
         <p>
-          To exercise any of these rights, contact us at <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>. Include your name, organization, and specific request. We will respond within 30 days or as required by law.
+          To exercise any of these rights, contact us at <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>. Include your name, organization, and specific request. We will respond within 30 days or as required by law.
         </p>
 
         <h3>11.3 Right to Lodge a Complaint</h3>
@@ -336,7 +336,7 @@ export default function PrivacyPage() {
         <p>VolunteerFlow processes personal information based on the following legal bases under GDPR: contract performance (to provide Services), legal obligation (required by law), legitimate interests (fraud prevention, security), and consent where required.</p>
 
         <h3>12.2 Data Processing Agreements</h3>
-        <p>For organizations processing EU personal information, VolunteerFlow provides a Data Processing Agreement (DPA) including sub-processor disclosures, data subject rights mechanisms, and audit rights. See our <a href="/dpa" className="legal-link">Data Processing Agreement</a> or contact <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>.</p>
+        <p>For organizations processing EU personal information, VolunteerFlow provides a Data Processing Agreement (DPA) including sub-processor disclosures, data subject rights mechanisms, and audit rights. See our <a href="/dpa" className="legal-link">Data Processing Agreement</a> or contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>.</p>
 
         <h3>12.3 Data Subject Rights Under GDPR</h3>
         <p>EU residents have the right to access, rectify, erase, restrict processing, data portability, and object to processing. To exercise these rights, contact your organization administrator or VolunteerFlow support.</p>
@@ -362,33 +362,33 @@ export default function PrivacyPage() {
         </ul>
 
         <h3>13.3 Do Not Sell or Share My Personal Information</h3>
-        <p>VolunteerFlow does not sell or share personal information for cross-context behavioral advertising or in exchange for money. To submit a request, contact <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>. We will respond within 45 calendar days.</p>
+        <p>VolunteerFlow does not sell or share personal information for cross-context behavioral advertising or in exchange for money. To submit a request, contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>. We will respond within 45 calendar days.</p>
 
         <h2 id="section-14">14. Other State Privacy Laws</h2>
         <p>
           In addition to CCPA/CPRA, VolunteerFlow complies with privacy laws in Colorado, Connecticut, Delaware, Illinois (BIPA), New York (SHIELD Act), Utah, Virginia, and other states with similar requirements. If you are a resident of a state with a privacy law, you generally have the right to know what personal information is collected, to access, delete, and correct it, and to opt out of sales or targeted advertising.
         </p>
-        <p>To exercise rights under state privacy laws, contact <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>. We will respond within timeframes specified by your state's law, typically 30–45 days.</p>
+        <p>To exercise rights under state privacy laws, contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>. We will respond within timeframes specified by your state's law, typically 30–45 days.</p>
 
         <h2 id="section-15">15. Contact Information</h2>
 
         <h3>15.1 Privacy Questions and Requests</h3>
         <p>
           If you have questions about this Privacy Policy or want to exercise your privacy rights, contact:<br />
-          Email: <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>
+          Email: <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>
         </p>
 
         <h3>15.2 Support and Troubleshooting</h3>
         <p>For technical support or account-related issues, visit our <a href="/support" className="legal-link">support portal</a> or contact your organization administrator.</p>
 
         <h3>15.3 Report a Data Breach</h3>
-        <p>If you believe your personal information has been compromised or accessed without authorization, contact <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a> immediately.</p>
+        <p>If you believe your personal information has been compromised or accessed without authorization, contact <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a> immediately.</p>
 
         <h2 id="section-16">16. Changes to This Policy</h2>
         <p>
           We may update this Privacy Policy periodically to reflect changes in our practices, technology, or legal requirements. When we make material changes, we will update the "Last Updated" date, notify users by email or through the platform dashboard, and provide a notice period (typically 30 days) before changes take effect. By continuing to use VolunteerFlow after changes become effective, you accept the updated Privacy Policy.
         </p>
-        <p>Previous versions of this Privacy Policy are available upon request at <a href="mailto:privacy@volunteerflow.us" className="legal-link">privacy@volunteerflow.us</a>.</p>
+        <p>Previous versions of this Privacy Policy are available upon request at <a href="mailto:legal@volunteerflow.us" className="legal-link">legal@volunteerflow.us</a>.</p>
 
         <h2 id="section-17">17. Additional Notices</h2>
 

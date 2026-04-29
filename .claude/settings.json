@@ -1,4 +1,22 @@
 {
+  "permissions": {
+    "allow": [
+      "Read(//e/The Brain/AAA-Business-Brain/**)",
+      "WebSearch"
+    ],
+    "additionalDirectories": [
+      "E:\\The Brain\\AAA-Business-Brain\\00-MEMORY",
+      "E:\\The Brain\\AAA-Business-Brain\\11-DASHBOARD",
+      "E:\\The Brain\\AAA-Business-Brain\\16-SYSTEM-LOGS",
+      "E:\\The Brain\\AAA-Business-Brain\\17-METRICS",
+      "E:\\The Brain\\AAA-Business-Brain\\02-WEBSITE",
+      "E:\\The Brain\\AAA-Business-Brain\\15-SEARCH",
+      "E:\\The Brain\\AAA-Business-Brain\\19-FUNDING\\grants",
+      "E:\\The Brain\\AAA-Business-Brain\\09-PROMPTS",
+      "E:\\The Brain\\AAA-Business-Brain\\14-COWORK-AGENTS",
+      "E:\\The Brain\\AAA-Business-Brain"
+    ]
+  },
   "enabledPlugins": {
     "coderabbit@claude-plugins-official": true
   }

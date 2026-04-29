@@ -563,7 +563,7 @@ function LivePreview({ html, src, themeColors, fullscreen, onFullscreen }: { htm
           <div className="w-3 h-3 rounded-full bg-warning-400" />
           <div className="w-3 h-3 rounded-full bg-success-400" />
         </div>
-        <span className="text-xs text-neutral-400 font-mono">yourportal.volunteerflow.com</span>
+        <span className="text-xs text-neutral-400 font-mono">yourportal.volunteerflow.us</span>
         <button
           onClick={onFullscreen}
           className="p-1 rounded text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
@@ -1218,7 +1218,7 @@ export default function PortalDesignerPage() {
                     .replace(/\{\{hero_heading\}\}/g, 'Make a Difference Today')
                     .replace(/\{\{hero_subtext\}\}/g, 'Browse open volunteer opportunities and sign up in minutes.')
                     .replace(/\{\{event_count\}\}/g, '3')
-                    .replace(/\{\{portal_url\}\}/g, 'yourportal.volunteerflow.com')}
+                    .replace(/\{\{portal_url\}\}/g, 'yourportal.volunteerflow.us')}
                   fullscreen={false}
                   onFullscreen={() => setFullscreen(true)}
                 />

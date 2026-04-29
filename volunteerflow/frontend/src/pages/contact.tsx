@@ -45,14 +45,14 @@ export default function ContactPage() {
                 <Mail style={{ width: 20, height: 20, color: '#34d399' }} />
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 6 }}>Email</div>
-              <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.8)' }}>hello@volunteerflow.com</div>
+              <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.8)' }}>support@volunteerflow.us</div>
             </div>
             <div className="contact-card">
               <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(16,185,129,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
                 <MessageSquare style={{ width: 20, height: 20, color: '#34d399' }} />
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 6 }}>Support</div>
-              <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.8)' }}>support@volunteerflow.com</div>
+              <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.8)' }}>support@volunteerflow.us</div>
             </div>
             <div className="contact-card">
               <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(16,185,129,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>

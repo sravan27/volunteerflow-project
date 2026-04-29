@@ -359,15 +359,24 @@ function PlanCard({
           <div className="price-animate" key={billing} style={{ marginBottom: 24 }}>
             {plan.monthlyPrice !== null ? (
               <div>
+                {plan.startingAt && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 4 }}>
+                    Starting at
+                  </div>
+                )}
                 {billing === 'yearly' ? (
                   <>
                     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4 }}>
                       <span className="pricing-display" style={{ fontSize: 48, fontWeight: 700, lineHeight: 1, color: '#0f172a' }}>
-                        ${Math.round(plan.yearlyPrice! / 12)}
+                        ${plan.startingAt ? plan.monthlyPrice : Math.round(plan.yearlyPrice! / 12)}
                       </span>
                       <span style={{ fontSize: 14, fontWeight: 500, marginBottom: 6, color: '#94a3b8' }}>/mo</span>
                     </div>
-                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>billed as ${plan.yearlyPrice!.toLocaleString()}/yr</p>
+                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
+                      {plan.startingAt
+                        ? `billed annually at $${plan.yearlyPrice!.toLocaleString()}/yr`
+                        : `billed as $${plan.yearlyPrice!.toLocaleString()}/yr`}
+                    </p>
                     <p style={{ fontSize: 12, fontWeight: 700, color: '#10b981', marginTop: 2 }}>Save {getYearlySavings(plan)}% vs monthly</p>
                   </>
                 ) : (
@@ -541,9 +550,11 @@ function ComparisonTable({ billing }: { billing: BillingCycle }) {
               <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>
                 {plan.monthlyPrice === null
                   ? 'Custom pricing'
-                  : billing === 'yearly'
-                  ? `$${plan.yearlyPrice!.toLocaleString()}/yr`
-                  : `$${plan.monthlyPrice}/mo`}
+                  : `${plan.startingAt ? 'Starting at ' : ''}${
+                      billing === 'yearly'
+                        ? `$${plan.yearlyPrice!.toLocaleString()}/yr`
+                        : `$${plan.monthlyPrice}/mo`
+                    }`}
               </p>
             </div>
           );
@@ -861,7 +872,7 @@ export default function PricingPage() {
               View features <ExternalLink style={{ width: 13, height: 13 }} />
             </a>
             <a
-              href="mailto:support@volunteerflow.com"
+              href="mailto:support@volunteerflow.us"
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 padding: '10px 20px', borderRadius: 9999, fontSize: 14, fontWeight: 600,

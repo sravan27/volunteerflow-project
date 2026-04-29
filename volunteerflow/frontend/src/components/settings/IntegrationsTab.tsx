@@ -1450,7 +1450,7 @@ export function IntegrationsTab() {
           </div>
           <div>
             <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">More integrations coming soon</p>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Blackbaud, HubSpot, and more — email us at integrations@volunteerflow.com to request one</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Blackbaud, HubSpot, and more — email us at support@volunteerflow.us to request one</p>
           </div>
         </div>
       </Card>

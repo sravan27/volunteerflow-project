@@ -1601,27 +1601,47 @@ const MIGRATIONS = [
         )
       `);
 
-      // ── seed plans from env vars (idempotent) ────────────────────────────────
-      await client.query(
-        `INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
-        ['launch', 'Launch', 5900, 60000,
+      // ── seed plans from env vars (idempotent + self-correcting) ───────────────
+      // Per DECISION-005 (2026-04-30): prices reflect Path C — Launch $99/$990,
+      // Flow $249/$2,490, Impact $999/$9,590 published. ON CONFLICT DO UPDATE so
+      // this seed updates existing prod plan rows on backend redeploy, not just
+      // inserts on fresh DBs.
+      const planUpsertSql = `
+        INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name,
+          price_monthly = EXCLUDED.price_monthly,
+          price_yearly = EXCLUDED.price_yearly,
+          stripe_price_ids = EXCLUDED.stripe_price_ids,
+          paypal_plan_ids = EXCLUDED.paypal_plan_ids,
+          active = EXCLUDED.active,
+          sort_order = EXCLUDED.sort_order
+      `;
+      await client.query(planUpsertSql,
+        ['launch', 'Launch', 9900, 99000,
          JSON.stringify({ monthly: process.env.STRIPE_PRICE_LAUNCH_MONTHLY || '', yearly: process.env.STRIPE_PRICE_LAUNCH_YEARLY || '' }),
          JSON.stringify({ monthly: process.env.PAYPAL_PLAN_LAUNCH_MONTHLY || '', yearly: process.env.PAYPAL_PLAN_LAUNCH_YEARLY || '' }),
          true, 0]
       );
-      await client.query(
-        `INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
-        ['flow', 'Flow', 24900, 250000,
+      await client.query(planUpsertSql,
+        ['flow', 'Flow', 24900, 249000,
          JSON.stringify({ monthly: process.env.STRIPE_PRICE_FLOW_MONTHLY || '', yearly: process.env.STRIPE_PRICE_FLOW_YEARLY || '' }),
          JSON.stringify({ monthly: process.env.PAYPAL_PLAN_FLOW_MONTHLY || '', yearly: process.env.PAYPAL_PLAN_FLOW_YEARLY || '' }),
          true, 1]
       );
-      await client.query(
-        `INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
-        ['impact', 'Impact', 0, 0, '{}', '{}', true, 2]
+      // Impact: per [DECISION-006] (amended twice) — published "Starting at"
+      // floor of $999/mo / $9,990/yr (99900 / 999000 cents). Yearly = 10×
+      // monthly = 2 months free, matching the Launch + Flow discount mechanic.
+      // Sales-led signup; no public self-serve Stripe Price. The staff
+      // dashboard custom-pricing feature creates a one-off Stripe Price (at
+      // the floor or higher) tied to the org's Stripe Customer at deal time.
+      // JSON ID fields are empty by design — populated per-customer at
+      // runtime, never via env vars. The price_monthly / price_yearly columns
+      // serve as the published floor / anchor for the public website and as
+      // the minimum any custom Stripe Price should land at.
+      await client.query(planUpsertSql,
+        ['impact', 'Impact', 99900, 999000, '{}', '{}', true, 2]
       );
 
       // ── billing permissions on staff roles ───────────────────────────────────

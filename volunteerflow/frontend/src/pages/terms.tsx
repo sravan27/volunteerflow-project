@@ -34,7 +34,7 @@ export default function TermsPage() {
         <p className="updated">Effective Date: April 2026 · Last Updated: April 2026 · Version 1.0</p>
 
         <p>
-          These Terms of Service ("Terms") govern your access to and use of the VolunteerFlow platform and services (the "Service"), operated by VolunteerFlow, Inc. ("we," "us," or "our"). By creating an account, uploading data, or performing any action on the platform, you affirmatively accept these Terms. All users must acknowledge these Terms through a mandatory checkbox at account creation.
+          These Terms of Service ("Terms") govern your access to and use of the VolunteerFlow platform and services (the "Service"), operated by PowerHouseTech LLC, a New York limited liability company doing business as VolunteerFlow ("VolunteerFlow," "we," "us," or "our"). By creating an account, uploading data, or performing any action on the platform, you affirmatively accept these Terms. All users must acknowledge these Terms through a mandatory checkbox at account creation.
         </p>
 
         <hr className="legal-divider" />
