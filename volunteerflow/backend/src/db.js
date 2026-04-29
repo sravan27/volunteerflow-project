@@ -1765,6 +1765,33 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 14,
+    name: 'founders_circle_state',
+    description: 'Adds brand_state singleton table tracking Founder\'s Circle counter (per DECISION-002 + DECISION-006), and users.fc_eligible_at_signup boolean for idempotent counter decrement on first paid invoice. Counter starts at 25; decrements when an FC-eligible org\'s first invoice is paid.',
+    up: async (client) => {
+      // Singleton settings row — easy to extend later with other brand-state flags
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS brand_state (
+          id                          TEXT        PRIMARY KEY DEFAULT 'singleton',
+          founders_circle_remaining   INTEGER     NOT NULL DEFAULT 25,
+          founders_circle_closed_at   TIMESTAMPTZ,
+          updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          CHECK (id = 'singleton')
+        )
+      `);
+      await client.query(`INSERT INTO brand_state (id) VALUES ('singleton') ON CONFLICT (id) DO NOTHING`);
+
+      // Per-user FC eligibility marker — set true at signup if counter > 0 and the
+      // FC coupon was applied; consumed once on first invoice.paid (then set false
+      // to prevent double-decrement on retries / renewals).
+      await client.query(`
+        ALTER TABLE users
+          ADD COLUMN IF NOT EXISTS fc_eligible_at_signup BOOLEAN NOT NULL DEFAULT false,
+          ADD COLUMN IF NOT EXISTS fc_counter_decremented_at TIMESTAMPTZ
+      `);
+    },
+  },
 ];
 
 /**

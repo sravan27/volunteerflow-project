@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Read(//e/The Brain/AAA-Business-Brain/**)",
-      "WebSearch"
+      "WebSearch",
+      "Bash(git push *)",
+      "mcp__claude_ai_Stripe__get_stripe_account_info",
+      "mcp__claude_ai_Stripe__list_products",
+      "mcp__claude_ai_Stripe__list_coupons"
     ],
     "additionalDirectories": [
       "E:\\The Brain\\AAA-Business-Brain\\00-MEMORY",

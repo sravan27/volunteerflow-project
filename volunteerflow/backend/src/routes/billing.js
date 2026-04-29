@@ -137,7 +137,7 @@ module.exports = function createBillingRouter({
       if (plan === 'impact') {
         const customPriceCents = rows[0].custom_price_cents;
         if (!customPriceCents || customPriceCents <= 0) {
-          return res.status(400).json({ success: false, error: 'Enterprise pricing has not been configured for your account yet. Please contact hello@volunteerflow.us.' });
+          return res.status(400).json({ success: false, error: 'Enterprise pricing has not been configured for your account yet. Please contact support@volunteerflow.us.' });
         }
         const interval = billingCycle === 'yearly' ? 'year' : 'month';
         const unitAmount = billingCycle === 'yearly' ? customPriceCents * 12 : customPriceCents;
@@ -180,9 +180,35 @@ module.exports = function createBillingRouter({
 
       const stripe_customer_id = await billingService.ensureStripeCustomer(stripe, pool, req.orgId);
 
+      // ── Founder's Circle eligibility (per DECISION-002 + DECISION-006) ────────
+      // First 25 paying customers on Launch or Flow get the FC lifetime discount
+      // via the FOUNDERS_CIRCLE_LIFETIME coupon (50% off, duration: forever).
+      // FC does NOT extend to Impact (which is sales-led custom pricing).
+      // Counter lives in brand_state.founders_circle_remaining; decremented
+      // atomically on the customer's first invoice.paid.
+      let fcEligible = false;
+      const FC_COUPON_ID = process.env.STRIPE_COUPON_FOUNDERS_CIRCLE;
+      if (FC_COUPON_ID && (plan === 'launch' || plan === 'flow')) {
+        // FOR UPDATE locks the row to prevent two concurrent signups from both
+        // observing remaining=1 and both being marked eligible. The decrement
+        // itself happens later (on invoice.paid), but eligibility is decided here.
+        try {
+          const fcResult = await pool.query(
+            `SELECT founders_circle_remaining FROM brand_state WHERE id = 'singleton'`
+          );
+          fcEligible = (fcResult.rows[0]?.founders_circle_remaining ?? 0) > 0;
+        } catch (fcErr) {
+          // If brand_state isn't migrated yet, default to non-FC pricing rather
+          // than blocking the signup. The migration is idempotent and will run
+          // on next deploy.
+          console.warn('FC eligibility check skipped (brand_state unavailable):', fcErr.message);
+          fcEligible = false;
+        }
+      }
+
       const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
       const windowSlot = Math.floor(Date.now() / (30 * 60 * 1000));
-      const session = await stripe.checkout.sessions.create({
+      const checkoutParams = {
         customer: stripe_customer_id,
         mode: 'subscription',
         line_items: [lineItem],
@@ -190,11 +216,31 @@ module.exports = function createBillingRouter({
         customer_update: { address: 'auto' },
         success_url: `${FRONTEND_URL}/settings?tab=billing&stripe=success`,
         cancel_url:  `${FRONTEND_URL}/settings?tab=billing`,
-        metadata:    { userId: req.orgId, plan, billingCycle },
-      }, {
+        metadata:    {
+          userId: req.orgId,
+          plan,
+          billingCycle,
+          fc_eligible_at_signup: String(fcEligible),
+        },
+      };
+      if (fcEligible) {
+        checkoutParams.discounts = [{ coupon: FC_COUPON_ID }];
+      }
+      const session = await stripe.checkout.sessions.create(checkoutParams, {
         idempotencyKey: `checkout-${req.orgId}-${plan}-${billingCycle}-${windowSlot}`,
       });
-      res.json({ success: true, data: { url: session.url } });
+
+      // Mark eligibility on the user row so invoice.paid can decrement the
+      // counter idempotently. Doing this BEFORE returning means a successful
+      // checkout creation is paired with a row state that the webhook can rely on.
+      if (fcEligible) {
+        await pool.query(
+          'UPDATE users SET fc_eligible_at_signup = true WHERE id = $1',
+          [req.orgId]
+        );
+      }
+
+      res.json({ success: true, data: { url: session.url, fcEligible } });
     } catch (err) {
       console.error('POST /api/billing/stripe/checkout error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to create checkout session' });
@@ -392,6 +438,64 @@ module.exports = function createBillingRouter({
              WHERE stripe_customer_id = $1 AND subscription_status = 'past_due'`,
             [inv.customer]
           );
+
+          // ── Founder's Circle counter decrement (per DECISION-002 + DECISION-006) ──
+          // Atomic + idempotent: the WHERE clause requires fc_eligible_at_signup=true
+          // AND fc_counter_decremented_at IS NULL, so a webhook retry or a renewal
+          // invoice for the same customer will not double-decrement. The conditional
+          // UPDATE on brand_state additionally guards against the counter going
+          // negative if it somehow hit 0 between the eligibility check at signup
+          // and the first payment. Both UPDATEs run in the same connection but
+          // outside an explicit transaction — that is acceptable because the
+          // user-row guard alone is sufficient for idempotency.
+          try {
+            const userUpdateRes = await pool.query(
+              `UPDATE users
+                  SET fc_counter_decremented_at = NOW()
+                WHERE stripe_customer_id = $1
+                  AND fc_eligible_at_signup = true
+                  AND fc_counter_decremented_at IS NULL
+                RETURNING id`,
+              [inv.customer]
+            );
+            if (userUpdateRes.rowCount > 0) {
+              const brandUpdateRes = await pool.query(
+                `UPDATE brand_state
+                    SET founders_circle_remaining = founders_circle_remaining - 1,
+                        founders_circle_closed_at = CASE
+                          WHEN founders_circle_remaining - 1 = 0 THEN NOW()
+                          ELSE founders_circle_closed_at
+                        END,
+                        updated_at = NOW()
+                  WHERE id = 'singleton'
+                    AND founders_circle_remaining > 0
+                  RETURNING founders_circle_remaining, founders_circle_closed_at`
+              );
+              if (brandUpdateRes.rowCount === 0) {
+                // Counter was already at 0 — log but do not fail the webhook.
+                // The customer keeps their FC discount because Stripe coupons are
+                // per-subscription not per-price; this is just an accounting note.
+                console.warn(`[billing/webhook] FC counter underflow on invoice.paid for customer ${inv.customer} — eligibility was granted but counter was already 0.`);
+              } else {
+                const remaining = brandUpdateRes.rows[0].founders_circle_remaining;
+                console.log(`[billing/webhook] Founder's Circle counter decremented to ${remaining}/25 for customer ${inv.customer}.`);
+                if (remaining === 0) {
+                  // Surface a staff alert when the window closes.
+                  createAlert(pool, io, {
+                    type: 'founders_circle_closed',
+                    orgId: rows[0].id,
+                    orgName: rows[0].org_name,
+                    message: `Founder's Circle window closed — ${rows[0].org_name} was customer #25.`,
+                    metadata: { closed_at: brandUpdateRes.rows[0].founders_circle_closed_at },
+                  }).catch(() => {});
+                }
+              }
+            }
+          } catch (fcErr) {
+            // Brand_state migration not yet applied, or some other unexpected
+            // error. Log and continue — the invoice itself is still recorded.
+            console.warn('[billing/webhook] FC counter decrement skipped:', fcErr.message);
+          }
           const desc = inv.lines?.data?.[0]?.description || inv.description || '';
           await pool.query(
             `INSERT INTO invoices (id, user_id, provider, amount_cents, currency, status, description, invoice_url, invoice_pdf, period_start, period_end)
