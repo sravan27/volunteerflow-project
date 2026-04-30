@@ -1792,6 +1792,97 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 15,
+    name: 'plans_pricing_reconcile',
+    description: 'Updates the plans table to match DECISION-005/006 canonical pricing on prod databases that ran migration 7 before today\'s seed update. This migration explicitly UPDATEs the plans rows so prod gets the correct cents amounts and the new Stripe Price IDs from env vars. Idempotent. Without this, prod plans table is stuck with whatever values migration 7 first inserted.',
+    up: async (client) => {
+      // Per [DECISION-005] (Path C) + [DECISION-006] (Path D + amended for floor):
+      //   Launch  $99/mo · $990/yr      → 9900 / 99000 cents
+      //   Flow    $249/mo · $2,490/yr   → 24900 / 249000 cents
+      //   Impact  $999/mo · $9,990/yr   → 99900 / 999000 cents (published floor;
+      //                                    sales-led — stripe_price_ids stay empty
+      //                                    because each Impact deal creates a
+      //                                    one-off Stripe Price tied to the org's
+      //                                    Stripe Customer via the staff custom-
+      //                                    pricing flow).
+      // We use ON CONFLICT-style UPDATEs here (not INSERT ON CONFLICT) because the
+      // rows are guaranteed to exist after migration 7. UPDATEs are idempotent
+      // and harmless to re-run.
+      await client.query(`
+        UPDATE plans
+           SET name             = 'Launch',
+               price_monthly    = 9900,
+               price_yearly     = 99000,
+               stripe_price_ids = $1,
+               paypal_plan_ids  = $2,
+               active           = true,
+               sort_order       = 0
+         WHERE id = 'launch'
+      `, [
+        JSON.stringify({ monthly: process.env.STRIPE_PRICE_LAUNCH_MONTHLY || '', yearly: process.env.STRIPE_PRICE_LAUNCH_YEARLY || '' }),
+        JSON.stringify({ monthly: process.env.PAYPAL_PLAN_LAUNCH_MONTHLY || '', yearly: process.env.PAYPAL_PLAN_LAUNCH_YEARLY || '' }),
+      ]);
+      await client.query(`
+        UPDATE plans
+           SET name             = 'Flow',
+               price_monthly    = 24900,
+               price_yearly     = 249000,
+               stripe_price_ids = $1,
+               paypal_plan_ids  = $2,
+               active           = true,
+               sort_order       = 1
+         WHERE id = 'flow'
+      `, [
+        JSON.stringify({ monthly: process.env.STRIPE_PRICE_FLOW_MONTHLY || '', yearly: process.env.STRIPE_PRICE_FLOW_YEARLY || '' }),
+        JSON.stringify({ monthly: process.env.PAYPAL_PLAN_FLOW_MONTHLY || '', yearly: process.env.PAYPAL_PLAN_FLOW_YEARLY || '' }),
+      ]);
+      await client.query(`
+        UPDATE plans
+           SET name             = 'Impact',
+               price_monthly    = 99900,
+               price_yearly     = 999000,
+               stripe_price_ids = '{}',
+               paypal_plan_ids  = '{}',
+               active           = true,
+               sort_order       = 2
+         WHERE id = 'impact'
+      `);
+      // Defensive: if the impact row didn't exist (e.g., a fresh DB that ran
+      // migration 7 without the impact insert), insert it now. Idempotent.
+      await client.query(`
+        INSERT INTO plans (id, name, price_monthly, price_yearly, stripe_price_ids, paypal_plan_ids, active, sort_order)
+        VALUES ('impact', 'Impact', 99900, 999000, '{}', '{}', true, 2)
+        ON CONFLICT (id) DO NOTHING
+      `);
+    },
+  },
+  {
+    version: 16,
+    name: 'reset_fc_test_data',
+    description: 'One-time cleanup: resets brand_state counter back to 25 and clears fc_eligible_at_signup + fc_counter_decremented_at on any user row that consumed an FC slot during the bridge window (after WORK-015 deploy but before migration 15 fixed plans pricing). The test signup on 2026-04-30 charged $29.50 instead of the intended $49.50 because the seed inside migration 7 never re-ran with the new $99 price; that test was cancelled + refunded in Stripe but left the brand_state counter at 24 and the user row marked as FC-consumed. This migration restores the counter so the FIRST real FC slot is preserved for an actual customer. Safe to run in environments that never had the bridge-window test (no users have fc_counter_decremented_at set, so 0 user rows are affected).',
+    up: async (client) => {
+      // Restore the FC counter to 25, since the only decrement so far was a test
+      // signup at the wrong price (since cancelled and refunded). Idempotent —
+      // if the counter is already 25, this is a no-op set-to-same-value.
+      await client.query(`
+        UPDATE brand_state
+           SET founders_circle_remaining = 25,
+               founders_circle_closed_at = NULL,
+               updated_at = NOW()
+         WHERE id = 'singleton'
+      `);
+      // Clear fc_eligible_at_signup + fc_counter_decremented_at on any user that
+      // consumed an FC slot during the bridge window. Conditional WHERE makes
+      // this safe in environments that never tested (0 rows match).
+      await client.query(`
+        UPDATE users
+           SET fc_eligible_at_signup = false,
+               fc_counter_decremented_at = NULL
+         WHERE fc_counter_decremented_at IS NOT NULL
+      `);
+    },
+  },
 ];
 
 /**
