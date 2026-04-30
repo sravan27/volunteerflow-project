@@ -1883,6 +1883,26 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 17,
+    name: 'reset_fc_post_test_signup',
+    description: 'One-time cleanup after the second FC test signup on 2026-04-30 (after migration v15 fixed plans pricing). The test charged the correct $49.50 (50% off $99) — confirming the fix worked end-to-end — but the test consumed FC slot #1 and decremented brand_state to 24. The test subscription was cancelled + refunded externally; this migration restores the counter to 25 so the FIRST real customer gets slot #1. Also clears fc markers on any user with fc_counter_decremented_at IS NOT NULL (idempotent / safe in fresh environments).',
+    up: async (client) => {
+      await client.query(`
+        UPDATE brand_state
+           SET founders_circle_remaining = 25,
+               founders_circle_closed_at = NULL,
+               updated_at = NOW()
+         WHERE id = 'singleton'
+      `);
+      await client.query(`
+        UPDATE users
+           SET fc_eligible_at_signup = false,
+               fc_counter_decremented_at = NULL
+         WHERE fc_counter_decremented_at IS NOT NULL
+      `);
+    },
+  },
 ];
 
 /**
