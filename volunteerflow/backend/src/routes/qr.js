@@ -49,6 +49,147 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
     };
   }
 
+  function mapBrandTemplate(row) {
+    return {
+      id: row.id,
+      name: row.name,
+      isDefault: row.is_default,
+      logoSrc: row.logo_src,
+      logoUrl: row.logo_url,
+      logoSize: row.logo_size,
+      dotShape: row.dot_shape,
+      cornerShape: row.corner_shape,
+      fgColor: row.fg_color,
+      bgColor: row.bg_color,
+      frame: row.frame,
+      frameColor: row.frame_color,
+      caption: row.caption,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  // ── QR BRAND TEMPLATES ──────────────────────────────────────────────────────
+
+  async function ensureDefaultTemplate(orgId) {
+    const { rows } = await pool.query(
+      'SELECT * FROM qr_brand_templates WHERE org_id = $1 ORDER BY is_default DESC, created_at ASC',
+      [orgId]
+    );
+    if (rows.length > 0) return rows;
+    const id = crypto.randomUUID();
+    const { rows: created } = await pool.query(
+      `INSERT INTO qr_brand_templates
+         (id, org_id, name, is_default, logo_src, logo_url, logo_size,
+          dot_shape, corner_shape, fg_color, bg_color, frame, frame_color, caption)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      [id, orgId, 'Default', true, 'org', '', 0.22,
+       'rounded', 'rounded', '#1e3a5f', '#ffffff', false, '#1e3a5f', '']
+    );
+    return created;
+  }
+
+  router.get('/brand-templates', requireAuth, async (req, res) => {
+    try {
+      const rows = await ensureDefaultTemplate(req.orgId);
+      res.json({ success: true, data: rows.map(mapBrandTemplate) });
+    } catch (err) {
+      console.error('GET /api/qr/brand-templates error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch brand templates' });
+    }
+  });
+
+  router.post('/brand-templates', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const id = crypto.randomUUID();
+      const { rows } = await pool.query(
+        `INSERT INTO qr_brand_templates
+           (id, org_id, name, is_default, logo_src, logo_url, logo_size,
+            dot_shape, corner_shape, fg_color, bg_color, frame, frame_color, caption)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        [id, req.orgId,
+         (b.name || 'Untitled').slice(0, 100),
+         !!b.isDefault,
+         b.logoSrc === 'custom' || b.logoSrc === 'none' ? b.logoSrc : 'org',
+         (b.logoUrl || '').slice(0, 2000000),
+         clampLogoSize(b.logoSize),
+         (b.dotShape || 'rounded').slice(0, 20),
+         (b.cornerShape || 'rounded').slice(0, 20),
+         (b.fgColor || '#1e3a5f').slice(0, 9),
+         (b.bgColor || '#ffffff').slice(0, 9),
+         !!b.frame,
+         (b.frameColor || '#1e3a5f').slice(0, 9),
+         (b.caption || '').slice(0, 40)]
+      );
+      logAudit({ req, category: 'qr', verb: 'created', resource: 'QR Brand Template', detail: rows[0].name });
+      res.status(201).json({ success: true, data: mapBrandTemplate(rows[0]) });
+    } catch (err) {
+      console.error('POST /api/qr/brand-templates error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to create brand template' });
+    }
+  });
+
+  router.put('/brand-templates/:id', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const { rows } = await pool.query(
+        `UPDATE qr_brand_templates SET
+           name=$1, logo_src=$2, logo_url=$3, logo_size=$4,
+           dot_shape=$5, corner_shape=$6, fg_color=$7, bg_color=$8,
+           frame=$9, frame_color=$10, caption=$11, updated_at=NOW()
+         WHERE id=$12 AND org_id=$13 RETURNING *`,
+        [(b.name || 'Untitled').slice(0, 100),
+         b.logoSrc === 'custom' || b.logoSrc === 'none' ? b.logoSrc : 'org',
+         (b.logoUrl || '').slice(0, 2000000),
+         clampLogoSize(b.logoSize),
+         (b.dotShape || 'rounded').slice(0, 20),
+         (b.cornerShape || 'rounded').slice(0, 20),
+         (b.fgColor || '#1e3a5f').slice(0, 9),
+         (b.bgColor || '#ffffff').slice(0, 9),
+         !!b.frame,
+         (b.frameColor || '#1e3a5f').slice(0, 9),
+         (b.caption || '').slice(0, 40),
+         req.params.id, req.orgId]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'Brand template not found' });
+      logAudit({ req, category: 'qr', verb: 'updated', resource: 'QR Brand Template', detail: rows[0].name });
+      res.json({ success: true, data: mapBrandTemplate(rows[0]) });
+    } catch (err) {
+      console.error('PUT /api/qr/brand-templates/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to update brand template' });
+    }
+  });
+
+  router.delete('/brand-templates/:id', requireAuth, async (req, res) => {
+    try {
+      const { rows: countRows } = await pool.query(
+        'SELECT COUNT(*) FROM qr_brand_templates WHERE org_id = $1',
+        [req.orgId]
+      );
+      const count = parseInt(countRows[0].count, 10);
+      if (count <= 1) {
+        return res.status(409).json({ success: false, error: 'Cannot delete the last template' });
+      }
+      const { rows } = await pool.query(
+        'DELETE FROM qr_brand_templates WHERE id = $1 AND org_id = $2 RETURNING *',
+        [req.params.id, req.orgId]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'Brand template not found' });
+      logAudit({ req, category: 'qr', verb: 'deleted', resource: 'QR Brand Template', detail: req.params.id });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('DELETE /api/qr/brand-templates/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to delete brand template' });
+    }
+  });
+
+  function clampLogoSize(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0.22;
+    return Math.max(0.15, Math.min(0.30, n));
+  }
+
   // ── QR CAMPAIGNS ────────────────────────────────────────────────────────────
 
   router.get('/campaigns', requireAuth, async (req, res) => {
