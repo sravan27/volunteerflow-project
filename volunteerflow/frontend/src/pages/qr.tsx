@@ -19,7 +19,7 @@ import {
 } from 'recharts';
 import {
   buildQrContent, CAMPAIGN_COLORS,
-  type SavedQrCode, type QrType, type QrStyle, type QrAnalyticsData,
+  type SavedQrCode, type QrType, type QrAnalyticsData,
   type Campaign, type CampaignStatus,
   type DotShape, type BrandTemplate, type CornerShape,
 } from '@/lib/qrManager';
@@ -257,8 +257,8 @@ function QrCreator({
   const [type, setType]             = useState<QrType>('URL');
   const [destination, setDest]      = useState('');
   const [campaignId, setCampaignId] = useState(initialCampaignId ?? '');
-  const [fgColor]                   = useState('#1e3a5f');
-  const [bgColor]                   = useState('#ffffff');
+  const fgColor                     = '#1e3a5f';
+  const bgColor                     = '#ffffff';
   // Extra fields
   const [emailSubject, setEmailSubject] = useState('');
   const [wifiPw, setWifiPw]             = useState('');

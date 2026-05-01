@@ -17,7 +17,7 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
     return 'Desktop';
   }
 
-  const { resolveQrStyle } = require('../lib/resolveQrStyle');
+  const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
 
   // Mappers
   function mapQrCampaign(row) {
@@ -60,7 +60,7 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
       lastScannedAt: row.last_scanned_at || undefined,
       createdAt: row.created_at,
       // Server-resolved render style — frontend trusts this
-      resolvedStyle: resolvedStyle || null,
+      resolvedStyle: resolvedStyle || DEFAULT_STYLE,
     };
   }
 
