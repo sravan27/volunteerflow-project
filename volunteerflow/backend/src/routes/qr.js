@@ -72,21 +72,33 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
   // ── QR BRAND TEMPLATES ──────────────────────────────────────────────────────
 
   async function ensureDefaultTemplate(orgId) {
-    const { rows } = await pool.query(
+    const sel = await pool.query(
       'SELECT * FROM qr_brand_templates WHERE org_id = $1 ORDER BY is_default DESC, created_at ASC',
       [orgId]
     );
-    if (rows.length > 0) return rows;
+    if (sel.rows.length > 0) return sel.rows;
     const id = crypto.randomUUID();
-    const { rows: created } = await pool.query(
-      `INSERT INTO qr_brand_templates
-         (id, org_id, name, is_default, logo_src, logo_url, logo_size,
-          dot_shape, corner_shape, fg_color, bg_color, frame, frame_color, caption)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-      [id, orgId, 'Default', true, 'org', '', 0.22,
-       'rounded', 'rounded', '#1e3a5f', '#ffffff', false, '#1e3a5f', '']
-    );
-    return created;
+    try {
+      const { rows: created } = await pool.query(
+        `INSERT INTO qr_brand_templates
+           (id, org_id, name, is_default, logo_src, logo_url, logo_size,
+            dot_shape, corner_shape, fg_color, bg_color, frame, frame_color, caption)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        [id, orgId, 'Default', true, 'org', '', 0.22,
+         'rounded', 'rounded', '#1e3a5f', '#ffffff', false, '#1e3a5f', '']
+      );
+      return created;
+    } catch (err) {
+      // 23505 = unique_violation — another request created the default first; re-select
+      if (err && err.code === '23505') {
+        const reSel = await pool.query(
+          'SELECT * FROM qr_brand_templates WHERE org_id = $1 ORDER BY is_default DESC, created_at ASC',
+          [orgId]
+        );
+        return reSel.rows;
+      }
+      throw err;
+    }
   }
 
   router.get('/brand-templates', requireAuth, async (req, res) => {
@@ -110,7 +122,8 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
         [id, req.orgId,
          (b.name || 'Untitled').slice(0, 100),
-         !!b.isDefault,
+         // is_default forced false on POST; only ensureDefaultTemplate sets it true
+         false,
          b.logoSrc === 'custom' || b.logoSrc === 'none' ? b.logoSrc : 'org',
          (b.logoUrl || '').slice(0, 2000000),
          clampLogoSize(b.logoSize),
