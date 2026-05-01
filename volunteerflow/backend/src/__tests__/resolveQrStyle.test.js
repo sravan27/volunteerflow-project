@@ -1,0 +1,54 @@
+'use strict';
+const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
+
+describe('resolveQrStyle', () => {
+  test('returns defaults when no template and no overrides', () => {
+    const result = resolveQrStyle({}, null);
+    expect(result.dotShape).toBe('rounded');
+    expect(result.fgColor).toBe('#1e3a5f');
+    expect(result.frame).toBe(false);
+  });
+
+  test('template overrides defaults', () => {
+    const tpl = { dot_shape: 'paw', fg_color: '#ff0000', frame: true, frame_color: '#00ff00', caption: 'Scan me' };
+    const result = resolveQrStyle({}, tpl);
+    expect(result.dotShape).toBe('paw');
+    expect(result.fgColor).toBe('#ff0000');
+    expect(result.frame).toBe(true);
+    expect(result.caption).toBe('Scan me');
+  });
+
+  test('per-QR override beats template', () => {
+    const tpl = { dot_shape: 'paw', fg_color: '#ff0000' };
+    const qr = { dot_shape: 'square', fg_color: '#0000ff' };
+    const result = resolveQrStyle(qr, tpl);
+    expect(result.dotShape).toBe('square');
+    expect(result.fgColor).toBe('#0000ff');
+  });
+
+  test('null override field falls through to template', () => {
+    const tpl = { dot_shape: 'paw', fg_color: '#ff0000' };
+    const qr = { dot_shape: null, fg_color: '#0000ff' };
+    const result = resolveQrStyle(qr, tpl);
+    expect(result.dotShape).toBe('paw');
+    expect(result.fgColor).toBe('#0000ff');
+  });
+
+  test('legacy style column maps to dotShape when dot_shape is null', () => {
+    const qr = { style: 'dots', dot_shape: null };
+    const result = resolveQrStyle(qr, null);
+    expect(result.dotShape).toBe('dots');
+  });
+
+  test('logo_src=org resolves to org logo URL', () => {
+    const tpl = { logo_src: 'org' };
+    const result = resolveQrStyle({}, tpl, { orgLogoUrl: 'https://cdn/logo.png' });
+    expect(result.logoSrc).toBe('https://cdn/logo.png');
+  });
+
+  test('logo_src=none yields empty logo regardless of org logo', () => {
+    const tpl = { logo_src: 'none' };
+    const result = resolveQrStyle({}, tpl, { orgLogoUrl: 'https://cdn/logo.png' });
+    expect(result.logoSrc).toBe('');
+  });
+});
