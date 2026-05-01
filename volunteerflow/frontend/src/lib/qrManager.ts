@@ -5,6 +5,40 @@ export type QrStyle = 'square' | 'rounded' | 'dots';
 export type QrStatus = 'active' | 'paused' | 'archived';
 export type CampaignStatus = 'active' | 'paused' | 'archived';
 
+export type DotShape    = 'square' | 'rounded' | 'dots' | 'classy' | 'paw' | 'heart' | 'leaf' | 'star' | 'hexagon';
+export type CornerShape = 'square' | 'rounded' | 'dots' | 'leaf';
+export type LogoSrc     = 'org' | 'custom' | 'none';
+
+export interface BrandTemplate {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  logoSrc: LogoSrc;
+  logoUrl: string;
+  logoSize: number;
+  dotShape: DotShape;
+  cornerShape: CornerShape;
+  fgColor: string;
+  bgColor: string;
+  frame: boolean;
+  frameColor: string;
+  caption: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ResolvedQrStyle {
+  dotShape: DotShape;
+  cornerShape: CornerShape;
+  fgColor: string;
+  bgColor: string;
+  logoSrc: string;
+  logoSize: number;
+  frame: boolean;
+  frameColor: string;
+  caption: string;
+}
+
 // ─── Campaign ─────────────────────────────────────────────────────────────────
 
 export interface Campaign {
@@ -68,11 +102,20 @@ export interface SavedQrCode {
   id: string;
   name: string;
   type: QrType;
-  content: string;        // Final encoded content embedded in QR
-  displayValue: string;   // Human-readable destination
-  fgColor: string;
-  bgColor: string;
-  style: QrStyle;
+  content: string;
+  displayValue: string;
+  fgColor?: string | null;
+  bgColor?: string | null;
+  style?: QrStyle | null;
+  dotShape?: DotShape | null;
+  cornerShape?: CornerShape | null;
+  logoSrc?: LogoSrc | null;
+  logoUrl?: string | null;
+  logoSize?: number | null;
+  frame?: boolean | null;
+  frameColor?: string | null;
+  caption?: string | null;
+  templateId?: string;
   size: number;
   includeMargin: boolean;
   status: QrStatus;
@@ -80,6 +123,7 @@ export interface SavedQrCode {
   totalScans: number;
   lastScannedAt?: string;
   campaignId?: string;
+  resolvedStyle: ResolvedQrStyle;
 }
 
 export interface ScanDataPoint {
@@ -209,6 +253,17 @@ export const SEED_QR_CODES: SavedQrCode[] = [
     totalScans: 142,
     lastScannedAt: new Date(_now - 1000 * 60 * 30).toISOString(),
     campaignId: 'cmp_seed01',
+    resolvedStyle: {
+      dotShape: 'rounded',
+      cornerShape: 'rounded',
+      fgColor: '#1e3a5f',
+      bgColor: '#ffffff',
+      logoSrc: '',
+      logoSize: 0.22,
+      frame: false,
+      frameColor: '#1e3a5f',
+      caption: '',
+    },
   },
   {
     id: 'qr_seed002',
@@ -226,6 +281,17 @@ export const SEED_QR_CODES: SavedQrCode[] = [
     totalScans: 89,
     lastScannedAt: new Date(_now - 1000 * 60 * 60 * 2).toISOString(),
     campaignId: 'cmp_seed02',
+    resolvedStyle: {
+      dotShape: 'rounded',
+      cornerShape: 'rounded',
+      fgColor: '#064e3b',
+      bgColor: '#ffffff',
+      logoSrc: '',
+      logoSize: 0.22,
+      frame: false,
+      frameColor: '#1e3a5f',
+      caption: '',
+    },
   },
   {
     id: 'qr_seed003',
@@ -242,6 +308,17 @@ export const SEED_QR_CODES: SavedQrCode[] = [
     createdAt: new Date(_now - 1000 * 60 * 60 * 24 * 30).toISOString(),
     totalScans: 310,
     lastScannedAt: new Date(_now - 1000 * 60 * 60).toISOString(),
+    resolvedStyle: {
+      dotShape: 'rounded',
+      cornerShape: 'rounded',
+      fgColor: '#4c1d95',
+      bgColor: '#ffffff',
+      logoSrc: '',
+      logoSize: 0.22,
+      frame: false,
+      frameColor: '#1e3a5f',
+      caption: '',
+    },
   },
   {
     id: 'qr_seed004',
@@ -259,5 +336,16 @@ export const SEED_QR_CODES: SavedQrCode[] = [
     totalScans: 54,
     lastScannedAt: new Date(_now - 1000 * 60 * 60 * 24 * 5).toISOString(),
     campaignId: 'cmp_seed03',
+    resolvedStyle: {
+      dotShape: 'rounded',
+      cornerShape: 'rounded',
+      fgColor: '#7f1d1d',
+      bgColor: '#fff7ed',
+      logoSrc: '',
+      logoSize: 0.22,
+      frame: false,
+      frameColor: '#1e3a5f',
+      caption: '',
+    },
   },
 ];
