@@ -174,12 +174,6 @@ const QR_TYPES: { type: QrType; label: string; Icon: React.ElementType; placehol
   { type: 'VCARD', label: 'Contact',   Icon: User,     placeholder: 'Full name',              fieldLabel: 'Full name' },
 ];
 
-const STYLES: { value: QrStyle; label: string }[] = [
-  { value: 'square',  label: 'Square'  },
-  { value: 'rounded', label: 'Rounded' },
-  { value: 'dots',    label: 'Dots'    },
-];
-
 const STATUS_PILL = {
   active:   'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400',
   paused:   'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400',
@@ -263,9 +257,8 @@ function QrCreator({
   const [type, setType]             = useState<QrType>('URL');
   const [destination, setDest]      = useState('');
   const [campaignId, setCampaignId] = useState(initialCampaignId ?? '');
-  const [fgColor, setFg]            = useState('#1e3a5f');
-  const [bgColor, setBg]            = useState('#ffffff');
-  const [style, setStyle]           = useState<QrStyle>('rounded');
+  const [fgColor]                   = useState('#1e3a5f');
+  const [bgColor]                   = useState('#ffffff');
   // Extra fields
   const [emailSubject, setEmailSubject] = useState('');
   const [wifiPw, setWifiPw]             = useState('');
@@ -323,9 +316,6 @@ function QrCreator({
           frameColor:  overrides.frameColor  ?? null,
           caption:     overrides.caption     ?? null,
         });
-      } else {
-        // Legacy fields for backward compat when not customizing
-        Object.assign(payload, { fgColor, bgColor, style });
       }
       const qr = await api.post<SavedQrCode>('/qr/codes', payload);
       setSaved(true);
