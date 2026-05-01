@@ -379,6 +379,7 @@ export default function OnboardingPage() {
   const [step, setStep]       = useState<Step>('org');
   const [orgName, setOrgName] = useState('');
   const [ready, setReady]     = useState(false);
+  const [showReadyPopup, setShowReadyPopup] = useState(true);
 
   useEffect(() => {
     if (!sessionStorage.getItem('vf_user')) { router.replace('/'); return; }
@@ -389,6 +390,19 @@ export default function OnboardingPage() {
     } catch { /* ignore */ }
     setReady(true);
   }, [router]);
+
+  // Lock background scroll + ESC-to-close while the ready-checklist popup is open
+  useEffect(() => {
+    if (!showReadyPopup) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowReadyPopup(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showReadyPopup]);
 
   const markComplete = async (href = '/dashboard') => {
     try {
@@ -493,9 +507,111 @@ export default function OnboardingPage() {
         .ob-error { font-size: 12px; color: #ef4444; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
         .ob-spinner { width: 36px; height: 36px; border: 3px solid #d1fae5; border-top-color: #10b981; border-radius: 50%; animation: ob-spin 0.8s linear infinite; }
         @keyframes ob-spin { to { transform: rotate(360deg); } }
+
+        /* ── Ready-checklist popup ── */
+        @keyframes ob-ready-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes ob-ready-pop  { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        .ob-ready-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 24px; animation: ob-ready-fade 0.18s ease; }
+        .ob-ready-modal { position: relative; width: 100%; max-width: 540px; background: white; border: 1.5px solid #f1f5f9; border-radius: 20px; padding: 32px 32px 28px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(16, 185, 129, 0.08); font-family: var(--font-dm-sans), sans-serif; animation: ob-ready-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1); max-height: calc(100vh - 48px); overflow-y: auto; }
+        .ob-ready-close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; color: #64748b; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; transition: all 0.15s; }
+        .ob-ready-close:hover { background: #f1f5f9; color: #0f172a; }
+        .ob-ready-icon-wrap { width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(135deg, #d1fae5, #ecfdf5); border: 1px solid #a7f3d0; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; font-size: 26px; }
+        .ob-ready-title { font-family: var(--font-playfair), serif; font-size: 26px; font-weight: 600; color: #0f172a; letter-spacing: -0.4px; margin: 0 0 8px; line-height: 1.2; }
+        .ob-ready-sub { font-size: 14px; color: #64748b; line-height: 1.6; margin: 0 0 22px; }
+        .ob-ready-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+        .ob-ready-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: #f8fafc; border: 1px solid #f1f5f9; border-radius: 10px; }
+        .ob-ready-item-icon { width: 32px; height: 32px; border-radius: 8px; background: #d1fae5; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; }
+        .ob-ready-item-title { font-size: 13.5px; font-weight: 600; color: #0f172a; margin-bottom: 2px; }
+        .ob-ready-item-desc { font-size: 12.5px; color: #64748b; line-height: 1.5; }
+        .ob-ready-item-tag { display: inline-block; font-size: 10px; font-weight: 700; color: #b45309; background: #fef3c7; padding: 1px 7px; border-radius: 99px; margin-left: 6px; vertical-align: middle; letter-spacing: 0.3px; }
+        .ob-ready-cta { width: 100%; padding: 13px 24px; border: none; border-radius: 10px; font-size: 14.5px; font-weight: 700; color: white; background: linear-gradient(135deg, #10b981, #059669); cursor: pointer; font-family: var(--font-dm-sans), sans-serif; transition: all 0.18s; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3); }
+        .ob-ready-cta:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(16, 185, 129, 0.4); }
+        .ob-ready-foot { text-align: center; margin: 12px 0 0; font-size: 12px; color: #94a3b8; }
       `}</style>
 
       <div className="ob-page">
+        {showReadyPopup && (
+          <div
+            className="ob-ready-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ob-ready-title"
+            onClick={() => setShowReadyPopup(false)}
+          >
+            <div className="ob-ready-modal" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className="ob-ready-close"
+                aria-label="Close"
+                onClick={() => setShowReadyPopup(false)}
+              >
+                ×
+              </button>
+
+              <div className="ob-ready-icon-wrap">📋</div>
+
+              <h2 id="ob-ready-title" className="ob-ready-title">Before you start — a quick checklist</h2>
+              <p className="ob-ready-sub">
+                Setup takes about 10–15 minutes. Have these handy so you can finish in one sitting.
+              </p>
+
+              <div className="ob-ready-list">
+                <div className="ob-ready-item">
+                  <div className="ob-ready-item-icon">🏢</div>
+                  <div>
+                    <div className="ob-ready-item-title">Organization name and type</div>
+                    <div className="ob-ready-item-desc">Nonprofit, community group, corporate, government, or educational.</div>
+                  </div>
+                </div>
+
+                <div className="ob-ready-item">
+                  <div className="ob-ready-item-icon">📄</div>
+                  <div>
+                    <div className="ob-ready-item-title">
+                      EIN and IRS Determination Letter
+                      <span className="ob-ready-item-tag">501(c)(3) ONLY</span>
+                    </div>
+                    <div className="ob-ready-item-desc">Your EIN (e.g. 12-3456789) and a PDF of your IRS letter to verify nonprofit status.</div>
+                  </div>
+                </div>
+
+                <div className="ob-ready-item">
+                  <div className="ob-ready-item-icon">🎨</div>
+                  <div>
+                    <div className="ob-ready-item-title">Brand details (optional)</div>
+                    <div className="ob-ready-item-desc">An accent color and a short welcome message for your volunteers.</div>
+                  </div>
+                </div>
+
+                <div className="ob-ready-item">
+                  <div className="ob-ready-item-icon">📅</div>
+                  <div>
+                    <div className="ob-ready-item-title">Your first event details (optional)</div>
+                    <div className="ob-ready-item-desc">Title, date, and location — you can also skip this and add events later.</div>
+                  </div>
+                </div>
+
+                <div className="ob-ready-item">
+                  <div className="ob-ready-item-icon">⏱️</div>
+                  <div>
+                    <div className="ob-ready-item-title">~15 minutes of focus</div>
+                    <div className="ob-ready-item-desc">You can come back if you need to — your progress is saved as you go.</div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="ob-ready-cta"
+                onClick={() => setShowReadyPopup(false)}
+              >
+                I'm ready — let's go →
+              </button>
+              <p className="ob-ready-foot">No credit card required · 30-day free trial</p>
+            </div>
+          </div>
+        )}
+
         <div className="ob-shell">
 
           {/* Top bar */}
