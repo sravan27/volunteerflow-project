@@ -19,13 +19,19 @@ function makeToken(permissions = ['billing.view']) {
 }
 
 // Mock pool with auth middleware queries pre-loaded, then extra results.
-// requireStaffAuth query order: session SELECT (awaited), then two fire-and-forget UPDATEs
-// (global stale cleanup, last_seen). All three still consume mock slots.
-function authPool(extras = []) {
+// requireStaffAuth call order:
+//   1) session SELECT (awaited)
+//   2) stale-cleanup UPDATE (fire-and-forget)
+//   3) staff_users + staff_roles SELECT for live perm re-hydration (awaited)
+//   4) last_seen UPDATE (fire-and-forget)
+// All four consume mock slots. `livePerms` controls what the perm middleware sees.
+function authPool(extras = [], livePerms = ['billing.view', 'billing.manage']) {
   const pool = { query: jest.fn() };
+  const permsObj = Object.fromEntries(livePerms.map(p => [p, true]));
   pool.query
-    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: new Date(), created_at: new Date() }] }) // session SELECT
-    .mockResolvedValueOnce({ rows: [] })   // stale cleanup UPDATE (fire-and-forget)
+    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: new Date(), created_at: new Date() }] })  // session SELECT
+    .mockResolvedValueOnce({ rows: [] })   // stale-cleanup UPDATE (fire-and-forget)
+    .mockResolvedValueOnce({ rows: [{ role_id: 'role_billing', is_system_owner: false, is_active: true, role_exists: 'role_billing', permissions: permsObj }] })  // live perms SELECT
     .mockResolvedValueOnce({ rows: [] });  // last_seen UPDATE (fire-and-forget)
   extras.forEach(r => pool.query.mockResolvedValueOnce(r));
   return pool;
@@ -61,7 +67,7 @@ describe('GET /api/staff/billing/invoices', () => {
       .get('/api/staff/billing/invoices')
       .set('Authorization', `Bearer ${makeToken()}`);
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(1);
+    expect(res.body.invoices).toHaveLength(1);
     expect(res.body.total).toBe(1);
   });
 });
@@ -81,10 +87,12 @@ describe('GET /api/staff/billing/plans', () => {
 
 describe('PUT /api/staff/billing/plans/:id', () => {
   test('requires billing.manage permission', async () => {
-    const pool = authPool([]);
+    // Live perms re-hydration is what the middleware actually trusts, so the
+    // pool must echo back view-only perms; the JWT alone is not enough.
+    const pool = authPool([], ['billing.view']);
     const res = await request(buildApp(pool))
       .put('/api/staff/billing/plans/discover')
-      .set('Authorization', `Bearer ${makeToken(['billing.view'])}`) // view only
+      .set('Authorization', `Bearer ${makeToken(['billing.view'])}`)
       .send({ price_monthly: 6900 });
     expect(res.status).toBe(403);
   });
@@ -121,5 +129,32 @@ describe('DELETE /api/staff/billing/plans/:id', () => {
     // Verify the query used active=false
     const updateCall = pool.query.mock.calls.find(c => typeof c[0] === 'string' && c[0].includes('active = false'));
     expect(updateCall).toBeTruthy();
+  });
+});
+
+describe('POST /api/staff/billing/stripe/resync', () => {
+  test('rejects unauthenticated', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    const res = await request(buildApp(pool)).post('/api/staff/billing/stripe/resync').send({});
+    expect(res.status).toBe(401);
+  });
+
+  test('requires billing.manage permission', async () => {
+    const pool = authPool([], ['billing.view']);
+    const res = await request(buildApp(pool))
+      .post('/api/staff/billing/stripe/resync')
+      .set('Authorization', `Bearer ${makeToken(['billing.view'])}`)
+      .send({});
+    expect(res.status).toBe(403);
+  });
+
+  test('returns 503 when Stripe is not configured', async () => {
+    // STRIPE_SECRET_KEY is unset in tests, so the module-level `stripe` is null.
+    const pool = authPool([]);
+    const res = await request(buildApp(pool))
+      .post('/api/staff/billing/stripe/resync')
+      .set('Authorization', `Bearer ${makeToken(['billing.view', 'billing.manage'])}`)
+      .send({});
+    expect(res.status).toBe(503);
   });
 });

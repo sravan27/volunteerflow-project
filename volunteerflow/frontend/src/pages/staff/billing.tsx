@@ -283,6 +283,34 @@ function InvoicesTab() {
   const [pages, setPages]       = useState(1);
   const [total, setTotal]       = useState(0);
   const [loading, setLoading]   = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Recovery action: pull paid invoices + subscription state from Stripe for
+  // every customer. Used when webhook delivery has failed and the local DB
+  // diverged from Stripe's truth. Idempotent — re-running is safe.
+  const [resyncing, setResyncing] = useState(false);
+  const [resyncMsg, setResyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  async function runResync() {
+    if (resyncing) return;
+    if (!confirm('Pull paid invoices and current subscription state from Stripe for every customer with a stripe_customer_id? This is safe to re-run.')) return;
+    setResyncing(true);
+    setResyncMsg(null);
+    try {
+      const d = await staffApi.post('/billing/stripe/resync', {}) as {
+        users_processed: number; invoices_inserted: number; users_updated: number;
+      };
+      setResyncMsg({
+        kind: 'ok',
+        text: `Synced ${d.users_processed} customer(s): +${d.invoices_inserted} invoice(s), ${d.users_updated} subscription update(s).`,
+      });
+      setReloadKey(k => k + 1);
+    } catch (err: unknown) {
+      setResyncMsg({ kind: 'err', text: (err as { data?: { error?: string } })?.data?.error ?? 'Resync failed' });
+    } finally {
+      setResyncing(false);
+    }
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -292,10 +320,31 @@ function InvoicesTab() {
         setInvoices(r.invoices); setPages(r.pages); setTotal(r.total);
       })
       .finally(() => setLoading(false));
-  }, [page]);
+  }, [page, reloadKey]);
 
   return (
     <>
+      <div className="flex items-center justify-between mb-3">
+        <p className="text-xs text-gray-500">
+          If a webhook delivery failed, use Resync to pull authoritative invoice + subscription state from Stripe.
+        </p>
+        <button
+          onClick={runResync}
+          disabled={resyncing}
+          className="px-3 py-1.5 rounded-lg border border-amber-500/40 text-amber-400 hover:bg-amber-500/10 text-xs font-semibold disabled:opacity-50"
+        >
+          {resyncing ? 'Resyncing…' : 'Resync from Stripe'}
+        </button>
+      </div>
+      {resyncMsg && (
+        <div className={`mb-3 rounded-lg border px-3 py-2 text-xs ${
+          resyncMsg.kind === 'ok'
+            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+            : 'border-red-500/30 bg-red-500/10 text-red-300'
+        }`}>
+          {resyncMsg.text}
+        </div>
+      )}
       <div className="rounded-xl border border-gray-800 overflow-hidden">
         <table className="w-full text-sm">
           <thead>

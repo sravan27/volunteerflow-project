@@ -1,7 +1,24 @@
 'use strict';
 const express = require('express');
-const { requireStaffAuth, requirePermission } = require('./middleware');
+const Stripe = require('stripe');
+const { requireStaffAuth, requirePermission, logStaffAudit } = require('./middleware');
 const billingService = require('../services/billing.service');
+
+const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
+const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' }) : null;
+
+// Mirrors the mapping used in the Stripe webhook handler; kept colocated so a
+// resync produces identical local state to a successful webhook delivery.
+const STRIPE_STATUS_MAP = {
+  active:             'active',
+  trialing:           'trialing',
+  past_due:           'past_due',
+  unpaid:             'past_due',
+  incomplete:         'incomplete',
+  incomplete_expired: 'canceled',
+  paused:             'paused',
+  canceled:           'canceled',
+};
 
 module.exports = function createBillingStaffRouter(pool) {
   const router = express.Router();
@@ -166,6 +183,130 @@ module.exports = function createBillingStaffRouter(pool) {
     } catch (err) {
       console.error('DELETE /staff/billing/plans/:id error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to delete plan' });
+    }
+  });
+
+  // POST /api/staff/billing/stripe/resync
+  // Recovery path for missed Stripe webhooks: pulls authoritative state from
+  // Stripe (paid invoices + latest subscription) for one customer or every
+  // user in the DB with a stripe_customer_id, and reconciles the local
+  // `invoices` table and user subscription columns. Idempotent — invoices
+  // use ON CONFLICT (id) DO NOTHING and user updates set the same fields the
+  // webhook would set, so re-running has no extra effect.
+  router.post('/stripe/resync', requirePermission('billing.manage'), async (req, res) => {
+    if (!stripe) return res.status(503).json({ success: false, error: 'Stripe not configured on this server' });
+    try {
+      const { stripe_customer_id } = req.body || {};
+      const users = stripe_customer_id
+        ? (await pool.query(
+            'SELECT id, stripe_customer_id FROM users WHERE stripe_customer_id = $1',
+            [stripe_customer_id]
+          )).rows
+        : (await pool.query(
+            'SELECT id, stripe_customer_id FROM users WHERE stripe_customer_id IS NOT NULL'
+          )).rows;
+
+      if (!users.length) {
+        return res.status(404).json({ success: false, error: 'No users found with that Stripe customer' });
+      }
+
+      const allPlans = await billingService.getPlans(pool);
+      let invoicesInserted = 0;
+      let usersUpdated = 0;
+
+      for (const user of users) {
+        // Pull paid invoices. limit:100 covers the realistic per-customer
+        // history; if a customer ever exceeds that, we'd add cursor pagination.
+        const invoices = await stripe.invoices.list({
+          customer: user.stripe_customer_id,
+          status: 'paid',
+          limit: 100,
+        });
+        for (const inv of invoices.data) {
+          const desc = inv.lines?.data?.[0]?.description || inv.description || '';
+          const ins = await pool.query(
+            `INSERT INTO invoices (id, user_id, provider, amount_cents, currency, status,
+                                   description, invoice_url, invoice_pdf,
+                                   period_start, period_end, created_at)
+             VALUES ($1,$2,'stripe',$3,$4,'paid',$5,$6,$7,
+                     to_timestamp($8), to_timestamp($9), to_timestamp($10))
+             ON CONFLICT (id) DO NOTHING
+             RETURNING id`,
+            [
+              inv.id, user.id, inv.amount_paid, inv.currency, desc,
+              inv.hosted_invoice_url || '', inv.invoice_pdf || '',
+              inv.period_start || null, inv.period_end || null, inv.created,
+            ]
+          );
+          if (ins.rowCount > 0) invoicesInserted++;
+        }
+
+        // Reconcile user's subscription columns from the most recently created
+        // Stripe subscription. Mirrors the webhook's customer.subscription.*
+        // handlers: canceled subs reset plan to 'launch' and null out the sub id.
+        const subs = await stripe.subscriptions.list({
+          customer: user.stripe_customer_id,
+          status: 'all',
+          limit: 10,
+        });
+        let latestSub = null;
+        for (const s of subs.data) {
+          if (!latestSub || s.created > latestSub.created) latestSub = s;
+        }
+        if (latestSub) {
+          const item     = latestSub.items?.data?.[0];
+          const priceId  = item?.price?.id;
+          const interval = item?.price?.recurring?.interval;
+          const newCycle = interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null;
+          let newPlan = null;
+          if (priceId) {
+            outer: for (const p of allPlans) {
+              const ids = p.stripe_price_ids || {};
+              for (const [, pid] of Object.entries(ids)) {
+                if (pid === priceId) { newPlan = p.id; break outer; }
+              }
+            }
+          }
+          const mappedStatus = STRIPE_STATUS_MAP[latestSub.status] ?? latestSub.status;
+          const isCanceled   = mappedStatus === 'canceled';
+          const upd = await pool.query(
+            `UPDATE users SET
+               stripe_subscription_id = CASE WHEN $5 THEN NULL ELSE $1 END,
+               subscription_status    = $2,
+               billing_provider       = 'stripe',
+               plan                   = CASE WHEN $5 THEN 'launch' ELSE COALESCE($3, plan) END,
+               billing_cycle          = CASE WHEN $5 THEN 'monthly' ELSE COALESCE($4, billing_cycle) END,
+               plan_updated_at        = COALESCE(plan_updated_at, to_timestamp($7))
+             WHERE id = $6`,
+            [latestSub.id, mappedStatus, newPlan, newCycle, isCanceled, user.id, latestSub.created]
+          );
+          if (upd.rowCount > 0) usersUpdated++;
+        }
+      }
+
+      logStaffAudit(pool, {
+        staffUserId: req.staff.staffId, staffUserName: req.staff.name, staffRole: req.staff.roleId,
+        category: 'billing', action: 'resync_stripe',
+        metadata: {
+          target_customer_id: stripe_customer_id || 'all',
+          users_processed:    users.length,
+          invoices_inserted:  invoicesInserted,
+          users_updated:      usersUpdated,
+        },
+        ipAddress: req.ip, staffSessionId: req.staff.sessionId,
+      }).catch(() => {});
+
+      res.json({
+        success: true,
+        data: {
+          users_processed:   users.length,
+          invoices_inserted: invoicesInserted,
+          users_updated:     usersUpdated,
+        },
+      });
+    } catch (err) {
+      console.error('POST /staff/billing/stripe/resync error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to resync from Stripe' });
     }
   });
 
