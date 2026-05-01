@@ -44,6 +44,8 @@ function resolveQrStyle(qr = {}, template = null, ctx = {}) {
 
   const logoSize = pick(qr.logo_size, t.logo_size, DEFAULT_STYLE.logoSize);
 
+  // `frame` is a boolean and `false` is meaningful (= "explicitly off").
+  // `pick()` treats falsy values as missing, so resolve booleans manually.
   const framePresent = qr.frame !== null && qr.frame !== undefined ? qr.frame
                      : (t.frame !== null && t.frame !== undefined ? t.frame
                      : DEFAULT_STYLE.frame);

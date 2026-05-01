@@ -51,4 +51,17 @@ describe('resolveQrStyle', () => {
     const result = resolveQrStyle({}, tpl, { orgLogoUrl: 'https://cdn/logo.png' });
     expect(result.logoSrc).toBe('');
   });
+
+  test('per-QR frame=false overrides template frame=true', () => {
+    const tpl = { frame: true, frame_color: '#ff0000' };
+    const qr  = { frame: false };
+    const result = resolveQrStyle(qr, tpl);
+    expect(result.frame).toBe(false);
+  });
+
+  test('logo_src=custom uses logo_url and ignores org logo', () => {
+    const tpl = { logo_src: 'custom', logo_url: 'https://cdn/custom.png' };
+    const result = resolveQrStyle({}, tpl, { orgLogoUrl: 'https://cdn/org.png' });
+    expect(result.logoSrc).toBe('https://cdn/custom.png');
+  });
 });
