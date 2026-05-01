@@ -3,7 +3,7 @@ import { StaffLayout } from '@/components/staff/StaffLayout';
 import { staffApi } from '@/lib/staffApi';
 import { PERMISSIONS } from '@/lib/staffPermissions';
 
-// ── Types ────────────────────────────────────────────────────────────────────-----
+// ── Types ────────────────────────────────────────────────────────────────────
 
 interface Metrics {
   total_revenue_cents: number;
