@@ -21,13 +21,14 @@ import {
   buildQrContent, CAMPAIGN_COLORS,
   type SavedQrCode, type QrType, type QrAnalyticsData,
   type Campaign, type CampaignStatus,
-  type DotShape, type BrandTemplate, type CornerShape,
+  type BrandTemplate,
 } from '@/lib/qrManager';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
 import { PlanGate } from '@/components/PlanGate';
 import BrandedQrCode from '@/components/qr/BrandedQrCode';
 import BrandingControls from '@/components/qr/BrandingControls';
+import { resolveQrStyleClient } from '@/components/qr/resolveQrStyleClient';
 
 // ─── QR download helper ───────────────────────────────────────────────────────
 
@@ -257,8 +258,6 @@ function QrCreator({
   const [type, setType]             = useState<QrType>('URL');
   const [destination, setDest]      = useState('');
   const [campaignId, setCampaignId] = useState(initialCampaignId ?? '');
-  const fgColor                     = '#1e3a5f';
-  const bgColor                     = '#ffffff';
   // Extra fields
   const [emailSubject, setEmailSubject] = useState('');
   const [wifiPw, setWifiPw]             = useState('');
@@ -464,17 +463,7 @@ function QrCreator({
         <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Live Preview</p>
         {(() => {
           const merged = { ...(defaultTemplate || {}), ...overrides };
-          const previewStyle = {
-            dotShape: (merged.dotShape || 'rounded') as DotShape,
-            cornerShape: (merged.cornerShape || 'rounded') as CornerShape,
-            fgColor: merged.fgColor || fgColor,
-            bgColor: merged.bgColor || bgColor,
-            logoSrc: merged.logoSrc === 'org' ? orgLogoUrl : merged.logoSrc === 'custom' ? (merged.logoUrl || '') : '',
-            logoSize: merged.logoSize ?? 0.22,
-            frame: merged.frame ?? false,
-            frameColor: merged.frameColor || merged.fgColor || fgColor,
-            caption: merged.caption || '',
-          };
+          const previewStyle = resolveQrStyleClient(merged, orgLogoUrl);
           return (
             <div className="p-6 rounded-2xl shadow-md" style={{ backgroundColor: previewStyle.bgColor }}>
               <BrandedQrCode id="qr-creator-svg" value={content} size={220} style={previewStyle} />

@@ -5,7 +5,8 @@ import Button from '@/components/Button';
 import BrandedQrCode from '@/components/qr/BrandedQrCode';
 import BrandingControls from '@/components/qr/BrandingControls';
 import { api } from '@/lib/api';
-import type { BrandTemplate, DotShape, CornerShape } from '@/lib/qrManager';
+import type { BrandTemplate } from '@/lib/qrManager';
+import { resolveQrStyleClient } from '@/components/qr/resolveQrStyleClient';
 import toast from 'react-hot-toast';
 
 export default function QrBrandingTab() {
@@ -53,17 +54,7 @@ export default function QrBrandingTab() {
   }
 
   const merged = { ...tpl, ...draft };
-  const previewStyle = {
-    dotShape: (merged.dotShape || 'rounded') as DotShape,
-    cornerShape: (merged.cornerShape || 'rounded') as CornerShape,
-    fgColor: merged.fgColor || '#1e3a5f',
-    bgColor: merged.bgColor || '#ffffff',
-    logoSrc: merged.logoSrc === 'org' ? orgLogoUrl : merged.logoSrc === 'custom' ? (merged.logoUrl || '') : '',
-    logoSize: merged.logoSize ?? 0.22,
-    frame: merged.frame ?? false,
-    frameColor: merged.frameColor || '#1e3a5f',
-    caption: merged.caption || '',
-  };
+  const previewStyle = resolveQrStyleClient(merged, orgLogoUrl);
 
   return (
     <div className="space-y-6">

@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { Upload, AlertTriangle } from 'lucide-react';
 import type { BrandTemplate, DotShape, CornerShape, LogoSrc } from '@/lib/qrManager';
+import { resolveQrStyleClient } from './resolveQrStyleClient';
 import { DOT_SHAPE_LABELS, CORNER_SHAPE_LABELS } from './shapes';
 import { scannabilityHint } from './scannabilityHint';
 import BrandedQrCode from './BrandedQrCode';
@@ -34,17 +35,7 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
   }
 
   // Compute resolved style for hint
-  const resolved = {
-    dotShape: (v.dotShape || 'rounded') as DotShape,
-    cornerShape: (v.cornerShape || 'rounded') as CornerShape,
-    fgColor: v.fgColor || '#1e3a5f',
-    bgColor: v.bgColor || '#ffffff',
-    logoSrc: v.logoSrc === 'org' ? orgLogoUrl : v.logoSrc === 'custom' ? (v.logoUrl || '') : '',
-    logoSize: v.logoSize ?? 0.22,
-    frame: v.frame ?? false,
-    frameColor: v.frameColor || '#1e3a5f',
-    caption: v.caption || '',
-  };
+  const resolved = resolveQrStyleClient(v, orgLogoUrl);
   const hint = scannabilityHint(resolved);
 
   const dotShapes: DotShape[] = ['square', 'rounded', 'dots', 'classy', 'paw', 'heart', 'leaf', 'star', 'hexagon'];
