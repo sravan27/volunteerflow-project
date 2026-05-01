@@ -83,7 +83,6 @@ const NAV_SECTIONS: NavSection[] = [
       { name: 'QR Codes', href: '/qr', icon: QrCode },
       { name: 'Messages', href: '/messages', icon: MessageSquare },
       { name: 'Chat', href: '/chat', icon: MessageCircle },
-      { name: 'Community', href: '/community', icon: Users2 },
       { name: 'Sales', href: '/analytics/sales', icon: ShoppingCart },
     ],
   },
@@ -345,7 +344,19 @@ export default function Sidebar() {
       )}
 
       {/* Footer */}
-      <div className="px-3 py-3">
+      <div className="px-3 py-3 space-y-0.5">
+        <Link
+          href="/community"
+          aria-current={router.pathname.startsWith('/community') ? 'page' : undefined}
+          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl transition-all text-xs font-medium ${
+            router.pathname.startsWith('/community')
+              ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
+              : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+          }`}
+        >
+          <Users2 className="w-4 h-4 shrink-0" />
+          Community
+        </Link>
         <Link
           href="/help"
           className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-all text-xs font-medium"

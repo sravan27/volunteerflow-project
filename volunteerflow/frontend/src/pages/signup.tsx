@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import {
   Eye, EyeOff, Check, ArrowRight, Shield,
   Users, Clock, Zap, Star, ChevronRight,
+  Building2, FileText, Mail, Lock, X,
 } from 'lucide-react';
 import { PLANS as PRICING_PLANS, getYearlySavings } from '@/lib/pricing.config';
 
@@ -271,6 +272,92 @@ const styles = `
   @keyframes check-pop { 0% { transform: scale(0); } 70% { transform: scale(1.1); } 100% { transform: scale(1); } }
   .check-pop { animation: check-pop 0.4s ease 0.1s both; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Ready-checklist popup */
+  @keyframes ready-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ready-pop  { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .ready-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(4, 8, 18, 0.72);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    animation: ready-fade 0.18s ease;
+  }
+  .ready-modal {
+    position: relative;
+    width: 100%; max-width: 520px;
+    background: #0f172a;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 18px;
+    padding: 32px 32px 28px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(16,185,129,0.15);
+    font-family: var(--font-dm-sans), sans-serif;
+    animation: ready-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    max-height: calc(100vh - 48px); overflow-y: auto;
+  }
+  .ready-close {
+    position: absolute; top: 14px; right: 14px;
+    width: 32px; height: 32px; border-radius: 8px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.5); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .ready-close:hover { background: rgba(255,255,255,0.1); color: white; }
+  .ready-icon-wrap {
+    width: 52px; height: 52px; border-radius: 14px;
+    background: linear-gradient(135deg, rgba(16,185,129,0.18), rgba(16,185,129,0.08));
+    border: 1px solid rgba(16,185,129,0.25);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 18px;
+  }
+  .ready-title {
+    font-family: var(--font-playfair), serif;
+    font-size: 26px; font-weight: 600; color: white;
+    letter-spacing: -0.4px; margin-bottom: 8px;
+  }
+  .ready-sub {
+    font-size: 14px; color: rgba(255,255,255,0.6);
+    line-height: 1.6; margin-bottom: 22px;
+  }
+  .ready-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+  .ready-item {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 12px 14px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 10px;
+  }
+  .ready-item-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: rgba(16,185,129,0.12);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; color: #34d399;
+  }
+  .ready-item-title { font-size: 13.5px; font-weight: 600; color: white; margin-bottom: 2px; }
+  .ready-item-desc { font-size: 12.5px; color: rgba(255,255,255,0.55); line-height: 1.5; }
+  .ready-item-tag {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    color: #fbbf24; background: rgba(245,158,11,0.12);
+    padding: 1px 7px; border-radius: 99px;
+    margin-left: 6px; vertical-align: middle; letter-spacing: 0.3px;
+  }
+  .ready-cta {
+    width: 100%; padding: 13px 24px;
+    border: none; border-radius: 10px;
+    font-size: 14.5px; font-weight: 700; color: white;
+    background: linear-gradient(135deg, #10b981, #059669);
+    cursor: pointer; font-family: var(--font-dm-sans), sans-serif;
+    transition: all 0.18s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 4px 14px rgba(16,185,129,0.3);
+  }
+  .ready-cta:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(16,185,129,0.4); }
+  .ready-foot {
+    text-align: center; margin-top: 12px;
+    font-size: 12px; color: rgba(255,255,255,0.4);
+  }
 `;
 
 interface FormErrors {
@@ -287,6 +374,7 @@ export default function SignupPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [success, setSuccess] = useState(false);
+  const [showReadyPopup, setShowReadyPopup] = useState(true);
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
@@ -381,6 +469,19 @@ export default function SignupPage() {
     }
   };
 
+  // Lock background scroll + ESC-to-close while the ready-checklist popup is open
+  useEffect(() => {
+    if (!showReadyPopup) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowReadyPopup(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showReadyPopup]);
+
   // UTM capture — runs once on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -447,6 +548,91 @@ export default function SignupPage() {
   return (
     <div className="signup-page">
       <style dangerouslySetInnerHTML={{ __html: styles }} />
+
+      {showReadyPopup && (
+        <div
+          className="ready-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ready-title"
+          onClick={() => setShowReadyPopup(false)}
+        >
+          <div className="ready-modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="ready-close"
+              aria-label="Close"
+              onClick={() => setShowReadyPopup(false)}
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="ready-icon-wrap">
+              <Check className="w-6 h-6" style={{ color: '#34d399' }} />
+            </div>
+
+            <h2 id="ready-title" className="ready-title">Before you start — a quick checklist</h2>
+            <p className="ready-sub">
+              Setting up your account takes about 10–15 minutes. Have these handy so you can finish in one sitting.
+            </p>
+
+            <div className="ready-list">
+              <div className="ready-item">
+                <div className="ready-item-icon"><Mail className="w-4 h-4" /></div>
+                <div>
+                  <div className="ready-item-title">Your name and work email</div>
+                  <div className="ready-item-desc">We'll send a verification link here, so use one you can check right now.</div>
+                </div>
+              </div>
+
+              <div className="ready-item">
+                <div className="ready-item-icon"><Building2 className="w-4 h-4" /></div>
+                <div>
+                  <div className="ready-item-title">Organization name and type</div>
+                  <div className="ready-item-desc">Nonprofit, community group, corporate, government, or educational.</div>
+                </div>
+              </div>
+
+              <div className="ready-item">
+                <div className="ready-item-icon"><FileText className="w-4 h-4" /></div>
+                <div>
+                  <div className="ready-item-title">
+                    EIN and IRS Determination Letter
+                    <span className="ready-item-tag">501(c)(3) ONLY</span>
+                  </div>
+                  <div className="ready-item-desc">Your EIN (e.g. 12-3456789) and a PDF of your IRS letter to verify nonprofit status.</div>
+                </div>
+              </div>
+
+              <div className="ready-item">
+                <div className="ready-item-icon"><Lock className="w-4 h-4" /></div>
+                <div>
+                  <div className="ready-item-title">A strong password</div>
+                  <div className="ready-item-desc">At least 8 characters. A mix of letters, numbers, and a symbol works best.</div>
+                </div>
+              </div>
+
+              <div className="ready-item">
+                <div className="ready-item-icon"><Clock className="w-4 h-4" /></div>
+                <div>
+                  <div className="ready-item-title">~15 minutes of focus</div>
+                  <div className="ready-item-desc">You'll set branding and (optionally) create your first event right after signup.</div>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="ready-cta"
+              onClick={() => setShowReadyPopup(false)}
+            >
+              I'm ready — let's go <ArrowRight className="w-4 h-4" />
+            </button>
+            <p className="ready-foot">No credit card required · 30-day free trial</p>
+          </div>
+        </div>
+      )}
+
       <div className="signup-shell">
 
         {/* Left panel */}
