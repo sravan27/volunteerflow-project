@@ -22,10 +22,12 @@ import {
   buildQrContent, CAMPAIGN_COLORS,
   type SavedQrCode, type QrType, type QrStyle, type QrAnalyticsData,
   type Campaign, type CampaignStatus,
+  type DotShape,
 } from '@/lib/qrManager';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
 import { PlanGate } from '@/components/PlanGate';
+import BrandedQrCode from '@/components/qr/BrandedQrCode';
 
 // ─── Dynamic QR component ─────────────────────────────────────────────────────
 
@@ -448,7 +450,18 @@ function QrCreator({
       <div className="flex flex-col items-center justify-center gap-4">
         <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Live Preview</p>
         <div className="p-6 rounded-2xl shadow-md" style={{ backgroundColor: bgColor }}>
-          <QRCodeSVG id="qr-creator-svg" value={content} size={200} fgColor={fgColor} bgColor={bgColor} level="M" includeMargin={false} />
+          <BrandedQrCode
+            id="qr-creator-svg"
+            value={content}
+            size={200}
+            style={{
+              dotShape: style as DotShape,
+              cornerShape: 'rounded',
+              fgColor, bgColor,
+              logoSrc: '', logoSize: 0.22,
+              frame: false, frameColor: fgColor, caption: '',
+            }}
+          />
         </div>
         {destination && <p className="text-xs text-neutral-400 max-w-xs text-center break-all">{content}</p>}
       </div>
