@@ -43,9 +43,9 @@
 **Files:**
 - Modify: `volunteerflow/backend/src/db.js`
 
-- [ ] **Step 1: Add `qr_brand_templates` table to SCHEMA_SQL**
+- [ ] **Step 1: Add `qr_brand_templates` table to SCHEMA_SQL — BEFORE the `qr_codes` CREATE TABLE**
 
-In the QR section of `SCHEMA_SQL` (after the `qr_scans` block ending around line 573), add:
+`qr_codes.template_id` references `qr_brand_templates(id)`, so the templates table must be created first or fresh DBs fail to boot. In the QR section of `SCHEMA_SQL`, add the new table *immediately after* `qr_campaigns` (around line 539) and *before* `qr_codes` (around line 541):
 
 ```sql
   -- ── QR brand templates ────────────────────────────────────────────────────────
@@ -122,9 +122,18 @@ Per `MEMORY.md`, schema changes need a paired runtime ALTER. Find the existing r
       caption TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_qr_brand_templates_org_id
+      ON qr_brand_templates(org_id)`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_qr_brand_templates_one_default
       ON qr_brand_templates(org_id) WHERE is_default = true`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS template_id   TEXT`);
+    // Add FK constraint on template_id idempotently — Postgres has no `ADD CONSTRAINT IF NOT EXISTS`
+    await client.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'qr_codes_template_id_fkey') THEN
+        ALTER TABLE qr_codes ADD CONSTRAINT qr_codes_template_id_fkey
+          FOREIGN KEY (template_id) REFERENCES qr_brand_templates(id) ON DELETE SET NULL;
+      END IF;
+    END $$`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS dot_shape     TEXT`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS corner_shape  TEXT`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS logo_src      TEXT`);
