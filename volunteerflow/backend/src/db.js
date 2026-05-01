@@ -538,6 +538,30 @@ const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS idx_qr_campaigns_org_id ON qr_campaigns(org_id);
 
+  -- ── QR brand templates ────────────────────────────────────────────────────────────
+  CREATE TABLE IF NOT EXISTS qr_brand_templates (
+    id            TEXT        PRIMARY KEY,
+    org_id        TEXT        NOT NULL DEFAULT 'admin-1',
+    name          TEXT        NOT NULL DEFAULT 'Default',
+    is_default    BOOLEAN     NOT NULL DEFAULT false,
+    logo_src      TEXT        NOT NULL DEFAULT 'org',
+    logo_url      TEXT        NOT NULL DEFAULT '',
+    logo_size     REAL        NOT NULL DEFAULT 0.22,
+    dot_shape     TEXT        NOT NULL DEFAULT 'rounded',
+    corner_shape  TEXT        NOT NULL DEFAULT 'rounded',
+    fg_color      TEXT        NOT NULL DEFAULT '#1e3a5f',
+    bg_color      TEXT        NOT NULL DEFAULT '#ffffff',
+    frame         BOOLEAN     NOT NULL DEFAULT false,
+    frame_color   TEXT        NOT NULL DEFAULT '#1e3a5f',
+    caption       TEXT        NOT NULL DEFAULT '',
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_qr_brand_templates_org_id ON qr_brand_templates(org_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_qr_brand_templates_one_default
+    ON qr_brand_templates(org_id) WHERE is_default = true;
+
   CREATE TABLE IF NOT EXISTS qr_codes (
     id              TEXT        PRIMARY KEY,
     org_id          TEXT        NOT NULL DEFAULT 'admin-1',
@@ -580,30 +604,6 @@ const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS idx_qr_scans_qr_id      ON qr_scans(qr_id);
   CREATE INDEX IF NOT EXISTS idx_qr_scans_scanned_at ON qr_scans(scanned_at);
-
-  -- ── QR brand templates ────────────────────────────────────────────────────────────
-  CREATE TABLE IF NOT EXISTS qr_brand_templates (
-    id            TEXT        PRIMARY KEY,
-    org_id        TEXT        NOT NULL DEFAULT 'admin-1',
-    name          TEXT        NOT NULL DEFAULT 'Default',
-    is_default    BOOLEAN     NOT NULL DEFAULT false,
-    logo_src      TEXT        NOT NULL DEFAULT 'org',
-    logo_url      TEXT        NOT NULL DEFAULT '',
-    logo_size     REAL        NOT NULL DEFAULT 0.22,
-    dot_shape     TEXT        NOT NULL DEFAULT 'rounded',
-    corner_shape  TEXT        NOT NULL DEFAULT 'rounded',
-    fg_color      TEXT        NOT NULL DEFAULT '#1e3a5f',
-    bg_color      TEXT        NOT NULL DEFAULT '#ffffff',
-    frame         BOOLEAN     NOT NULL DEFAULT false,
-    frame_color   TEXT        NOT NULL DEFAULT '#1e3a5f',
-    caption       TEXT        NOT NULL DEFAULT '',
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_qr_brand_templates_org_id ON qr_brand_templates(org_id);
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_qr_brand_templates_one_default
-    ON qr_brand_templates(org_id) WHERE is_default = true;
 
   -- ── Messaging ─────────────────────────────────────────────────────────────────
   CREATE TABLE IF NOT EXISTS message_templates (
@@ -3303,9 +3303,16 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
       caption TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_qr_brand_templates_org_id ON qr_brand_templates(org_id)`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_qr_brand_templates_one_default
       ON qr_brand_templates(org_id) WHERE is_default = true`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS template_id   TEXT`);
+    await client.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'qr_codes_template_id_fkey') THEN
+        ALTER TABLE qr_codes ADD CONSTRAINT qr_codes_template_id_fkey
+          FOREIGN KEY (template_id) REFERENCES qr_brand_templates(id) ON DELETE SET NULL;
+      END IF;
+    END $$`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS dot_shape     TEXT`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS corner_shape  TEXT`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS logo_src      TEXT`);
