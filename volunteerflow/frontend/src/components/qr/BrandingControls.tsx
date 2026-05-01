@@ -1,0 +1,192 @@
+// volunteerflow/frontend/src/components/qr/BrandingControls.tsx
+import { useRef } from 'react';
+import { Upload, AlertTriangle } from 'lucide-react';
+import type { BrandTemplate, DotShape, CornerShape, LogoSrc } from '@/lib/qrManager';
+import { DOT_SHAPE_LABELS, CORNER_SHAPE_LABELS } from './shapes';
+import { scannabilityHint } from './scannabilityHint';
+import BrandedQrCode from './BrandedQrCode';
+
+interface Props {
+  value: Partial<BrandTemplate>;
+  onChange: (next: Partial<BrandTemplate>) => void;
+  /** When provided, used to render the `Org logo` preview thumbnail. */
+  orgLogoUrl?: string;
+}
+
+const inputCls = 'w-full px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 outline-none';
+
+export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: Props) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const v = value;
+
+  function set<K extends keyof BrandTemplate>(key: K, val: BrandTemplate[K]) {
+    onChange({ ...v, [key]: val });
+  }
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      onChange({ ...v, logoSrc: 'custom', logoUrl: reader.result as string });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Compute resolved style for hint
+  const resolved = {
+    dotShape: (v.dotShape || 'rounded') as DotShape,
+    cornerShape: (v.cornerShape || 'rounded') as CornerShape,
+    fgColor: v.fgColor || '#1e3a5f',
+    bgColor: v.bgColor || '#ffffff',
+    logoSrc: v.logoSrc === 'org' ? orgLogoUrl : v.logoSrc === 'custom' ? (v.logoUrl || '') : '',
+    logoSize: v.logoSize ?? 0.22,
+    frame: v.frame ?? false,
+    frameColor: v.frameColor || '#1e3a5f',
+    caption: v.caption || '',
+  };
+  const hint = scannabilityHint(resolved);
+
+  const dotShapes: DotShape[] = ['square', 'rounded', 'dots', 'classy', 'paw', 'heart', 'leaf', 'star', 'hexagon'];
+  const cornerShapes: CornerShape[] = ['square', 'rounded', 'dots', 'leaf'];
+
+  return (
+    <div className="space-y-5">
+      {/* Module shape gallery */}
+      <div>
+        <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Module Shape</label>
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+          {dotShapes.map((shape) => {
+            const isActive = (v.dotShape || 'rounded') === shape;
+            return (
+              <button
+                key={shape}
+                type="button"
+                onClick={() => set('dotShape', shape)}
+                className={`p-2 rounded-xl border-2 transition-all ${isActive
+                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                  : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'}`}
+              >
+                <BrandedQrCode
+                  value="https://x"
+                  size={64}
+                  style={{ ...resolved, dotShape: shape, logoSrc: '', frame: false }}
+                />
+                <div className="text-[10px] mt-1 text-center font-medium text-neutral-600 dark:text-neutral-300">
+                  {DOT_SHAPE_LABELS[shape]}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Corner shape */}
+      <div>
+        <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Corner Shape</label>
+        <div className="flex gap-2">
+          {cornerShapes.map((shape) => (
+            <button
+              key={shape}
+              type="button"
+              onClick={() => set('cornerShape', shape)}
+              className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                (v.cornerShape || 'rounded') === shape
+                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-600'
+                  : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
+              }`}
+            >{CORNER_SHAPE_LABELS[shape]}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* Colors */}
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1.5 uppercase tracking-wide">Foreground</label>
+          <div className="flex items-center gap-2">
+            <input type="color" value={v.fgColor || '#1e3a5f'} onChange={(e) => set('fgColor', e.target.value)} className="w-10 h-10 rounded-lg border cursor-pointer" />
+            <input value={v.fgColor || '#1e3a5f'} onChange={(e) => set('fgColor', e.target.value)} className={inputCls + ' font-mono'} maxLength={7} />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1.5 uppercase tracking-wide">Background</label>
+          <div className="flex items-center gap-2">
+            <input type="color" value={v.bgColor || '#ffffff'} onChange={(e) => set('bgColor', e.target.value)} className="w-10 h-10 rounded-lg border cursor-pointer" />
+            <input value={v.bgColor || '#ffffff'} onChange={(e) => set('bgColor', e.target.value)} className={inputCls + ' font-mono'} maxLength={7} />
+          </div>
+        </div>
+      </div>
+
+      {/* Logo */}
+      <div>
+        <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Center Logo</label>
+        <div className="flex gap-2 mb-2">
+          {(['org', 'custom', 'none'] as LogoSrc[]).map((src) => (
+            <button
+              key={src}
+              type="button"
+              onClick={() => set('logoSrc', src)}
+              className={`flex-1 py-2 rounded-lg border text-xs font-semibold ${
+                (v.logoSrc || 'org') === src
+                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-600'
+                  : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
+              }`}
+            >{src === 'org' ? 'Org Logo' : src === 'custom' ? 'Upload' : 'None'}</button>
+          ))}
+        </div>
+        {v.logoSrc === 'org' && !orgLogoUrl && (
+          <p className="text-xs text-warning-600">No org logo set — upload one in Organization settings, or pick Upload here.</p>
+        )}
+        {v.logoSrc === 'custom' && (
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => fileRef.current?.click()} className="flex items-center gap-2 px-3 py-2 text-xs font-medium border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700">
+              <Upload className="w-3.5 h-3.5" /> {v.logoUrl ? 'Replace image' : 'Upload image'}
+            </button>
+            {v.logoUrl && <img src={v.logoUrl} alt="logo preview" className="w-8 h-8 object-contain rounded" />}
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
+          </div>
+        )}
+        {v.logoSrc !== 'none' && (
+          <div className="mt-3">
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1 uppercase tracking-wide">Logo Size: {Math.round((v.logoSize ?? 0.22) * 100)}%</label>
+            <input type="range" min={0.15} max={0.30} step={0.01} value={v.logoSize ?? 0.22} onChange={(e) => set('logoSize', parseFloat(e.target.value))} className="w-full" />
+          </div>
+        )}
+      </div>
+
+      {/* Frame */}
+      <div>
+        <label className="flex items-center gap-2 mb-2">
+          <input type="checkbox" checked={!!v.frame} onChange={(e) => set('frame', e.target.checked)} />
+          <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide">Frame with caption</span>
+        </label>
+        {v.frame && (
+          <div className="grid grid-cols-2 gap-3 pl-6">
+            <div>
+              <label className="block text-xs text-neutral-500 mb-1">Frame color</label>
+              <div className="flex items-center gap-2">
+                <input type="color" value={v.frameColor || '#1e3a5f'} onChange={(e) => set('frameColor', e.target.value)} className="w-8 h-8 rounded border cursor-pointer" />
+                <input value={v.frameColor || '#1e3a5f'} onChange={(e) => set('frameColor', e.target.value)} className={inputCls + ' font-mono text-xs'} maxLength={7} />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-neutral-500 mb-1">Caption</label>
+              <input value={v.caption || ''} onChange={(e) => set('caption', e.target.value)} placeholder="SCAN ME" maxLength={40} className={inputCls + ' text-xs'} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Scannability warning */}
+      {hint === 'risky' && (
+        <div className="flex items-start gap-2 p-3 bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 rounded-lg">
+          <AlertTriangle className="w-4 h-4 text-warning-600 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-warning-700 dark:text-warning-400">
+            This combination of themed shape + large logo may be hard to scan. Consider reducing the logo size below 22% or switching to a simpler dot shape.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
