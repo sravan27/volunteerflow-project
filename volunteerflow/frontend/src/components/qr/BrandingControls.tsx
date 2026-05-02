@@ -61,6 +61,7 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
                   : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'}`}
               >
                 <BrandedQrCode
+                  id={`sil-preview-${sil}`}
                   value="https://x"
                   size={64}
                   style={{ ...resolved, silhouette: sil, logoSrc: '', frame: false }}
@@ -90,6 +91,7 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
                   : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'}`}
               >
                 <BrandedQrCode
+                  id={`dot-preview-${shape}`}
                   value="https://x"
                   size={64}
                   style={{ ...resolved, dotShape: shape, logoSrc: '', frame: false }}
