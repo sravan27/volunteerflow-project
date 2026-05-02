@@ -20,8 +20,14 @@ module.exports = function staffQrBrandingRouter(pool) {
     requirePermission(PERM, pool),
     async (req, res) => {
       try {
+        // In this codebase each row in `users` IS a customer organization
+        // (org_name, plan, status). Staff users live in staff_users.
         const { rows } = await pool.query(
-          'SELECT id, name, plan FROM organizations ORDER BY name ASC LIMIT 500'
+          `SELECT id, org_name AS name, plan
+             FROM users
+            WHERE org_name IS NOT NULL AND org_name <> ''
+            ORDER BY org_name ASC
+            LIMIT 500`
         );
         res.json({ orgs: rows });
       } catch (err) {
