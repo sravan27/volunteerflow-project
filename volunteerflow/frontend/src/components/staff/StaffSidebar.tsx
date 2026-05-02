@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { href: '/staff/templates',      label: 'Email Templates', icon: '✉️',  perm: null },
   { href: '/staff/employees',      label: 'Employees',      icon: '👥',  perm: PERMISSIONS.EMPLOYEES_VIEW },
   { href: '/staff/roles',          label: 'Roles',          icon: '🔑',  perm: PERMISSIONS.ROLES_VIEW },
+  { href: '/staff/qr-branding',    label: 'QR Branding',    icon: '🎨',  perm: PERMISSIONS.QR_BRANDING_MANAGE },
   { href: '/staff/help',           label: 'Documentation',  icon: '📖',  perm: null },
 ];
 
