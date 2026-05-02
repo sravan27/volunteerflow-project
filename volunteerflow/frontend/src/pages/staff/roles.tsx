@@ -90,6 +90,12 @@ const PERMISSION_GROUPS: { label: string; perms: { key: string; label: string }[
       { key: 'dashboard.view_management_metrics', label: 'Management metrics' },
     ],
   },
+  {
+    label: 'QR Branding',
+    perms: [
+      { key: 'qr_branding.manage', label: 'Manage QR brand templates' },
+    ],
+  },
 ];
 
 // ── create role modal ──────────────────────────────────────────────────────

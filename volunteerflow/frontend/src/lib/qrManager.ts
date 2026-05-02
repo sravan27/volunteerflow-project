@@ -5,7 +5,8 @@ export type QrStyle = 'square' | 'rounded' | 'dots';
 export type QrStatus = 'active' | 'paused' | 'archived';
 export type CampaignStatus = 'active' | 'paused' | 'archived';
 
-export type DotShape    = 'square' | 'rounded' | 'dots' | 'classy' | 'paw' | 'heart' | 'leaf' | 'star' | 'hexagon';
+export type DotShape    = 'square' | 'rounded' | 'dots' | 'classy';
+export type Silhouette  = 'none' | 'paw' | 'heart' | 'leaf' | 'star' | 'shield';
 export type CornerShape = 'square' | 'rounded' | 'dots' | 'leaf';
 export type LogoSrc     = 'org' | 'custom' | 'none';
 
@@ -23,6 +24,7 @@ export interface BrandTemplate {
   frame: boolean;
   frameColor: string;
   caption: string;
+  silhouette: Silhouette;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,6 +39,7 @@ export interface ResolvedQrStyle {
   frame: boolean;
   frameColor: string;
   caption: string;
+  silhouette: Silhouette;
 }
 
 // ─── Campaign ─────────────────────────────────────────────────────────────────
@@ -115,6 +118,7 @@ export interface SavedQrCode {
   frame?: boolean | null;
   frameColor?: string | null;
   caption?: string | null;
+  silhouette?: Silhouette | null;
   templateId?: string;
   size: number;
   includeMargin: boolean;
@@ -263,6 +267,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frame: false,
       frameColor: '#1e3a5f',
       caption: '',
+      silhouette: 'none',
     },
   },
   {
@@ -291,6 +296,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frame: false,
       frameColor: '#1e3a5f',
       caption: '',
+      silhouette: 'none',
     },
   },
   {
@@ -318,6 +324,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frame: false,
       frameColor: '#1e3a5f',
       caption: '',
+      silhouette: 'none',
     },
   },
   {
@@ -346,6 +353,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frame: false,
       frameColor: '#1e3a5f',
       caption: '',
+      silhouette: 'none',
     },
   },
 ];

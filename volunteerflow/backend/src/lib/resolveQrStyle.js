@@ -10,6 +10,7 @@ const DEFAULT_STYLE = Object.freeze({
   frame: false,
   frameColor: '#1e3a5f',
   caption: '',
+  silhouette: 'none',
 });
 
 function pick(...vals) {
@@ -51,6 +52,7 @@ function resolveQrStyle(qr = {}, template = null, ctx = {}) {
                      : DEFAULT_STYLE.frame);
   const frameColor = pick(qr.frame_color, t.frame_color, DEFAULT_STYLE.frameColor);
   const caption    = pick(qr.caption,     t.caption,     DEFAULT_STYLE.caption);
+  const silhouette = pick(qr.silhouette,  t.silhouette,  DEFAULT_STYLE.silhouette);
 
   return {
     dotShape, cornerShape,
@@ -59,6 +61,7 @@ function resolveQrStyle(qr = {}, template = null, ctx = {}) {
     frame: !!framePresent,
     frameColor,
     caption: caption || '',
+    silhouette,
   };
 }
 

@@ -25,65 +25,6 @@ export const DOT_SHAPES: Record<DotShape, PathFn> = {
     const r = s * 0.45;
     return `M${x + r} ${y}h${s - r}v${s - r}a${r} ${r} 0 0 1 -${r} ${r}h-${s - r}v-${s - r}a${r} ${r} 0 0 1 ${r} -${r}z`;
   },
-
-  // ── Themed shapes — hand-tuned to scan reliably at QR module size ────────
-
-  // Paw: a wide oval pad with four toe pads arranged in an arc above
-  paw: (x, y, s) => {
-    const cx = x + s / 2;
-    // Pad — wide, low oval (kidney-bean stand-in)
-    const padCy   = y + s * 0.74;
-    const padRx   = s * 0.34;
-    const padRy   = s * 0.22;
-    // Toes — inner pair higher and closer, outer pair lower and wider
-    const toeRx        = s * 0.105;
-    const toeRy        = s * 0.135;
-    const innerToeY    = y + s * 0.21;
-    const innerToeOff  = s * 0.115;
-    const outerToeY    = y + s * 0.36;
-    const outerToeOff  = s * 0.31;
-    const oval = (cX: number, cY: number, rx: number, ry: number) =>
-      `M${cX - rx} ${cY}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 -${rx * 2} 0z`;
-    return [
-      oval(cx, padCy, padRx, padRy),
-      oval(cx - outerToeOff, outerToeY, toeRx, toeRy),
-      oval(cx - innerToeOff, innerToeY, toeRx, toeRy),
-      oval(cx + innerToeOff, innerToeY, toeRx, toeRy),
-      oval(cx + outerToeOff, outerToeY, toeRx, toeRy),
-    ].join(' ');
-  },
-
-  // Heart
-  heart: (x, y, s) => {
-    const cx = x + s / 2, top = y + s * 0.18;
-    return `M${cx} ${top + s * 0.16} C${cx - s * 0.5} ${top - s * 0.18}, ${cx - s * 0.5} ${top + s * 0.5}, ${cx} ${y + s} C${cx + s * 0.5} ${top + s * 0.5}, ${cx + s * 0.5} ${top - s * 0.18}, ${cx} ${top + s * 0.16}z`;
-  },
-
-  // Leaf: pointed oval tilted 45°
-  leaf: (x, y, s) =>
-    `M${x} ${y + s} Q${x} ${y}, ${x + s} ${y} Q${x + s} ${y + s}, ${x} ${y + s}z`,
-
-  // Five-point star
-  star: (x, y, s) => {
-    const cx = x + s / 2, cy = y + s / 2;
-    const outer = s * 0.5, inner = s * 0.22;
-    let d = '';
-    for (let i = 0; i < 10; i++) {
-      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-      const r = i % 2 === 0 ? outer : inner;
-      const px = cx + r * Math.cos(angle);
-      const py = cy + r * Math.sin(angle);
-      d += (i === 0 ? 'M' : 'L') + px.toFixed(2) + ' ' + py.toFixed(2) + ' ';
-    }
-    return d + 'z';
-  },
-
-  // Regular hexagon, flat-top
-  hexagon: (x, y, s) => {
-    const cx = x + s / 2, cy = y + s / 2, r = s / 2;
-    const h = (Math.sqrt(3) / 2) * r;
-    return `M${cx - r} ${cy} L${cx - r / 2} ${cy - h} L${cx + r / 2} ${cy - h} L${cx + r} ${cy} L${cx + r / 2} ${cy + h} L${cx - r / 2} ${cy + h} z`;
-  },
 };
 
 // ─── Finder-pattern (corner-square) shapes ───────────────────────────────────
@@ -155,11 +96,6 @@ export const DOT_SHAPE_LABELS: Record<DotShape, string> = {
   rounded: 'Rounded',
   dots:    'Dots',
   classy:  'Classy',
-  paw:     'Paw',
-  heart:   'Heart',
-  leaf:    'Leaf',
-  star:    'Star',
-  hexagon: 'Hexagon',
 };
 
 export const CORNER_SHAPE_LABELS: Record<CornerShape, string> = {

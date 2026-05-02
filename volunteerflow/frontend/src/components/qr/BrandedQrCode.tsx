@@ -6,6 +6,7 @@ import {
   CORNER_OUTER_SHAPES,
   CORNER_INNER_SHAPES,
 } from './shapes';
+import { SILHOUETTES } from './silhouettes';
 
 interface BrandedQrCodeProps {
   value: string;
@@ -52,7 +53,11 @@ export default function BrandedQrCode({
   errorCorrectionLevel,
   className,
 }: BrandedQrCodeProps) {
-  const ec: 'L' | 'M' | 'Q' | 'H' = errorCorrectionLevel ?? (style.logoSrc ? 'H' : 'M');
+  const ec: 'L' | 'M' | 'Q' | 'H' = (style.silhouette !== 'none')
+    ? 'H'
+    : (errorCorrectionLevel ?? (style.logoSrc ? 'H' : 'M'));
+  const maskId = `qr-mask-${(id || 'svg').replace(/[^a-zA-Z0-9]/g, '_')}`;
+  const useMask = style.silhouette !== 'none' && SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>];
 
   const { matrix, modulePx } = useMemo(() => {
     const m = buildMatrix(value || ' ', ec);
@@ -111,7 +116,19 @@ export default function BrandedQrCode({
       viewBox={`0 0 ${totalW} ${totalH}`}
       xmlns="http://www.w3.org/2000/svg"
     >
-      {/* Frame */}
+      {/* Silhouette mask (only when silhouette !== 'none') */}
+      {useMask && (
+        <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse">
+            {/* Path is in 0-1 normalized space; transform scales it to the QR area */}
+            <g transform={`translate(${framePad}, ${framePad}) scale(${size}, ${size})`}>
+              <path d={SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>]} fill="white" />
+            </g>
+          </mask>
+        </defs>
+      )}
+
+      {/* Frame (renders OUTSIDE the mask so the silhouette doesn't clip it) */}
       {style.frame && (
         <rect
           x={0}
@@ -123,24 +140,24 @@ export default function BrandedQrCode({
         />
       )}
 
-      {/* QR background */}
-      <rect
-        x={framePad}
-        y={framePad}
-        width={size}
-        height={size}
-        rx={style.frame ? size * 0.02 : 0}
-        fill={style.bgColor}
-      />
-
-      {/* QR modules — translate group into the framed area */}
-      <g transform={`translate(${framePad}, ${framePad})`} fill={style.fgColor}>
-        <path d={dotsD} />
-        <path d={finderOuterPaths} />
-        <path d={finderInnerPaths} />
+      {/* Masked group: QR bg + modules */}
+      <g {...(useMask ? { mask: `url(#${maskId})` } : {})}>
+        <rect
+          x={framePad}
+          y={framePad}
+          width={size}
+          height={size}
+          rx={style.frame ? size * 0.02 : 0}
+          fill={style.bgColor}
+        />
+        <g transform={`translate(${framePad}, ${framePad})`} fill={style.fgColor}>
+          <path d={dotsD} />
+          <path d={finderOuterPaths} />
+          <path d={finderInnerPaths} />
+        </g>
       </g>
 
-      {/* Logo overlay (with white halo) */}
+      {/* Logo overlay (renders OUTSIDE the mask so the logo isn't clipped) */}
       {style.logoSrc && (
         <g>
           <rect
@@ -162,7 +179,7 @@ export default function BrandedQrCode({
         </g>
       )}
 
-      {/* Caption */}
+      {/* Caption (also outside mask) */}
       {style.frame && style.caption && (
         <text
           x={totalW / 2}

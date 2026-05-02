@@ -1,10 +1,12 @@
 // volunteerflow/frontend/src/components/qr/BrandingControls.tsx
 import { useRef } from 'react';
 import { Upload, AlertTriangle } from 'lucide-react';
-import type { BrandTemplate, DotShape, CornerShape, LogoSrc } from '@/lib/qrManager';
+import type { BrandTemplate, DotShape, CornerShape, LogoSrc, Silhouette } from '@/lib/qrManager';
 import { resolveQrStyleClient } from './resolveQrStyleClient';
 import { DOT_SHAPES, DOT_SHAPE_LABELS, CORNER_SHAPE_LABELS } from './shapes';
 import { scannabilityHint } from './scannabilityHint';
+import BrandedQrCode from './BrandedQrCode';
+import { SILHOUETTE_LABELS } from './silhouettes';
 
 interface Props {
   value: Partial<BrandTemplate>;
@@ -37,12 +39,43 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
   const resolved = resolveQrStyleClient(v, orgLogoUrl);
   const hint = scannabilityHint(resolved);
 
-  const dotShapes: DotShape[] = ['square', 'rounded', 'dots', 'classy', 'paw', 'heart', 'leaf', 'star', 'hexagon'];
+  const dotShapes: DotShape[] = ['square', 'rounded', 'dots', 'classy'];
+  const silhouettes: Silhouette[] = ['none', 'paw', 'heart', 'leaf', 'star', 'shield'];
   const cornerShapes: CornerShape[] = ['square', 'rounded', 'dots', 'leaf'];
 
   return (
     <div className="space-y-5">
-      {/* Module shape gallery — single-shape silhouettes per option */}
+      {/* Silhouette */}
+      <div>
+        <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Silhouette</label>
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          {silhouettes.map((sil) => {
+            const isActive = (v.silhouette || 'none') === sil;
+            return (
+              <button
+                key={sil}
+                type="button"
+                onClick={() => set('silhouette', sil)}
+                className={`p-2 rounded-xl border-2 transition-all ${isActive
+                  ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                  : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'}`}
+              >
+                <BrandedQrCode
+                  id={`sil-preview-${sil}`}
+                  value="https://x"
+                  size={64}
+                  style={{ ...resolved, silhouette: sil, logoSrc: '', frame: false }}
+                />
+                <div className="text-[10px] mt-1 text-center font-medium text-neutral-600 dark:text-neutral-300">
+                  {SILHOUETTE_LABELS[sil]}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Module shape gallery */}
       <div>
         <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Module Shape</label>
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -62,15 +95,12 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
                   ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
                   : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'}`}
               >
-                <svg
-                  width={SVG}
-                  height={SVG}
-                  viewBox={`0 0 ${SVG} ${SVG}`}
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                >
-                  <path d={d} fill={resolved.fgColor} fillRule="evenodd" />
-                </svg>
+                <BrandedQrCode
+                  id={`dot-preview-${shape}`}
+                  value="https://x"
+                  size={64}
+                  style={{ ...resolved, dotShape: shape, logoSrc: '', frame: false }}
+                />
                 <div className="text-[10px] mt-1 text-center font-medium text-neutral-600 dark:text-neutral-300">
                   {DOT_SHAPE_LABELS[shape]}
                 </div>
