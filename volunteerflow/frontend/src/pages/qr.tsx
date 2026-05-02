@@ -573,7 +573,7 @@ function QrCard({ qr, campaigns, canAnalytics, onDelete, onToggle, onAnalytics }
       </div>
 
       <div className="flex-shrink-0 p-2 rounded-xl" style={{ backgroundColor: qr.resolvedStyle.bgColor }}>
-        <BrandedQrCode value={qr.content} size={64} style={qr.resolvedStyle} />
+        <BrandedQrCode id={`qr-thumb-${qr.id}`} value={qr.content} size={64} style={qr.resolvedStyle} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2 flex-wrap">

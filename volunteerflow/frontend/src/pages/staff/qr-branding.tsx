@@ -116,7 +116,7 @@ export default function StaffQrBrandingPage() {
                   <div className="flex flex-col items-center justify-start gap-3">
                     <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Preview</p>
                     <div className="p-6 rounded-2xl shadow-md" style={{ backgroundColor: previewStyle.bgColor }}>
-                      <BrandedQrCode value="https://volunteerflow.app" size={280} style={previewStyle} />
+                      <BrandedQrCode id="staff-qr-main-preview" value="https://volunteerflow.app" size={280} style={previewStyle} />
                     </div>
                   </div>
                 </div>

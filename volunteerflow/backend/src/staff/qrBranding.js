@@ -4,6 +4,9 @@ const { requireStaffAuth, requirePermission, logStaffAudit } = require('./middle
 const qrRoutes = require('../routes/qr');
 
 const PERM = 'qr_branding.manage';
+const ALLOWED_SILHOUETTES = new Set(['none', 'paw', 'heart', 'leaf', 'star', 'shield']);
+const ALLOWED_DOT_SHAPES = new Set(['square', 'rounded', 'dots', 'classy']);
+const ALLOWED_CORNER_SHAPES = new Set(['square', 'rounded', 'dots', 'leaf']);
 
 module.exports = function staffQrBrandingRouter(pool) {
   const router = express.Router();
@@ -69,14 +72,14 @@ module.exports = function staffQrBrandingRouter(pool) {
             b.logoSrc === 'custom' || b.logoSrc === 'none' ? b.logoSrc : 'org',
             (b.logoUrl || '').slice(0, 2000000),
             clampLogoSize(b.logoSize),
-            (b.dotShape || 'rounded').slice(0, 20),
-            (b.cornerShape || 'rounded').slice(0, 20),
+            ALLOWED_DOT_SHAPES.has(b.dotShape) ? b.dotShape : 'rounded',
+            ALLOWED_CORNER_SHAPES.has(b.cornerShape) ? b.cornerShape : 'rounded',
             (b.fgColor || '#1e3a5f').slice(0, 9),
             (b.bgColor || '#ffffff').slice(0, 9),
             !!b.frame,
             (b.frameColor || '#1e3a5f').slice(0, 9),
             (b.caption || '').slice(0, 40),
-            (b.silhouette || 'none').slice(0, 20),
+            ALLOWED_SILHOUETTES.has(b.silhouette) ? b.silhouette : 'none',
             def.id,
             orgId,
           ]
