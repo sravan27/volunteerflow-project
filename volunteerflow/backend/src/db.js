@@ -554,6 +554,7 @@ const SCHEMA_SQL = `
     frame         BOOLEAN     NOT NULL DEFAULT false,
     frame_color   TEXT        NOT NULL DEFAULT '#1e3a5f',
     caption       TEXT        NOT NULL DEFAULT '',
+    silhouette    TEXT        NOT NULL DEFAULT 'none',
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
@@ -587,6 +588,7 @@ const SCHEMA_SQL = `
     frame           BOOLEAN,
     frame_color     TEXT,
     caption         TEXT,
+    silhouette      TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
 
@@ -823,6 +825,33 @@ const SCHEMA_SQL = `
   ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS frame         BOOLEAN;
   ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS frame_color   TEXT;
   ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS caption       TEXT;
+
+  -- Silhouette pivot (added 2026-05-01)
+  ALTER TABLE qr_brand_templates ADD COLUMN IF NOT EXISTS silhouette TEXT NOT NULL DEFAULT 'none';
+  ALTER TABLE qr_codes           ADD COLUMN IF NOT EXISTS silhouette TEXT;
+
+  -- Migrate broken per-module shape values to silhouette equivalents
+  UPDATE qr_brand_templates
+     SET silhouette = CASE dot_shape
+                        WHEN 'paw'     THEN 'paw'
+                        WHEN 'heart'   THEN 'heart'
+                        WHEN 'leaf'    THEN 'leaf'
+                        WHEN 'star'    THEN 'star'
+                        WHEN 'hexagon' THEN 'shield'
+                      END,
+         dot_shape  = 'rounded'
+   WHERE dot_shape IN ('paw','heart','leaf','star','hexagon');
+
+  UPDATE qr_codes
+     SET silhouette = CASE dot_shape
+                        WHEN 'paw'     THEN 'paw'
+                        WHEN 'heart'   THEN 'heart'
+                        WHEN 'leaf'    THEN 'leaf'
+                        WHEN 'star'    THEN 'star'
+                        WHEN 'hexagon' THEN 'shield'
+                      END,
+         dot_shape  = 'rounded'
+   WHERE dot_shape IN ('paw','heart','leaf','star','hexagon');
 
   -- Performance indexes for org scoping
   CREATE INDEX IF NOT EXISTS idx_volunteers_org_id   ON volunteers(org_id);
@@ -3321,6 +3350,28 @@ updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS frame         BOOLEAN`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS frame_color   TEXT`);
     await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS caption       TEXT`);
+    await client.query(`ALTER TABLE qr_brand_templates ADD COLUMN IF NOT EXISTS silhouette TEXT NOT NULL DEFAULT 'none'`);
+    await client.query(`ALTER TABLE qr_codes ADD COLUMN IF NOT EXISTS silhouette TEXT`);
+    await client.query(`UPDATE qr_brand_templates
+       SET silhouette = CASE dot_shape
+                          WHEN 'paw'     THEN 'paw'
+                          WHEN 'heart'   THEN 'heart'
+                          WHEN 'leaf'    THEN 'leaf'
+                          WHEN 'star'    THEN 'star'
+                          WHEN 'hexagon' THEN 'shield'
+                        END,
+           dot_shape  = 'rounded'
+       WHERE dot_shape IN ('paw','heart','leaf','star','hexagon')`);
+    await client.query(`UPDATE qr_codes
+       SET silhouette = CASE dot_shape
+                          WHEN 'paw'     THEN 'paw'
+                          WHEN 'heart'   THEN 'heart'
+                          WHEN 'leaf'    THEN 'leaf'
+                          WHEN 'star'    THEN 'star'
+                          WHEN 'hexagon' THEN 'shield'
+                        END,
+           dot_shape  = 'rounded'
+       WHERE dot_shape IN ('paw','heart','leaf','star','hexagon')`);
 
     await runMigrations(client);
     console.log('[DB] Schema ready.');
