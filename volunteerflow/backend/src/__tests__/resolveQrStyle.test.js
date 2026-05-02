@@ -64,4 +64,22 @@ describe('resolveQrStyle', () => {
     const result = resolveQrStyle({}, tpl, { orgLogoUrl: 'https://cdn/org.png' });
     expect(result.logoSrc).toBe('https://cdn/custom.png');
   });
+
+  test('returns silhouette=none by default', () => {
+    const result = resolveQrStyle({}, null);
+    expect(result.silhouette).toBe('none');
+  });
+
+  test('template silhouette overrides default', () => {
+    const tpl = { silhouette: 'paw' };
+    const result = resolveQrStyle({}, tpl);
+    expect(result.silhouette).toBe('paw');
+  });
+
+  test('per-QR silhouette beats template silhouette', () => {
+    const tpl = { silhouette: 'paw' };
+    const qr  = { silhouette: 'heart' };
+    const result = resolveQrStyle(qr, tpl);
+    expect(result.silhouette).toBe('heart');
+  });
 });
