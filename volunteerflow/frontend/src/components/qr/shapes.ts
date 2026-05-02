@@ -28,20 +28,28 @@ export const DOT_SHAPES: Record<DotShape, PathFn> = {
 
   // ── Themed shapes — hand-tuned to scan reliably at QR module size ────────
 
-  // Paw: a small pad with three "toe" bumps on top
+  // Paw: a wide oval pad with four toe pads arranged in an arc above
   paw: (x, y, s) => {
-    const cx = x + s / 2, cy = y + s * 0.62;
-    const padR = s * 0.32;
-    const toeR = s * 0.16;
-    const toeY = y + s * 0.22;
-    const toeOffset = s * 0.28;
+    const cx = x + s / 2;
+    // Pad — wide, low oval (kidney-bean stand-in)
+    const padCy   = y + s * 0.74;
+    const padRx   = s * 0.34;
+    const padRy   = s * 0.22;
+    // Toes — inner pair higher and closer, outer pair lower and wider
+    const toeRx        = s * 0.105;
+    const toeRy        = s * 0.135;
+    const innerToeY    = y + s * 0.21;
+    const innerToeOff  = s * 0.115;
+    const outerToeY    = y + s * 0.36;
+    const outerToeOff  = s * 0.31;
+    const oval = (cX: number, cY: number, rx: number, ry: number) =>
+      `M${cX - rx} ${cY}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 -${rx * 2} 0z`;
     return [
-      // Pad (rounded)
-      `M${cx - padR} ${cy}a${padR} ${padR * 0.85} 0 1 0 ${padR * 2} 0a${padR} ${padR * 0.85} 0 1 0 -${padR * 2} 0z`,
-      // Three toes
-      `M${cx - toeR} ${toeY}a${toeR} ${toeR} 0 1 0 ${toeR * 2} 0a${toeR} ${toeR} 0 1 0 -${toeR * 2} 0z`,
-      `M${cx - toeOffset - toeR} ${toeY + s * 0.05}a${toeR * 0.85} ${toeR * 0.85} 0 1 0 ${toeR * 1.7} 0a${toeR * 0.85} ${toeR * 0.85} 0 1 0 -${toeR * 1.7} 0z`,
-      `M${cx + toeOffset - toeR * 0.85} ${toeY + s * 0.05}a${toeR * 0.85} ${toeR * 0.85} 0 1 0 ${toeR * 1.7} 0a${toeR * 0.85} ${toeR * 0.85} 0 1 0 -${toeR * 1.7} 0z`,
+      oval(cx, padCy, padRx, padRy),
+      oval(cx - outerToeOff, outerToeY, toeRx, toeRy),
+      oval(cx - innerToeOff, innerToeY, toeRx, toeRy),
+      oval(cx + innerToeOff, innerToeY, toeRx, toeRy),
+      oval(cx + outerToeOff, outerToeY, toeRx, toeRy),
     ].join(' ');
   },
 
