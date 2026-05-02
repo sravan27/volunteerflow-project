@@ -39,7 +39,7 @@ function makePool(opts = {}) {
         }] };
       }
       if (/UPDATE staff_sessions SET last_seen/i.test(sql)) return { rows: [] };
-      if (/SELECT id, name, plan FROM organizations/i.test(sql)) {
+      if (/SELECT id, org_name AS name, plan\s+FROM users/i.test(sql)) {
         return { rows: orgs };
       }
       if (/SELECT \* FROM qr_brand_templates WHERE org_id/i.test(sql)) {
