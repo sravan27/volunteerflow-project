@@ -17,6 +17,8 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
     return 'Desktop';
   }
 
+  const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
+
   // Mappers
   function mapQrCampaign(row) {
     return {
@@ -29,16 +31,27 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
     };
   }
 
-  function mapQrCode(row) {
+  function mapQrCode(row, resolvedStyle = null) {
     return {
       id: row.id,
       name: row.name,
       type: row.type,
       content: row.content,
       displayValue: row.display_value,
+      // Per-QR overrides (raw, nullable)
       fgColor: row.fg_color,
       bgColor: row.bg_color,
-      style: row.style,
+      style: row.style,                 // legacy
+      dotShape: row.dot_shape,
+      cornerShape: row.corner_shape,
+      logoSrc: row.logo_src,
+      logoUrl: row.logo_url,
+      logoSize: row.logo_size,
+      frame: row.frame,
+      frameColor: row.frame_color,
+      caption: row.caption,
+      templateId: row.template_id || undefined,
+      // Other
       size: row.size,
       includeMargin: row.include_margin,
       status: row.status,
@@ -46,7 +59,197 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
       totalScans: row.total_scans,
       lastScannedAt: row.last_scanned_at || undefined,
       createdAt: row.created_at,
+      // Server-resolved render style — frontend trusts this
+      resolvedStyle: resolvedStyle || DEFAULT_STYLE,
     };
+  }
+
+  async function resolveBatch(rows, orgId) {
+    if (!rows.length) return [];
+    // Look up org logo once
+    const { rows: orgRows } = await pool.query(
+      'SELECT logo_url, logo_base64 FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    const orgLogoUrl = orgRows[0]?.logo_base64 || orgRows[0]?.logo_url || '';
+
+    // Look up the org's default template once
+    const { rows: tplRows } = await pool.query(
+      'SELECT * FROM qr_brand_templates WHERE org_id = $1 AND is_default = true LIMIT 1',
+      [orgId]
+    );
+    const defaultTemplate = tplRows[0] || null;
+
+    // Look up referenced templates if any QR has a non-default templateId
+    const refIds = [...new Set(rows.map(r => r.template_id).filter(Boolean))];
+    let templatesById = {};
+    if (refIds.length) {
+      const { rows: refRows } = await pool.query(
+        `SELECT * FROM qr_brand_templates WHERE org_id = $1 AND id = ANY($2::text[])`,
+        [orgId, refIds]
+      );
+      templatesById = Object.fromEntries(refRows.map(t => [t.id, t]));
+    }
+
+    return rows.map(r => {
+      const tpl = (r.template_id && templatesById[r.template_id]) || defaultTemplate;
+      const resolved = resolveQrStyle(r, tpl, { orgLogoUrl });
+      return mapQrCode(r, resolved);
+    });
+  }
+
+  function mapBrandTemplate(row) {
+    return {
+      id: row.id,
+      name: row.name,
+      isDefault: row.is_default,
+      logoSrc: row.logo_src,
+      logoUrl: row.logo_url,
+      logoSize: row.logo_size,
+      dotShape: row.dot_shape,
+      cornerShape: row.corner_shape,
+      fgColor: row.fg_color,
+      bgColor: row.bg_color,
+      frame: row.frame,
+      frameColor: row.frame_color,
+      caption: row.caption,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  // ── QR BRAND TEMPLATES ──────────────────────────────────────────────────────
+
+  async function ensureDefaultTemplate(orgId) {
+    const sel = await pool.query(
+      'SELECT * FROM qr_brand_templates WHERE org_id = $1 ORDER BY is_default DESC, created_at ASC',
+      [orgId]
+    );
+    if (sel.rows.length > 0) return sel.rows;
+    const id = crypto.randomUUID();
+    try {
+      const { rows: created } = await pool.query(
+        `INSERT INTO qr_brand_templates
+           (id, org_id, name, is_default, logo_src, logo_url, logo_size,
+            dot_shape, corner_shape, fg_color, bg_color, frame, frame_color, caption)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        [id, orgId, 'Default', true, 'org', '', 0.22,
+         'rounded', 'rounded', '#1e3a5f', '#ffffff', false, '#1e3a5f', '']
+      );
+      return created;
+    } catch (err) {
+      // 23505 = unique_violation — another request created the default first; re-select
+      if (err && err.code === '23505') {
+        const reSel = await pool.query(
+          'SELECT * FROM qr_brand_templates WHERE org_id = $1 ORDER BY is_default DESC, created_at ASC',
+          [orgId]
+        );
+        return reSel.rows;
+      }
+      throw err;
+    }
+  }
+
+  router.get('/brand-templates', requireAuth, async (req, res) => {
+    try {
+      const rows = await ensureDefaultTemplate(req.orgId);
+      res.json({ success: true, data: rows.map(mapBrandTemplate) });
+    } catch (err) {
+      console.error('GET /api/qr/brand-templates error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch brand templates' });
+    }
+  });
+
+  router.post('/brand-templates', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const id = crypto.randomUUID();
+      const { rows } = await pool.query(
+        `INSERT INTO qr_brand_templates
+           (id, org_id, name, is_default, logo_src, logo_url, logo_size,
+            dot_shape, corner_shape, fg_color, bg_color, frame, frame_color, caption)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        [id, req.orgId,
+         (b.name || 'Untitled').slice(0, 100),
+         // is_default forced false on POST; only ensureDefaultTemplate sets it true
+         false,
+         b.logoSrc === 'custom' || b.logoSrc === 'none' ? b.logoSrc : 'org',
+         (b.logoUrl || '').slice(0, 2000000),
+         clampLogoSize(b.logoSize),
+         (b.dotShape || 'rounded').slice(0, 20),
+         (b.cornerShape || 'rounded').slice(0, 20),
+         (b.fgColor || '#1e3a5f').slice(0, 9),
+         (b.bgColor || '#ffffff').slice(0, 9),
+         !!b.frame,
+         (b.frameColor || '#1e3a5f').slice(0, 9),
+         (b.caption || '').slice(0, 40)]
+      );
+      logAudit({ req, category: 'qr', verb: 'created', resource: 'QR Brand Template', detail: rows[0].name });
+      res.status(201).json({ success: true, data: mapBrandTemplate(rows[0]) });
+    } catch (err) {
+      console.error('POST /api/qr/brand-templates error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to create brand template' });
+    }
+  });
+
+  router.put('/brand-templates/:id', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const { rows } = await pool.query(
+        `UPDATE qr_brand_templates SET
+           name=$1, logo_src=$2, logo_url=$3, logo_size=$4,
+           dot_shape=$5, corner_shape=$6, fg_color=$7, bg_color=$8,
+           frame=$9, frame_color=$10, caption=$11, updated_at=NOW()
+         WHERE id=$12 AND org_id=$13 RETURNING *`,
+        [(b.name || 'Untitled').slice(0, 100),
+         b.logoSrc === 'custom' || b.logoSrc === 'none' ? b.logoSrc : 'org',
+         (b.logoUrl || '').slice(0, 2000000),
+         clampLogoSize(b.logoSize),
+         (b.dotShape || 'rounded').slice(0, 20),
+         (b.cornerShape || 'rounded').slice(0, 20),
+         (b.fgColor || '#1e3a5f').slice(0, 9),
+         (b.bgColor || '#ffffff').slice(0, 9),
+         !!b.frame,
+         (b.frameColor || '#1e3a5f').slice(0, 9),
+         (b.caption || '').slice(0, 40),
+         req.params.id, req.orgId]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'Brand template not found' });
+      logAudit({ req, category: 'qr', verb: 'updated', resource: 'QR Brand Template', detail: rows[0].name });
+      res.json({ success: true, data: mapBrandTemplate(rows[0]) });
+    } catch (err) {
+      console.error('PUT /api/qr/brand-templates/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to update brand template' });
+    }
+  });
+
+  router.delete('/brand-templates/:id', requireAuth, async (req, res) => {
+    try {
+      const { rows: countRows } = await pool.query(
+        'SELECT COUNT(*) FROM qr_brand_templates WHERE org_id = $1',
+        [req.orgId]
+      );
+      const count = parseInt(countRows[0].count, 10);
+      if (count <= 1) {
+        return res.status(409).json({ success: false, error: 'Cannot delete the last template' });
+      }
+      const { rows } = await pool.query(
+        'DELETE FROM qr_brand_templates WHERE id = $1 AND org_id = $2 RETURNING *',
+        [req.params.id, req.orgId]
+      );
+      if (!rows.length) return res.status(404).json({ success: false, error: 'Brand template not found' });
+      logAudit({ req, category: 'qr', verb: 'deleted', resource: 'QR Brand Template', detail: req.params.id });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('DELETE /api/qr/brand-templates/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to delete brand template' });
+    }
+  });
+
+  function clampLogoSize(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0.22;
+    return Math.max(0.15, Math.min(0.30, n));
   }
 
   // ── QR CAMPAIGNS ────────────────────────────────────────────────────────────
@@ -123,7 +326,8 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
   router.get('/codes', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query('SELECT * FROM qr_codes WHERE org_id = $1 ORDER BY created_at DESC', [req.orgId]);
-      res.json({ success: true, data: rows.map(mapQrCode) });
+      const data = await resolveBatch(rows, req.orgId);
+      res.json({ success: true, data });
     } catch (err) {
       console.error('GET /api/qr/codes error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to fetch QR codes' });
@@ -132,36 +336,47 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
 
   router.post('/codes', requireAuth, writeLimiter, async (req, res) => {
     try {
-      const { name, type, content, displayValue, fgColor, bgColor, style, size, includeMargin, status, campaignId } = req.body;
-      if (!content || typeof content !== 'string' || !content.trim()) {
+      const b = req.body || {};
+      if (!b.content || typeof b.content !== 'string' || !b.content.trim()) {
         return res.status(400).json({ success: false, error: 'content is required' });
       }
-      const qrType = typeof type === 'string' ? type : 'URL';
+      const qrType = typeof b.type === 'string' ? b.type : 'URL';
       const id = crypto.randomUUID();
       // URL-type QR codes use a tracking redirect so scans are recorded.
       // All other types (WIFI, VCARD, EMAIL, PHONE, TEXT) embed content directly.
       const effectiveContent = qrType === 'URL'
         ? `${BACKEND_PUBLIC_URL}/api/qr/redirect/${id}`
-        : content.trim();
+        : b.content.trim();
+
       const { rows } = await pool.query(
-        `INSERT INTO qr_codes (id, org_id, name, type, content, display_value, fg_color, bg_color, style, size, include_margin, status, campaign_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-        [id,
-         req.orgId,
-         typeof name === 'string' ? name.trim().slice(0, 200) : 'QR Code',
+        `INSERT INTO qr_codes
+           (id, org_id, name, type, content, display_value,
+            fg_color, bg_color, style, size, include_margin, status, campaign_id,
+            template_id, dot_shape, corner_shape, logo_src, logo_url, logo_size,
+            frame, frame_color, caption)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+         RETURNING *`,
+        [id, req.orgId,
+         (b.name || 'QR Code').slice(0, 200),
          qrType,
          effectiveContent,
-         typeof displayValue === 'string' ? displayValue.trim() : content.trim(),
-         typeof fgColor === 'string' ? fgColor : '#1e3a5f',
-         typeof bgColor === 'string' ? bgColor : '#ffffff',
-         typeof style === 'string' ? style : 'rounded',
-         Number.isInteger(size) ? size : 256,
-         includeMargin !== false,
-         typeof status === 'string' ? status : 'active',
-         campaignId || null]
+         (b.displayValue || b.content).trim(),
+         b.fgColor ?? null, b.bgColor ?? null,
+         b.style ?? null,
+         Number.isInteger(b.size) ? b.size : 256,
+         b.includeMargin !== false,
+         b.status || 'active',
+         b.campaignId || null,
+         b.templateId || null,
+         b.dotShape ?? null, b.cornerShape ?? null,
+         b.logoSrc ?? null, b.logoUrl ?? null,
+         b.logoSize ?? null,
+         b.frame ?? null, b.frameColor ?? null,
+         b.caption ?? null]
       );
       logAudit({ req, category: 'qr', verb: 'created', resource: 'QR Code', detail: rows[0].name });
-      res.status(201).json({ success: true, data: mapQrCode(rows[0]) });
+      const [resolved] = await resolveBatch(rows, req.orgId);
+      res.status(201).json({ success: true, data: resolved });
     } catch (err) {
       console.error('POST /api/qr/codes error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to create QR code' });
@@ -170,12 +385,19 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
 
   router.patch('/codes/:id', requireAuth, writeLimiter, async (req, res) => {
     try {
-      const allowed = ['name', 'status', 'campaign_id', 'total_scans', 'last_scanned_at'];
       const sets = [];
       const vals = [];
       let idx = 1;
 
-      const fieldMap = { name: 'name', status: 'status', campaignId: 'campaign_id', totalScans: 'total_scans', lastScannedAt: 'last_scanned_at' };
+      const fieldMap = {
+        name: 'name', status: 'status', campaignId: 'campaign_id',
+        totalScans: 'total_scans', lastScannedAt: 'last_scanned_at',
+        templateId: 'template_id',
+        fgColor: 'fg_color', bgColor: 'bg_color',
+        dotShape: 'dot_shape', cornerShape: 'corner_shape',
+        logoSrc: 'logo_src', logoUrl: 'logo_url', logoSize: 'logo_size',
+        frame: 'frame', frameColor: 'frame_color', caption: 'caption',
+      };
       for (const [jsKey, colKey] of Object.entries(fieldMap)) {
         if (req.body[jsKey] !== undefined) {
           sets.push(`${colKey} = $${idx++}`);
@@ -191,7 +413,8 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
       );
       if (!rows.length) return res.status(404).json({ success: false, error: 'QR code not found' });
       logAudit({ req, category: 'qr', verb: 'updated', resource: 'QR Code', detail: rows[0].name });
-      res.json({ success: true, data: mapQrCode(rows[0]) });
+      const [resolved] = await resolveBatch(rows, req.orgId);
+      res.json({ success: true, data: resolved });
     } catch (err) {
       console.error('PATCH /api/qr/codes/:id error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to update QR code' });

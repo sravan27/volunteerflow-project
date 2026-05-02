@@ -1,0 +1,181 @@
+import { useMemo } from 'react';
+import QRCode from 'qrcode';
+import type { ResolvedQrStyle } from '@/lib/qrManager';
+import {
+  DOT_SHAPES,
+  CORNER_OUTER_SHAPES,
+  CORNER_INNER_SHAPES,
+} from './shapes';
+
+interface BrandedQrCodeProps {
+  value: string;
+  size?: number;
+  style: ResolvedQrStyle;
+  /** id assigned to the inner SVG element so downloadQr() can target it */
+  id?: string;
+  /** Override error correction. Default 'H' if logo present, else 'M'. */
+  errorCorrectionLevel?: 'L' | 'M' | 'Q' | 'H';
+  className?: string;
+}
+
+interface ModuleGrid {
+  size: number;        // grid dimension, e.g. 21, 25, 29 ...
+  data: boolean[][];
+}
+
+function buildMatrix(value: string, ec: 'L' | 'M' | 'Q' | 'H'): ModuleGrid {
+  const code = QRCode.create(value, { errorCorrectionLevel: ec });
+  const dim = code.modules.size;
+  const buf = code.modules.data;
+  const data: boolean[][] = [];
+  for (let row = 0; row < dim; row++) {
+    const r: boolean[] = [];
+    for (let col = 0; col < dim; col++) r.push(!!buf[row * dim + col]);
+    data.push(r);
+  }
+  return { size: dim, data };
+}
+
+// 7×7 finder pattern at TL, TR, BL — recognized by their fixed position
+function isFinderModule(row: number, col: number, dim: number): boolean {
+  if (row < 7 && col < 7) return true;
+  if (row < 7 && col >= dim - 7) return true;
+  if (row >= dim - 7 && col < 7) return true;
+  return false;
+}
+
+export default function BrandedQrCode({
+  value,
+  size = 256,
+  style,
+  id,
+  errorCorrectionLevel,
+  className,
+}: BrandedQrCodeProps) {
+  const ec: 'L' | 'M' | 'Q' | 'H' = errorCorrectionLevel ?? (style.logoSrc ? 'H' : 'M');
+
+  const { matrix, modulePx } = useMemo(() => {
+    const m = buildMatrix(value || ' ', ec);
+    return { matrix: m, modulePx: size / (m.size + 2) }; // 1-module margin each side
+  }, [value, ec, size]);
+
+  const margin = modulePx; // 1-module margin
+  const dotShape = DOT_SHAPES[style.dotShape] || DOT_SHAPES.square;
+  const cornerOuter = CORNER_OUTER_SHAPES[style.cornerShape] || CORNER_OUTER_SHAPES.square;
+  const cornerInner = CORNER_INNER_SHAPES[style.cornerShape] || CORNER_INNER_SHAPES.square;
+
+  // Build path strings
+  const dotPaths: string[] = [];
+  for (let row = 0; row < matrix.size; row++) {
+    for (let col = 0; col < matrix.size; col++) {
+      if (!matrix.data[row][col]) continue;
+      if (isFinderModule(row, col, matrix.size)) continue;
+      const x = margin + col * modulePx;
+      const y = margin + row * modulePx;
+      dotPaths.push(dotShape(x, y, modulePx));
+    }
+  }
+  const dotsD = dotPaths.join(' ');
+
+  // Three finder patterns
+  const finderPositions: Array<[number, number]> = [
+    [0, 0],
+    [0, matrix.size - 7],
+    [matrix.size - 7, 0],
+  ];
+  const finderOuterPaths = finderPositions.map(([r, c]) =>
+    cornerOuter(margin + c * modulePx, margin + r * modulePx, modulePx),
+  ).join(' ');
+  const finderInnerPaths = finderPositions.map(([r, c]) =>
+    cornerInner(margin + c * modulePx, margin + r * modulePx, modulePx),
+  ).join(' ');
+
+  // Frame metrics
+  const framePad = style.frame ? size * 0.06 : 0;
+  const captionH = style.frame && style.caption ? size * 0.10 : 0;
+  const totalW = size + framePad * 2;
+  const totalH = size + framePad * 2 + captionH;
+
+  // Logo overlay
+  const logoBoxSize = size * style.logoSize;
+  const logoX = framePad + (size - logoBoxSize) / 2;
+  const logoY = framePad + (size - logoBoxSize) / 2;
+  const logoPad = logoBoxSize * 0.08; // white halo so QR doesn't touch the logo
+
+  return (
+    <svg
+      id={id}
+      className={className}
+      width={totalW}
+      height={totalH}
+      viewBox={`0 0 ${totalW} ${totalH}`}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {/* Frame */}
+      {style.frame && (
+        <rect
+          x={0}
+          y={0}
+          width={totalW}
+          height={totalH}
+          rx={size * 0.04}
+          fill={style.frameColor}
+        />
+      )}
+
+      {/* QR background */}
+      <rect
+        x={framePad}
+        y={framePad}
+        width={size}
+        height={size}
+        rx={style.frame ? size * 0.02 : 0}
+        fill={style.bgColor}
+      />
+
+      {/* QR modules — translate group into the framed area */}
+      <g transform={`translate(${framePad}, ${framePad})`} fill={style.fgColor}>
+        <path d={dotsD} />
+        <path d={finderOuterPaths} />
+        <path d={finderInnerPaths} />
+      </g>
+
+      {/* Logo overlay (with white halo) */}
+      {style.logoSrc && (
+        <g>
+          <rect
+            x={logoX - logoPad}
+            y={logoY - logoPad}
+            width={logoBoxSize + logoPad * 2}
+            height={logoBoxSize + logoPad * 2}
+            rx={logoBoxSize * 0.18}
+            fill={style.bgColor}
+          />
+          <image
+            href={style.logoSrc}
+            x={logoX}
+            y={logoY}
+            width={logoBoxSize}
+            height={logoBoxSize}
+            preserveAspectRatio="xMidYMid meet"
+          />
+        </g>
+      )}
+
+      {/* Caption */}
+      {style.frame && style.caption && (
+        <text
+          x={totalW / 2}
+          y={framePad + size + captionH * 0.7}
+          textAnchor="middle"
+          fontFamily="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto"
+          fontSize={captionH * 0.6}
+          fontWeight={600}
+          fill={style.bgColor}
+        >
+          {style.caption}
+        </text>
+      )}
+    </svg>
+  );
+}
