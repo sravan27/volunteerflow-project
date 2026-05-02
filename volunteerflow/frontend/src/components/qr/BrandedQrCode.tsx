@@ -157,6 +157,22 @@ export default function BrandedQrCode({
         </g>
       </g>
 
+      {/* Silhouette outline — drawn AFTER the masked QR so the boundary reads cleanly.
+          Stroke is sized in pixels (≈1.2% of QR, min 2px) and divided by `size`
+          to compensate for the scale transform that interprets path coords as 0..1. */}
+      {useMask && (
+        <g transform={`translate(${framePad}, ${framePad}) scale(${size}, ${size})`}>
+          <path
+            d={SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>]}
+            fill="none"
+            stroke={style.fgColor}
+            strokeWidth={Math.max(2, size * 0.012) / size}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+
       {/* Logo overlay (renders OUTSIDE the mask so the logo isn't clipped) */}
       {style.logoSrc && (
         <g>

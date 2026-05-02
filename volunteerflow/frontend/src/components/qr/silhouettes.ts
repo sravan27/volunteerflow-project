@@ -7,26 +7,28 @@ import type { Silhouette } from '@/lib/qrManager';
  * remain inside the silhouette area — masking them away breaks scanning.
  */
 export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, string> = {
-  // Paw print: pad covers the bottom, four toes across the top.
-  // The pad spans roughly the lower-half plus the bottom-left corner
-  // (so the BL finder pattern sits inside). The two outer toes cover
-  // the TL and TR corners (so those finder patterns sit inside).
+  // Paw print: a wide curved pad at the bottom plus four oval toes in an arc.
+  // Geometry constraint: the silhouette MUST cover the three finder patterns
+  // (TL, TR, BL corners of the QR) or the code becomes unscannable.
+  //   • Pad covers the bottom 65% — including the BL finder (~0.04..0.30 × 0.70..0.96).
+  //   • Outer toes (large ovals) cover the TL and TR finders.
+  //   • Inner toes (smaller ovals) sit higher in the arc; decorative only.
   paw:
-    // Pad — large rounded shape covering bottom 60%
-    'M 0.05 0.5 ' +
-    'C 0.05 0.40, 0.20 0.35, 0.50 0.35 ' +
-    'C 0.80 0.35, 0.95 0.40, 0.95 0.50 ' +
-    'L 0.95 0.92 ' +
-    'C 0.95 0.98, 0.85 1.00, 0.50 1.00 ' +
-    'C 0.15 1.00, 0.05 0.98, 0.05 0.92 Z ' +
-    // Top-left toe (covers TL finder pattern at [0,0]-[0.26,0.26])
-    'M 0.00 0.00 L 0.32 0.00 L 0.32 0.32 L 0.00 0.32 Z ' +
-    // Top-right toe (covers TR finder at [0.74,0]-[1,0.26])
-    'M 0.68 0.00 L 1.00 0.00 L 1.00 0.32 L 0.68 0.32 Z ' +
-    // Inner-left toe (decorative, between TL toe and pad)
-    'M 0.18 0.10 L 0.42 0.10 L 0.42 0.40 L 0.18 0.40 Z ' +
-    // Inner-right toe (decorative)
-    'M 0.58 0.10 L 0.82 0.10 L 0.82 0.40 L 0.58 0.40 Z',
+    // Pad — rounded paw-pad shape, full width at bottom, rounded crown
+    'M 0.00 0.55 ' +
+    'C 0.00 0.40, 0.15 0.32, 0.50 0.32 ' +
+    'C 0.85 0.32, 1.00 0.40, 1.00 0.55 ' +
+    'L 1.00 0.95 ' +
+    'C 1.00 1.00, 0.85 1.00, 0.50 1.00 ' +
+    'C 0.15 1.00, 0.00 1.00, 0.00 0.95 Z ' +
+    // Outer-left toe (oval, covers TL finder)
+    'M 0.38 0.18 a 0.20 0.20 0 1 0 -0.40 0 a 0.20 0.20 0 1 0 0.40 0 Z ' +
+    // Outer-right toe (oval, covers TR finder)
+    'M 1.02 0.18 a 0.20 0.20 0 1 0 -0.40 0 a 0.20 0.20 0 1 0 0.40 0 Z ' +
+    // Inner-left toe (smaller oval, paw-arc placement)
+    'M 0.53 0.13 a 0.13 0.14 0 1 0 -0.26 0 a 0.13 0.14 0 1 0 0.26 0 Z ' +
+    // Inner-right toe (smaller oval, paw-arc placement)
+    'M 0.73 0.13 a 0.13 0.14 0 1 0 -0.26 0 a 0.13 0.14 0 1 0 0.26 0 Z',
 
   // Heart: bilateral symmetric, with the pointed bottom centered.
   // Two top humps cover TL + TR finder patterns; bottom point clears BL finder
