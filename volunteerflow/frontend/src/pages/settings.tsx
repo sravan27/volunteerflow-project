@@ -21,7 +21,6 @@ import {
   LogIn,
   FileCheck2,
   Puzzle,
-  QrCode,
 } from 'lucide-react';
 
 // ─── Dynamic Tab Imports ───────────────────────────────────────────────────────
@@ -40,8 +39,6 @@ const LocationsTab = dynamic(() => import('@/components/settings/LocationsTab').
 const ApiAccessTab = dynamic(() => import('@/components/settings/ApiAccessTab').then(m => ({ default: m.ApiAccessTab })), { ssr: false });
 const IntegrationsTab = dynamic(() => import('@/components/settings/IntegrationsTab').then(m => ({ default: m.IntegrationsTab })), { ssr: false });
 const WaiversTab = dynamic(() => import('@/components/settings/WaiversTab').then(m => ({ default: m.WaiversTab })), { ssr: false });
-const QrBrandingTab = dynamic(() => import('@/components/settings/QrBrandingTab'), { ssr: false });
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type SettingsTab =
@@ -58,8 +55,7 @@ type SettingsTab =
   | 'integrations'
   | 'api'
   | 'waivers'
-  | 'sso'
-  | 'qr_branding';
+  | 'sso';
 
 // ─── Tab Config ───────────────────────────────────────────────────────────────
 
@@ -84,7 +80,6 @@ const TAB_SECTIONS: TabSection[] = [
     tabs: [
       { id: 'roles',        label: 'Roles & Perms',         icon: Shield,    featureKey: 'role_permissions' },
       { id: 'appearance',   label: 'Appearance & Branding', icon: Palette,   featureKey: 'custom_branding'  },
-      { id: 'qr_branding',  label: 'QR Branding',           icon: QrCode,    featureKey: 'custom_branding'  },
       { id: 'waivers',      label: 'Waivers',               icon: FileCheck2, featureKey: 'waivers'         },
       { id: 'integrations', label: 'Integrations',          icon: Puzzle,    featureKey: 'integrations_flow' },
     ],
@@ -129,7 +124,6 @@ export default function Settings() {
       case 'api':           return <ApiAccessTab />;
       case 'waivers':       return <WaiversTab />;
       case 'sso':           return <SsoTab />;
-      case 'qr_branding':   return <QrBrandingTab />;
     }
   };
 

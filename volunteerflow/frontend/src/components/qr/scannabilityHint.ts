@@ -1,14 +1,19 @@
-import type { ResolvedQrStyle, DotShape } from '@/lib/qrManager';
-
-const NOISY_SHAPES: DotShape[] = ['paw', 'heart', 'leaf'];
+import type { ResolvedQrStyle } from '@/lib/qrManager';
 
 /**
- * Returns 'risky' when the combination of shape + logo is likely to
- * impair scanning. Used to surface a warning, not block save.
+ * Returns 'risky' when masking + logo overlay are likely to push the QR
+ * past its error-correction budget. The renderer forces EC level 'H'
+ * whenever a silhouette is set, but that's only ~30% recovery.
  */
 export function scannabilityHint(style: ResolvedQrStyle): 'good' | 'risky' {
-  const noisyShape = NOISY_SHAPES.includes(style.dotShape);
+  const hasSilhouette = style.silhouette !== 'none';
   const hasLogo = !!style.logoSrc;
-  if (noisyShape && hasLogo && style.logoSize > 0.22) return 'risky';
+
+  // Logo too big regardless of silhouette
+  if (hasLogo && style.logoSize > 0.25) return 'risky';
+
+  // Silhouette + non-trivial logo eats too much area together
+  if (hasSilhouette && hasLogo && style.logoSize > 0.20) return 'risky';
+
   return 'good';
 }

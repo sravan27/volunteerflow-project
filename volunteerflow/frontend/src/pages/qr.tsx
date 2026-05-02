@@ -21,14 +21,11 @@ import {
   buildQrContent, CAMPAIGN_COLORS,
   type SavedQrCode, type QrType, type QrAnalyticsData,
   type Campaign, type CampaignStatus,
-  type BrandTemplate,
 } from '@/lib/qrManager';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
 import { PlanGate } from '@/components/PlanGate';
 import BrandedQrCode from '@/components/qr/BrandedQrCode';
-import BrandingControls from '@/components/qr/BrandingControls';
-import { resolveQrStyleClient } from '@/components/qr/resolveQrStyleClient';
 
 // ─── QR download helper ───────────────────────────────────────────────────────
 
@@ -267,21 +264,6 @@ function QrCreator({
   const [vcardOrg, setVcardOrg]         = useState('');
   const [saving, setSaving]             = useState(false);
   const [saved, setSaved]               = useState(false);
-  // Branding
-  const [defaultTemplate, setDefaultTemplate] = useState<BrandTemplate | null>(null);
-  const [orgLogoUrl,      setOrgLogoUrl]       = useState<string>('');
-  const [overrides,       setOverrides]        = useState<Partial<BrandTemplate>>({});
-  const [customizing,     setCustomizing]      = useState(false);
-
-  useEffect(() => {
-    api.get<BrandTemplate[]>('/qr/brand-templates')
-      .then((tpls) => setDefaultTemplate(tpls.find((t) => t.isDefault) ?? tpls[0] ?? null))
-      .catch(() => {});
-    // Org settings endpoint is `/settings` — matches what OrganizationTab uses.
-    api.get<{ logoBase64?: string; logoUrl?: string }>('/settings')
-      .then((s) => setOrgLogoUrl(s?.logoBase64 || s?.logoUrl || ''))
-      .catch(() => {});
-  }, []);
 
   const typeInfo = QR_TYPES.find((t) => t.type === type)!;
   const meta: Record<string, string> = {};
@@ -295,27 +277,12 @@ function QrCreator({
     if (!destination.trim() || saving) return;
     setSaving(true);
     try {
-      const payload: Record<string, unknown> = {
+      const payload = {
         name: name.trim() || `${typeInfo.label} QR`,
         type, content, displayValue: destination,
         size: 256, includeMargin: true, status: 'active',
         campaignId: campaignId || undefined,
-        templateId: defaultTemplate?.id,
       };
-      if (customizing) {
-        Object.assign(payload, {
-          dotShape:    overrides.dotShape    ?? null,
-          cornerShape: overrides.cornerShape ?? null,
-          fgColor:     overrides.fgColor     ?? null,
-          bgColor:     overrides.bgColor     ?? null,
-          logoSrc:     overrides.logoSrc     ?? null,
-          logoUrl:     overrides.logoUrl     ?? null,
-          logoSize:    overrides.logoSize    ?? null,
-          frame:       overrides.frame       ?? null,
-          frameColor:  overrides.frameColor  ?? null,
-          caption:     overrides.caption     ?? null,
-        });
-      }
       const qr = await api.post<SavedQrCode>('/qr/codes', payload);
       setSaved(true);
       setTimeout(() => { setSaved(false); onCreated(qr); }, 700);
@@ -411,36 +378,6 @@ function QrCreator({
           )}
         </div>
 
-        {/* Branding */}
-        <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="text-xs">
-              <p className="font-semibold text-neutral-700 dark:text-neutral-200">
-                {customizing ? 'Customizing this code' : `Using ${defaultTemplate?.name ?? 'default'} brand`}
-              </p>
-              <p className="text-neutral-400">
-                {!customizing && defaultTemplate ? `${defaultTemplate.dotShape} · ${defaultTemplate.fgColor}` : ''}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => { setCustomizing((c) => !c); setOverrides({}); }}
-              className="text-xs font-semibold text-primary-600 hover:underline"
-            >{customizing ? 'Use defaults' : 'Customize'}</button>
-          </div>
-
-          {customizing && (
-            <BrandingControls
-              value={{
-                ...(defaultTemplate || {}),
-                ...overrides,
-              }}
-              onChange={setOverrides}
-              orgLogoUrl={orgLogoUrl}
-            />
-          )}
-        </div>
-
         {type === 'URL' && (
           <p className="text-xs text-neutral-400 dark:text-neutral-500 flex items-center gap-1.5">
             <TrendingUp className="w-3 h-3 flex-shrink-0" />
@@ -461,15 +398,28 @@ function QrCreator({
       {/* Right: live preview */}
       <div className="flex flex-col items-center justify-center gap-4">
         <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Live Preview</p>
-        {(() => {
-          const merged = { ...(defaultTemplate || {}), ...overrides };
-          const previewStyle = resolveQrStyleClient(merged, orgLogoUrl);
-          return (
-            <div className="p-6 rounded-2xl shadow-md" style={{ backgroundColor: previewStyle.bgColor }}>
-              <BrandedQrCode id="qr-creator-svg" value={content} size={220} style={previewStyle} />
-            </div>
-          );
-        })()}
+        <div className="p-6 rounded-2xl shadow-md bg-white">
+          <BrandedQrCode
+            id="qr-creator-svg"
+            value={content}
+            size={220}
+            style={{
+              dotShape: 'rounded',
+              cornerShape: 'rounded',
+              fgColor: '#1e3a5f',
+              bgColor: '#ffffff',
+              logoSrc: '',
+              logoSize: 0.22,
+              frame: false,
+              frameColor: '#1e3a5f',
+              caption: '',
+              silhouette: 'none',
+            }}
+          />
+        </div>
+        <p className="text-xs text-neutral-400 text-center max-w-xs">
+          Final design is set by your organization's brand template.
+        </p>
         {destination && <p className="text-xs text-neutral-400 max-w-xs text-center break-all">{content}</p>}
       </div>
     </div>
@@ -623,7 +573,7 @@ function QrCard({ qr, campaigns, canAnalytics, onDelete, onToggle, onAnalytics }
       </div>
 
       <div className="flex-shrink-0 p-2 rounded-xl" style={{ backgroundColor: qr.resolvedStyle.bgColor }}>
-        <BrandedQrCode value={qr.content} size={64} style={qr.resolvedStyle} />
+        <BrandedQrCode id={`qr-thumb-${qr.id}`} value={qr.content} size={64} style={qr.resolvedStyle} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2 flex-wrap">

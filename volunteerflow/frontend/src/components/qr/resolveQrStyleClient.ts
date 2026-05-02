@@ -10,6 +10,7 @@ export const CLIENT_DEFAULT_STYLE: ResolvedQrStyle = Object.freeze({
   frame: false,
   frameColor: '#1e3a5f',
   caption: '',
+  silhouette: 'none',
 }) as ResolvedQrStyle;
 
 /**
@@ -39,5 +40,6 @@ export function resolveQrStyleClient(
     frame:       draft.frame       ?? CLIENT_DEFAULT_STYLE.frame,
     frameColor:  draft.frameColor   || CLIENT_DEFAULT_STYLE.frameColor,
     caption:     draft.caption      || CLIENT_DEFAULT_STYLE.caption,
+    silhouette:  draft.silhouette   || CLIENT_DEFAULT_STYLE.silhouette,
   };
 }

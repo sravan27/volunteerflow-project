@@ -37,6 +37,7 @@ export const PERMISSIONS = {
   METRICS_VIEW:           'metrics.view',
   BILLING_VIEW:           'billing.view',
   BILLING_MANAGE:         'billing.manage',
+  QR_BRANDING_MANAGE:     'qr_branding.manage',
 } as const;
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];
