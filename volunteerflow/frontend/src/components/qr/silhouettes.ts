@@ -35,36 +35,38 @@ function toe(cx: number, cy: number, rx: number, ry: number): string {
 }
 
 export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
-  // Paw print: a rounded teardrop "pad" plus four egg-shaped toes — all
+  // Paw print: a rounded "pad" plus four well-separated egg toes — all
   // five regions are part of the SAME mask, so the filler dots from
   // BrandedQrCode flow into the toes too (giving every toe its own
   // pseudo-QR pattern). The mask outline traces all 5 boundaries.
   // Geometry constraint: every toe must fit inside the 0..1 bbox or it
-  // gets clipped by the SVG viewBox — keep `cy - ry >= 0`.
+  // gets clipped by the SVG viewBox — keep `cy - ry >= 0`. Toes must
+  // also leave a visible white gap above the pad (toe.bottom < pad.top
+  // at the toe's x), and the pad must cover the QR's three finder
+  // patterns at the chosen `qrBounds`.
   paw: {
     mask: [
-      // Pad — wide oval / egg shape with a flat-bottom slice. The pad
-      // bbox is intentionally shorter (y=0.45..1.00, height 0.55) so it
-      // reads as wider-than-tall, matching the reference proportions.
-      //   • Smooth rounded peak at top center (0.50, 0.45)
-      //   • Sides bulge outward, reaching near-full width by y=0.82
-      //   • Tight rounded BR/BL corners and flat bottom from x=0.15..0.85
-      // First control point on each top curve sits at the peak's y, so
-      // the curve leaves the apex nearly horizontal and the peak reads
-      // as a smooth dome rather than a pointed corner.
-      'M 0.50 0.45 ' +
-        'C 0.80 0.45, 1.00 0.62, 1.00 0.82 ' +
-        'C 1.00 0.92, 0.93 1.00, 0.85 1.00 ' +
-        'L 0.15 1.00 ' +
-        'C 0.07 1.00, 0.00 0.92, 0.00 0.82 ' +
-        'C 0.00 0.62, 0.20 0.45, 0.50 0.45 Z',
-      // Four toes — tall egg shapes (ry > rx). Inner pair higher and
-      // slightly wider; outer pair lower and slightly taller (mimicking
-      // a real paw arch).
-      toe(0.10, 0.34, 0.105, 0.165), // outer-left
-      toe(0.32, 0.18, 0.120, 0.155), // inner-left
-      toe(0.68, 0.18, 0.120, 0.155), // inner-right
-      toe(0.90, 0.34, 0.105, 0.165), // outer-right
+      // Pad — wide rounded "cushion" with a single smooth dome top.
+      //   • Apex at (0.50, 0.46), curves out to the widest point near
+      //     y=0.80 (x reaches 0.03/0.97).
+      //   • Tight rounded BR/BL corners; bottom is mostly flat from
+      //     x=0.22..0.78 so the BL finder pattern lands cleanly inside.
+      'M 0.50 0.46 ' +
+        'C 0.78 0.46, 0.97 0.60, 0.97 0.80 ' +
+        'C 0.97 0.92, 0.88 1.00, 0.78 1.00 ' +
+        'L 0.22 1.00 ' +
+        'C 0.12 1.00, 0.03 0.92, 0.03 0.80 ' +
+        'C 0.03 0.60, 0.22 0.46, 0.50 0.46 Z',
+      // Four toes — tall eggs (ry > rx), arranged in a shallow arch.
+      // Sized so each has a visible white gap from its neighbors and
+      // from the pad below.
+      //   • outer toes: bottom y=0.41 vs pad top at their x ≈ 0.65 → gap
+      //   • inner toes: bottom y=0.295 vs pad apex y=0.46 → 0.165 gap
+      //   • center gap between inner toes: 0.06; between outer/inner: 0.085
+      toe(0.15, 0.28, 0.090, 0.130), // outer-left
+      toe(0.37, 0.16, 0.095, 0.135), // inner-left
+      toe(0.63, 0.16, 0.095, 0.135), // inner-right
+      toe(0.85, 0.28, 0.090, 0.130), // outer-right
     ].join(' '),
     // QR fits inside the pad's wide lower section. Filler dots from
     // BrandedQrCode fill the rest of the silhouette (rounded pad edges +
