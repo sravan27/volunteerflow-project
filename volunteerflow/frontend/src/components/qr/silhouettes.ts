@@ -52,11 +52,13 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
     // Four floating toes. Inner pair sits higher and is noticeably larger;
     // outer pair sits lower and is slightly smaller. All are gently
     // elliptical (taller than wide) to read as organic blobs, not circles.
+    // Geometry: every toe must fit inside the 0..1 bbox or it gets clipped
+    // by the SVG viewBox — keep `cy - ry >= 0`.
     decoration: [
-      toe(0.13, 0.21, 0.105, 0.115), // outer-left  (smaller, lower)
-      toe(0.37, 0.10, 0.125, 0.135), // inner-left  (larger, higher)
-      toe(0.63, 0.10, 0.125, 0.135), // inner-right (larger, higher)
-      toe(0.87, 0.21, 0.105, 0.115), // outer-right (smaller, lower)
+      toe(0.13, 0.235, 0.100, 0.110), // outer-left  (smaller, lower)
+      toe(0.37, 0.140, 0.115, 0.125), // inner-left  (larger, higher)
+      toe(0.63, 0.140, 0.115, 0.125), // inner-right (larger, higher)
+      toe(0.87, 0.235, 0.100, 0.110), // outer-right (smaller, lower)
     ].join(' '),
     // QR fits inside the pad's wide lower section (apex is decorative-only)
     qrBounds: { x: 0.04, y: 0.42, w: 0.92, h: 0.55 },
