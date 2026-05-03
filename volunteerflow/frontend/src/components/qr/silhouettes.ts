@@ -29,38 +29,37 @@ export interface SilhouetteDef {
   qrBounds?: { x: number; y: number; w: number; h: number };
 }
 
-// Build a circular toe path in 0..1 coords (used by paw decoration)
-function toe(cx: number, cy: number, r: number): string {
-  return `M ${cx} ${cy} m ${-r} 0 a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0 Z`;
+// Build an elliptical toe path in 0..1 coords (used by paw decoration)
+function toe(cx: number, cy: number, rx: number, ry: number): string {
+  return `M ${cx} ${cy} m ${-rx} 0 a ${rx} ${ry} 0 1 0 ${rx * 2} 0 a ${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z`;
 }
 
 export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
-  // Paw print: a rounded "pillow" pad in the bottom 66% (which holds the
-  // QR), with four solid toes floating above as decoration. The QR is
-  // constrained to fit entirely inside the pad via `qrBounds`.
+  // Paw print: a rounded teardrop "pad" with a clear apex at the top center,
+  // wide rounded base — holding the QR — plus four floating toes drawn
+  // solid on top as decoration. The QR is constrained inside the pad via
+  // `qrBounds` so the apex doesn't clip the top finder patterns.
   paw: {
-    // Pad — wide rounded pillow. Top edge has a gentle peak in the middle.
+    // Pad — apex at (0.50, 0.30), curves outward to full width by y=0.75,
+    // wide flat-ish bottom with rounded corners.
     mask:
-      'M 0.05 0.32 ' +
-      'C 0.20 0.30, 0.35 0.28, 0.50 0.28 ' +
-      'C 0.65 0.28, 0.80 0.30, 0.95 0.32 ' +
-      'C 1.00 0.34, 1.00 0.42, 1.00 0.50 ' +
-      'L 1.00 0.85 ' +
-      'C 1.00 0.93, 0.95 1.00, 0.85 1.00 ' +
-      'L 0.15 1.00 ' +
-      'C 0.05 1.00, 0.00 0.93, 0.00 0.85 ' +
-      'L 0.00 0.50 ' +
-      'C 0.00 0.42, 0.00 0.34, 0.05 0.32 Z',
-    // Four toes arranged in an arc above the pad. Outer toes sit lower and
-    // angle outward; inner toes sit higher and closer to center.
+      'M 0.50 0.30 ' +
+      'C 0.78 0.32, 1.00 0.50, 1.00 0.75 ' +
+      'C 1.00 0.92, 0.90 1.00, 0.70 1.00 ' +
+      'L 0.30 1.00 ' +
+      'C 0.10 1.00, 0.00 0.92, 0.00 0.75 ' +
+      'C 0.00 0.50, 0.22 0.32, 0.50 0.30 Z',
+    // Four floating toes. Inner pair sits higher and is noticeably larger;
+    // outer pair sits lower and is slightly smaller. All are gently
+    // elliptical (taller than wide) to read as organic blobs, not circles.
     decoration: [
-      toe(0.13, 0.18, 0.115), // outer-left
-      toe(0.36, 0.09, 0.125), // inner-left
-      toe(0.64, 0.09, 0.125), // inner-right
-      toe(0.87, 0.18, 0.115), // outer-right
+      toe(0.13, 0.21, 0.105, 0.115), // outer-left  (smaller, lower)
+      toe(0.37, 0.10, 0.125, 0.135), // inner-left  (larger, higher)
+      toe(0.63, 0.10, 0.125, 0.135), // inner-right (larger, higher)
+      toe(0.87, 0.21, 0.105, 0.115), // outer-right (smaller, lower)
     ].join(' '),
-    // QR fills the pad, with a small inset on all sides
-    qrBounds: { x: 0.04, y: 0.36, w: 0.92, h: 0.60 },
+    // QR fits inside the pad's wide lower section (apex is decorative-only)
+    qrBounds: { x: 0.04, y: 0.42, w: 0.92, h: 0.55 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.
