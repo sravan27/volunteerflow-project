@@ -46,21 +46,23 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // patterns at the chosen `qrBounds`.
   paw: {
     mask: [
-      // Pad — wide rounded base narrowing toward the top, with a
-      // subtle central PEAK (not a notch) at the apex.
-      //   • Apex at (0.50, 0.42), with shallow tangents on either
-      //     side so the peak reads as a soft point, not a corner.
-      //   • Sides flare out, widest near y=0.72 (x=0.05/0.95).
-      //   • Rounded bottom corners with a flat segment x=0.24..0.76
-      //     at y=0.95 — keeps BL finder pattern inside the mask.
-      'M 0.50 0.42 ' +
-        'C 0.58 0.43, 0.68 0.45, 0.80 0.49 ' +
-        'C 0.90 0.53, 0.95 0.60, 0.95 0.72 ' +
-        'C 0.95 0.85, 0.86 0.95, 0.76 0.95 ' +
+      // Pad — soft "shield" shape: subtle rounded crown at top, widest
+      // at middle height, with rounded bottom corners. Mirrors the
+      // doodleboydoo reference paw pad.
+      //   • Apex at (0.50, 0.39) with HORIZONTAL tangents (control
+      //     points share the apex's y) — gives a softly rounded crown
+      //     instead of a sharp point.
+      //   • Top sides drop gradually to ~y=0.45 by x=0.20/0.80.
+      //   • Widest at y=0.70 (x=0.05/0.95).
+      //   • Narrows to a flat segment x=0.24..0.76 at y=0.95.
+      'M 0.50 0.38 ' +
+        'C 0.55 0.39, 0.68 0.41, 0.80 0.45 ' +
+        'C 0.90 0.49, 0.95 0.58, 0.95 0.70 ' +
+        'C 0.95 0.82, 0.88 0.93, 0.76 0.95 ' +
         'L 0.24 0.95 ' +
-        'C 0.14 0.95, 0.05 0.85, 0.05 0.72 ' +
-        'C 0.05 0.60, 0.10 0.53, 0.20 0.49 ' +
-        'C 0.32 0.45, 0.42 0.43, 0.50 0.42 Z',
+        'C 0.12 0.93, 0.05 0.82, 0.05 0.70 ' +
+        'C 0.05 0.58, 0.10 0.49, 0.20 0.45 ' +
+        'C 0.32 0.41, 0.45 0.39, 0.50 0.38 Z',
       // Four toes — tall eggs (ry > rx) clustered tightly above the
       // pad, with a slightly larger gap at center (where the inner
       // pair frames the logo). Outer toes smaller and lower than the
