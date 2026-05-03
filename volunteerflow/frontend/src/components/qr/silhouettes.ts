@@ -43,18 +43,22 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // gets clipped by the SVG viewBox — keep `cy - ry >= 0`.
   paw: {
     mask: [
-      // Pad — broad arched dome on top of a rounded-corner rectangle:
-      //   • Dome from y=0.42 (broad apex) reaching full width by y=0.65
-      //   • Vertical sides from y=0.65 down to y=0.88
-      //   • Rounded BL/BR corners and flat bottom edge at y=1.00
-      'M 0.50 0.42 ' +
-        'C 0.78 0.42, 1.00 0.52, 1.00 0.65 ' +
-        'L 1.00 0.88 ' +
-        'C 1.00 0.95, 0.93 1.00, 0.85 1.00 ' +
-        'L 0.15 1.00 ' +
-        'C 0.07 1.00, 0.00 0.95, 0.00 0.88 ' +
-        'L 0.00 0.65 ' +
-        'C 0.00 0.52, 0.22 0.42, 0.50 0.42 Z',
+      // Pad — inverted-teardrop / oval with a flat bottom:
+      //   • Pointed (rounded) peak at the top center (0.50, 0.40)
+      //   • Sides bulge outward smoothly, reaching full width at y=0.75
+      //   • Sides curve back inward to rounded BL/BR corners at y=1.00
+      //   • Flat bottom edge from x=0.20 to x=0.80
+      // The first control point on each top curve sits at the peak's y so
+      // the curve leaves the apex nearly horizontal — gives a smooth peak
+      // rather than a sharp angle. The shoulder reaches max width at
+      // y=0.75 and then the BR/BL cubics pull the silhouette inward
+      // toward the flat bottom, mimicking a real paw pad's barrel shape.
+      'M 0.50 0.40 ' +
+        'C 0.70 0.40, 1.00 0.55, 1.00 0.75 ' +
+        'C 1.00 0.90, 0.92 1.00, 0.80 1.00 ' +
+        'L 0.20 1.00 ' +
+        'C 0.08 1.00, 0.00 0.90, 0.00 0.75 ' +
+        'C 0.00 0.55, 0.30 0.40, 0.50 0.40 Z',
       // Four toes — tall egg shapes (ry > rx). Inner pair higher and
       // slightly wider; outer pair lower and slightly taller (mimicking
       // a real paw arch).
