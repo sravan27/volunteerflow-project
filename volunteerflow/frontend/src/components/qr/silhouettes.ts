@@ -46,23 +46,21 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // patterns at the chosen `qrBounds`.
   paw: {
     mask: [
-      // Pad — inverted-teardrop: WIDE at top with a subtle central peak,
-      // NARROWING to a rounded base. Mirrors the doodleboydoo paw pad.
-      //   • Subtle peak at (0.50, 0.40); top spreads almost to full
-      //     width by y=0.50 (x=0.04..0.96).
-      //   • Sides curve smoothly inward, narrowing to a short base
-      //     segment x=0.38..0.62 at y=0.95 — narrow enough to read
-      //     as a teardrop but wide enough that the BL finder pattern
-      //     (matrix col 0–6, ~y=0.92 with current qrBounds) stays
-      //     inside the mask.
-      'M 0.50 0.40 ' +
-        'C 0.65 0.41, 0.85 0.44, 0.96 0.50 ' +
-        'C 0.99 0.55, 0.97 0.65, 0.90 0.75 ' +
-        'C 0.82 0.85, 0.72 0.93, 0.62 0.95 ' +
-        'L 0.38 0.95 ' +
-        'C 0.28 0.93, 0.18 0.85, 0.10 0.75 ' +
-        'C 0.03 0.65, 0.01 0.55, 0.04 0.50 ' +
-        'C 0.15 0.44, 0.35 0.41, 0.50 0.40 Z',
+      // Pad — wide rounded base narrowing toward the top, with a
+      // subtle central PEAK (not a notch) at the apex.
+      //   • Apex at (0.50, 0.42), with shallow tangents on either
+      //     side so the peak reads as a soft point, not a corner.
+      //   • Sides flare out, widest near y=0.72 (x=0.05/0.95).
+      //   • Rounded bottom corners with a flat segment x=0.24..0.76
+      //     at y=0.95 — keeps BL finder pattern inside the mask.
+      'M 0.50 0.42 ' +
+        'C 0.58 0.43, 0.68 0.45, 0.80 0.49 ' +
+        'C 0.90 0.53, 0.95 0.60, 0.95 0.72 ' +
+        'C 0.95 0.85, 0.86 0.95, 0.76 0.95 ' +
+        'L 0.24 0.95 ' +
+        'C 0.14 0.95, 0.05 0.85, 0.05 0.72 ' +
+        'C 0.05 0.60, 0.10 0.53, 0.20 0.49 ' +
+        'C 0.32 0.45, 0.42 0.43, 0.50 0.42 Z',
       // Four toes — tall eggs (ry > rx) clustered tightly above the
       // pad, with a slightly larger gap at center (where the inner
       // pair frames the logo). Outer toes smaller and lower than the
