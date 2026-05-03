@@ -43,14 +43,18 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // gets clipped by the SVG viewBox — keep `cy - ry >= 0`.
   paw: {
     mask: [
-      // Pad — apex at (0.50, 0.42), curves outward to full width by y=0.78,
-      // wide flat-ish bottom with rounded corners.
+      // Pad — broad arched dome on top of a rounded-corner rectangle:
+      //   • Dome from y=0.42 (broad apex) reaching full width by y=0.65
+      //   • Vertical sides from y=0.65 down to y=0.88
+      //   • Rounded BL/BR corners and flat bottom edge at y=1.00
       'M 0.50 0.42 ' +
-        'C 0.78 0.43, 1.00 0.55, 1.00 0.78 ' +
-        'C 1.00 0.92, 0.90 1.00, 0.78 1.00 ' +
-        'L 0.22 1.00 ' +
-        'C 0.10 1.00, 0.00 0.92, 0.00 0.78 ' +
-        'C 0.00 0.55, 0.22 0.43, 0.50 0.42 Z',
+        'C 0.78 0.42, 1.00 0.52, 1.00 0.65 ' +
+        'L 1.00 0.88 ' +
+        'C 1.00 0.95, 0.93 1.00, 0.85 1.00 ' +
+        'L 0.15 1.00 ' +
+        'C 0.07 1.00, 0.00 0.95, 0.00 0.88 ' +
+        'L 0.00 0.65 ' +
+        'C 0.00 0.52, 0.22 0.42, 0.50 0.42 Z',
       // Four toes — tall egg shapes (ry > rx). Inner pair higher and
       // slightly wider; outer pair lower and slightly taller (mimicking
       // a real paw arch).
