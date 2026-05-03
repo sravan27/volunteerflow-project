@@ -57,12 +57,23 @@ export default function BrandedQrCode({
     ? 'H'
     : (errorCorrectionLevel ?? (style.logoSrc ? 'H' : 'M'));
   const maskId = `qr-mask-${(id || 'svg').replace(/[^a-zA-Z0-9]/g, '_')}`;
-  const useMask = style.silhouette !== 'none' && SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>];
+  const silDef = style.silhouette !== 'none'
+    ? SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>]
+    : null;
+  const useMask = !!silDef;
+  const qrBounds = silDef?.qrBounds ?? { x: 0, y: 0, w: 1, h: 1 };
+
+  // Pixel-space QR rendering area (square, centered inside qrBounds)
+  const qrAreaW = size * qrBounds.w;
+  const qrAreaH = size * qrBounds.h;
+  const qrAreaSize = Math.min(qrAreaW, qrAreaH);
+  const qrAreaX = size * qrBounds.x + (qrAreaW - qrAreaSize) / 2;
+  const qrAreaY = size * qrBounds.y + (qrAreaH - qrAreaSize) / 2;
 
   const { matrix, modulePx } = useMemo(() => {
     const m = buildMatrix(value || ' ', ec);
-    return { matrix: m, modulePx: size / (m.size + 2) }; // 1-module margin each side
-  }, [value, ec, size]);
+    return { matrix: m, modulePx: qrAreaSize / (m.size + 2) }; // 1-module margin each side
+  }, [value, ec, qrAreaSize]);
 
   const margin = modulePx; // 1-module margin
   const dotShape = DOT_SHAPES[style.dotShape] || DOT_SHAPES.square;
@@ -101,10 +112,12 @@ export default function BrandedQrCode({
   const totalW = size + framePad * 2;
   const totalH = size + framePad * 2 + captionH;
 
-  // Logo overlay
-  const logoBoxSize = size * style.logoSize;
-  const logoX = framePad + (size - logoBoxSize) / 2;
-  const logoY = framePad + (size - logoBoxSize) / 2;
+  // Logo overlay — sized relative to the QR area (which may be smaller than
+  // the silhouette bbox when `qrBounds` is set, e.g. the paw pad), and
+  // centered on the QR's visual center so the logo lands inside the pattern.
+  const logoBoxSize = qrAreaSize * style.logoSize;
+  const logoX = framePad + qrAreaX + (qrAreaSize - logoBoxSize) / 2;
+  const logoY = framePad + qrAreaY + (qrAreaSize - logoBoxSize) / 2;
   const logoPad = logoBoxSize * 0.08; // white halo so QR doesn't touch the logo
 
   return (
@@ -117,12 +130,12 @@ export default function BrandedQrCode({
       xmlns="http://www.w3.org/2000/svg"
     >
       {/* Silhouette mask (only when silhouette !== 'none') */}
-      {useMask && (
+      {useMask && silDef && (
         <defs>
           <mask id={maskId} maskUnits="userSpaceOnUse">
             {/* Path is in 0-1 normalized space; transform scales it to the QR area */}
             <g transform={`translate(${framePad}, ${framePad}) scale(${size}, ${size})`}>
-              <path d={SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>]} fill="white" />
+              <path d={silDef.mask} fill="white" />
             </g>
           </mask>
         </defs>
@@ -140,7 +153,10 @@ export default function BrandedQrCode({
         />
       )}
 
-      {/* Masked group: QR bg + modules */}
+      {/* Masked group: QR bg + modules. The bg rect spans the full silhouette
+          bbox so the mask reveals the bg color across the entire silhouette
+          shape — even when the QR is constrained to a sub-rectangle (e.g.
+          the paw pad). */}
       <g {...(useMask ? { mask: `url(#${maskId})` } : {})}>
         <rect
           x={framePad}
@@ -150,26 +166,35 @@ export default function BrandedQrCode({
           rx={style.frame ? size * 0.02 : 0}
           fill={style.bgColor}
         />
-        <g transform={`translate(${framePad}, ${framePad})`} fill={style.fgColor}>
+        <g transform={`translate(${framePad + qrAreaX}, ${framePad + qrAreaY})`} fill={style.fgColor}>
           <path d={dotsD} />
           <path d={finderOuterPaths} />
           <path d={finderInnerPaths} />
         </g>
       </g>
 
-      {/* Silhouette outline — drawn AFTER the masked QR so the boundary reads cleanly.
-          Stroke is sized in pixels (≈1.2% of QR, min 2px) and divided by `size`
-          to compensate for the scale transform that interprets path coords as 0..1. */}
-      {useMask && (
+      {/* Silhouette outline — traces the mask path so the boundary reads
+          cleanly against the page. Stroke is sized in pixels (≈1.2% of QR,
+          min 2px) and divided by `size` to compensate for the scale
+          transform that interprets path coords as 0..1. */}
+      {useMask && silDef && (
         <g transform={`translate(${framePad}, ${framePad}) scale(${size}, ${size})`}>
           <path
-            d={SILHOUETTES[style.silhouette as Exclude<typeof style.silhouette, 'none'>]}
+            d={silDef.mask}
             fill="none"
             stroke={style.fgColor}
             strokeWidth={Math.max(2, size * 0.012) / size}
             strokeLinejoin="round"
             strokeLinecap="round"
           />
+        </g>
+      )}
+
+      {/* Decoration — solid-fill flourishes drawn on top of the masked QR
+          (e.g. paw toes that float above the pad). Filled in fgColor. */}
+      {useMask && silDef?.decoration && (
+        <g transform={`translate(${framePad}, ${framePad}) scale(${size}, ${size})`}>
+          <path d={silDef.decoration} fill={style.fgColor} />
         </g>
       )}
 
