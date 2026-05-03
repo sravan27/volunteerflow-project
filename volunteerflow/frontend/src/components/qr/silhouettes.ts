@@ -35,35 +35,34 @@ function toe(cx: number, cy: number, rx: number, ry: number): string {
 }
 
 export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
-  // Paw print: a rounded teardrop "pad" with a clear apex at the top center,
-  // wide rounded base — holding the QR — plus four floating toes drawn
-  // solid on top as decoration. The QR is constrained inside the pad via
-  // `qrBounds` so the apex doesn't clip the top finder patterns.
+  // Paw print: a rounded teardrop "pad" plus four egg-shaped toes — all
+  // five regions are part of the SAME mask, so the filler dots from
+  // BrandedQrCode flow into the toes too (giving every toe its own
+  // pseudo-QR pattern). The mask outline traces all 5 boundaries.
+  // Geometry constraint: every toe must fit inside the 0..1 bbox or it
+  // gets clipped by the SVG viewBox — keep `cy - ry >= 0`.
   paw: {
-    // Pad — apex at (0.50, 0.30), curves outward to full width by y=0.75,
-    // wide flat-ish bottom with rounded corners.
-    mask:
-      'M 0.50 0.30 ' +
-      'C 0.78 0.32, 1.00 0.50, 1.00 0.75 ' +
-      'C 1.00 0.92, 0.90 1.00, 0.70 1.00 ' +
-      'L 0.30 1.00 ' +
-      'C 0.10 1.00, 0.00 0.92, 0.00 0.75 ' +
-      'C 0.00 0.50, 0.22 0.32, 0.50 0.30 Z',
-    // Four floating toes. Inner pair sits higher and is noticeably larger;
-    // outer pair sits lower and is slightly smaller. All are gently
-    // elliptical (taller than wide) to read as organic blobs, not circles.
-    // Geometry: every toe must fit inside the 0..1 bbox or it gets clipped
-    // by the SVG viewBox — keep `cy - ry >= 0`.
-    decoration: [
-      toe(0.13, 0.235, 0.100, 0.110), // outer-left  (smaller, lower)
-      toe(0.37, 0.140, 0.115, 0.125), // inner-left  (larger, higher)
-      toe(0.63, 0.140, 0.115, 0.125), // inner-right (larger, higher)
-      toe(0.87, 0.235, 0.100, 0.110), // outer-right (smaller, lower)
+    mask: [
+      // Pad — apex at (0.50, 0.42), curves outward to full width by y=0.78,
+      // wide flat-ish bottom with rounded corners.
+      'M 0.50 0.42 ' +
+        'C 0.78 0.43, 1.00 0.55, 1.00 0.78 ' +
+        'C 1.00 0.92, 0.90 1.00, 0.78 1.00 ' +
+        'L 0.22 1.00 ' +
+        'C 0.10 1.00, 0.00 0.92, 0.00 0.78 ' +
+        'C 0.00 0.55, 0.22 0.43, 0.50 0.42 Z',
+      // Four toes — tall egg shapes (ry > rx). Inner pair higher and
+      // slightly wider; outer pair lower and slightly taller (mimicking
+      // a real paw arch).
+      toe(0.10, 0.34, 0.105, 0.165), // outer-left
+      toe(0.32, 0.18, 0.120, 0.155), // inner-left
+      toe(0.68, 0.18, 0.120, 0.155), // inner-right
+      toe(0.90, 0.34, 0.105, 0.165), // outer-right
     ].join(' '),
-    // QR fits inside the pad's wide lower section (apex is decorative-only).
-    // Filler dots from BrandedQrCode fill the rounded edges between the QR
-    // rectangle and the pad mask, mimicking continuous QR pattern.
-    qrBounds: { x: 0.02, y: 0.40, w: 0.96, h: 0.58 },
+    // QR fits inside the pad's wide lower section. Filler dots from
+    // BrandedQrCode fill the rest of the silhouette (rounded pad edges +
+    // the toes), mimicking continuous QR pattern across all 5 regions.
+    qrBounds: { x: 0.04, y: 0.50, w: 0.92, h: 0.48 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.

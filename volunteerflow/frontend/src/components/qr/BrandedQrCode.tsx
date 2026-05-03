@@ -150,10 +150,12 @@ export default function BrandedQrCode({
   // Logo overlay — sized relative to the QR area (which may be smaller than
   // the silhouette bbox when `qrBounds` is set, e.g. the paw pad), and
   // centered on the QR's visual center so the logo lands inside the pattern.
+  // Rendered without a background plate so logos with transparent areas
+  // sit cleanly on the QR. EC level 'H' provides ~30% recovery for the
+  // modules the logo covers.
   const logoBoxSize = qrAreaSize * style.logoSize;
   const logoX = framePad + qrAreaX + (qrAreaSize - logoBoxSize) / 2;
   const logoY = framePad + qrAreaY + (qrAreaSize - logoBoxSize) / 2;
-  const logoPad = logoBoxSize * 0.08; // white halo so QR doesn't touch the logo
 
   return (
     <svg
@@ -238,26 +240,18 @@ export default function BrandedQrCode({
         </g>
       )}
 
-      {/* Logo overlay (renders OUTSIDE the mask so the logo isn't clipped) */}
+      {/* Logo overlay (renders OUTSIDE the mask so the logo isn't clipped).
+          No background plate — logos with transparent areas show the QR
+          pattern through them. */}
       {style.logoSrc && (
-        <g>
-          <rect
-            x={logoX - logoPad}
-            y={logoY - logoPad}
-            width={logoBoxSize + logoPad * 2}
-            height={logoBoxSize + logoPad * 2}
-            rx={logoBoxSize * 0.18}
-            fill={style.bgColor}
-          />
-          <image
-            href={style.logoSrc}
-            x={logoX}
-            y={logoY}
-            width={logoBoxSize}
-            height={logoBoxSize}
-            preserveAspectRatio="xMidYMid meet"
-          />
-        </g>
+        <image
+          href={style.logoSrc}
+          x={logoX}
+          y={logoY}
+          width={logoBoxSize}
+          height={logoBoxSize}
+          preserveAspectRatio="xMidYMid meet"
+        />
       )}
 
       {/* Caption (also outside mask) */}
