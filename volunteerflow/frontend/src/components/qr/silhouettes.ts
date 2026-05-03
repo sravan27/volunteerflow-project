@@ -43,22 +43,21 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // gets clipped by the SVG viewBox — keep `cy - ry >= 0`.
   paw: {
     mask: [
-      // Pad — inverted-teardrop / oval with a flat bottom:
-      //   • Pointed (rounded) peak at the top center (0.50, 0.40)
-      //   • Sides bulge outward smoothly, reaching full width at y=0.75
-      //   • Sides curve back inward to rounded BL/BR corners at y=1.00
-      //   • Flat bottom edge from x=0.20 to x=0.80
-      // The first control point on each top curve sits at the peak's y so
-      // the curve leaves the apex nearly horizontal — gives a smooth peak
-      // rather than a sharp angle. The shoulder reaches max width at
-      // y=0.75 and then the BR/BL cubics pull the silhouette inward
-      // toward the flat bottom, mimicking a real paw pad's barrel shape.
-      'M 0.50 0.40 ' +
-        'C 0.70 0.40, 1.00 0.55, 1.00 0.75 ' +
-        'C 1.00 0.90, 0.92 1.00, 0.80 1.00 ' +
-        'L 0.20 1.00 ' +
-        'C 0.08 1.00, 0.00 0.90, 0.00 0.75 ' +
-        'C 0.00 0.55, 0.30 0.40, 0.50 0.40 Z',
+      // Pad — wide oval / egg shape with a flat-bottom slice. The pad
+      // bbox is intentionally shorter (y=0.45..1.00, height 0.55) so it
+      // reads as wider-than-tall, matching the reference proportions.
+      //   • Smooth rounded peak at top center (0.50, 0.45)
+      //   • Sides bulge outward, reaching near-full width by y=0.82
+      //   • Tight rounded BR/BL corners and flat bottom from x=0.15..0.85
+      // First control point on each top curve sits at the peak's y, so
+      // the curve leaves the apex nearly horizontal and the peak reads
+      // as a smooth dome rather than a pointed corner.
+      'M 0.50 0.45 ' +
+        'C 0.80 0.45, 1.00 0.62, 1.00 0.82 ' +
+        'C 1.00 0.92, 0.93 1.00, 0.85 1.00 ' +
+        'L 0.15 1.00 ' +
+        'C 0.07 1.00, 0.00 0.92, 0.00 0.82 ' +
+        'C 0.00 0.62, 0.20 0.45, 0.50 0.45 Z',
       // Four toes — tall egg shapes (ry > rx). Inner pair higher and
       // slightly wider; outer pair lower and slightly taller (mimicking
       // a real paw arch).
@@ -70,7 +69,7 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
     // QR fits inside the pad's wide lower section. Filler dots from
     // BrandedQrCode fill the rest of the silhouette (rounded pad edges +
     // the toes), mimicking continuous QR pattern across all 5 regions.
-    qrBounds: { x: 0.04, y: 0.50, w: 0.92, h: 0.48 },
+    qrBounds: { x: 0.04, y: 0.55, w: 0.92, h: 0.43 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.
