@@ -241,18 +241,35 @@ export default function BrandedQrCode({
       )}
 
       {/* Logo overlay (renders OUTSIDE the mask so the logo isn't clipped).
-          No background plate — logos with transparent areas show the QR
-          pattern through them. */}
-      {style.logoSrc && (
-        <image
-          href={style.logoSrc}
-          x={logoX}
-          y={logoY}
-          width={logoBoxSize}
-          height={logoBoxSize}
-          preserveAspectRatio="xMidYMid meet"
-        />
-      )}
+          Image is circle-clipped and sits on a white ring plate so it
+          reads cleanly against any QR pattern beneath it. EC level 'H'
+          provides ~30% recovery for the modules the logo+ring cover. */}
+      {style.logoSrc && (() => {
+        const cx = logoX + logoBoxSize / 2;
+        const cy = logoY + logoBoxSize / 2;
+        const rImg = logoBoxSize / 2;
+        const rRing = rImg + Math.max(2, size * 0.012);
+        const clipId = `qr-logo-clip-${(id || 'svg').replace(/[^a-zA-Z0-9]/g, '_')}`;
+        return (
+          <>
+            <defs>
+              <clipPath id={clipId}>
+                <circle cx={cx} cy={cy} r={rImg} />
+              </clipPath>
+            </defs>
+            <circle cx={cx} cy={cy} r={rRing} fill={style.bgColor} />
+            <image
+              href={style.logoSrc}
+              x={logoX}
+              y={logoY}
+              width={logoBoxSize}
+              height={logoBoxSize}
+              preserveAspectRatio="xMidYMid slice"
+              clipPath={`url(#${clipId})`}
+            />
+          </>
+        );
+      })()}
 
       {/* Caption (also outside mask) */}
       {style.frame && style.caption && (

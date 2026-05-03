@@ -46,20 +46,28 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // patterns at the chosen `qrBounds`.
   paw: {
     mask: [
-      // Pad — wide rounded "cushion" with a single smooth dome top and
-      // a fully-rounded bottom (does NOT touch the bbox bottom). Sits
-      // in y=0.48..0.95 so there's whitespace below it like the
-      // reference paw print.
-      //   • Apex at (0.50, 0.48), curves out to widest near y=0.78
-      //     (x reaches 0.05/0.95).
-      //   • Bottom rounds in via tight corners to a short flat segment
-      //     from x=0.24..0.76 at y=0.95 — keeps the BL finder inside.
-      'M 0.50 0.48 ' +
-        'C 0.78 0.48, 0.95 0.60, 0.95 0.78 ' +
-        'C 0.95 0.88, 0.86 0.95, 0.76 0.95 ' +
+      // Pad — wide "cushion" with a subtle TWO-SHOULDER top (gentle dip
+      // at center where the inner toes frame the logo) and a rounded
+      // bottom. Sits in y=0.43..0.95 so there's whitespace below.
+      //   • Center top at (0.50, 0.47); shoulder peaks at (0.30, 0.43)
+      //     and (0.70, 0.43) — only ~0.04 dip so it reads as a single
+      //     pad with a soft waist, not two mounds.
+      //   • Smooth bezier flows from each shoulder to side and around
+      //     to a flat-bottom segment at y=0.95 from x=0.24..0.76
+      //     (keeps the BL finder inside the mask).
+      // To make the center dip read as a SMOOTH valley (not a sharp V),
+      // the curves entering/leaving (0.50, 0.47) both have horizontal
+      // tangents (control points share the endpoint's y). The shoulder
+      // peaks at (0.30, 0.43) and (0.70, 0.43) likewise have horizontal
+      // tangents so the top reads as one continuous curve, not corners.
+      'M 0.50 0.47 ' +
+        'C 0.56 0.47, 0.64 0.43, 0.70 0.43 ' +
+        'C 0.84 0.43, 0.95 0.56, 0.95 0.72 ' +
+        'C 0.95 0.85, 0.86 0.95, 0.76 0.95 ' +
         'L 0.24 0.95 ' +
-        'C 0.14 0.95, 0.05 0.88, 0.05 0.78 ' +
-        'C 0.05 0.60, 0.22 0.48, 0.50 0.48 Z',
+        'C 0.14 0.95, 0.05 0.85, 0.05 0.72 ' +
+        'C 0.05 0.56, 0.16 0.43, 0.30 0.43 ' +
+        'C 0.36 0.43, 0.44 0.47, 0.50 0.47 Z',
       // Four toes — tall eggs (ry > rx) clustered tightly above the
       // pad, with a slightly larger gap at center (where the inner
       // pair frames the logo). Outer toes smaller and lower than the
