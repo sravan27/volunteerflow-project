@@ -60,8 +60,10 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
       toe(0.63, 0.140, 0.115, 0.125), // inner-right (larger, higher)
       toe(0.87, 0.235, 0.100, 0.110), // outer-right (smaller, lower)
     ].join(' '),
-    // QR fits inside the pad's wide lower section (apex is decorative-only)
-    qrBounds: { x: 0.04, y: 0.42, w: 0.92, h: 0.55 },
+    // QR fits inside the pad's wide lower section (apex is decorative-only).
+    // Filler dots from BrandedQrCode fill the rounded edges between the QR
+    // rectangle and the pad mask, mimicking continuous QR pattern.
+    qrBounds: { x: 0.02, y: 0.40, w: 0.96, h: 0.58 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.

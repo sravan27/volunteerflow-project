@@ -93,6 +93,41 @@ export default function BrandedQrCode({
   }
   const dotsD = dotPaths.join(' ');
 
+  // Filler dots — decorative QR-like dots in the silhouette area outside the
+  // QR rectangle (e.g. the rounded edges of the paw pad around the QR).
+  // Aligned to the QR's grid so the boundary is seamless; clipped by the
+  // mask so anything outside the silhouette never renders. Only generated
+  // when the QR is constrained to a sub-rectangle (`qrBounds`); other
+  // silhouettes already have the QR filling their full bbox.
+  //
+  // Scannability: skip the QR matrix area + a 1-module quiet zone around it
+  // (the qrArea bbox extends 1 module past the matrix on each side, so by
+  // skipping `row in [-1, matrix.size]` we leave that quiet zone untouched
+  // before the first filler dot can land at row=-2 / row=matrix.size+1).
+  const fillerPaths: string[] = [];
+  if (silDef?.qrBounds) {
+    const gridOriginX = qrAreaX + margin; // matches the QR's first module
+    const gridOriginY = qrAreaY + margin;
+    const startCol = Math.floor(-gridOriginX / modulePx) - 1;
+    const endCol = Math.ceil((size - gridOriginX) / modulePx) + 1;
+    const startRow = Math.floor(-gridOriginY / modulePx) - 1;
+    const endRow = Math.ceil((size - gridOriginY) / modulePx) + 1;
+
+    for (let row = startRow; row < endRow; row++) {
+      for (let col = startCol; col < endCol; col++) {
+        // Skip the QR matrix + its 1-module quiet zone (the qrArea bbox)
+        if (row >= -1 && row <= matrix.size && col >= -1 && col <= matrix.size) continue;
+        // Deterministic ~50% on/off via xor-mix hash on (row, col)
+        const h = ((row + 1024) * 374761393) ^ ((col + 1024) * 668265263);
+        if ((h & 0xffff) >= 0x8000) continue;
+        const x = gridOriginX + col * modulePx;
+        const y = gridOriginY + row * modulePx;
+        fillerPaths.push(dotShape(x, y, modulePx));
+      }
+    }
+  }
+  const fillerD = fillerPaths.join(' ');
+
   // Three finder patterns
   const finderPositions: Array<[number, number]> = [
     [0, 0],
@@ -166,6 +201,11 @@ export default function BrandedQrCode({
           rx={style.frame ? size * 0.02 : 0}
           fill={style.bgColor}
         />
+        {fillerD && (
+          <g transform={`translate(${framePad}, ${framePad})`} fill={style.fgColor}>
+            <path d={fillerD} />
+          </g>
+        )}
         <g transform={`translate(${framePad + qrAreaX}, ${framePad + qrAreaY})`} fill={style.fgColor}>
           <path d={dotsD} />
           <path d={finderOuterPaths} />
