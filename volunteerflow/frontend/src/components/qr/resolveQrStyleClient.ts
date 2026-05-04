@@ -1,14 +1,14 @@
 import type { BrandTemplate, ResolvedQrStyle, DotShape, CornerShape } from '@/lib/qrManager';
 
 export const CLIENT_DEFAULT_STYLE: ResolvedQrStyle = Object.freeze({
-  dotShape: 'rounded',
-  cornerShape: 'rounded',
-  fgColor: '#1e3a5f',
+  dotShape: 'square',
+  cornerShape: 'square',
+  fgColor: '#000000',
   bgColor: '#ffffff',
   logoSrc: '',
   logoSize: 0.22,
   frame: false,
-  frameColor: '#1e3a5f',
+  frameColor: '#000000',
   caption: '',
   silhouette: 'none',
 }) as ResolvedQrStyle;

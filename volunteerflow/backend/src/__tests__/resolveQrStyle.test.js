@@ -4,8 +4,8 @@ const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
 describe('resolveQrStyle', () => {
   test('returns defaults when no template and no overrides', () => {
     const result = resolveQrStyle({}, null);
-    expect(result.dotShape).toBe('rounded');
-    expect(result.fgColor).toBe('#1e3a5f');
+    expect(result.dotShape).toBe('square');
+    expect(result.fgColor).toBe('#000000');
     expect(result.frame).toBe(false);
   });
 

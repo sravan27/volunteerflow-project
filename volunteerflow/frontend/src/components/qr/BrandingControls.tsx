@@ -134,8 +134,8 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
         <div>
           <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1.5 uppercase tracking-wide">Foreground</label>
           <div className="flex items-center gap-2">
-            <input type="color" value={v.fgColor || '#1e3a5f'} onChange={(e) => set('fgColor', e.target.value)} className="w-10 h-10 rounded-lg border cursor-pointer" />
-            <input value={v.fgColor || '#1e3a5f'} onChange={(e) => set('fgColor', e.target.value)} className={inputCls + ' font-mono'} maxLength={7} />
+            <input type="color" value={v.fgColor || '#000000'} onChange={(e) => set('fgColor', e.target.value)} className="w-10 h-10 rounded-lg border cursor-pointer" />
+            <input value={v.fgColor || '#000000'} onChange={(e) => set('fgColor', e.target.value)} className={inputCls + ' font-mono'} maxLength={7} />
           </div>
         </div>
         <div>
@@ -195,8 +195,8 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
             <div>
               <label className="block text-xs text-neutral-500 mb-1">Frame color</label>
               <div className="flex items-center gap-2">
-                <input type="color" value={v.frameColor || '#1e3a5f'} onChange={(e) => set('frameColor', e.target.value)} className="w-8 h-8 rounded border cursor-pointer" />
-                <input value={v.frameColor || '#1e3a5f'} onChange={(e) => set('frameColor', e.target.value)} className={inputCls + ' font-mono text-xs'} maxLength={7} />
+                <input type="color" value={v.frameColor || '#000000'} onChange={(e) => set('frameColor', e.target.value)} className="w-8 h-8 rounded border cursor-pointer" />
+                <input value={v.frameColor || '#000000'} onChange={(e) => set('frameColor', e.target.value)} className={inputCls + ' font-mono text-xs'} maxLength={7} />
               </div>
             </div>
             <div>
