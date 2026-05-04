@@ -46,23 +46,25 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // patterns at the chosen `qrBounds`.
   paw: {
     mask: [
-      // Pad — soft "shield" shape: subtle rounded crown at top, widest
-      // at middle height, with rounded bottom corners. Mirrors the
-      // doodleboydoo reference paw pad.
-      //   • Apex at (0.50, 0.39) with HORIZONTAL tangents (control
-      //     points share the apex's y) — gives a softly rounded crown
-      //     instead of a sharp point.
-      //   • Top sides drop gradually to ~y=0.45 by x=0.20/0.80.
-      //   • Widest at y=0.70 (x=0.05/0.95).
-      //   • Narrows to a flat segment x=0.24..0.76 at y=0.95.
+      // Pad — "rounded triangle pointing down" / bean shape: WIDE at
+      // the top with a subtle central peak, gradually TAPERING to a
+      // narrower rounded base. Matches the standard paw-print pad
+      // geometry in the doodleboydoo reference.
+      //   • Apex at (0.50, 0.36) — soft peak above the top corners
+      //     at (0.08, 0.48). Tangents are shallow so the peak reads
+      //     as a rounded crown, not a sharp point.
+      //   • Widest at y=0.58 (x=0.01/0.99) — top-heavy bulge.
+      //   • Tapers smoothly to a flat segment x=0.30..0.70 at y=0.95.
+      //     BL finder lands at x≈0.31, y≈0.92 — pad covers x≥0.23
+      //     there, so the finder stays inside.
       'M 0.50 0.38 ' +
-        'C 0.55 0.39, 0.68 0.41, 0.80 0.45 ' +
-        'C 0.90 0.49, 0.95 0.58, 0.95 0.70 ' +
-        'C 0.95 0.82, 0.88 0.93, 0.76 0.95 ' +
-        'L 0.24 0.95 ' +
-        'C 0.12 0.93, 0.05 0.82, 0.05 0.70 ' +
-        'C 0.05 0.58, 0.10 0.49, 0.20 0.45 ' +
-        'C 0.32 0.41, 0.45 0.39, 0.50 0.38 Z',
+        'C 0.62 0.40, 0.85 0.46, 0.94 0.52 ' +
+        'C 0.99 0.59, 0.97 0.69, 0.92 0.78 ' +
+        'C 0.86 0.88, 0.78 0.94, 0.70 0.95 ' +
+        'L 0.30 0.95 ' +
+        'C 0.22 0.94, 0.14 0.88, 0.08 0.78 ' +
+        'C 0.03 0.69, 0.01 0.59, 0.06 0.52 ' +
+        'C 0.15 0.46, 0.38 0.40, 0.50 0.38 Z',
       // Four toes — tall eggs (ry > rx) clustered tightly above the
       // pad, with a slightly larger gap at center (where the inner
       // pair frames the logo). Outer toes smaller and lower than the
