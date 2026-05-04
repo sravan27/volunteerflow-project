@@ -272,6 +272,14 @@ app.use(cors({
 }));
 app.use(cookieParser());
 
+// QR branding templates may include a base64-inlined logo data URL up to ~2MB
+// (see staff/qrBranding.js — `logoUrl` is clamped to 2,000,000 chars).
+// Mount a larger parser for this path BEFORE the global one; body-parser
+// skips re-parsing once req._body is set, so the global limit becomes a no-op
+// here. Webhooks live on other paths and still get the global parser's verify
+// hook (rawBody) intact.
+app.use('/api/staff/qr-branding', express.json({ limit: '4mb' }));
+
 app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 // ===== RATE LIMITING =====
