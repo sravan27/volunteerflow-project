@@ -47,23 +47,22 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   paw: {
     mask: [
       // Pad — smoothly rounded "arch" top with a subtle inward indent
-      // at the bottom center (like the top of a heart, inverted at the
-      // base). Matches the doodleboydoo reference paw pad.
-      //   • Apex at (0.50, 0.34) with HORIZONTAL tangents — gives a
-      //     smooth rounded dome, not a peak.
-      //   • Widest at y=0.58 (x=0.05/0.95).
-      //   • Sides narrow to two "feet" at (0.26, 0.94) and (0.74, 0.94).
-      //   • Center bottom INDENT at (0.50, 0.92) with horizontal
-      //     tangents — gentle inward dip between the feet.
-      //   • BL finder at x≈0.31, y≈0.86–0.94 stays inside the mask
-      //     (pad covers x≥0.17 at y=0.86, x≥0.26 at y=0.94).
-      'M 0.50 0.38 ' +
-        'C 0.70 0.38, 0.93 0.45, 0.95 0.58 ' +
-        'C 0.95 0.72, 0.86 0.86, 0.74 0.94 ' +
+      // at the bottom center. Matches the doodleboydoo reference.
+      //   • Apex at (0.50, 0.42) with HORIZONTAL tangents — rounded
+      //     dome, no peak. Apex lowered enough that the outer toes
+      //     (bottom y≈0.42) clear the pad with visible whitespace
+      //     (pad at outer-toe x=0.18 is at y≈0.47).
+      //   • Widest at y=0.62 (x=0.04/0.96).
+      //   • Sides narrow to two soft "feet" at (0.26, 0.94) and
+      //     (0.74, 0.94); center indent rises to (0.50, 0.92).
+      //   • BL finder at x≈0.31, y≈0.86–0.94 stays inside the mask.
+      'M 0.50 0.42 ' +
+        'C 0.70 0.42, 0.94 0.48, 0.96 0.62 ' +
+        'C 0.96 0.76, 0.87 0.88, 0.74 0.94 ' +
         'C 0.68 0.94, 0.55 0.92, 0.50 0.92 ' +
         'C 0.45 0.92, 0.32 0.94, 0.26 0.94 ' +
-        'C 0.14 0.86, 0.05 0.72, 0.05 0.58 ' +
-        'C 0.07 0.45, 0.30 0.38, 0.50 0.38 Z',
+        'C 0.13 0.88, 0.04 0.76, 0.04 0.62 ' +
+        'C 0.06 0.48, 0.30 0.42, 0.50 0.42 Z',
       // Four toes — tall eggs (ry > rx) clustered tightly above the
       // pad, with a slightly larger gap at center (where the inner
       // pair frames the logo). Outer toes smaller and lower than the
