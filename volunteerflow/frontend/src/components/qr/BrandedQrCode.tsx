@@ -117,9 +117,17 @@ export default function BrandedQrCode({
       for (let col = startCol; col < endCol; col++) {
         // Skip the QR matrix + its 1-module quiet zone (the qrArea bbox)
         if (row >= -1 && row <= matrix.size && col >= -1 && col <= matrix.size) continue;
-        // Deterministic ~50% on/off via xor-mix hash on (row, col)
-        const h = ((row + 1024) * 374761393) ^ ((col + 1024) * 668265263);
-        if ((h & 0xffff) >= 0x8000) continue;
+        // Deterministic ~50% on/off via Wang-style integer mix — produces
+        // a properly random-looking QR-like noise pattern (the prior
+        // single-XOR hash showed visible diagonal/horizontal bands at
+        // small scales like the toes).
+        let h = (row + 1024) * 374761393 ^ (col + 1024) * 668265263;
+        h = (h ^ (h >>> 16)) >>> 0;
+        h = Math.imul(h, 0x85ebca6b) >>> 0;
+        h = (h ^ (h >>> 13)) >>> 0;
+        h = Math.imul(h, 0xc2b2ae35) >>> 0;
+        h = (h ^ (h >>> 16)) >>> 0;
+        if ((h & 0xff) >= 0x80) continue;
         const x = gridOriginX + col * modulePx;
         const y = gridOriginY + row * modulePx;
         fillerPaths.push(dotShape(x, y, modulePx));

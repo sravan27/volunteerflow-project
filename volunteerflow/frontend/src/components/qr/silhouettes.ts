@@ -29,9 +29,21 @@ export interface SilhouetteDef {
   qrBounds?: { x: number; y: number; w: number; h: number };
 }
 
-// Build an elliptical toe path in 0..1 coords (used by paw decoration)
-function toe(cx: number, cy: number, rx: number, ry: number): string {
-  return `M ${cx} ${cy} m ${-rx} 0 a ${rx} ${ry} 0 1 0 ${rx * 2} 0 a ${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z`;
+// Build an elliptical toe path in 0..1 coords. Optional `rotation` (in
+// degrees, clockwise) tilts the ellipse around its center — used by the
+// paw silhouette to angle the outer toes outward.
+function toe(cx: number, cy: number, rx: number, ry: number, rotation = 0): string {
+  if (rotation === 0) {
+    return `M ${cx} ${cy} m ${-rx} 0 a ${rx} ${ry} 0 1 0 ${rx * 2} 0 a ${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z`;
+  }
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = 2 * rx * cos;
+  const dy = 2 * rx * sin;
+  const sx = cx - rx * cos;
+  const sy = cy - rx * sin;
+  return `M ${sx} ${sy} a ${rx} ${ry} ${rotation} 1 0 ${dx} ${dy} a ${rx} ${ry} ${rotation} 1 0 ${-dx} ${-dy} Z`;
 }
 
 export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
@@ -46,41 +58,30 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
   // patterns at the chosen `qrBounds`.
   paw: {
     mask: [
-      // Pad — bean shape with rounded arch top, very rounded bottom
-      // corners, and a subtle inward indent at the bottom center.
-      // Matches the doodleboydoo reference paw pad.
-      //   • Apex at (0.50, 0.42) with horizontal tangents — soft dome.
-      //   • Widest at y=0.62 (x=0.14/0.86).
-      //   • Bottom corners SMOOTHLY rounded — the side curve flows into
-      //     the bottom via control points at the foot's y, with cp2.x
-      //     well INSIDE the foot's x (radius ≈ 0.10) so the corner
-      //     traces a clean arc instead of a tight bend.
-      //   • Subtle indent: feet at (0.20, 0.94), center rises to
-      //     (0.50, 0.93) — only 0.01 dip, very gentle.
-      //   • BL finder at x≈0.31, y up to 0.939 stays inside (pad
-      //     covers x≥0.24 at y=0.939).
-      'M 0.50 0.42 ' +
-        'C 0.66 0.42, 0.82 0.50, 0.84 0.62 ' +
-        'C 0.86 0.78, 0.84 0.94, 0.80 0.94 ' +
-        'C 0.66 0.94, 0.55 0.93, 0.50 0.93 ' +
-        'C 0.45 0.93, 0.34 0.94, 0.20 0.94 ' +
-        'C 0.16 0.94, 0.14 0.78, 0.16 0.62 ' +
-        'C 0.18 0.50, 0.34 0.42, 0.50 0.42 Z',
-      // Four toes — tall eggs (ry > rx) clustered tightly above the
-      // pad, with a slightly larger gap at center (where the inner
-      // pair frames the logo). Outer toes smaller and lower than the
-      // inner pair, mimicking a real paw arch.
-      //   • outer-inner gap ≈ 0.025; center gap ≈ 0.060
-      //   • all toe bottoms clear the pad apex with whitespace
-      toe(0.18, 0.30, 0.085, 0.125), // outer-left  — bottom y=0.425
-      toe(0.39, 0.18, 0.090, 0.135), // inner-left  — bottom y=0.315
-      toe(0.61, 0.18, 0.090, 0.135), // inner-right
-      toe(0.82, 0.30, 0.085, 0.125), // outer-right
+      // Pad — soft paw-pad / bean shape per the reference spec.
+      // Coordinates ported from a 1024×1024 design (divided by 1024)
+      // so the geometry matches the doodleboydoo reference exactly:
+      // top arches over from the bottom-left up across the wide top
+      // and back down to the bottom-right; the bottom traces a wavy
+      // curve back to the start, giving the subtle inward dimples
+      // seen in the reference.
+      'M 0.176 0.840 ' +
+        'C 0.117 0.742, 0.156 0.557, 0.322 0.459 ' +
+        'C 0.420 0.400, 0.576 0.400, 0.684 0.459 ' +
+        'C 0.840 0.547, 0.889 0.742, 0.820 0.840 ' +
+        'C 0.684 0.879, 0.508 0.840, 0.410 0.850 ' +
+        'C 0.303 0.859, 0.225 0.879, 0.176 0.840 Z',
+      // Four toes — outer pair tilted outward (-15° / +15°), inner
+      // pair upright; sized per reference (1024-grid coords / 1024).
+      toe(0.146, 0.420, 0.088, 0.127, -15), // left outer  (tilted)
+      toe(0.356, 0.225, 0.117, 0.166,   0), // left inner
+      toe(0.635, 0.225, 0.117, 0.166,   0), // right inner
+      toe(0.845, 0.420, 0.088, 0.127,  15), // right outer (tilted)
     ].join(' '),
-    // QR fits inside the pad's wide lower section. Filler dots from
-    // BrandedQrCode fill the rest of the silhouette (rounded pad edges +
-    // the toes), mimicking continuous QR pattern across all 5 regions.
-    qrBounds: { x: 0.05, y: 0.55, w: 0.90, h: 0.40 },
+    // QR fits in the pad's interior. Pad spans y=[0.40, 0.879], so
+    // the QR area is centered around y≈0.64. With h=0.40, the BL
+    // finder pattern bottom lands at y≈0.84 — just inside the mask.
+    qrBounds: { x: 0.18, y: 0.44, w: 0.64, h: 0.40 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.
