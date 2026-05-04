@@ -271,6 +271,49 @@ module.exports = function createBackgroundChecksRouter({
     }
   });
 
+  // ── Live package catalog from the active provider ─────────────────────────────
+  // NOTE: must be declared BEFORE '/background-checks/:volunteerId' below,
+  // otherwise Express matches `:volunteerId = "packages"` and the SQL query
+  // returns no rows → 404 from the volunteer handler instead of reaching here.
+  router.get('/background-checks/packages', requireAuth, requirePlan('impact'), async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
+      );
+      const s = rows[0] || {};
+      const provider = s.bgc_provider || 'checkr';
+
+      if (provider === 'sterling') {
+        const cfg = s.sterling_config || {};
+        if (!cfg.apiKey || !cfg.clientId) return res.status(400).json({ success: false, error: 'Sterling not configured' });
+        const data = await sterlingRequest(cfg, 'GET', '/packages');
+        const packages = (Array.isArray(data) ? data : data.data || []).map((p) => ({
+          slug: p.name || p.slug || p.id,
+          name: p.display_name || p.name || p.slug,
+          description: p.description || '',
+          price: p.price ? `$${(p.price / 100).toFixed(2)}` : null,
+          screenings: p.screenings || [],
+        }));
+        return res.json({ success: true, data: { provider: 'sterling', packages } });
+      }
+
+      // Checkr
+      if (!s.checkr_api_key) return res.status(400).json({ success: false, error: 'Checkr not configured' });
+      const data = await checkrRequest(s.checkr_api_key, 'GET', '/packages');
+      const packages = (data.data || []).map((p) => ({
+        slug: p.slug,
+        name: p.name,
+        description: p.description || '',
+        price: p.price ? `$${(p.price / 100).toFixed(2)}` : null,
+        screenings: (p.screenings || []).map((s) => s.type),
+      }));
+      res.json({ success: true, data: { provider: 'checkr', packages } });
+    } catch (err) {
+      console.error('GET /api/background-checks/packages error:', err.message);
+      res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  });
+
   // ── Get background check status for a volunteer ───────────────────────────────
   router.get('/background-checks/:volunteerId', requireAuth, requirePlan('impact'), async (req, res) => {
     try {
@@ -525,46 +568,6 @@ module.exports = function createBackgroundChecksRouter({
         res.json({ success: true, data: { provider: 'checkr', packageCount: (packages.data || []).length } });
       }
     } catch (err) {
-      res.status(500).json({ success: false, error: 'Internal server error' });
-    }
-  });
-
-  // ── Live package catalog from the active provider ─────────────────────────────
-  router.get('/background-checks/packages', requireAuth, requirePlan('impact'), async (req, res) => {
-    try {
-      const { rows } = await pool.query(
-        'SELECT checkr_api_key, bgc_provider, sterling_config FROM org_settings WHERE id = $1', [req.orgId]
-      );
-      const s = rows[0] || {};
-      const provider = s.bgc_provider || 'checkr';
-
-      if (provider === 'sterling') {
-        const cfg = s.sterling_config || {};
-        if (!cfg.apiKey || !cfg.clientId) return res.status(400).json({ success: false, error: 'Sterling not configured' });
-        const data = await sterlingRequest(cfg, 'GET', '/packages');
-        const packages = (Array.isArray(data) ? data : data.data || []).map((p) => ({
-          slug: p.name || p.slug || p.id,
-          name: p.display_name || p.name || p.slug,
-          description: p.description || '',
-          price: p.price ? `$${(p.price / 100).toFixed(2)}` : null,
-          screenings: p.screenings || [],
-        }));
-        return res.json({ success: true, data: { provider: 'sterling', packages } });
-      }
-
-      // Checkr
-      if (!s.checkr_api_key) return res.status(400).json({ success: false, error: 'Checkr not configured' });
-      const data = await checkrRequest(s.checkr_api_key, 'GET', '/packages');
-      const packages = (data.data || []).map((p) => ({
-        slug: p.slug,
-        name: p.name,
-        description: p.description || '',
-        price: p.price ? `$${(p.price / 100).toFixed(2)}` : null,
-        screenings: (p.screenings || []).map((s) => s.type),
-      }));
-      res.json({ success: true, data: { provider: 'checkr', packages } });
-    } catch (err) {
-      console.error('GET /api/background-checks/packages error:', err.message);
       res.status(500).json({ success: false, error: 'Internal server error' });
     }
   });

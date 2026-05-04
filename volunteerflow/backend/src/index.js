@@ -962,6 +962,11 @@ app.use('/api/push',             createPushRouter({ pool, requireAuth }));
 app.use('/api/internal',         createInternalRouter({ pool, requireInternalSecret, checkAndAwardMilestones, processScheduledMessages, processAutoReminders, processScheduledReports }));
 app.use('/api/event-addons',     createEventAddonsRouter({ pool, requireAuth, generateId, ADDON_PRICES, stripe, ADDON_STRIPE_WEBHOOK_SECRET: process.env.ADDON_STRIPE_WEBHOOK_SECRET || '', getPayPalAccessToken, PAYPAL_API_BASE, logAudit, jsn }));
 
+// Settings sub-page stubs — empty 200s for endpoints whose backends are not
+// yet implemented, so the Settings tabs render cleanly instead of 404'ing in
+// the browser console. See routes/settings-stubs.js for scope and rationale.
+app.use('/api',                  require('./routes/settings-stubs')({ requireAuth }));
+
 
 // ===== DATA EXPORT / RETENTION / DANGER ZONE =====
 
