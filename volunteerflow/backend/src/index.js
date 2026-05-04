@@ -954,6 +954,7 @@ app.use('/api',                  createOrgSettingsRouter({ pool, requireAuth, wr
 app.use('/api',                  createIncidentsRouter({ pool, requireAuth, requirePlan, writeLimiter, logAudit, getOrgSettings, upload, storageEnabled, supabase, SUPABASE_BUCKET }));
 app.use('/api/badges',           createBadgesRouter({ pool, requireAuth, requirePlan, logAudit, buildSet }));
 app.use('/api/waivers',          createWaiversRouter({ pool, requireAuth, requirePlan, generateId, logAudit }));
+app.use('/api/audit',            require('./routes/audit')({ pool, requireAuth, requirePlan }));
 app.use('/api',                  createAnnouncementsRouter({ pool, requireAuth, generateId, logAudit, mapAnnouncement }));
 app.use('/api/forum',            createForumRouter({ pool, requireAuth, requireAdmin, writeLimiter, logAudit }));
 app.use('/api',                  createSwapRequestsRouter({ pool, requireAuth, generateId, logAudit, writeLimiter }));
