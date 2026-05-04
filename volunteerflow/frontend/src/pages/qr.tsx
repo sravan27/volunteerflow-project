@@ -414,6 +414,7 @@ function QrCreator({
               frameColor: '#1e3a5f',
               caption: '',
               silhouette: 'none',
+              silhouetteEmptyExtras: false,
             }}
           />
         </div>

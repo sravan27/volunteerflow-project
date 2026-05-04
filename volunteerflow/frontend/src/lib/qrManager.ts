@@ -273,6 +273,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frameColor: '#1e3a5f',
       caption: '',
       silhouette: 'none',
+      silhouetteEmptyExtras: false,
     },
   },
   {
@@ -302,6 +303,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frameColor: '#1e3a5f',
       caption: '',
       silhouette: 'none',
+      silhouetteEmptyExtras: false,
     },
   },
   {
@@ -330,6 +332,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frameColor: '#1e3a5f',
       caption: '',
       silhouette: 'none',
+      silhouetteEmptyExtras: false,
     },
   },
   {
@@ -359,6 +362,7 @@ export const SEED_QR_CODES: SavedQrCode[] = [
       frameColor: '#1e3a5f',
       caption: '',
       silhouette: 'none',
+      silhouetteEmptyExtras: false,
     },
   },
 ];
