@@ -72,11 +72,13 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
         'C 0.690 0.900, 0.520 0.840, 0.410 0.870 ' +
         'C 0.305 0.880, 0.220 0.900, 0.176 0.860 Z',
       // Four toes — outer pair tilted outward (-15° / +15°), inner
-      // pair upright; sized per reference (1024-grid coords / 1024).
-      toe(0.146, 0.420, 0.088, 0.127, -15), // left outer  (tilted)
-      toe(0.356, 0.225, 0.117, 0.166,   0), // left inner
-      toe(0.635, 0.225, 0.117, 0.166,   0), // right inner
-      toe(0.845, 0.420, 0.088, 0.127,  15), // right outer (tilted)
+      // pair upright. Lifted ~5% from the original spec coords so
+      // there's a visible white gap above the pad apex (was too tight
+      // after the pad was raised).
+      toe(0.146, 0.370, 0.088, 0.127, -15), // left outer  (tilted)
+      toe(0.356, 0.180, 0.117, 0.166,   0), // left inner
+      toe(0.635, 0.180, 0.117, 0.166,   0), // right inner
+      toe(0.845, 0.370, 0.088, 0.127,  15), // right outer (tilted)
     ].join(' '),
     // QR fits in the pad's interior. Pad spans y=[0.358, 0.900].
     // Slightly larger qrBounds for more breathing room — finders
