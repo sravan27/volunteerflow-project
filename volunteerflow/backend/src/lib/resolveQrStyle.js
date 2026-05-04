@@ -6,7 +6,7 @@ const DEFAULT_STYLE = Object.freeze({
   fgColor: '#000000',
   bgColor: '#ffffff',
   logoSrc: '',
-  logoSize: 0.17,
+  logoSize: 0.15,
   frame: false,
   frameColor: '#000000',
   caption: '',

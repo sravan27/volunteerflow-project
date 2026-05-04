@@ -65,12 +65,12 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
       // and back down to the bottom-right; the bottom traces a wavy
       // curve back to the start, giving the subtle inward dimples
       // seen in the reference.
-      'M 0.176 0.860 ' +
-        'C 0.108 0.755, 0.146 0.535, 0.322 0.420 ' +
-        'C 0.410 0.358, 0.590 0.358, 0.684 0.420 ' +
-        'C 0.854 0.535, 0.892 0.755, 0.824 0.860 ' +
-        'C 0.690 0.900, 0.520 0.840, 0.410 0.870 ' +
-        'C 0.305 0.880, 0.220 0.900, 0.176 0.860 Z',
+      'M 0.166 0.880 ' +
+        'C 0.094 0.770, 0.140 0.530, 0.318 0.412 ' +
+        'C 0.410 0.350, 0.590 0.350, 0.682 0.412 ' +
+        'C 0.860 0.530, 0.906 0.770, 0.834 0.880 ' +
+        'C 0.694 0.918, 0.520 0.852, 0.410 0.886 ' +
+        'C 0.305 0.896, 0.214 0.918, 0.166 0.880 Z',
       // Four toes — outer pair tilted outward (-15° / +15°), inner
       // pair upright. Lifted ~5% from the original spec coords so
       // there's a visible white gap above the pad apex (was too tight
@@ -80,10 +80,10 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
       toe(0.635, 0.180, 0.117, 0.166,   0), // right inner
       toe(0.845, 0.370, 0.088, 0.127,  15), // right outer (tilted)
     ].join(' '),
-    // QR fits in the pad's interior. Pad spans y=[0.358, 0.900].
-    // Slightly larger qrBounds for more breathing room — finders
-    // land well inside the pad mask.
-    qrBounds: { x: 0.18, y: 0.42, w: 0.64, h: 0.44 },
+    // QR shifted slightly DOWN and scaled SLIGHTLY DOWN inside the
+    // expanded pad so all three finder patterns land well inside the
+    // mask — well clear of the silhouette edges.
+    qrBounds: { x: 0.19, y: 0.46, w: 0.62, h: 0.42 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.

@@ -259,7 +259,7 @@ export default function BrandedQrCode({
         const cx = logoX + logoBoxSize / 2;
         const cy = logoY + logoBoxSize / 2;
         const rImg = logoBoxSize / 2;
-        const rRing = rImg + Math.max(2, size * 0.012);
+        const rRing = rImg + Math.max(3, size * 0.018);
         const clipId = `qr-logo-clip-${(id || 'svg').replace(/[^a-zA-Z0-9]/g, '_')}`;
         return (
           <>

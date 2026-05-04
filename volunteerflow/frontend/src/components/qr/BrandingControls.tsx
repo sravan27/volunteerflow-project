@@ -178,8 +178,8 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
         )}
         {v.logoSrc !== 'none' && (
           <div className="mt-3">
-            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1 uppercase tracking-wide">Logo Size: {Math.round((v.logoSize ?? 0.17) * 100)}%</label>
-            <input type="range" min={0.15} max={0.30} step={0.01} value={v.logoSize ?? 0.17} onChange={(e) => set('logoSize', parseFloat(e.target.value))} className="w-full" />
+            <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1 uppercase tracking-wide">Logo Size: {Math.round((v.logoSize ?? 0.15) * 100)}%</label>
+            <input type="range" min={0.15} max={0.30} step={0.01} value={v.logoSize ?? 0.15} onChange={(e) => set('logoSize', parseFloat(e.target.value))} className="w-full" />
           </div>
         )}
       </div>
