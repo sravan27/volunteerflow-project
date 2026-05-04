@@ -25,7 +25,15 @@ interface ModuleGrid {
 }
 
 function buildMatrix(value: string, ec: 'L' | 'M' | 'Q' | 'H'): ModuleGrid {
-  const code = QRCode.create(value, { errorCorrectionLevel: ec });
+  // Prefer a denser grid (smaller modules, more "QR-like") by forcing a
+  // minimum version. Falls back to library auto-pick when the payload
+  // exceeds the chosen version's capacity.
+  let code;
+  try {
+    code = QRCode.create(value, { errorCorrectionLevel: ec, version: 10 });
+  } catch {
+    code = QRCode.create(value, { errorCorrectionLevel: ec });
+  }
   const dim = code.modules.size;
   const buf = code.modules.data;
   const data: boolean[][] = [];
@@ -233,7 +241,7 @@ export default function BrandedQrCode({
             d={silDef.mask}
             fill="none"
             stroke={style.fgColor}
-            strokeWidth={Math.max(2, size * 0.012) / size}
+            strokeWidth={Math.max(2, size * 0.010) / size}
             strokeLinejoin="round"
             strokeLinecap="round"
           />

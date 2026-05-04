@@ -66,11 +66,11 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
       // curve back to the start, giving the subtle inward dimples
       // seen in the reference.
       'M 0.176 0.840 ' +
-        'C 0.117 0.742, 0.156 0.557, 0.322 0.459 ' +
-        'C 0.420 0.400, 0.576 0.400, 0.684 0.459 ' +
-        'C 0.840 0.547, 0.889 0.742, 0.820 0.840 ' +
-        'C 0.684 0.879, 0.508 0.840, 0.410 0.850 ' +
-        'C 0.303 0.859, 0.225 0.879, 0.176 0.840 Z',
+        'C 0.110 0.742, 0.150 0.547, 0.322 0.443 ' +
+        'C 0.410 0.385, 0.590 0.385, 0.684 0.443 ' +
+        'C 0.850 0.547, 0.890 0.742, 0.824 0.840 ' +
+        'C 0.690 0.882, 0.520 0.820, 0.410 0.852 ' +
+        'C 0.305 0.860, 0.220 0.882, 0.176 0.840 Z',
       // Four toes — outer pair tilted outward (-15° / +15°), inner
       // pair upright; sized per reference (1024-grid coords / 1024).
       toe(0.146, 0.420, 0.088, 0.127, -15), // left outer  (tilted)
