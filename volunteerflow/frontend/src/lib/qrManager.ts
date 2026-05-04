@@ -25,6 +25,10 @@ export interface BrandTemplate {
   frameColor: string;
   caption: string;
   silhouette: Silhouette;
+  /** When true (and silhouette is set), regions of the silhouette
+   *  outside the QR matrix bbox (e.g. paw toes) render empty/white
+   *  instead of being filled with decorative QR-like noise dots. */
+  silhouetteEmptyExtras?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -40,6 +44,7 @@ export interface ResolvedQrStyle {
   frameColor: string;
   caption: string;
   silhouette: Silhouette;
+  silhouetteEmptyExtras: boolean;
 }
 
 // ─── Campaign ─────────────────────────────────────────────────────────────────

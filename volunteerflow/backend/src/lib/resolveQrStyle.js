@@ -11,6 +11,7 @@ const DEFAULT_STYLE = Object.freeze({
   frameColor: '#000000',
   caption: '',
   silhouette: 'none',
+  silhouetteEmptyExtras: false,
 });
 
 function pick(...vals) {
@@ -54,6 +55,13 @@ function resolveQrStyle(qr = {}, template = null, ctx = {}) {
   const caption    = pick(qr.caption,     t.caption,     DEFAULT_STYLE.caption);
   const silhouette = pick(qr.silhouette,  t.silhouette,  DEFAULT_STYLE.silhouette);
 
+  // `silhouette_empty_extras` is also a boolean — resolve like `frame`.
+  const seePresent = qr.silhouette_empty_extras !== null && qr.silhouette_empty_extras !== undefined
+    ? qr.silhouette_empty_extras
+    : (t.silhouette_empty_extras !== null && t.silhouette_empty_extras !== undefined
+        ? t.silhouette_empty_extras
+        : DEFAULT_STYLE.silhouetteEmptyExtras);
+
   return {
     dotShape, cornerShape,
     fgColor, bgColor,
@@ -62,6 +70,7 @@ function resolveQrStyle(qr = {}, template = null, ctx = {}) {
     frameColor,
     caption: caption || '',
     silhouette,
+    silhouetteEmptyExtras: !!seePresent,
   };
 }
 

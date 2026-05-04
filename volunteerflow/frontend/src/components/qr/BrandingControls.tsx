@@ -73,6 +73,16 @@ export default function BrandingControls({ value, onChange, orgLogoUrl = '' }: P
             );
           })}
         </div>
+        {(v.silhouette || 'none') !== 'none' && (
+          <label className="flex items-center gap-2 mt-3 text-xs text-neutral-600 dark:text-neutral-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!v.silhouetteEmptyExtras}
+              onChange={(e) => set('silhouetteEmptyExtras', e.target.checked)}
+            />
+            <span>Leave extras empty (e.g. paw toes blank instead of QR-noise filled)</span>
+          </label>
+        )}
       </div>
 
       {/* Module shape gallery */}

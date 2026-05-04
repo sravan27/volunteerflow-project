@@ -108,7 +108,7 @@ export default function BrandedQrCode({
   // skipping `row in [-1, matrix.size]` we leave that quiet zone untouched
   // before the first filler dot can land at row=-2 / row=matrix.size+1).
   const fillerPaths: string[] = [];
-  if (silDef?.qrBounds) {
+  if (silDef?.qrBounds && !style.silhouetteEmptyExtras) {
     const gridOriginX = qrAreaX + margin; // matches the QR's first module
     const gridOriginY = qrAreaY + margin;
     const startCol = Math.floor(-gridOriginX / modulePx) - 1;
