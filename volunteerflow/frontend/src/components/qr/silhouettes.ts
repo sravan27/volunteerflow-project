@@ -65,12 +65,12 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
       // and back down to the bottom-right; the bottom traces a wavy
       // curve back to the start, giving the subtle inward dimples
       // seen in the reference.
-      'M 0.176 0.840 ' +
-        'C 0.110 0.742, 0.150 0.547, 0.322 0.443 ' +
-        'C 0.410 0.385, 0.590 0.385, 0.684 0.443 ' +
-        'C 0.850 0.547, 0.890 0.742, 0.824 0.840 ' +
-        'C 0.690 0.882, 0.520 0.820, 0.410 0.852 ' +
-        'C 0.305 0.860, 0.220 0.882, 0.176 0.840 Z',
+      'M 0.176 0.860 ' +
+        'C 0.108 0.755, 0.146 0.535, 0.322 0.420 ' +
+        'C 0.410 0.358, 0.590 0.358, 0.684 0.420 ' +
+        'C 0.854 0.535, 0.892 0.755, 0.824 0.860 ' +
+        'C 0.690 0.900, 0.520 0.840, 0.410 0.870 ' +
+        'C 0.305 0.880, 0.220 0.900, 0.176 0.860 Z',
       // Four toes — outer pair tilted outward (-15° / +15°), inner
       // pair upright; sized per reference (1024-grid coords / 1024).
       toe(0.146, 0.420, 0.088, 0.127, -15), // left outer  (tilted)
@@ -78,10 +78,10 @@ export const SILHOUETTES: Record<Exclude<Silhouette, 'none'>, SilhouetteDef> = {
       toe(0.635, 0.225, 0.117, 0.166,   0), // right inner
       toe(0.845, 0.420, 0.088, 0.127,  15), // right outer (tilted)
     ].join(' '),
-    // QR fits in the pad's interior. Pad spans y=[0.40, 0.879], so
-    // the QR area is centered around y≈0.64. With h=0.40, the BL
-    // finder pattern bottom lands at y≈0.84 — just inside the mask.
-    qrBounds: { x: 0.18, y: 0.44, w: 0.64, h: 0.40 },
+    // QR fits in the pad's interior. Pad spans y=[0.358, 0.900].
+    // Slightly larger qrBounds for more breathing room — finders
+    // land well inside the pad mask.
+    qrBounds: { x: 0.18, y: 0.42, w: 0.64, h: 0.44 },
   },
 
   // Heart: bilateral symmetric, with the pointed bottom centered.

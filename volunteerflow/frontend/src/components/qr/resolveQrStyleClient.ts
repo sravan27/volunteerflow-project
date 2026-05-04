@@ -6,7 +6,7 @@ export const CLIENT_DEFAULT_STYLE: ResolvedQrStyle = Object.freeze({
   fgColor: '#000000',
   bgColor: '#ffffff',
   logoSrc: '',
-  logoSize: 0.20,
+  logoSize: 0.17,
   frame: false,
   frameColor: '#000000',
   caption: '',

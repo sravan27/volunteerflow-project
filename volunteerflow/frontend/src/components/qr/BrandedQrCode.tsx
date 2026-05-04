@@ -25,15 +25,10 @@ interface ModuleGrid {
 }
 
 function buildMatrix(value: string, ec: 'L' | 'M' | 'Q' | 'H'): ModuleGrid {
-  // Prefer a denser grid (smaller modules, more "QR-like") by forcing a
-  // minimum version. Falls back to library auto-pick when the payload
-  // exceeds the chosen version's capacity.
-  let code;
-  try {
-    code = QRCode.create(value, { errorCorrectionLevel: ec, version: 10 });
-  } catch {
-    code = QRCode.create(value, { errorCorrectionLevel: ec });
-  }
+  // Use the library's AUTO-version pick — gives a clean, readable QR
+  // with medium-sized modules that read like a normal QR. Forcing a
+  // higher version produced an overly noisy, unscannable look.
+  const code = QRCode.create(value, { errorCorrectionLevel: ec });
   const dim = code.modules.size;
   const buf = code.modules.data;
   const data: boolean[][] = [];
