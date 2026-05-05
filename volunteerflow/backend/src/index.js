@@ -955,7 +955,7 @@ app.use('/api',                  createIncidentsRouter({ pool, requireAuth, requ
 app.use('/api/badges',           createBadgesRouter({ pool, requireAuth, requirePlan, logAudit, buildSet }));
 app.use('/api/waivers',          createWaiversRouter({ pool, requireAuth, requirePlan, generateId, logAudit }));
 app.use('/api/audit',            require('./routes/audit')({ pool, requireAuth, requirePlan }));
-app.use('/api',                  createAnnouncementsRouter({ pool, requireAuth, generateId, logAudit, mapAnnouncement }));
+app.use('/api/announcements',    createAnnouncementsRouter({ pool, requireAuth, generateId, logAudit, mapAnnouncement }));
 app.use('/api/forum',            createForumRouter({ pool, requireAuth, requireAdmin, writeLimiter, logAudit }));
 app.use('/api/swap-requests',    createSwapRequestsRouter({ pool, requireAuth, generateId, logAudit, writeLimiter }));
 app.use('/api/surveys',          require('./routes/surveys')({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));

@@ -24,7 +24,7 @@ module.exports = function createMilestonesRouter({
   });
 
   // GET /api/milestones/defs
-  router.get('/defs', requireAuth, async (req, res) => {
+  router.get('/milestones/defs', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
         'SELECT type, value, enabled FROM milestone_defs WHERE org_id = $1',
@@ -55,7 +55,7 @@ module.exports = function createMilestonesRouter({
   });
 
   // PUT /api/milestones/defs
-  router.put('/defs', requireAuth, async (req, res) => {
+  router.put('/milestones/defs', requireAuth, async (req, res) => {
     try {
       const { defs } = req.body; // [{ type, value, enabled }]
       if (!Array.isArray(defs)) return res.status(400).json({ success: false, error: 'defs must be an array' });
@@ -88,7 +88,7 @@ module.exports = function createMilestonesRouter({
   });
 
   // POST /api/milestones/recalculate
-  router.post('/recalculate', requireAuth, async (req, res) => {
+  router.post('/milestones/recalculate', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
         "SELECT id FROM volunteers WHERE org_id = $1 AND status != 'inactive'",

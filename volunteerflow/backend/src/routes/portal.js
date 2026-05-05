@@ -450,6 +450,13 @@ router.get('/events/:id', requireAuth, async (req, res) => {
 });
 
 router.get('/profile', requireAuth, async (req, res) => {
+  // requireAuth accepts either the staff `vf_token` or the volunteer `vf_portal_token`,
+  // so a logged-in admin browsing /volunteerportal will pass auth here. Reject early
+  // with 401 so the frontend's silent catch absorbs it cleanly instead of a confusing
+  // "profile not found" 404 in DevTools.
+  if (req.user?.role !== 'volunteer') {
+    return res.status(401).json({ success: false, error: 'Volunteer authentication required' });
+  }
   try {
     const { rows } = await pool.query(
       'SELECT * FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
