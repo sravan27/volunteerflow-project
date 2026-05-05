@@ -957,7 +957,8 @@ app.use('/api/waivers',          createWaiversRouter({ pool, requireAuth, requir
 app.use('/api/audit',            require('./routes/audit')({ pool, requireAuth, requirePlan }));
 app.use('/api',                  createAnnouncementsRouter({ pool, requireAuth, generateId, logAudit, mapAnnouncement }));
 app.use('/api/forum',            createForumRouter({ pool, requireAuth, requireAdmin, writeLimiter, logAudit }));
-app.use('/api',                  createSwapRequestsRouter({ pool, requireAuth, generateId, logAudit, writeLimiter }));
+app.use('/api/swap-requests',    createSwapRequestsRouter({ pool, requireAuth, generateId, logAudit, writeLimiter }));
+app.use('/api/surveys',          require('./routes/surveys')({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 app.use('/api',                  createMilestonesRouter({ pool, requireAuth, MILESTONE_DEFS, checkAndAwardMilestones }));
 app.use('/api/push',             createPushRouter({ pool, requireAuth }));
 app.use('/api/internal',         createInternalRouter({ pool, requireInternalSecret, checkAndAwardMilestones, processScheduledMessages, processAutoReminders, processScheduledReports }));
