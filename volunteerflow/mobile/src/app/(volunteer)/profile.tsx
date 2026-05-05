@@ -1,11 +1,11 @@
 // src/app/(volunteer)/profile.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert, Image } from 'react-native';
-import { LogOut, Camera } from 'lucide-react-native';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert, Image, Linking } from 'react-native';
+import { LogOut, Camera, FileText, Shield, Trash2 } from 'lucide-react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '@/store/auth';
-import { useProfile, useUpdateProfile, useUploadAvatar } from '@/hooks/useProfile';
+import { useProfile, useUpdateProfile, useUploadAvatar, useDeleteAccount } from '@/hooks/useProfile';
 import { useBadges } from '@/hooks/useBadges';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
 import { useBrandColors } from '@/context/BrandingContext';
@@ -46,6 +46,7 @@ export default function ProfileScreen() {
   const { data: badges } = useBadges();
   const updateProfile = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
+  const deleteAccount = useDeleteAccount();
 
   const handleAvatarPress = useCallback(async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -115,6 +116,49 @@ export default function ProfileScreen() {
     await clearAuth();
     router.replace('/login');
   }, [clearAuth]);
+
+  const openLegal = useCallback((path: 'privacy' | 'terms') => {
+    Linking.openURL(`https://www.volunteerflow.us/${path}`).catch(() => {
+      Alert.alert('Could not open page', 'Check your internet connection and try again.');
+    });
+  }, []);
+
+  const handleDeleteAccount = useCallback(() => {
+    Alert.alert(
+      'Delete account?',
+      'This permanently deletes your VolunteerFlow account, your profile, your hours, and your participation history. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Are you sure?',
+              'Type-confirm not available on mobile — tap Delete one more time to permanently delete your account.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete forever',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await deleteAccount.mutateAsync();
+                      await clearAuth();
+                      router.replace('/login');
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : 'Could not delete account — try again.';
+                      Alert.alert('Delete failed', msg);
+                    }
+                  },
+                },
+              ],
+            );
+          },
+        },
+      ],
+    );
+  }, [deleteAccount, clearAuth]);
 
   const toggleDay = useCallback((day: string) => {
     setDirty(true);
@@ -272,10 +316,48 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       )}
 
+      {/* Legal */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Legal</Text>
+        <View style={styles.card}>
+          <TouchableOpacity
+            style={styles.legalRow}
+            onPress={() => openLegal('privacy')}
+            accessibilityRole="button"
+            accessibilityLabel="Open privacy policy"
+          >
+            <Shield size={18} color={colors.neutral[600]} />
+            <Text style={styles.legalRowText}>Privacy Policy</Text>
+          </TouchableOpacity>
+          <View style={styles.legalDivider} />
+          <TouchableOpacity
+            style={styles.legalRow}
+            onPress={() => openLegal('terms')}
+            accessibilityRole="button"
+            accessibilityLabel="Open terms of service"
+          >
+            <FileText size={18} color={colors.neutral[600]} />
+            <Text style={styles.legalRowText}>Terms of Service</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       {/* Logout */}
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} accessibilityRole="button">
         <LogOut size={18} color={colors.danger[600]} />
         <Text style={styles.logoutText}>Sign Out</Text>
+      </TouchableOpacity>
+
+      {/* Delete account — required by Apple App Store and Google Play for apps that create accounts */}
+      <TouchableOpacity
+        style={styles.deleteBtn}
+        onPress={handleDeleteAccount}
+        disabled={deleteAccount.isPending}
+        accessibilityRole="button"
+        accessibilityLabel="Permanently delete my account"
+      >
+        <Trash2 size={16} color={colors.danger[700]} />
+        <Text style={styles.deleteText}>{deleteAccount.isPending ? 'Deleting…' : 'Delete my account'}</Text>
       </TouchableOpacity>
 
       {toast && <View style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>}
@@ -322,6 +404,11 @@ const styles = StyleSheet.create({
   saveBtnText:    { color: '#fff', fontWeight: fontWeight.semibold, fontSize: fontSize.base },
   logoutBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.danger[50] },
   logoutText:     { color: colors.danger[600], fontWeight: fontWeight.semibold },
+  legalRow:       { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  legalRowText:   { fontSize: fontSize.sm, color: colors.neutral[800], fontWeight: fontWeight.medium },
+  legalDivider:   { height: 1, backgroundColor: colors.neutral[200] },
+  deleteBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, marginTop: spacing.sm },
+  deleteText:     { color: colors.danger[700], fontWeight: fontWeight.medium, fontSize: fontSize.sm, textDecorationLine: 'underline' },
   toast:          { position: 'absolute', bottom: spacing.xl, left: spacing.xl, right: spacing.xl, backgroundColor: colors.neutral[900], borderRadius: radius.lg, padding: spacing.md, alignItems: 'center' },
   toastText:      { color: '#fff', fontSize: fontSize.sm },
 });

@@ -42,6 +42,12 @@ export function useUpdateProfile() {
   });
 }
 
+export function useDeleteAccount() {
+  return useMutation({
+    mutationFn: () => mobileFetcher.delete('/portal/account'),
+  });
+}
+
 export function useUploadAvatar() {
   const qc = useQueryClient();
   return useMutation({

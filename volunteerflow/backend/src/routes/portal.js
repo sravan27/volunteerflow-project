@@ -563,6 +563,58 @@ router.post('/profile/avatar', requireAuth, writeLimiter, avatarUpload.single('a
   }
 });
 
+// Self-service account deletion. Required by Apple App Store Review Guideline 5.1.1(v)
+// and Google Play Data deletion policy for any app that creates user accounts.
+// Wipes all volunteer-owned data; preserves audit_log entries (legal retention requirement).
+router.delete('/account', requireAuth, writeLimiter, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { rows: volRows } = await client.query(
+      'SELECT id FROM volunteers WHERE email = $1 AND org_id = $2 LIMIT 1',
+      [req.user.email, req.orgId]
+    );
+    if (!volRows.length) return res.status(404).json({ success: false, error: 'Volunteer profile not found' });
+    const volId = volRows[0].id;
+
+    await client.query('BEGIN');
+
+    // Tables with volunteer_id but no FK CASCADE — explicit deletes
+    await client.query('DELETE FROM training_completions    WHERE volunteer_id = $1', [volId]);
+    await client.query('DELETE FROM training_attempts       WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM background_check_runs   WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM issued_badges           WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM waiver_signatures       WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM milestones              WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM survey_responses        WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM volunteer_message_log   WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM incidents               WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM health_certs            WHERE volunteer_id = $1', [volId]).catch(() => {});
+    await client.query('DELETE FROM volunteer_insurance_certs WHERE volunteer_id = $1', [volId]).catch(() => {});
+
+    // Main row — FK CASCADEs handle applications, hours_log, references, orientation,
+    // onboarding, sessions, push_subscriptions; event_checkins is ON DELETE SET NULL (kept for org records).
+    await client.query('DELETE FROM volunteers WHERE id = $1', [volId]);
+
+    await client.query('COMMIT');
+
+    // Best-effort: remove avatar from Supabase Storage (post-commit; failure does not roll back DB)
+    try {
+      if (storageEnabled) {
+        await supabase.storage.from(SUPABASE_BUCKET).remove([`avatars/${req.orgId}/${volId}`]);
+      }
+    } catch (e) { /* non-fatal */ }
+
+    logAudit({ req, category: 'auth', verb: 'delete', resource: 'Volunteer self-delete', detail: `volunteer_id=${volId}` });
+    res.json({ success: true });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('DELETE /api/portal/account error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to delete account' });
+  } finally {
+    client.release();
+  }
+});
+
 router.get('/my-signups', requireAuth, async (req, res) => {
   try {
     const { rows: volRows } = await pool.query(

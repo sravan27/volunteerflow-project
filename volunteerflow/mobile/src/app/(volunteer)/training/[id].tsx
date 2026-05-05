@@ -24,7 +24,13 @@ function VideoSection({ section }: { section: TrainingSection }) {
   if (!embed) return <Text style={styles.sectionContent}>Video: {section.videoUrl}</Text>;
   return (
     <View style={styles.videoWrap}>
-      <WebView source={{ uri: embed }} style={styles.video} allowsFullscreenVideo />
+      <WebView
+        source={{ uri: embed }}
+        style={styles.video}
+        allowsFullscreenVideo
+        originWhitelist={['https://www.youtube.com', 'https://youtube.com', 'https://player.vimeo.com']}
+        javaScriptEnabled
+      />
       {section.videoCaption && <Text style={styles.videoCaption}>{section.videoCaption}</Text>}
     </View>
   );
