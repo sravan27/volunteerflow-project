@@ -497,30 +497,30 @@ export default function SignupPage() {
                     <polyline points="22,6 12,13 2,6" />
                   </svg>
                 </div>
-                <h2 className="sp-display" style={{ fontSize: 26, fontWeight: 600, color: '#0f172a', marginBottom: 10 }}>
+                <h2 className="sp-display" style={{ fontSize: 26, fontWeight: 600, color: 'white', marginBottom: 10 }}>
                   Check your inbox{dots}
                 </h2>
-                <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.6, marginBottom: 24, maxWidth: 360, margin: '0 auto 24px' }}>
-                  We sent a verification link to <strong style={{ color: '#0f172a' }}>{verifyEmail}</strong>.<br />
+                <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', lineHeight: 1.6, marginBottom: 24, maxWidth: 360, margin: '0 auto 24px' }}>
+                  We sent a verification link to <strong style={{ color: 'white', fontWeight: 600 }}>{verifyEmail}</strong>.<br />
                   Click it and you'll be signed in automatically.
                 </p>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', marginBottom: 28, color: '#94a3b8', fontSize: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', marginBottom: 28, color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>
                   <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1.2s linear infinite', flexShrink: 0 }}>
                     <path d="M21 12a9 9 0 1 1-6.219-8.56" />
                   </svg>
                   Waiting for verification…
                 </div>
                 {resentMsg ? (
-                  <p style={{ fontSize: 13, color: resent ? '#059669' : '#ef4444', marginBottom: 16 }}>{resentMsg}</p>
+                  <p style={{ fontSize: 13, color: resent ? '#34d399' : '#f87171', marginBottom: 16 }}>{resentMsg}</p>
                 ) : (
-                  <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 16 }}>
+                  <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginBottom: 16 }}>
                     Didn't get it?{' '}
                     <button type="button" onClick={handleResend} style={{ background: 'none', border: 'none', color: '#10b981', fontWeight: 600, cursor: 'pointer', fontSize: 13, padding: 0, fontFamily: 'var(--font-dm-sans), sans-serif' }}>
                       Resend email
                     </button>
                   </p>
                 )}
-                <p style={{ fontSize: 12, color: '#cbd5e1' }}>Link expires in 1 hour · Check spam if you don't see it</p>
+                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Link expires in 1 hour · Check spam if you don't see it</p>
 
               </div>
             ) : (
@@ -697,25 +697,44 @@ export default function SignupPage() {
                   {billingCycle === 'yearly' && <p style={{ fontSize: 11, color: '#94a3b8', marginTop: 6, marginBottom: 0 }}>* Billed annually</p>}
                 </div>
 
-                {/* ToS checkbox */}
-                <div
+                {/* ToS checkbox — native input + label so links inside the label
+                    open normally without toggling, and the click target is the
+                    full label area minus the link text. */}
+                <input
+                  id="signup-tos"
+                  type="checkbox"
+                  checked={agreedToTerms}
+                  onChange={(e) => setAgreedToTerms(e.target.checked)}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor="signup-tos"
                   className={`sp-tos ${errors.agreedToTerms ? 'error' : ''}`}
-                  onClick={() => setAgreedToTerms((v) => !v)}
-                  role="checkbox"
-                  aria-checked={agreedToTerms}
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === ' ' && setAgreedToTerms((v) => !v)}
                 >
-                  <div className={`sp-tos-box ${agreedToTerms ? 'checked' : ''}`}>
+                  <span className={`sp-tos-box ${agreedToTerms ? 'checked' : ''}`}>
                     {agreedToTerms && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
-                  </div>
+                  </span>
                   <span className="sp-tos-text">
                     I have read and agree to the{' '}
-                    <a href="/terms" target="_blank" onClick={(e) => e.stopPropagation()}>Terms of Service</a>
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Terms of Service
+                    </a>
                     {' '}and{' '}
-                    <a href="/privacy" target="_blank" onClick={(e) => e.stopPropagation()}>Privacy Policy</a>
+                    <a
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Privacy Policy
+                    </a>
                   </span>
-                </div>
+                </label>
                 {errors.agreedToTerms && <div className="sp-field-error" style={{ marginBottom: 12 }}>{errors.agreedToTerms}</div>}
 
                 {apiError && (

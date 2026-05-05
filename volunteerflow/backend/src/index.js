@@ -3345,9 +3345,16 @@ app.use((_req, res) => {
 });
 
 // ===== ERROR HANDLER =====
+// 5xx responses keep a generic body so internal details don't leak to clients,
+// but 4xx responses pass through err.message so callers (e.g. CORS rejections,
+// payload-too-large, validation) get an actionable error string.
 app.use((err, _req, res, _next) => {
+  const status = err.status || 500;
   console.error('[Unhandled error]', err.message);
-  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
+  const body = status >= 500
+    ? { success: false, error: 'Internal server error' }
+    : { success: false, error: err.message || 'Request failed' };
+  res.status(status).json(body);
 });
 
 // ===== AUTO-REMINDER SCHEDULER ==============================================

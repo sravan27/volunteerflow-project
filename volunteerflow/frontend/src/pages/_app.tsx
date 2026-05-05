@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
 import { Inter, Source_Serif_4, Figtree } from 'next/font/google';
 import { useEffect } from 'react';
+import { useRouter } from 'next/router';
 import * as Sentry from '@sentry/nextjs';
 import { registerSW } from '@/lib/pwa';
 import { apiBase } from '@/lib/apiBase';
@@ -88,14 +89,28 @@ function ThemedToaster() {
   );
 }
 
+// Routes that are guaranteed to be unauthenticated. Skipping the /billing/plan
+// probe here avoids generating console-noise 401s for visitors who haven't
+// signed in yet. Authed pages (dashboard, /people, /settings, etc.) continue
+// to fire it; Layout.tsx also re-fires the call once auth is confirmed.
+const PUBLIC_ROUTES = new Set([
+  '/', '/signup', '/login', '/landing',
+  '/about', '/features', '/pricing', '/contact', '/how-it-works', '/help', '/careers',
+  '/terms', '/privacy', '/cookies', '/dpa', '/billing-policy', '/acceptable-use',
+  '/forgot-password', '/create-account', '/apply', '/employee-application', '/member-signup',
+  '/delete-account', '/auth',
+]);
+
 function PlanLoader() {
   const { _loadFromServer, planReady } = usePlan();
+  const router = useRouter();
   useEffect(() => {
     if (planReady) return;
+    // Skip on known-public routes so unauthenticated visitors don't see a 401
+    // for /billing/plan in the console. Layout.tsx re-fires this after
+    // auth is confirmed for any route that does require it.
+    if (PUBLIC_ROUTES.has(router.pathname)) return;
     // Use raw fetch — api.get() redirects on 401; we want a silent no-op here.
-    // No sessionStorage guard: if the user has a valid cookie this resolves
-    // immediately; if not, the 401 is ignored. Layout.tsx re-triggers this
-    // via _loadFromServer after auth is confirmed, so no plan is missed.
     const base = apiBase;
     fetch(`${base}/billing/plan`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
@@ -107,7 +122,7 @@ function PlanLoader() {
         }
       })
       .catch(() => {});
-  }, [_loadFromServer, planReady]);
+  }, [_loadFromServer, planReady, router.pathname]);
   return null;
 }
 
