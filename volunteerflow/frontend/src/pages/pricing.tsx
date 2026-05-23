@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import PublicNav from '@/components/PublicNav';
 import PublicFooter from '@/components/PublicFooter';
@@ -686,6 +687,7 @@ export default function PricingPage() {
 
   return (
     <div className="pricing-page min-h-screen">
+      <Head><title>Pricing — VolunteerFlow</title></Head>
       <style dangerouslySetInnerHTML={{ __html: pageStyles }} />
       <PublicNav />
 

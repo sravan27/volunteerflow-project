@@ -30,12 +30,12 @@ export default function NewAutomationPage() {
           <div className="mb-6">
             <button
               onClick={() => router.push('/automations')}
-              className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 transition"
+              className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition"
             >
               <ArrowLeft className="h-4 w-4" />
               Automations
             </button>
-            <h1 className="mt-2 text-2xl font-bold text-gray-900">New workflow</h1>
+            <h1 className="mt-2 text-2xl font-bold text-gray-900 dark:text-gray-100">New workflow</h1>
           </div>
 
           {atLimit ? (
@@ -43,14 +43,14 @@ export default function NewAutomationPage() {
               <div className="w-12 h-12 rounded-full bg-warning-100 flex items-center justify-center mx-auto mb-4">
                 <Lock className="h-6 w-6 text-warning-600" />
               </div>
-              <p className="text-base font-semibold text-gray-900 mb-1">Workflow limit reached</p>
-              <p className="text-sm text-gray-500 mb-4">
+              <p className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-1">Workflow limit reached</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
                 Your plan allows up to {workflowLimit} active workflows. Delete one or upgrade to add more.
               </p>
               <div className="flex items-center justify-center gap-3">
                 <button
                   onClick={() => router.push('/automations')}
-                  className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-white transition"
+                  className="px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-white dark:hover:bg-gray-800 transition text-gray-700 dark:text-gray-300"
                 >
                   Back to workflows
                 </button>

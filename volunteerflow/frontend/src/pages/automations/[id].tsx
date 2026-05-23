@@ -106,27 +106,27 @@ export default function EditAutomationPage() {
           <div className="mb-6">
             <button
               onClick={() => router.push('/automations')}
-              className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 transition"
+              className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition"
             >
               <ArrowLeft className="h-4 w-4" />
               Automations
             </button>
             <div className="mt-2 flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                   {workflow.name}
                 </h1>
                 <div className="flex items-center gap-3 mt-1">
                   <span
                     className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
                       workflow.isActive
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-gray-100 text-gray-500'
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+                        : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
                     }`}
                   >
                     {workflow.isActive ? '● Active' : '○ Paused'}
                   </span>
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-gray-400 dark:text-gray-500">
                     {workflow.executionCount} run{workflow.executionCount !== 1 ? 's' : ''}
                   </span>
                 </div>
@@ -135,21 +135,21 @@ export default function EditAutomationPage() {
           </div>
 
           {/* Tabs */}
-          <div className="flex border-b border-gray-200 mb-6 gap-1">
+          <div className="flex border-b border-gray-200 dark:border-gray-700 mb-6 gap-1">
             {([['edit', Zap, 'Edit'], ['logs', Activity, 'Execution logs']] as const).map(([t, Icon, label]) => (
               <button
                 key={t}
                 onClick={() => handleTabChange(t)}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition -mb-px ${
                   tab === t
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700'
+                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                    : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
                 }`}
               >
                 <Icon className="h-4 w-4" />
                 {label}
                 {t === 'logs' && logsTotal > 0 && (
-                  <span className="bg-gray-100 text-gray-600 text-xs px-1.5 py-0.5 rounded-full">
+                  <span className="bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 text-xs px-1.5 py-0.5 rounded-full">
                     {logsTotal}
                   </span>
                 )}
@@ -171,8 +171,8 @@ export default function EditAutomationPage() {
           {tab === 'logs' && (
             <Card>
               <div className="mb-4">
-                <h2 className="text-base font-semibold text-gray-900">Execution history</h2>
-                <p className="text-xs text-gray-500 mt-0.5">
+                <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Execution history</h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                   Click a row to expand trigger payload and action results
                 </p>
               </div>
