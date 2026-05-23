@@ -140,7 +140,12 @@ function getSessionRole(): string {
 
 const NAV_SCROLL_KEY = 'vf_sidebar_scroll';
 
-export default function Sidebar() {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}
+
+export default function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps = {}) {
   const router = useRouter();
   const { can } = usePlan();
   const [showDev,   setShowDev]   = useState(false);
@@ -149,6 +154,11 @@ export default function Sidebar() {
   const [selectedLoc, setSelectedLoc] = useState<{ id: string; name: string } | null>(null);
   const [locOpen, setLocOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!onMobileClose) return;
+    onMobileClose();
+  }, [router.pathname]);
 
   useEffect(() => {
     setShowDev(isDevUser());
@@ -183,9 +193,18 @@ export default function Sidebar() {
   };
 
   return (
+    <>
+      {mobileOpen && (
+        <div
+          onClick={onMobileClose}
+          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
+          aria-hidden="true"
+        />
+      )}
     <aside
-      className="w-64 bg-white dark:bg-neutral-900 flex flex-col shrink-0 transition-colors"
+      className={`w-64 bg-white dark:bg-neutral-900 flex flex-col shrink-0 transition-transform duration-200 lg:transition-colors fixed inset-y-0 left-0 z-40 lg:relative lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       style={{ boxShadow: '2px 0 12px rgba(0,0,0,0.06)' }}
+      aria-hidden={!mobileOpen ? undefined : false}
     >
       {/* Logo */}
       <div className="px-3 pt-5 pb-3">
@@ -194,7 +213,7 @@ export default function Sidebar() {
           alt="VolunteerFlow"
           width={220}
           height={50}
-          className="w-full h-auto"
+          style={{ width: '100%', height: 'auto' }}
           priority
         />
       </div>
@@ -366,5 +385,6 @@ export default function Sidebar() {
         </Link>
       </div>
     </aside>
+    </>
   );
 }

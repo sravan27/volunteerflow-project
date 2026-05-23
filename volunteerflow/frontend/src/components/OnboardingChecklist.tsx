@@ -16,7 +16,7 @@ interface ChecklistData {
 
 const STEP_META: Record<string, { label: string; actionLabel: string; href: string }> = {
   profile:    { label: 'Complete organization profile', actionLabel: 'Go to Settings',  href: '/settings' },
-  volunteers: { label: 'Add volunteers',                actionLabel: 'Add Volunteers',  href: '/volunteers' },
+  volunteers: { label: 'Add volunteers',                actionLabel: 'Add Volunteers',  href: '/people' },
   event:      { label: 'Create first event',            actionLabel: 'Create Event',    href: '/events' },
   roles:      { label: 'Assign roles & permissions',   actionLabel: 'Manage Roles',    href: '/settings?tab=roles' },
   reports:    { label: 'Explore reporting dashboard',  actionLabel: 'Go to Reports',   href: '/grant-report' },

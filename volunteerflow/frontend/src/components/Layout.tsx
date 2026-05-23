@@ -26,6 +26,9 @@ export default function Layout({ children }: LayoutProps) {
   const [authState, setAuthState] = useState<'checking' | 'authed' | 'redirecting'>('checking');
   const { planReady, _loadFromServer } = usePlan();
 
+  // ── Mobile sidebar state ─────────────────────────────────────────────────────
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   // ── Org chat state ──────────────────────────────────────────────────────────
   const [chatOpen,    setChatOpen]    = useState(false);
   const [chatRoomId,  setChatRoomId]  = useState<string | undefined>();
@@ -189,9 +192,9 @@ export default function Layout({ children }: LayoutProps) {
         onStay={reset}
         onLogout={orgLogout}
       />
-      <Sidebar />
+      <Sidebar mobileOpen={mobileSidebarOpen} onMobileClose={() => setMobileSidebarOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <Header />
+        <Header onMobileMenuClick={() => setMobileSidebarOpen(true)} />
         <main className="flex-1 p-6 overflow-y-auto min-h-0">
           {children}
         </main>

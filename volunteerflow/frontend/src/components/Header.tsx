@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { Bell, Search, User, Moon, Sun, LogOut, MessageSquare, LifeBuoy } from 'lucide-react';
+import { Bell, Search, User, Moon, Sun, LogOut, MessageSquare, LifeBuoy, Menu } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
@@ -33,7 +33,11 @@ function getUserInfo(): UserInfo {
   return { name: 'Admin User', email: '' };
 }
 
-export default function Header() {
+interface HeaderProps {
+  onMobileMenuClick?: () => void;
+}
+
+export default function Header({ onMobileMenuClick }: HeaderProps = {}) {
   const { theme, toggleTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [userInfo, setUserInfo] = useState<UserInfo>({ name: 'Admin User', email: '' });
@@ -61,6 +65,16 @@ export default function Header() {
       style={{ boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}
     >
       <div className="flex items-center justify-between gap-4">
+        {/* Mobile hamburger */}
+        {onMobileMenuClick && (
+          <button
+            onClick={onMobileMenuClick}
+            className="lg:hidden p-2 -ml-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full transition-colors"
+            aria-label="Open navigation menu"
+          >
+            <Menu className="w-[20px] h-[20px] text-neutral-600 dark:text-neutral-300" />
+          </button>
+        )}
         {/* Search */}
         <div className="flex-1 max-w-md">
           <div className="relative">
