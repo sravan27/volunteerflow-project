@@ -33,8 +33,8 @@ function StepIndicator({ current, steps }: { current: number; steps: typeof STEP
                     state === 'done'
                       ? 'bg-blue-600 border-blue-600 text-white'
                       : state === 'active'
-                      ? 'bg-white border-blue-600 text-blue-600'
-                      : 'bg-white border-gray-300 text-gray-400'
+                      ? 'bg-white dark:bg-gray-900 border-blue-600 text-blue-600 dark:text-blue-400'
+                      : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 text-gray-400 dark:text-gray-500'
                   }`}
                 >
                   {state === 'done' ? (
@@ -46,15 +46,15 @@ function StepIndicator({ current, steps }: { current: number; steps: typeof STEP
                   )}
                 </div>
                 <div className="mt-1 text-center">
-                  <span className={`block text-xs font-semibold ${state === 'active' ? 'text-blue-600' : state === 'done' ? 'text-gray-700' : 'text-gray-400'}`}>
+                  <span className={`block text-xs font-semibold ${state === 'active' ? 'text-blue-600 dark:text-blue-400' : state === 'done' ? 'text-gray-700 dark:text-gray-300' : 'text-gray-400 dark:text-gray-500'}`}>
                     {step.label}
                   </span>
-                  <span className="block text-[10px] text-gray-400 hidden sm:block">{step.description}</span>
+                  <span className="block text-[10px] text-gray-400 dark:text-gray-500 hidden sm:block">{step.description}</span>
                 </div>
               </li>
 
               {idx < steps.length - 1 && (
-                <div className={`flex-1 h-0.5 mx-2 mt-[-12px] transition-colors ${idx < current ? 'bg-blue-600' : 'bg-gray-200'}`} />
+                <div className={`flex-1 h-0.5 mx-2 mt-[-12px] transition-colors ${idx < current ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-700'}`} />
               )}
             </React.Fragment>
           );
@@ -71,37 +71,37 @@ function ReviewStep({ form, workflowId }: { form: WorkflowFormData; workflowId?:
 
   return (
     <div className="space-y-5">
-      <div className="bg-gray-50 rounded-xl border border-gray-200 divide-y divide-gray-100">
+      <div className="bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700">
         {/* Name + trigger */}
         <div className="p-4">
-          <p className="text-xs font-semibold text-gray-400 uppercase mb-2">Workflow</p>
-          <h3 className="font-semibold text-gray-900">{form.name || <span className="italic text-gray-400">Untitled</span>}</h3>
-          {form.description && <p className="text-sm text-gray-500 mt-0.5">{form.description}</p>}
+          <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase mb-2">Workflow</p>
+          <h3 className="font-semibold text-gray-900 dark:text-gray-100">{form.name || <span className="italic text-gray-400 dark:text-gray-500">Untitled</span>}</h3>
+          {form.description && <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{form.description}</p>}
         </div>
 
         {/* Trigger */}
         <div className="p-4">
-          <p className="text-xs font-semibold text-gray-400 uppercase mb-2">Trigger</p>
-          <span className="inline-flex items-center gap-2 text-sm bg-white border border-gray-200 rounded-lg px-3 py-1.5">
+          <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase mb-2">Trigger</p>
+          <span className="inline-flex items-center gap-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5">
             <span>{triggerMeta.icon}</span>
-            <span className="font-medium text-gray-800">{triggerMeta.label}</span>
+            <span className="font-medium text-gray-800 dark:text-gray-200">{triggerMeta.label}</span>
           </span>
         </div>
 
         {/* Conditions */}
         <div className="p-4">
-          <p className="text-xs font-semibold text-gray-400 uppercase mb-2">
+          <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase mb-2">
             Conditions ({form.conditions.length})
           </p>
           {form.conditions.length === 0 ? (
-            <p className="text-sm text-gray-500 italic">None — runs for all matching triggers</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 italic">None — runs for all matching triggers</p>
           ) : (
             <ul className="space-y-1">
               {form.conditions.map((c, i) => (
-                <li key={c.id} className="text-sm text-gray-700">
-                  <span className="font-semibold text-gray-400 mr-1">{i === 0 ? 'IF' : 'AND'}</span>
-                  {c.type.replace(/_/g, ' ')} <span className="text-blue-600">{c.operator.replace(/_/g, ' ')}</span>{' '}
-                  <span className="font-mono bg-gray-100 px-1 rounded">{c.value}</span>
+                <li key={c.id} className="text-sm text-gray-700 dark:text-gray-300">
+                  <span className="font-semibold text-gray-400 dark:text-gray-500 mr-1">{i === 0 ? 'IF' : 'AND'}</span>
+                  {c.type.replace(/_/g, ' ')} <span className="text-blue-600 dark:text-blue-400">{c.operator.replace(/_/g, ' ')}</span>{' '}
+                  <span className="font-mono bg-gray-100 dark:bg-gray-700 px-1 rounded">{c.value}</span>
                 </li>
               ))}
             </ul>
@@ -110,16 +110,16 @@ function ReviewStep({ form, workflowId }: { form: WorkflowFormData; workflowId?:
 
         {/* Actions */}
         <div className="p-4">
-          <p className="text-xs font-semibold text-gray-400 uppercase mb-2">
+          <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase mb-2">
             Actions ({form.actions.length})
           </p>
           {form.actions.length === 0 ? (
-            <p className="text-sm text-red-500 italic">At least one action is required</p>
+            <p className="text-sm text-red-500 dark:text-red-400 italic">At least one action is required</p>
           ) : (
             <ol className="space-y-1">
               {form.actions.map((a, i) => (
-                <li key={a.id} className="flex items-center gap-2 text-sm text-gray-700">
-                  <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold flex-shrink-0">
+                <li key={a.id} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                  <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 text-xs flex items-center justify-center font-bold flex-shrink-0">
                     {i + 1}
                   </span>
                   <span className="capitalize">{a.type.replace(/_/g, ' ')}</span>
@@ -205,7 +205,7 @@ export default function WorkflowBuilder({ initialData, workflowId, onSave, onCan
       <StepIndicator current={step} steps={STEPS} />
 
       {errors.length > 0 && (
-        <div className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 space-y-1">
+        <div className="mb-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3 text-sm text-red-700 dark:text-red-300 space-y-1">
           {errors.map((e, i) => <p key={i}>• {e}</p>)}
         </div>
       )}
@@ -214,9 +214,9 @@ export default function WorkflowBuilder({ initialData, workflowId, onSave, onCan
       {currentStepId === 'trigger' && (
         <div className="space-y-5">
           {/* Name + description */}
-          <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+              <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                 Workflow name <span className="text-red-500">*</span>
               </label>
               <input
@@ -224,38 +224,38 @@ export default function WorkflowBuilder({ initialData, workflowId, onSave, onCan
                 value={form.name}
                 onChange={(e) => patch({ name: e.target.value })}
                 placeholder="e.g. Welcome new volunteer"
-                className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                className="w-full text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                Description <span className="text-gray-400 font-normal">(optional)</span>
+              <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Description <span className="text-gray-400 dark:text-gray-500 font-normal">(optional)</span>
               </label>
               <textarea
                 value={form.description}
                 onChange={(e) => patch({ description: e.target.value })}
                 rows={2}
                 placeholder="What does this workflow do?"
-                className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"
+                className="w-full text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"
               />
             </div>
             <div className="flex items-center gap-3">
-              <label className="text-sm font-semibold text-gray-700">Active</label>
+              <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">Active</label>
               <button
                 type="button"
                 onClick={() => patch({ isActive: !form.isActive })}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.isActive ? 'bg-blue-600' : 'bg-gray-300'}`}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.isActive ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'}`}
               >
                 <span
                   className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${form.isActive ? 'translate-x-6' : 'translate-x-1'}`}
                 />
               </button>
-              <span className="text-xs text-gray-400">{form.isActive ? 'Will run when triggered' : 'Paused — will not run'}</span>
+              <span className="text-xs text-gray-400 dark:text-gray-500">{form.isActive ? 'Will run when triggered' : 'Paused — will not run'}</span>
             </div>
           </div>
 
           <div>
-            <p className="text-sm font-semibold text-gray-700 mb-3">Select a trigger event</p>
+            <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Select a trigger event</p>
             <TriggerSelector
               value={form.triggerType as TriggerType}
               onChange={(t) => patch({ triggerType: t })}
@@ -266,7 +266,7 @@ export default function WorkflowBuilder({ initialData, workflowId, onSave, onCan
 
       {/* ── Step: Conditions ── */}
       {currentStepId === 'conditions' && (
-        <div className="bg-white border border-gray-200 rounded-xl p-5">
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
           <ConditionBuilder
             conditions={form.conditions}
             onChange={(conditions) => patch({ conditions })}
@@ -276,7 +276,7 @@ export default function WorkflowBuilder({ initialData, workflowId, onSave, onCan
 
       {/* ── Step: Actions ── */}
       {currentStepId === 'actions' && (
-        <div className="bg-white border border-gray-200 rounded-xl p-5">
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
           <ActionBuilder
             actions={form.actions}
             onChange={(actions) => patch({ actions })}
@@ -290,11 +290,11 @@ export default function WorkflowBuilder({ initialData, workflowId, onSave, onCan
       )}
 
       {/* ── Navigation ── */}
-      <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-200">
+      <div className="flex items-center justify-between mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
         <button
           type="button"
           onClick={step === 0 ? onCancel : handleBack}
-          className="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+          className="px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition"
         >
           {step === 0 ? 'Cancel' : '← Back'}
         </button>

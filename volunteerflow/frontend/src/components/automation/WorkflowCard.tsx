@@ -45,16 +45,16 @@ export default function WorkflowCard({
               <span>{meta?.icon}</span>
               {meta?.label}
             </span>
-            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${workflow.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${workflow.isActive ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${workflow.isActive ? 'bg-green-500' : 'bg-gray-400'}`} />
               {workflow.isActive ? 'Active' : 'Inactive'}
             </span>
           </div>
-          <h3 className="font-semibold text-gray-900 truncate">{workflow.name}</h3>
+          <h3 className="font-semibold text-gray-900 dark:text-gray-100 truncate">{workflow.name}</h3>
           {workflow.description && (
-            <p className="mt-0.5 text-sm text-gray-500 line-clamp-1">{workflow.description}</p>
+            <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400 line-clamp-1">{workflow.description}</p>
           )}
-          <div className="mt-2 flex items-center gap-4 text-xs text-gray-400">
+          <div className="mt-2 flex items-center gap-4 text-xs text-gray-400 dark:text-gray-500">
             <span>{workflow.conditions.length} condition{workflow.conditions.length !== 1 ? 's' : ''}</span>
             <span>·</span>
             <span>{workflow.actions.length} action{workflow.actions.length !== 1 ? 's' : ''}</span>

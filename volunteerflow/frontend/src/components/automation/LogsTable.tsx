@@ -85,18 +85,18 @@ export default function LogsTable({
               return (
                 <React.Fragment key={log.id}>
                   <tr
-                    className="hover:bg-gray-50 cursor-pointer transition"
+                    className="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition"
                     onClick={() => setExpanded(isExpanded ? null : log.id)}
                   >
                     {showWorkflowName && (
-                      <td className="px-4 py-3 font-medium text-gray-900 max-w-[200px] truncate">
+                      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100 max-w-[200px] truncate">
                         {log.workflowName}
                       </td>
                     )}
                     <td className="px-4 py-3">
                       <span className="flex items-center gap-1.5 text-xs">
                         <span>{triggerMeta?.icon}</span>
-                        <span className="text-gray-700">{triggerMeta?.label || log.triggerType}</span>
+                        <span className="text-gray-700 dark:text-gray-300">{triggerMeta?.label || log.triggerType}</span>
                       </span>
                     </td>
                     <td className="px-4 py-3">

@@ -140,16 +140,16 @@ export default function CertTypeDetailPage() {
               <div>
                 <div className="flex items-center gap-3">
                   {loadingTypes ? (
-                    <div className="h-7 w-48 bg-gray-200 rounded animate-pulse" />
+                    <div className="h-7 w-48 bg-gray-200 dark:bg-gray-700 rounded animate-pulse" />
                   ) : (
-                    <h1 className="text-2xl font-bold text-gray-900">{certType?.name}</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{certType?.name}</h1>
                   )}
                   {certType?.isMandatory && (
                     <span className="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full font-semibold">Mandatory</span>
                   )}
                 </div>
                 {certType && (
-                  <div className="flex items-center gap-4 text-xs text-gray-400 mt-1">
+                  <div className="flex items-center gap-4 text-xs text-gray-400 dark:text-gray-500 mt-1">
                     {certType.issuingAuthority && <span>Issued by {certType.issuingAuthority}</span>}
                     {certType.validityDays
                       ? <span>Valid {certType.validityDays} days</span>
@@ -158,7 +158,7 @@ export default function CertTypeDetailPage() {
                   </div>
                 )}
                 {certType?.description && (
-                  <p className="text-sm text-gray-500 mt-1">{certType.description}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{certType.description}</p>
                 )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -206,8 +206,8 @@ export default function CertTypeDetailPage() {
           {/* Certification list */}
           <Card>
             <div className="mb-4">
-              <h2 className="text-base font-semibold text-gray-900">Volunteer certifications</h2>
-              <p className="text-xs text-gray-500 mt-0.5">All recorded certifications for this type across volunteers</p>
+              <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Volunteer certifications</h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">All recorded certifications for this type across volunteers</p>
             </div>
             <CertComplianceTable
               certs={certs}

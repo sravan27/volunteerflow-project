@@ -33,7 +33,7 @@ export default function TriggerSelector({ value, onChange }: Props) {
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {triggers.map(([type, meta]) => {
         const selected = value === type;
-        const border   = selected ? COLOR_BORDER[meta.color] : 'border-gray-200 bg-white hover:border-gray-300';
+        const border   = selected ? COLOR_BORDER[meta.color] : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-gray-300 dark:hover:border-gray-600';
         const iconBg   = COLOR_ICON[meta.color];
         return (
           <button
@@ -46,8 +46,8 @@ export default function TriggerSelector({ value, onChange }: Props) {
               {meta.icon}
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-sm font-semibold text-gray-900">{meta.label}</span>
-              <span className="block text-xs text-gray-500 mt-0.5 leading-relaxed">{meta.description}</span>
+              <span className="block text-sm font-semibold text-gray-900 dark:text-gray-100">{meta.label}</span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">{meta.description}</span>
             </span>
             {selected && (
               <svg className="flex-shrink-0 h-5 w-5 text-green-500 mt-0.5" fill="currentColor" viewBox="0 0 20 20">

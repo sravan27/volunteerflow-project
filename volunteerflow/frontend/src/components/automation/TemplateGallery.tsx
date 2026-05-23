@@ -37,7 +37,7 @@ export default function TemplateGallery({ templates, onUse, loading, usingId }: 
         return (
           <div
             key={tpl.id}
-            className="flex flex-col bg-white border border-gray-200 rounded-xl p-4 hover:border-blue-300 hover:shadow-sm transition-all"
+            className="flex flex-col bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm transition-all"
           >
             {/* Icon + category */}
             <div className="flex items-start justify-between mb-3">
@@ -48,24 +48,24 @@ export default function TemplateGallery({ templates, onUse, loading, usingId }: 
             </div>
 
             {/* Name */}
-            <h3 className="font-semibold text-gray-900 text-sm leading-snug mb-1">
+            <h3 className="font-semibold text-gray-900 dark:text-gray-100 text-sm leading-snug mb-1">
               {tpl.name}
             </h3>
 
             {/* Description */}
-            <p className="text-xs text-gray-500 flex-1 leading-relaxed mb-3">
+            <p className="text-xs text-gray-500 dark:text-gray-400 flex-1 leading-relaxed mb-3">
               {tpl.description}
             </p>
 
             {/* Trigger badge */}
             <div className="mb-3">
-              <span className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
                 {triggerMeta?.icon} {triggerMeta?.label}
               </span>
             </div>
 
             {/* Stats row */}
-            <div className="flex items-center justify-between text-xs text-gray-400 mb-3">
+            <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500 mb-3">
               <span>{tpl.conditions.length} condition{tpl.conditions.length !== 1 ? 's' : ''}</span>
               <span>·</span>
               <span>{tpl.actions.length} action{tpl.actions.length !== 1 ? 's' : ''}</span>
