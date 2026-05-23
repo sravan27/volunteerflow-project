@@ -182,11 +182,14 @@ export function SsoTab() {
               {/* SP details (read-only) */}
               <div className="rounded-lg bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700 p-4 space-y-2">
                 <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider mb-2">Your Service Provider (SP) Details</p>
-                {[
-                  ['ACS URL', 'https://app.volunteerflow.us/api/sso/callback'],
-                  ['Entity ID', 'https://app.volunteerflow.us'],
-                  ['Metadata URL', 'https://app.volunteerflow.us/api/sso/metadata'],
-                ].map(([label, val]) => (
+                {(() => {
+                  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+                  return [
+                    ['ACS URL', `${origin}/api/sso/callback`],
+                    ['Entity ID', origin],
+                    ['Metadata URL', `${origin}/api/sso/metadata`],
+                  ];
+                })().map(([label, val]) => (
                   <div key={label} className="flex items-center gap-2">
                     <span className="text-xs text-neutral-500 dark:text-neutral-400 w-24 flex-shrink-0">{label}</span>
                     <code className="text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded px-2 py-1 flex-1 truncate text-neutral-700 dark:text-neutral-300">{val}</code>

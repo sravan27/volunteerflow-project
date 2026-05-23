@@ -294,28 +294,37 @@ export function IntegrationsTab() {
   const [teamsTestMsg, setTeamsTestMsg] = useState('');
 
   useEffect(() => {
-    api.get<{ checkrApiKeySet: boolean; checkrPackage: string }>('/settings')
-      .then((data) => {
-        setKeyIsSet(!!data.checkrApiKeySet);
-        setForm((f) => ({ ...f, checkrPackage: data.checkrPackage || 'tasker_standard' }));
+    // Fetch BGC config first; only fetch the live package catalog if a provider is configured,
+    // otherwise the backend returns 400 'Checkr not configured' / 'Sterling not configured'
+    // and pollutes the console on every page load.
+    Promise.all([
+      api.get<{ checkrApiKeySet: boolean; checkrPackage: string }>('/settings')
+        .then((data) => {
+          setKeyIsSet(!!data.checkrApiKeySet);
+          setForm((f) => ({ ...f, checkrPackage: data.checkrPackage || 'tasker_standard' }));
+          return data;
+        })
+        .catch(() => null),
+      api.get<{ data: { provider: string; sterling: SterlingCfg; settings: BgcSettings } }>('/integrations/bgc')
+        .then(({ data }) => {
+          setBgcProvider((data.provider as 'checkr' | 'sterling') || 'checkr');
+          setSterlingCfg(data.sterling || {});
+          setBgcSettings(data.settings || {});
+          return data;
+        })
+        .catch(() => null),
+    ])
+      .then(([settings, bgc]) => {
+        const checkrConfigured = !!settings?.checkrApiKeySet;
+        const sterlingConfigured = !!(bgc?.sterling?.apiKey && bgc?.sterling?.clientId);
+        if (!checkrConfigured && !sterlingConfigured) return;
+        setPkgLoading(true);
+        return api.get<{ data: LivePackage[] }>('/background-checks/packages')
+          .then(({ data }) => { if (data?.length) setLivePackages(data); })
+          .catch(() => {})
+          .finally(() => setPkgLoading(false));
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
-
-    api.get<{ data: { provider: string; sterling: SterlingCfg; settings: BgcSettings } }>('/integrations/bgc')
-      .then(({ data }) => {
-        setBgcProvider((data.provider as 'checkr' | 'sterling') || 'checkr');
-        setSterlingCfg(data.sterling || {});
-        setBgcSettings(data.settings || {});
-      })
-      .catch(() => {});
-
-    // Fetch live package catalog — runs independently, best-effort
-    setPkgLoading(true);
-    api.get<{ data: LivePackage[] }>('/background-checks/packages')
-      .then(({ data }) => { if (data?.length) setLivePackages(data); })
-      .catch(() => {})
-      .finally(() => setPkgLoading(false));
 
     if (can('custom_integrations')) {
       setWhLoading(true);
