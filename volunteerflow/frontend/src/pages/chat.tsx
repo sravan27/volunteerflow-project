@@ -105,7 +105,7 @@ export default function ChatPage() {
 
   return (
     <Layout>
-      <Head><title>Chat · VolunteerFlow</title></Head>
+      <Head><title>Chat — VolunteerFlow</title></Head>
 
       <div className="flex gap-6 h-[calc(100vh-112px)]">
         {/* ── Sidebar ──────────────────────────────────────────────────────── */}

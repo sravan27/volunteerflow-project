@@ -1868,7 +1868,7 @@ export default function TrainingPage() {
               {filteredCompletions.length === 0 ? (
                 <div className="py-16 text-center text-neutral-400">
                   <Award className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                  <p className="text-sm">No completions match your filters</p>
+                  <p className="text-sm">{completions.length === 0 ? 'No completions yet' : 'No completions match your filters'}</p>
                 </div>
               ) : (
                 <table className="w-full text-sm">
