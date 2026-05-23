@@ -1415,7 +1415,9 @@ export default function Applications() {
         ) : filteredSubmissions.length === 0 ? (
           <Card className="p-8 text-center">
             <FileText className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-3" />
-            <p className="text-neutral-500 dark:text-neutral-400">No submissions match your filters</p>
+            <p className="text-neutral-500 dark:text-neutral-400">
+              {submissions.length === 0 ? 'No submissions yet' : 'No submissions match your filters'}
+            </p>
           </Card>
         ) : (
           filteredSubmissions.map((sub) => {

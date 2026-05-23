@@ -409,7 +409,7 @@ export function SignupFormBuilder({ type, label, onClose }: SignupFormBuilderPro
         <div className="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
           <div>
             <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
-              Customize {label ?? (type.charAt(0).toUpperCase() + type.slice(1))} Form
+              Customize {(label ?? (type.charAt(0).toUpperCase() + type.slice(1))).replace(/ form$/i, '')} Form
             </h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
               Changes apply to the public signup form at <code>/apply?type={type}</code>
