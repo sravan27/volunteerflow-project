@@ -707,7 +707,7 @@ export default function VolunteerDetail() {
   return (
     <>
     <Layout>
-      <Head><title>{`${volunteer.firstName} ${volunteer.lastName}`} · Volunteers — VolunteerFlow</title></Head>
+      <Head><title>{volunteer.name ? `${volunteer.name} · Volunteers — VolunteerFlow` : 'Volunteer — VolunteerFlow'}</title></Head>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">
