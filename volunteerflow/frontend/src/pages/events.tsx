@@ -749,10 +749,12 @@ export default function Events() {
                             <CalendarDays className="w-3.5 h-3.5 flex-shrink-0" />
                             <span>{formatDate(ev.startDate)}{ev.endDate !== ev.startDate ? ` – ${formatDate(ev.endDate)}` : ''}</span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-                            <span className="truncate">{ev.location}</span>
-                          </div>
+                          {ev.location && (
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span className="truncate">{ev.location}</span>
+                            </div>
+                          )}
                           <div className="flex items-center gap-2">
                             <Users className="w-3.5 h-3.5 flex-shrink-0" />
                             <span>{vol} / {cap} volunteers · {ev.shifts.length} shift{ev.shifts.length !== 1 ? 's' : ''}</span>

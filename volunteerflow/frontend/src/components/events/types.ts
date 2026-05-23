@@ -145,8 +145,12 @@ export const APPLICATION_TEMPLATES = [
   { id: 'tmpl_3', name: 'Emergency Response Team' },
 ];
 
-export const formatDate = (d: string) =>
-  new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+export const formatDate = (d: string | null | undefined) => {
+  if (!d) return 'Date TBD';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return 'Date TBD';
+  return dt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+};
 
 export const formatTime = (t: string) => {
   if (!t) return '';
