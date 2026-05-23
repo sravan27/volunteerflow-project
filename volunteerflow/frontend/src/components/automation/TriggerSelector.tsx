@@ -3,22 +3,22 @@ import type { TriggerType } from '../../hooks/useAutomations';
 import { TRIGGER_META } from '../../hooks/useAutomations';
 
 const COLOR_BORDER: Record<string, string> = {
-  blue:   'border-blue-500 bg-blue-50',
-  red:    'border-red-500 bg-red-50',
-  green:  'border-green-500 bg-green-50',
-  orange: 'border-orange-500 bg-orange-50',
-  purple: 'border-purple-500 bg-purple-50',
-  yellow: 'border-yellow-500 bg-yellow-50',
-  indigo: 'border-indigo-500 bg-indigo-50',
+  blue:   'border-blue-500 bg-blue-50 dark:bg-blue-950/40',
+  red:    'border-red-500 bg-red-50 dark:bg-red-950/40',
+  green:  'border-green-500 bg-green-50 dark:bg-green-950/40',
+  orange: 'border-orange-500 bg-orange-50 dark:bg-orange-950/40',
+  purple: 'border-purple-500 bg-purple-50 dark:bg-purple-950/40',
+  yellow: 'border-yellow-500 bg-yellow-50 dark:bg-yellow-950/40',
+  indigo: 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40',
 };
 const COLOR_ICON: Record<string, string> = {
-  blue:   'bg-blue-100',
-  red:    'bg-red-100',
-  green:  'bg-green-100',
-  orange: 'bg-orange-100',
-  purple: 'bg-purple-100',
-  yellow: 'bg-yellow-100',
-  indigo: 'bg-indigo-100',
+  blue:   'bg-blue-100 dark:bg-blue-900/40',
+  red:    'bg-red-100 dark:bg-red-900/40',
+  green:  'bg-green-100 dark:bg-green-900/40',
+  orange: 'bg-orange-100 dark:bg-orange-900/40',
+  purple: 'bg-purple-100 dark:bg-purple-900/40',
+  yellow: 'bg-yellow-100 dark:bg-yellow-900/40',
+  indigo: 'bg-indigo-100 dark:bg-indigo-900/40',
 };
 
 interface Props {
