@@ -545,7 +545,7 @@ export default function SurveysPage() {
   if (!can('surveys')) {
     return (
       <Layout>
-        <Head><title>Surveys – VolunteerFlow</title></Head>
+        <Head><title>Surveys — VolunteerFlow</title></Head>
         <div className="max-w-md mx-auto mt-20 text-center">
           <Lock className="w-12 h-12 text-neutral-300 dark:text-neutral-600 mx-auto mb-4" />
           <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100 mb-2">Surveys</h2>
@@ -557,7 +557,7 @@ export default function SurveysPage() {
 
   return (
     <Layout>
-      <Head><title>Surveys – VolunteerFlow</title></Head>
+      <Head><title>Surveys — VolunteerFlow</title></Head>
 
       {/* Toast */}
       {toast && (

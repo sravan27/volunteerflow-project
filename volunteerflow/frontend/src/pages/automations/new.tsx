@@ -23,7 +23,7 @@ export default function NewAutomationPage() {
 
   return (
     <Layout>
-      <Head><title>New Workflow · VolunteerFlow</title></Head>
+      <Head><title>New Workflow — VolunteerFlow</title></Head>
 
         <div className="max-w-4xl mx-auto px-4 py-8">
           {/* Breadcrumb */}

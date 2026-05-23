@@ -20,7 +20,7 @@ export default function CommunityDirectory() {
 
   return (
     <Layout>
-      <Head><title>Community · VolunteerFlow</title></Head>
+      <Head><title>Community — VolunteerFlow</title></Head>
 
       <div className="max-w-3xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">

@@ -183,7 +183,7 @@ export default function CertificationsPage() {
 
   return (
     <Layout>
-      <Head><title>Certifications · VolunteerFlow</title></Head>
+      <Head><title>Certifications — VolunteerFlow</title></Head>
 
       <div className="p-6 max-w-7xl mx-auto space-y-6">
 

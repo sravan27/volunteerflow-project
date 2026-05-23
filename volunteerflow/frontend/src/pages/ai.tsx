@@ -1162,7 +1162,7 @@ export default function AIHubPage() {
 
   return (
     <Layout>
-      <Head><title>AI Hub · VolunteerFlow</title></Head>
+      <Head><title>AI Hub — VolunteerFlow</title></Head>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* ── Page header ── */}
