@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -706,6 +707,7 @@ export default function VolunteerDetail() {
   return (
     <>
     <Layout>
+      <Head><title>{`${volunteer.firstName} ${volunteer.lastName}`} · Volunteers — VolunteerFlow</title></Head>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">

@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from 'react';
+import Head from 'next/head';
 import { api } from '@/lib/api';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -446,6 +447,7 @@ export default function SignupPage() {
 
   return (
     <div className="signup-page">
+      <Head><title>Sign up — VolunteerFlow</title></Head>
       <style dangerouslySetInnerHTML={{ __html: styles }} />
       <div className="signup-shell">
 

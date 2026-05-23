@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Head from 'next/head';
 import Link from 'next/link';
 import { Heart, CheckCircle, Loader2, Briefcase } from 'lucide-react';
 
@@ -71,6 +72,7 @@ export default function EmployeeApplicationPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-white dark:from-neutral-900 dark:to-neutral-800 flex items-start justify-center py-12 px-4">
+      <Head><title>Employee Application — VolunteerFlow</title></Head>
       <div className="w-full max-w-[560px]">
         {/* Header */}
         <div className="flex flex-col items-center mb-8">

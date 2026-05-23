@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Head from 'next/head';
 import Link from 'next/link';
 import { Heart, CheckCircle, Loader2 } from 'lucide-react';
 
@@ -81,6 +82,7 @@ export default function MemberSignupPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-50 to-white dark:from-neutral-900 dark:to-neutral-800 flex items-center justify-center px-4 py-12">
+      <Head><title>Member Signup — VolunteerFlow</title></Head>
       <div className="w-full max-w-[520px]">
         {/* Header */}
         <div className="flex flex-col items-center mb-8">
