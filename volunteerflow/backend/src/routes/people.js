@@ -158,7 +158,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   router.get('/people/groups/:groupId/members', requireAuth, requirePlan('flow'), async (req, res) => {
     try {
       const { rows } = await pool.query(
-        'SELECT * FROM people_group_members WHERE group_id = $1 AND org_id = $2 ORDER BY name ASC',
+        'SELECT * FROM group_members WHERE group_id = $1 AND org_id = $2 ORDER BY name ASC',
         [req.params.groupId, req.orgId]
       );
       res.json({ success: true, data: rows.map(mapGroupMember) });
@@ -176,7 +176,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
       if (!email?.trim()) return res.status(400).json({ success: false, error: 'email is required' });
       const id = generateId();
       const { rows } = await pool.query(
-        'INSERT INTO people_group_members (id, org_id, group_id, name, email, phone, status, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+        'INSERT INTO group_members (id, org_id, group_id, name, email, phone, status, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
         [id, req.orgId, req.params.groupId, name.trim(), email.trim(), phone.trim(), status, notes.trim()]
       );
       logAudit({ req, category: 'settings', verb: 'created', resource: 'Group Member', detail: rows[0].name });
@@ -192,7 +192,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
     try {
       const { name, email, phone, status, notes } = req.body;
       const { rows } = await pool.query(
-        'UPDATE people_group_members SET name=$1, email=$2, phone=$3, status=$4, notes=$5 WHERE id=$6 AND org_id=$7 AND group_id=$8 RETURNING *',
+        'UPDATE group_members SET name=$1, email=$2, phone=$3, status=$4, notes=$5 WHERE id=$6 AND org_id=$7 AND group_id=$8 RETURNING *',
         [
           typeof name === 'string' ? name.trim() : '',
           typeof email === 'string' ? email.trim() : '',
@@ -217,7 +217,7 @@ module.exports = function createPeopleRouter({ pool, requireAuth, requirePlan, w
   router.delete('/people/groups/:groupId/members/:memberId', requireAuth, requirePlan('flow'), writeLimiter, async (req, res) => {
     try {
       await pool.query(
-        'DELETE FROM people_group_members WHERE id = $1 AND org_id = $2 AND group_id = $3',
+        'DELETE FROM group_members WHERE id = $1 AND org_id = $2 AND group_id = $3',
         [req.params.memberId, req.orgId, req.params.groupId]
       );
       logAudit({ req, category: 'settings', verb: 'deleted', resource: 'Group Member', detail: req.params.memberId });
