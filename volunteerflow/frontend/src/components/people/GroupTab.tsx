@@ -457,6 +457,7 @@ export function GroupTab({
               variant="secondary"
               onClick={() => setConfirmDeleteGroup(true)}
               title="Delete group"
+              aria-label="Delete group"
               className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
             >
               <Trash2 className="w-4 h-4" />

@@ -30,6 +30,14 @@ function timeAgo(dateStr: string | null): string {
   return `${Math.floor(months / 12)}y ago`;
 }
 
+function formatRole(role: string): string {
+  if (!role) return '';
+  return role
+    .replace(/^role_/i, '')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
@@ -85,8 +93,8 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
           </div>
           <p className="text-xs text-neutral-400 dark:text-neutral-500 truncate">{member.email}</p>
         </div>
-        <span className="flex-shrink-0 px-2 py-0.5 bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 text-[11px] font-semibold rounded-full capitalize">
-          {member.role}
+        <span className="flex-shrink-0 px-2 py-0.5 bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 text-[11px] font-semibold rounded-full">
+          {formatRole(member.role)}
         </span>
       </div>
 
@@ -99,8 +107,8 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
         </div>
         <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg py-2 px-1">
           <Shield className="w-3.5 h-3.5 mx-auto mb-1 text-neutral-400" />
-          <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate capitalize leading-tight pt-0.5">
-            {member.isOwner ? 'Owner' : member.role.split(' ')[0]}
+          <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate leading-tight pt-0.5">
+            {member.isOwner ? 'Owner' : formatRole(member.role)}
           </p>
           <p className="text-xs text-neutral-400 leading-tight">Role</p>
         </div>
