@@ -138,10 +138,25 @@ const EVENT_STATUSES     = ['DRAFT', 'PUBLISHED', 'UPCOMING', 'ONGOING', 'COMPLE
 const EVENT_VISIBILITY   = ['public', 'private', 'members'];
 const RECURRENCE_TYPES   = ['daily', 'weekly', 'monthly', 'yearly'];
 
+// Treat '' and null as "not provided" for optional fields the UI sends as empty.
+const emptyToUndefined = (v) => (v === '' || v === null ? undefined : v);
+const isoDateOpt = z.preprocess(emptyToUndefined,
+  z.string().regex(/^\d{4}-\d{2}-\d{2}(T[\d:.Z+-]+)?$/, 'Must be a valid ISO date').optional());
+const eventVisibilityOpt = z.preprocess(
+  (v) => (typeof v === 'string' ? v.toLowerCase() : v),
+  z.enum(EVENT_VISIBILITY).optional());
+const recurrenceTypeOpt = z.preprocess(emptyToUndefined, z.enum(RECURRENCE_TYPES).optional());
+const uuidOrEmptyOpt = z.preprocess((v) => (v === null ? '' : v), uuid.optional().or(z.literal('')));
+// eligibility can be a stringified blob or an object; route normalizes either form.
+const eligibilityOpt = z.union([
+  z.string().max(2000),
+  z.object({}).passthrough(),
+]).optional();
+
 const shiftSchema = z.object({
   name          : z.string().max(200).optional(),
-  startTime     : isoDate.optional(),
-  endTime       : isoDate.optional(),
+  startTime     : isoDateOpt,
+  endTime       : isoDateOpt,
   maxVolunteers : z.number().int().min(0).max(100_000).optional(),
 });
 
@@ -152,12 +167,12 @@ const eventSchemas = {
     category              : nonEmpty(100),
     location              : z.string().max(300).optional().default(''),
     address               : z.string().max(500).optional().default(''),
-    startDate             : isoDate,
-    endDate               : isoDate,
+    startDate             : isoDateOpt,
+    endDate               : isoDateOpt,
     spotsAvailable        : z.number().int().min(0).max(100_000).optional(),
     maxVolunteers         : z.number().int().min(0).max(100_000).optional(),
     status                : z.enum(EVENT_STATUSES).optional().default('DRAFT'),
-    visibility            : z.enum(EVENT_VISIBILITY).optional().default('public'),
+    visibility            : eventVisibilityOpt.default('public'),
     tags                  : z.array(z.string().max(100)).max(50).optional(),
     coverImage            : z.string().url().max(500).optional().or(z.literal('')),
     images                : z.array(z.string().url().max(500)).max(20).optional(),
@@ -165,17 +180,17 @@ const eventSchemas = {
     contactEmail          : z.string().email().max(254).optional().or(z.literal('')),
     contactPhone          : phone,
     notes                 : z.string().max(5000).optional(),
-    registrationDeadline  : isoDate,
+    registrationDeadline  : isoDateOpt,
     shifts                : z.array(shiftSchema).max(50).optional(),
-    eligibility           : z.string().max(2000).optional(),
+    eligibility           : eligibilityOpt,
     needLead              : z.boolean().optional().default(false),
     leadTag               : z.string().max(100).optional(),
-    recurrenceType        : z.enum(RECURRENCE_TYPES).optional(),
+    recurrenceType        : recurrenceTypeOpt,
     recurrenceInterval    : z.number().int().min(1).max(365).optional(),
     recurrenceDays        : z.array(z.number().int().min(0).max(6)).max(7).optional(),
-    recurrenceEndDate     : isoDate,
+    recurrenceEndDate     : isoDateOpt,
     recurrenceCount       : z.number().int().min(1).max(365).optional(),
-    programId             : uuid.optional().or(z.literal('')),
+    programId             : uuidOrEmptyOpt,
   }),
 
   update: z.object({
@@ -184,19 +199,19 @@ const eventSchemas = {
     category              : z.string().min(1).max(100).transform(s => s.trim()).optional(),
     location              : z.string().max(300).optional(),
     address               : z.string().max(500).optional(),
-    startDate             : isoDate,
-    endDate               : isoDate,
+    startDate             : isoDateOpt,
+    endDate               : isoDateOpt,
     maxVolunteers         : z.number().int().min(0).max(100_000).optional(),
     status                : z.enum(EVENT_STATUSES).optional(),
-    visibility            : z.enum(EVENT_VISIBILITY).optional(),
+    visibility            : eventVisibilityOpt,
     tags                  : z.array(z.string().max(100)).max(50).optional(),
     coverImage            : z.string().url().max(500).optional().or(z.literal('')),
     contactName           : z.string().max(100).optional(),
     contactEmail          : z.string().email().max(254).optional().or(z.literal('')),
     contactPhone          : phone,
     notes                 : z.string().max(5000).optional(),
-    registrationDeadline  : isoDate,
-    programId             : uuid.optional().or(z.literal('')),
+    registrationDeadline  : isoDateOpt,
+    programId             : uuidOrEmptyOpt,
   }),
 };
 

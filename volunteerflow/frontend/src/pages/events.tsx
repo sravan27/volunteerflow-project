@@ -466,8 +466,16 @@ export default function Events() {
       setEditingEvent(null);
       setView('list');
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Failed to save event';
-      import('react-hot-toast').then(({ default: toast }) => toast.error(msg));
+      let msg = err instanceof ApiError ? err.message : 'Failed to save event';
+      if (err instanceof ApiError) {
+        const details = (err.data as { details?: Array<{ field: string; message: string }> } | undefined)?.details;
+        if (Array.isArray(details) && details.length > 0) {
+          msg = details.map((d) => `${d.field}: ${d.message}`).join('\n');
+        }
+      }
+      import('react-hot-toast').then(({ default: toast }) =>
+        toast.error(msg, { duration: 8000 })
+      );
     }
   };
 
