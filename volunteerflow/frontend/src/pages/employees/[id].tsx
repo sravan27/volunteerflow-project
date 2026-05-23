@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -250,6 +251,7 @@ export default function EmployeeDetail() {
 
   return (
     <Layout>
+      <Head><title>{employee.name ? `${employee.name} · Staff — VolunteerFlow` : 'Employee — VolunteerFlow'}</title></Head>
       <div className="space-y-6">
 
         {/* ── Page header ─────────────────────────────────────────────── */}

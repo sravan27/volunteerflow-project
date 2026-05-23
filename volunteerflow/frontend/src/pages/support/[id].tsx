@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -175,6 +176,7 @@ export default function SupportTicketDetailPage() {
 
   return (
     <Layout>
+      <Head><title>{ticket.subject ? `${ticket.subject} · Support — VolunteerFlow` : 'Support — VolunteerFlow'}</title></Head>
       <div className="p-6 max-w-3xl mx-auto space-y-4">
 
         {/* Breadcrumb */}

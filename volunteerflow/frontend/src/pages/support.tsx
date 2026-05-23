@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -212,6 +213,7 @@ export default function SupportPage() {
 
   return (
     <Layout>
+      <Head><title>Support — VolunteerFlow</title></Head>
       <div className="p-6 max-w-4xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-start justify-between gap-4">

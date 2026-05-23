@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
@@ -273,6 +274,7 @@ export default function MemberDetail() {
 
   return (
     <Layout>
+      <Head><title>{member.name ? `${member.name} · Members — VolunteerFlow` : 'Member — VolunteerFlow'}</title></Head>
       <div className="space-y-6">
 
         {/* ── Main Content Grid ─────────────────────────────────────────── */}
