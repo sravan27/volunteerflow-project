@@ -147,7 +147,11 @@ export const APPLICATION_TEMPLATES = [
 
 export const formatDate = (d: string | null | undefined) => {
   if (!d) return 'Date TBD';
-  const dt = new Date(d);
+  // Treat bare YYYY-MM-DD as a local-time date so toLocaleDateString doesn't
+  // shift it by the user's UTC offset (e.g. '2026-06-15' would render as 'Jun 14'
+  // for any timezone west of UTC if parsed as UTC midnight).
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00` : d;
+  const dt = new Date(iso);
   if (isNaN(dt.getTime())) return 'Date TBD';
   return dt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 };
