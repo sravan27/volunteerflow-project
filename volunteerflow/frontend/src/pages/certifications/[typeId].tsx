@@ -114,7 +114,7 @@ export default function CertTypeDetailPage() {
     return (
       <Layout>
         <div className="max-w-4xl mx-auto px-4 py-8 text-center">
-          <p className="text-gray-500">Certification type not found.</p>
+          <p className="text-gray-500 dark:text-gray-400">Certification type not found.</p>
           <button onClick={() => router.push('/certifications')} className="mt-4 text-sm text-blue-600 hover:underline">
             ← Back to certifications
           </button>
@@ -133,7 +133,7 @@ export default function CertTypeDetailPage() {
           {/* Breadcrumb + title */}
           <div>
             <button onClick={() => router.push('/certifications')}
-              className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 transition">
+              className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition">
               <ArrowLeft className="h-4 w-4" /> Certifications
             </button>
             <div className="mt-2 flex items-start justify-between gap-4 flex-wrap">
@@ -164,19 +164,19 @@ export default function CertTypeDetailPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => setShowEditType(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                 >
                   <Edit2 className="h-3.5 w-3.5" /> Edit type
                 </button>
                 <button
                   onClick={handleBulkRemind}
                   disabled={reminding || (expiringSoon + expired === 0)}
-                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 transition"
+                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 transition"
                 >
                   <Bell className="h-3.5 w-3.5" /> {reminding ? 'Sending…' : 'Remind'}
                 </button>
                 <button onClick={handleExport}
-                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition">
                   <Download className="h-3.5 w-3.5" /> Export
                 </button>
                 <Button onClick={() => setShowUpload(true)}>
