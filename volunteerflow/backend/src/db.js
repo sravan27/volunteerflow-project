@@ -2020,6 +2020,9 @@ async function initDb() {
     await client.query(`UPDATE users SET org_id = id WHERE org_id = ''`);
     // sso_config stores the org's SAML/IdP configuration as JSON. Backs the GET/PUT /api/sso routes.
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS sso_config JSONB NOT NULL DEFAULT '{}'::jsonb`);
+    // Zapier/Make automation integration credentials. Both stored as plain text columns.
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS zapier_api_key TEXT NOT NULL DEFAULT ''`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS make_webhook_url TEXT NOT NULL DEFAULT ''`);
     // Seed default portal_settings rows for the default org
     for (const type of ['volunteer', 'member', 'employee']) {
       await client.query(

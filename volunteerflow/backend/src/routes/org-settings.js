@@ -530,6 +530,61 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── Automation integrations (Zapier / Make) ──────────────────────────────────
+
+  router.get('/integrations/automation', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT zapier_api_key, make_webhook_url FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const r = rows[0] || {};
+      res.json({
+        zapierApiKeySet:    !!r.zapier_api_key,
+        makeWebhookUrlSet:  !!r.make_webhook_url,
+        // makeWebhookUrl is returned because the UI shows it to the admin who already
+        // configured it (it's not a high-value secret in the way an API key is).
+        makeWebhookUrl:     r.make_webhook_url || '',
+      });
+    } catch (err) {
+      console.error('GET /api/integrations/automation error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load automation integrations' });
+    }
+  });
+
+  router.put('/integrations/automation', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const body = req.body || {};
+      // Read current row so we don't wipe a column the caller omitted.
+      const { rows } = await pool.query(
+        'SELECT zapier_api_key, make_webhook_url FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const cur = rows[0] || {};
+      const zapierKey   = typeof body.zapierApiKey   === 'string' ? body.zapierApiKey.slice(0, 500)   : (cur.zapier_api_key   || '');
+      const makeWebhook = typeof body.makeWebhookUrl === 'string' ? body.makeWebhookUrl.slice(0, 500) : (cur.make_webhook_url || '');
+      await pool.query(
+        `INSERT INTO org_settings (id, zapier_api_key, make_webhook_url)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (id) DO UPDATE SET
+           zapier_api_key   = EXCLUDED.zapier_api_key,
+           make_webhook_url = EXCLUDED.make_webhook_url`,
+        [req.orgId, zapierKey, makeWebhook]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'integrations', verb: 'updated', resource: 'automation' });
+      }
+      res.json({ success: true });
+    } catch (err) {
+      console.error('PUT /api/integrations/automation error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save automation integrations' });
+    }
+  });
+
+  router.post('/integrations/automation/:platform/test', requireAuth, writeLimiter, (req, res) => {
+    res.status(501).json({ success: false, error: `${req.params.platform} test delivery is not yet implemented.` });
+  });
+
   // ── Chat integrations (Slack / Teams) ────────────────────────────────────────
 
   function maskChatConfig(cfg) {

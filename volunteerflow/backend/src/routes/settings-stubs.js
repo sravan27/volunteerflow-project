@@ -23,10 +23,7 @@ module.exports = function createSettingsStubsRouter({ requireAuth }) {
 
   // /sso is now implemented by routes/org-settings.js; stub removed.
 
-  // IntegrationsTab Zapier/Make: { zapierApiKeySet, makeWebhookUrlSet, makeWebhookUrl? }
-  router.get('/integrations/automation', requireAuth, (_req, res) => {
-    res.json({ zapierApiKeySet: false, makeWebhookUrlSet: false });
-  });
+  // /integrations/automation now implemented in routes/org-settings.js; stub removed.
 
   // /integrations/chat now implemented in routes/org-settings.js; stub removed.
 
