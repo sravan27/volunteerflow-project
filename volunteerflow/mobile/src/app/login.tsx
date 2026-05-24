@@ -15,6 +15,7 @@ import { validateEmail, validateRequired } from '@vf/shared/utils/validate';
 import { colors, spacing, radius, fontSize, fontWeight } from '@vf/shared/design/tokens';
 import { mobileFetcher } from '@/lib/fetcher';
 import { useAuthStore } from '@/store/auth';
+import { useAppModeStore } from '@/store/appMode';
 
 const authApi = createAuthApi(mobileFetcher);
 
@@ -24,6 +25,7 @@ export default function LoginScreen() {
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
   const setAuth = useAuthStore((s) => s.setAuth);
+  const exitMode = useAppModeStore((s) => s.exitKiosk);
 
   async function handleLogin() {
     const emailErr = validateEmail(email);
@@ -90,6 +92,17 @@ export default function LoginScreen() {
           >
             <Text style={styles.buttonText}>{loading ? 'Signing in\u2026' : 'Sign In'}</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={async () => {
+              await exitMode();
+              router.replace('/mode-select');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Set up this device as a kiosk instead"
+          >
+            <Text style={styles.kioskLink}>Set up as a kiosk instead</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -107,4 +120,5 @@ const styles = StyleSheet.create({
   button:         { backgroundColor: colors.primary[600], borderRadius: radius.md, padding: spacing.md, alignItems: 'center', marginTop: spacing.sm },
   buttonDisabled: { opacity: 0.6 },
   buttonText:     { color: '#fff', fontSize: fontSize.base, fontWeight: fontWeight.semibold },
+  kioskLink:      { color: colors.primary[600], fontSize: fontSize.sm, textAlign: 'center', marginTop: spacing.lg, fontWeight: fontWeight.medium },
 });

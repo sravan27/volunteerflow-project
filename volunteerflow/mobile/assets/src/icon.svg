@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#075985"/>
+    </linearGradient>
+    <linearGradient id="checkStroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f0f9ff"/>
+    </linearGradient>
+    <filter id="checkShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#0c4a6e" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Background tile (Apple ignores corners + applies its own mask) -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- Subtle "flow" arc behind the checkmark, suggesting motion / continuity -->
+  <path d="M 180 612 Q 512 760 844 376"
+        fill="none"
+        stroke="#ffffff"
+        stroke-width="44"
+        stroke-linecap="round"
+        opacity="0.16"/>
+
+  <!-- Bold checkmark = volunteer check-in + the V in VolunteerFlow + completion -->
+  <path d="M 232 532 L 432 736 L 808 312"
+        fill="none"
+        stroke="url(#checkStroke)"
+        stroke-width="120"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        filter="url(#checkShadow)"/>
+</svg>
