@@ -188,14 +188,14 @@ export default function CertTypeDetailPage() {
 
           {/* Mini stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <Mini icon={<Users className="h-5 w-5 text-blue-600" />}         label="Total records"   value={certs.length} color="bg-blue-50 text-blue-900" />
-            <Mini icon={<CheckCircle2 className="h-5 w-5 text-green-600" />}  label="Active"          value={active}       color="bg-green-50 text-green-900" />
-            <Mini icon={<AlertTriangle className="h-5 w-5 text-yellow-600" />} label="Expiring soon"   value={expiringSoon}  color="bg-yellow-50 text-yellow-900" />
-            <Mini icon={<XCircle className="h-5 w-5 text-red-500" />}        label="Expired"         value={expired}      color="bg-red-50 text-red-900" />
+            <Mini icon={<Users className="h-5 w-5 text-blue-600 dark:text-blue-400" />}         label="Total records"   value={certs.length} color="bg-blue-50 text-blue-900 dark:bg-blue-950/40 dark:text-blue-100" />
+            <Mini icon={<CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />}  label="Active"          value={active}       color="bg-green-50 text-green-900 dark:bg-green-950/40 dark:text-green-100" />
+            <Mini icon={<AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />} label="Expiring soon"   value={expiringSoon}  color="bg-yellow-50 text-yellow-900 dark:bg-yellow-950/40 dark:text-yellow-100" />
+            <Mini icon={<XCircle className="h-5 w-5 text-red-500 dark:text-red-400" />}        label="Expired"         value={expired}      color="bg-red-50 text-red-900 dark:bg-red-950/40 dark:text-red-100" />
           </div>
 
           {unverified > 0 && (
-            <div className="flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
+            <div className="flex items-center gap-3 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-sm text-amber-800 dark:text-amber-200">
               <Clock className="h-4 w-4 flex-shrink-0 text-amber-600" />
               <span>
                 <strong>{unverified}</strong> certification{unverified !== 1 ? 's' : ''} pending verification — click the ✓ icon in the table to verify.
