@@ -162,7 +162,8 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }: SidebarPr
 
   useEffect(() => {
     setShowDev(isDevUser());
-    setIsAdmin(getSessionRole() === 'admin');
+    const role = getSessionRole();
+    setIsAdmin(role === 'admin' || role === 'role_admin' || role === 'super_admin');
     setSelectedLoc(getStoredLocation());
     if (!can('locations')) return;
     api.get<{ data: Location[] }>('/locations')
