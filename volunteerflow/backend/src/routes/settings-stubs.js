@@ -19,10 +19,7 @@ module.exports = function createSettingsStubsRouter({ requireAuth }) {
 
   // /webhooks CRUD now implemented in routes/org-settings.js; stub removed.
 
-  // ApiAccessTab: expects { data: ApiKey[] }
-  router.get('/developer/keys', requireAuth, (_req, res) => {
-    res.json({ data: [] });
-  });
+  // /developer/keys CRUD now implemented in routes/org-settings.js; stub removed.
 
   // /sso is now implemented by routes/org-settings.js; stub removed.
 

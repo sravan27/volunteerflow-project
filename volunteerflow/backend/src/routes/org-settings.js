@@ -530,6 +530,76 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── Developer API keys (ApiAccessTab) ────────────────────────────────────────
+
+  function mapApiKey(k) {
+    return {
+      id:         k.id,
+      name:       k.name,
+      keyPrefix:  k.key_prefix,
+      isActive:   k.is_active === true,
+      createdAt:  k.created_at,
+      lastUsedAt: k.last_used_at,
+    };
+  }
+
+  router.get('/developer/keys', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT * FROM api_keys WHERE org_id = $1 ORDER BY created_at DESC',
+        [req.orgId]
+      );
+      res.json({ data: rows.map(mapApiKey) });
+    } catch (err) {
+      console.error('GET /api/developer/keys error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load API keys' });
+    }
+  });
+
+  router.post('/developer/keys', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      if (!name) return res.status(400).json({ success: false, error: 'name is required' });
+      const id = crypto.randomUUID();
+      // Generate a 32-byte random token, display as base64url.
+      const rawBytes = crypto.randomBytes(32);
+      const rawKey   = 'vf_live_' + rawBytes.toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+      const keyHash  = crypto.createHash('sha256').update(rawKey).digest('hex');
+      const keyPrefix = rawKey.slice(0, 12);
+      const { rows } = await pool.query(
+        `INSERT INTO api_keys (id, org_id, name, key_hash, key_prefix, is_active)
+         VALUES ($1, $2, $3, $4, $5, TRUE)
+         RETURNING *`,
+        [id, req.orgId, name.slice(0, 100), keyHash, keyPrefix]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'api_keys', verb: 'created', resource: name });
+      }
+      // rawKey is returned once and never again — frontend must surface it to the user immediately.
+      res.status(201).json({ data: { ...mapApiKey(rows[0]), rawKey } });
+    } catch (err) {
+      console.error('POST /api/developer/keys error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to create API key' });
+    }
+  });
+
+  router.delete('/developer/keys/:id', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { rowCount } = await pool.query(
+        'DELETE FROM api_keys WHERE id = $1 AND org_id = $2',
+        [req.params.id, req.orgId]
+      );
+      if (rowCount === 0) return res.status(404).json({ success: false, error: 'API key not found' });
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'api_keys', verb: 'deleted', resource: req.params.id });
+      }
+      res.json({ success: true });
+    } catch (err) {
+      console.error('DELETE /api/developer/keys/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to delete API key' });
+    }
+  });
+
   // ── Outbound webhooks (Integrations tab) ─────────────────────────────────────
 
   function mapWebhook(w) {
