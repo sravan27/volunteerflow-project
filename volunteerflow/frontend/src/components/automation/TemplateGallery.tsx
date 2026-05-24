@@ -10,10 +10,10 @@ interface Props {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  Onboarding:  'bg-blue-100 text-blue-700',
-  Operations:  'bg-orange-100 text-orange-700',
-  Engagement:  'bg-green-100 text-green-700',
-  Recognition: 'bg-yellow-100 text-yellow-700',
+  Onboarding:  'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+  Operations:  'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
+  Engagement:  'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+  Recognition: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
 };
 
 export default function TemplateGallery({ templates, onUse, loading, usingId }: Props) {
@@ -21,7 +21,7 @@ export default function TemplateGallery({ templates, onUse, loading, usingId }: 
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {[...Array(4)].map((_, i) => (
-          <div key={i} className="h-40 bg-gray-100 rounded-xl animate-pulse" />
+          <div key={i} className="h-40 bg-gray-100 dark:bg-gray-800 rounded-xl animate-pulse" />
         ))}
       </div>
     );
@@ -31,7 +31,7 @@ export default function TemplateGallery({ templates, onUse, loading, usingId }: 
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
       {templates.map((tpl) => {
         const triggerMeta = TRIGGER_META[tpl.triggerType];
-        const catColor    = CATEGORY_COLORS[tpl.category] || 'bg-gray-100 text-gray-600';
+        const catColor    = CATEGORY_COLORS[tpl.category] || 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300';
         const isUsing     = usingId === tpl.id;
 
         return (
