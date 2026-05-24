@@ -415,5 +415,62 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── SSO config (read/write) ───────────────────────────────────────────────────
+  // Stored as an opaque JSONB blob on org_settings.sso_config. The actual SAML
+  // assertion flow (POST /sso/callback, GET /sso/metadata) lives elsewhere; these
+  // routes only persist the IdP configuration the org enters in Settings → SSO.
+
+  const SSO_DEFAULTS = {
+    isEnabled:      false,
+    provider:       'custom',
+    metadataUrl:    '',
+    entityId:       '',
+    ssoUrl:         '',
+    sloUrl:         '',
+    x509Cert:       '',
+    nameIdFormat:   'email',
+    attrEmail:      'email',
+    attrName:       'name',
+  };
+
+  router.get('/sso', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT sso_config FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const stored = rows[0]?.sso_config && typeof rows[0].sso_config === 'object'
+        ? rows[0].sso_config
+        : {};
+      res.json({ success: true, data: { ...SSO_DEFAULTS, ...stored } });
+    } catch (err) {
+      console.error('GET /api/sso error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load SSO config' });
+    }
+  });
+
+  router.put('/sso', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const next = {};
+      for (const key of Object.keys(SSO_DEFAULTS)) {
+        if (key in body) next[key] = body[key];
+      }
+      const merged = { ...SSO_DEFAULTS, ...next };
+      await pool.query(
+        `INSERT INTO org_settings (id, sso_config) VALUES ($1, $2::jsonb)
+         ON CONFLICT (id) DO UPDATE SET sso_config = EXCLUDED.sso_config`,
+        [req.orgId, JSON.stringify(merged)]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'settings', verb: 'updated', resource: 'sso_config' });
+      }
+      res.json({ success: true, data: merged });
+    } catch (err) {
+      console.error('PUT /api/sso error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save SSO config' });
+    }
+  });
+
   return router;
 };
