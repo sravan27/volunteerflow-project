@@ -1,4 +1,5 @@
 ﻿import React, { useEffect } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useStaffAuth } from '../../context/StaffAuthContext';
 import { StaffSidebar } from './StaffSidebar';
@@ -48,6 +49,7 @@ export function StaffLayout({ children, requiredPerm }: Props) {
 
   return (
     <div className="flex h-screen bg-gray-950">
+      <Head><title>Staff Console — VolunteerFlow</title></Head>
       <IdleWarningModal
         variant="staff"
         isWarning={isWarning}

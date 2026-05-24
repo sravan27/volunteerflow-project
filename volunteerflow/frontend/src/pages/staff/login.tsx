@@ -1,4 +1,5 @@
 ﻿import React, { useState } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useStaffAuth } from '@/context/StaffAuthContext';
 import { apiBase } from '@/lib/apiBase';
@@ -35,6 +36,7 @@ export default function StaffLogin() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-950">
+      <Head><title>Staff Sign In — VolunteerFlow</title></Head>
       <div className="w-full max-w-sm bg-gray-900 rounded-xl p-8 shadow-2xl">
         <div className="mb-4">
           <img src="/vf-logo-full.png" alt="VolunteerFlow" style={{ height: 60, width: 'auto' }} />
