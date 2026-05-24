@@ -5,12 +5,12 @@ import { ACTION_META } from '../../hooks/useAutomations';
 // ── Action config forms ───────────────────────────────────────────────────────
 
 const VAR_HELP = (
-  <p className="text-xs text-gray-400 mt-1">
-    Variables: <code className="bg-gray-100 px-1 rounded">{'{{volunteer_name}}'}</code>{' '}
-    <code className="bg-gray-100 px-1 rounded">{'{{event_title}}'}</code>{' '}
-    <code className="bg-gray-100 px-1 rounded">{'{{event_date}}'}</code>{' '}
-    <code className="bg-gray-100 px-1 rounded">{'{{org_name}}'}</code>{' '}
-    <code className="bg-gray-100 px-1 rounded">{'{{shift_time}}'}</code>
+  <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+    Variables: <code className="bg-gray-100 dark:bg-gray-800 px-1 rounded">{'{{volunteer_name}}'}</code>{' '}
+    <code className="bg-gray-100 dark:bg-gray-800 px-1 rounded">{'{{event_title}}'}</code>{' '}
+    <code className="bg-gray-100 dark:bg-gray-800 px-1 rounded">{'{{event_date}}'}</code>{' '}
+    <code className="bg-gray-100 dark:bg-gray-800 px-1 rounded">{'{{org_name}}'}</code>{' '}
+    <code className="bg-gray-100 dark:bg-gray-800 px-1 rounded">{'{{shift_time}}'}</code>
   </p>
 );
 
@@ -37,7 +37,7 @@ function EmailActionForm({ config, onChange }: ActionFormProps) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Send to</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Send to</label>
         <RecipientSelect
           value={String(config.to || 'volunteer')}
           onChange={(v) => onChange({ ...config, to: v })}
@@ -53,7 +53,7 @@ function EmailActionForm({ config, onChange }: ActionFormProps) {
         )}
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Subject</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Subject</label>
         <input
           type="text"
           value={String(config.subject || '')}
@@ -63,7 +63,7 @@ function EmailActionForm({ config, onChange }: ActionFormProps) {
         />
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Body</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Body</label>
         <textarea
           value={String(config.body || '')}
           onChange={(e) => onChange({ ...config, body: e.target.value })}
@@ -81,7 +81,7 @@ function SmsActionForm({ config, onChange }: ActionFormProps) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Send to</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Send to</label>
         <RecipientSelect
           value={String(config.to || 'volunteer')}
           onChange={(v) => onChange({ ...config, to: v })}
@@ -97,8 +97,8 @@ function SmsActionForm({ config, onChange }: ActionFormProps) {
         )}
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">
-          Message <span className="text-gray-400 font-normal">(max 160 chars recommended)</span>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+          Message <span className="text-gray-400 dark:text-gray-500 font-normal">(max 160 chars recommended)</span>
         </label>
         <textarea
           value={String(config.body || '')}
@@ -108,7 +108,7 @@ function SmsActionForm({ config, onChange }: ActionFormProps) {
           maxLength={320}
           className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
         />
-        <p className="text-xs text-gray-400 mt-1">{String(config.body || '').length}/320 chars {VAR_HELP.props.children}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{String(config.body || '').length}/320 chars {VAR_HELP.props.children}</p>
       </div>
     </div>
   );
@@ -118,7 +118,7 @@ function PushActionForm({ config, onChange }: ActionFormProps) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Title</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Title</label>
         <input
           type="text"
           value={String(config.title || '')}
@@ -128,7 +128,7 @@ function PushActionForm({ config, onChange }: ActionFormProps) {
         />
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Body</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Body</label>
         <textarea
           value={String(config.body || '')}
           onChange={(e) => onChange({ ...config, body: e.target.value })}
@@ -139,7 +139,7 @@ function PushActionForm({ config, onChange }: ActionFormProps) {
         {VAR_HELP}
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Link on tap (optional)</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Link on tap (optional)</label>
         <input
           type="text"
           value={String(config.url || '')}
@@ -163,7 +163,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Subject</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Subject</label>
         <input
           type="text"
           value={String(config.subject || '')}
@@ -173,7 +173,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
         />
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Message</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Message</label>
         <textarea
           value={String(config.message || '')}
           onChange={(e) => onChange({ ...config, message: e.target.value })}
@@ -184,7 +184,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
         {VAR_HELP}
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-2">Channels</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-2">Channels</label>
         <div className="flex gap-3">
           {['email', 'sms'].map((ch) => (
             <label key={ch} className="flex items-center gap-2 text-sm cursor-pointer">
@@ -192,7 +192,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
                 type="checkbox"
                 checked={channels.includes(ch)}
                 onChange={() => toggleChannel(ch)}
-                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                className="rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
               />
               {ch === 'email' ? '📧 Email' : '💬 SMS'}
             </label>
@@ -206,7 +206,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
 function UpdateStatusForm({ config, onChange }: ActionFormProps) {
   return (
     <div>
-      <label className="block text-xs font-medium text-gray-600 mb-1">Set volunteer status to</label>
+      <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Set volunteer status to</label>
       <select
         value={String(config.status || '')}
         onChange={(e) => onChange({ ...config, status: e.target.value })}
@@ -228,7 +228,7 @@ function UpdateTagsForm({ config, onChange }: ActionFormProps) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Add tags (comma-separated)</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Add tags (comma-separated)</label>
         <input
           type="text"
           value={add}
@@ -238,7 +238,7 @@ function UpdateTagsForm({ config, onChange }: ActionFormProps) {
         />
       </div>
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Remove tags (comma-separated)</label>
+        <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Remove tags (comma-separated)</label>
         <input
           type="text"
           value={remove}
@@ -254,7 +254,7 @@ function UpdateTagsForm({ config, onChange }: ActionFormProps) {
 function TriggerWorkflowForm({ config, onChange }: ActionFormProps) {
   return (
     <div>
-      <label className="block text-xs font-medium text-gray-600 mb-1">Target workflow ID</label>
+      <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Target workflow ID</label>
       <input
         type="text"
         value={String(config.workflow_id || '')}
@@ -262,7 +262,7 @@ function TriggerWorkflowForm({ config, onChange }: ActionFormProps) {
         placeholder="Paste workflow ID from the automations list"
         className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none font-mono"
       />
-      <p className="text-xs text-gray-400 mt-1">
+      <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
         Max chain depth is 3 to prevent infinite loops.
       </p>
     </div>
@@ -272,7 +272,7 @@ function TriggerWorkflowForm({ config, onChange }: ActionFormProps) {
 function LogNoteForm({ config, onChange }: ActionFormProps) {
   return (
     <div>
-      <label className="block text-xs font-medium text-gray-600 mb-1">Note (appears in execution log)</label>
+      <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Note (appears in execution log)</label>
       <input
         type="text"
         value={String(config.note || '')}
@@ -410,7 +410,7 @@ export default function ActionBuilder({ actions, onChange }: Props) {
                   type="button"
                   onClick={() => moveUp(idx)}
                   disabled={idx === 0}
-                  className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30 rounded transition"
+                  className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-30 rounded transition"
                   title="Move up"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
@@ -421,7 +421,7 @@ export default function ActionBuilder({ actions, onChange }: Props) {
                   type="button"
                   onClick={() => moveDown(idx)}
                   disabled={idx === actions.length - 1}
-                  className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30 rounded transition"
+                  className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-30 rounded transition"
                   title="Move down"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
@@ -434,7 +434,7 @@ export default function ActionBuilder({ actions, onChange }: Props) {
               <button
                 type="button"
                 onClick={() => toggleExpand(action.id)}
-                className="p-1 text-gray-400 hover:text-gray-600 rounded transition"
+                className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded transition"
               >
                 <svg className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -445,7 +445,7 @@ export default function ActionBuilder({ actions, onChange }: Props) {
               <button
                 type="button"
                 onClick={() => removeAction(action.id)}
-                className="p-1 text-gray-400 hover:text-red-500 rounded transition"
+                className="p-1 text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 rounded transition"
                 title="Remove action"
               >
                 <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
