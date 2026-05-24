@@ -6,6 +6,7 @@ import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { api } from '@/lib/api';
 import { PlanGate } from '@/components/PlanGate';
+import { usePlan } from '@/context/usePlan';
 import {
   AlertTriangle, Search, Filter, Plus, X, ChevronDown,
   User, Calendar, RefreshCw, ExternalLink, Lock,
@@ -53,6 +54,8 @@ function fmtDate(d: string) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function IncidentsPage() {
+  const { can, planReady } = usePlan();
+  const canUseIncidents = planReady && can('incidents');
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -73,12 +76,13 @@ export default function IncidentsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(() => {
+    if (!canUseIncidents) { setLoading(false); return; }
     setLoading(true);
     api.get<{ data: Incident[] }>('/incidents')
       .then(r => setIncidents((r as any).data ?? []))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [canUseIncidents]);
 
   useEffect(() => {
     load();
