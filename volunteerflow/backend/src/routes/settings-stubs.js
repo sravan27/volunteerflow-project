@@ -35,10 +35,7 @@ module.exports = function createSettingsStubsRouter({ requireAuth }) {
     res.json({ data: [] });
   });
 
-  // SsoTab: setSsoConfig(d.data ?? SSO_DEFAULTS)
-  router.get('/sso', requireAuth, (_req, res) => {
-    res.json({ data: null });
-  });
+  // /sso is now implemented by routes/org-settings.js; stub removed.
 
   // IntegrationsTab Zapier/Make: { zapierApiKeySet, makeWebhookUrlSet, makeWebhookUrl? }
   router.get('/integrations/automation', requireAuth, (_req, res) => {
