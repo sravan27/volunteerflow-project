@@ -530,6 +530,74 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── Chat integrations (Slack / Teams) ────────────────────────────────────────
+
+  function maskChatConfig(cfg) {
+    const c = (cfg && typeof cfg === 'object') ? cfg : {};
+    return {
+      webhookUrl: '',
+      webhookSet: !!c.webhookUrl,
+      events:     Array.isArray(c.events) ? c.events : [],
+    };
+  }
+
+  router.get('/integrations/chat', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT slack_config, teams_config FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const r = rows[0] || {};
+      res.json({ data: { slack: maskChatConfig(r.slack_config), teams: maskChatConfig(r.teams_config) } });
+    } catch (err) {
+      console.error('GET /api/integrations/chat error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load chat integrations' });
+    }
+  });
+
+  router.put('/integrations/chat', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const body = req.body || {};
+      // Load current so we don't wipe webhookUrl when caller omits it.
+      const { rows } = await pool.query(
+        'SELECT slack_config, teams_config FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const cur = rows[0] || {};
+      function merge(existing, incoming) {
+        const e = (existing && typeof existing === 'object') ? existing : {};
+        const i = (incoming && typeof incoming === 'object') ? incoming : {};
+        return {
+          webhookUrl: typeof i.webhookUrl === 'string' ? i.webhookUrl.slice(0, 500) : (e.webhookUrl || ''),
+          events:     Array.isArray(i.events) ? i.events.filter((x) => typeof x === 'string').slice(0, 50) : (e.events || []),
+        };
+      }
+      const slack = merge(cur.slack_config, body.slack);
+      const teams = merge(cur.teams_config, body.teams);
+      await pool.query(
+        `INSERT INTO org_settings (id, slack_config, teams_config)
+         VALUES ($1, $2::jsonb, $3::jsonb)
+         ON CONFLICT (id) DO UPDATE SET
+           slack_config = EXCLUDED.slack_config,
+           teams_config = EXCLUDED.teams_config`,
+        [req.orgId, JSON.stringify(slack), JSON.stringify(teams)]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'integrations', verb: 'updated', resource: 'chat' });
+      }
+      res.json({ data: { slack: maskChatConfig(slack), teams: maskChatConfig(teams) } });
+    } catch (err) {
+      console.error('PUT /api/integrations/chat error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save chat integrations' });
+    }
+  });
+
+  router.post('/integrations/chat/test', requireAuth, writeLimiter, async (_req, res) => {
+    // Outbound chat-webhook delivery is not implemented yet; return a documented 501
+    // instead of a generic 404 so the "Test" button surfaces something actionable.
+    res.status(501).json({ success: false, error: 'Chat test delivery is not yet implemented.' });
+  });
+
   // ── Developer API keys (ApiAccessTab) ────────────────────────────────────────
 
   function mapApiKey(k) {

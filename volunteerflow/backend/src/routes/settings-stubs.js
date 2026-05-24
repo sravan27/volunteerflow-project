@@ -28,11 +28,7 @@ module.exports = function createSettingsStubsRouter({ requireAuth }) {
     res.json({ zapierApiKeySet: false, makeWebhookUrlSet: false });
   });
 
-  // IntegrationsTab Slack/Teams: { data: { slack: ChatConfig, teams: ChatConfig } }
-  router.get('/integrations/chat', requireAuth, (_req, res) => {
-    const empty = { webhookUrl: '', webhookSet: false, events: [] };
-    res.json({ data: { slack: empty, teams: empty } });
-  });
+  // /integrations/chat now implemented in routes/org-settings.js; stub removed.
 
   // IntegrationsTab CRM (mailchimp, bloomerang, salesforce, donorperfect):
   // setCrmConfigs(prev => ({ ...prev, [p]: data ?? {} }))
