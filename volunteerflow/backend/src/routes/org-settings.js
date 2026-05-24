@@ -449,6 +449,112 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── Outbound webhooks (Integrations tab) ─────────────────────────────────────
+
+  function mapWebhook(w) {
+    return {
+      id: w.id,
+      url: w.url,
+      events: w.events || [],
+      secret: w.secret || '',
+      isActive: w.is_active === true,
+      createdAt: w.created_at,
+      lastTriggeredAt: w.last_triggered_at,
+      lastStatus: w.last_status,
+    };
+  }
+
+  router.get('/webhooks', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT * FROM webhooks WHERE org_id = $1 ORDER BY created_at DESC',
+        [req.orgId]
+      );
+      res.json({ data: rows.map(mapWebhook) });
+    } catch (err) {
+      console.error('GET /api/webhooks error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load webhooks' });
+    }
+  });
+
+  router.post('/webhooks', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { url, events, secret = '' } = req.body || {};
+      if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+        return res.status(400).json({ success: false, error: 'Valid http(s) url is required' });
+      }
+      const eventList = Array.isArray(events) ? events.filter((e) => typeof e === 'string').slice(0, 50) : [];
+      const id = crypto.randomUUID();
+      const { rows } = await pool.query(
+        `INSERT INTO webhooks (id, org_id, url, events, secret, is_active)
+         VALUES ($1, $2, $3, $4, $5, TRUE)
+         RETURNING *`,
+        [id, req.orgId, url.slice(0, 500), eventList, String(secret).slice(0, 200)]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'webhooks', verb: 'created', resource: url });
+      }
+      res.status(201).json({ data: mapWebhook(rows[0]) });
+    } catch (err) {
+      console.error('POST /api/webhooks error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to create webhook' });
+    }
+  });
+
+  router.patch('/webhooks/:id', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const sets = [];
+      const args = [];
+      if (typeof body.url === 'string' && /^https?:\/\//i.test(body.url)) {
+        args.push(body.url.slice(0, 500));
+        sets.push(`url = $${args.length}`);
+      }
+      if (Array.isArray(body.events)) {
+        args.push(body.events.filter((e) => typeof e === 'string').slice(0, 50));
+        sets.push(`events = $${args.length}`);
+      }
+      if (typeof body.secret === 'string') {
+        args.push(body.secret.slice(0, 200));
+        sets.push(`secret = $${args.length}`);
+      }
+      if (typeof body.isActive === 'boolean') {
+        args.push(body.isActive);
+        sets.push(`is_active = $${args.length}`);
+      }
+      if (sets.length === 0) {
+        return res.status(400).json({ success: false, error: 'No updatable fields supplied' });
+      }
+      args.push(req.params.id, req.orgId);
+      const { rows } = await pool.query(
+        `UPDATE webhooks SET ${sets.join(', ')} WHERE id = $${args.length - 1} AND org_id = $${args.length} RETURNING *`,
+        args
+      );
+      if (!rows[0]) return res.status(404).json({ success: false, error: 'Webhook not found' });
+      res.json({ data: mapWebhook(rows[0]) });
+    } catch (err) {
+      console.error('PATCH /api/webhooks/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to update webhook' });
+    }
+  });
+
+  router.delete('/webhooks/:id', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { rowCount } = await pool.query(
+        'DELETE FROM webhooks WHERE id = $1 AND org_id = $2',
+        [req.params.id, req.orgId]
+      );
+      if (rowCount === 0) return res.status(404).json({ success: false, error: 'Webhook not found' });
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'webhooks', verb: 'deleted', resource: req.params.id });
+      }
+      res.json({ success: true });
+    } catch (err) {
+      console.error('DELETE /api/webhooks/:id error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to delete webhook' });
+    }
+  });
+
   // The SAML assertion flow itself is not implemented yet. Return a documented 501
   // so that misconfigured IdPs see a clear "not yet" instead of a generic 404 that
   // looks like a routing bug. Both endpoints are public on purpose — IdPs hit them

@@ -25,10 +25,7 @@ module.exports = function createSettingsStubsRouter({ requireAuth }) {
     res.json({ volunteers: '12', events: '36', applications: '24' });
   });
 
-  // IntegrationsTab webhooks: setWebhooks(d.data ?? [])
-  router.get('/webhooks', requireAuth, (_req, res) => {
-    res.json({ data: [] });
-  });
+  // /webhooks CRUD now implemented in routes/org-settings.js; stub removed.
 
   // ApiAccessTab: expects { data: ApiKey[] }
   router.get('/developer/keys', requireAuth, (_req, res) => {
