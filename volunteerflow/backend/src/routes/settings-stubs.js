@@ -27,16 +27,7 @@ module.exports = function createSettingsStubsRouter({ requireAuth }) {
 
   // /integrations/chat now implemented in routes/org-settings.js; stub removed.
 
-  // IntegrationsTab CRM (mailchimp, bloomerang, salesforce, donorperfect):
-  // setCrmConfigs(prev => ({ ...prev, [p]: data ?? {} }))
-  router.get('/integrations/crm/:provider', requireAuth, (_req, res) => {
-    res.json({ data: {} });
-  });
-
-  // IntegrationsTab QuickBooks: setQbConfig(data ?? {})
-  router.get('/integrations/quickbooks', requireAuth, (_req, res) => {
-    res.json({ data: {} });
-  });
+  // /integrations/crm/:provider and /integrations/quickbooks now implemented in routes/org-settings.js; stubs removed.
 
   return router;
 };

@@ -2023,6 +2023,9 @@ async function initDb() {
     // Zapier/Make automation integration credentials. Both stored as plain text columns.
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS zapier_api_key TEXT NOT NULL DEFAULT ''`);
     await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS make_webhook_url TEXT NOT NULL DEFAULT ''`);
+    // CRM provider configs (mailchimp / bloomerang / salesforce / donorperfect) and QuickBooks.
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS crm_configs JSONB NOT NULL DEFAULT '{}'::jsonb`);
+    await client.query(`ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS quickbooks_config JSONB NOT NULL DEFAULT '{}'::jsonb`);
     // Seed default portal_settings rows for the default org
     for (const type of ['volunteer', 'member', 'employee']) {
       await client.query(

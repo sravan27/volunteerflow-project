@@ -530,6 +530,95 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── CRM integrations (mailchimp / bloomerang / salesforce / donorperfect) ────
+
+  const CRM_PROVIDERS = new Set(['mailchimp', 'bloomerang', 'salesforce', 'donorperfect']);
+
+  router.get('/integrations/crm/:provider', requireAuth, async (req, res) => {
+    if (!CRM_PROVIDERS.has(req.params.provider)) {
+      return res.status(400).json({ success: false, error: 'Unsupported CRM provider' });
+    }
+    try {
+      const { rows } = await pool.query(
+        'SELECT crm_configs FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const all = (rows[0]?.crm_configs && typeof rows[0].crm_configs === 'object') ? rows[0].crm_configs : {};
+      res.json({ data: all[req.params.provider] || {} });
+    } catch (err) {
+      console.error('GET /api/integrations/crm/:provider error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load CRM config' });
+    }
+  });
+
+  router.put('/integrations/crm/:provider', requireAuth, writeLimiter, async (req, res) => {
+    if (!CRM_PROVIDERS.has(req.params.provider)) {
+      return res.status(400).json({ success: false, error: 'Unsupported CRM provider' });
+    }
+    try {
+      const incoming = (req.body && typeof req.body === 'object') ? req.body : {};
+      const { rows } = await pool.query(
+        'SELECT crm_configs FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const all = (rows[0]?.crm_configs && typeof rows[0].crm_configs === 'object') ? { ...rows[0].crm_configs } : {};
+      all[req.params.provider] = incoming;
+      await pool.query(
+        `INSERT INTO org_settings (id, crm_configs) VALUES ($1, $2::jsonb)
+         ON CONFLICT (id) DO UPDATE SET crm_configs = EXCLUDED.crm_configs`,
+        [req.orgId, JSON.stringify(all)]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'integrations', verb: 'updated', resource: 'crm.' + req.params.provider });
+      }
+      res.json({ data: incoming });
+    } catch (err) {
+      console.error('PUT /api/integrations/crm/:provider error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save CRM config' });
+    }
+  });
+
+  router.post('/integrations/crm/:provider/test', requireAuth, writeLimiter, (req, res) => {
+    res.status(501).json({ success: false, error: `${req.params.provider} test connection is not yet implemented.` });
+  });
+
+  // ── QuickBooks integration ───────────────────────────────────────────────────
+
+  router.get('/integrations/quickbooks', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT quickbooks_config FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      res.json({ data: (rows[0]?.quickbooks_config && typeof rows[0].quickbooks_config === 'object') ? rows[0].quickbooks_config : {} });
+    } catch (err) {
+      console.error('GET /api/integrations/quickbooks error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load QuickBooks config' });
+    }
+  });
+
+  router.put('/integrations/quickbooks', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const incoming = (req.body && typeof req.body === 'object') ? req.body : {};
+      await pool.query(
+        `INSERT INTO org_settings (id, quickbooks_config) VALUES ($1, $2::jsonb)
+         ON CONFLICT (id) DO UPDATE SET quickbooks_config = EXCLUDED.quickbooks_config`,
+        [req.orgId, JSON.stringify(incoming)]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'integrations', verb: 'updated', resource: 'quickbooks' });
+      }
+      res.json({ data: incoming });
+    } catch (err) {
+      console.error('PUT /api/integrations/quickbooks error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save QuickBooks config' });
+    }
+  });
+
+  router.post('/integrations/quickbooks/test', requireAuth, writeLimiter, (_req, res) => {
+    res.status(501).json({ success: false, error: 'QuickBooks test connection is not yet implemented.' });
+  });
+
   // ── Automation integrations (Zapier / Make) ──────────────────────────────────
 
   router.get('/integrations/automation', requireAuth, async (req, res) => {
