@@ -19,7 +19,7 @@ function RecipientSelect({ value, onChange }: { value: string; onChange: (v: str
     <select
       value={value || 'volunteer'}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+      className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
     >
       <option value="volunteer">Volunteer (who triggered this)</option>
       <option value="admin">Primary admin</option>
@@ -48,7 +48,7 @@ function EmailActionForm({ config, onChange }: ActionFormProps) {
             value={String(config.custom_email || '')}
             onChange={(e) => onChange({ ...config, custom_email: e.target.value })}
             placeholder="recipient@example.com"
-            className="mt-2 w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+            className="mt-2 w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
           />
         )}
       </div>
@@ -59,7 +59,7 @@ function EmailActionForm({ config, onChange }: ActionFormProps) {
           value={String(config.subject || '')}
           onChange={(e) => onChange({ ...config, subject: e.target.value })}
           placeholder="e.g. Thanks for signing up, {{volunteer_name}}!"
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
       <div>
@@ -69,7 +69,7 @@ function EmailActionForm({ config, onChange }: ActionFormProps) {
           onChange={(e) => onChange({ ...config, body: e.target.value })}
           placeholder="Hi {{volunteer_name}}, you're signed up for {{event_title}}…"
           rows={5}
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
         />
         {VAR_HELP}
       </div>
@@ -92,7 +92,7 @@ function SmsActionForm({ config, onChange }: ActionFormProps) {
             value={String(config.custom_phone || '')}
             onChange={(e) => onChange({ ...config, custom_phone: e.target.value })}
             placeholder="+12125551234"
-            className="mt-2 w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+            className="mt-2 w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
           />
         )}
       </div>
@@ -106,7 +106,7 @@ function SmsActionForm({ config, onChange }: ActionFormProps) {
           placeholder="{{org_name}}: Thanks for signing up for {{event_title}} on {{event_date}}!"
           rows={3}
           maxLength={320}
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
         />
         <p className="text-xs text-gray-400 mt-1">{String(config.body || '').length}/320 chars {VAR_HELP.props.children}</p>
       </div>
@@ -124,7 +124,7 @@ function PushActionForm({ config, onChange }: ActionFormProps) {
           value={String(config.title || '')}
           onChange={(e) => onChange({ ...config, title: e.target.value })}
           placeholder="e.g. You're signed up!"
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
       <div>
@@ -134,7 +134,7 @@ function PushActionForm({ config, onChange }: ActionFormProps) {
           onChange={(e) => onChange({ ...config, body: e.target.value })}
           placeholder="{{event_title}} on {{event_date}} at {{event_location}}"
           rows={2}
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
         />
         {VAR_HELP}
       </div>
@@ -145,7 +145,7 @@ function PushActionForm({ config, onChange }: ActionFormProps) {
           value={String(config.url || '')}
           onChange={(e) => onChange({ ...config, url: e.target.value })}
           placeholder="/schedule"
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
     </div>
@@ -169,7 +169,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
           value={String(config.subject || '')}
           onChange={(e) => onChange({ ...config, subject: e.target.value })}
           placeholder="e.g. ⚠️ No-show: {{volunteer_name}}"
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
       <div>
@@ -179,7 +179,7 @@ function NotifyAdminForm({ config, onChange }: ActionFormProps) {
           onChange={(e) => onChange({ ...config, message: e.target.value })}
           placeholder="{{volunteer_name}} ({{volunteer_email}}) missed {{event_title}} on {{event_date}}."
           rows={4}
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none resize-none"
         />
         {VAR_HELP}
       </div>
@@ -210,7 +210,7 @@ function UpdateStatusForm({ config, onChange }: ActionFormProps) {
       <select
         value={String(config.status || '')}
         onChange={(e) => onChange({ ...config, status: e.target.value })}
-        className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+        className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
       >
         <option value="">Select status…</option>
         {['active', 'inactive', 'pending', 'rejected', 'archived'].map((s) => (
@@ -234,7 +234,7 @@ function UpdateTagsForm({ config, onChange }: ActionFormProps) {
           value={add}
           onChange={(e) => onChange({ ...config, add: parseTags(e.target.value) })}
           placeholder="e.g. milestone-100h, experienced"
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
       <div>
@@ -244,7 +244,7 @@ function UpdateTagsForm({ config, onChange }: ActionFormProps) {
           value={remove}
           onChange={(e) => onChange({ ...config, remove: parseTags(e.target.value) })}
           placeholder="e.g. needs-training"
-          className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+          className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
     </div>
@@ -260,7 +260,7 @@ function TriggerWorkflowForm({ config, onChange }: ActionFormProps) {
         value={String(config.workflow_id || '')}
         onChange={(e) => onChange({ ...config, workflow_id: e.target.value })}
         placeholder="Paste workflow ID from the automations list"
-        className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+        className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none font-mono"
       />
       <p className="text-xs text-gray-400 mt-1">
         Max chain depth is 3 to prevent infinite loops.
@@ -278,7 +278,7 @@ function LogNoteForm({ config, onChange }: ActionFormProps) {
         value={String(config.note || '')}
         onChange={(e) => onChange({ ...config, note: e.target.value })}
         placeholder="e.g. Workflow fired for {{volunteer_name}}"
-        className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+        className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 outline-none"
       />
     </div>
   );
@@ -373,7 +373,7 @@ export default function ActionBuilder({ actions, onChange }: Props) {
   return (
     <div className="space-y-3">
       {actions.length === 0 && (
-        <div className="text-sm text-gray-500 bg-gray-50 border border-dashed border-gray-300 rounded-xl p-5 text-center">
+        <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 border border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-5 text-center">
           No actions yet — add at least one action to complete the workflow.
         </div>
       )}
@@ -384,9 +384,9 @@ export default function ActionBuilder({ actions, onChange }: Props) {
         const FormComp = ACTION_FORMS[action.type];
 
         return (
-          <div key={action.id} className="border border-gray-200 rounded-xl bg-white overflow-hidden">
+          <div key={action.id} className="border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-900 overflow-hidden">
             {/* Header */}
-            <div className="flex items-center gap-3 px-4 py-3 bg-gray-50 border-b border-gray-100">
+            <div className="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
               {/* Step badge */}
               <span className="flex-shrink-0 h-6 w-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">
                 {idx + 1}
@@ -397,7 +397,7 @@ export default function ActionBuilder({ actions, onChange }: Props) {
               <select
                 value={action.type}
                 onChange={(e) => updateAction(action.id, { type: e.target.value as ActionType })}
-                className="flex-1 text-sm font-medium text-gray-800 border border-gray-200 rounded-lg px-2 py-1 bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                className="flex-1 text-sm font-medium text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 bg-white dark:bg-gray-900 focus:ring-2 focus:ring-blue-500 outline-none"
               >
                 {ACTION_TYPE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.icon} {o.label}</option>

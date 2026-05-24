@@ -143,30 +143,30 @@ export default function ConditionBuilder({ conditions, onChange }: Props) {
   return (
     <div className="space-y-3">
       {conditions.length === 0 && (
-        <div className="text-sm text-gray-500 bg-gray-50 border border-dashed border-gray-300 rounded-xl p-5 text-center">
+        <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 border border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-5 text-center">
           No conditions — this workflow will run for <strong>all</strong> matching triggers.
           <br />
-          <span className="text-xs text-gray-400">Add conditions to filter when this workflow fires.</span>
+          <span className="text-xs text-gray-400 dark:text-gray-500">Add conditions to filter when this workflow fires.</span>
         </div>
       )}
 
       {conditions.map((cond, idx) => {
         const def = CONDITION_DEFS[cond.type];
         return (
-          <div key={cond.id} className="flex items-start gap-3 p-4 bg-gray-50 rounded-xl border border-gray-200">
+          <div key={cond.id} className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
             {/* AND badge */}
             {idx > 0 && (
-              <span className="flex-shrink-0 mt-2 text-xs font-semibold text-gray-400 bg-gray-200 px-1.5 py-0.5 rounded">
+              <span className="flex-shrink-0 mt-2 text-xs font-semibold text-gray-400 dark:text-gray-500 bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded">
                 AND
               </span>
             )}
-            {idx === 0 && <span className="flex-shrink-0 mt-2 text-xs font-semibold text-gray-400 w-8">IF</span>}
+            {idx === 0 && <span className="flex-shrink-0 mt-2 text-xs font-semibold text-gray-400 dark:text-gray-500 w-8">IF</span>}
 
             {/* Type select */}
             <select
               value={cond.type}
               onChange={(e) => updateCondition(cond.id, { type: e.target.value as ConditionType })}
-              className="flex-shrink-0 text-sm border border-gray-300 rounded-lg px-2 py-1.5 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+              className="flex-shrink-0 text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
             >
               {CONDITION_TYPE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
@@ -178,7 +178,7 @@ export default function ConditionBuilder({ conditions, onChange }: Props) {
               <select
                 value={cond.operator}
                 onChange={(e) => updateCondition(cond.id, { operator: e.target.value })}
-                className="flex-shrink-0 text-sm border border-gray-300 rounded-lg px-2 py-1.5 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                className="flex-shrink-0 text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
               >
                 {def.operators.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -196,7 +196,7 @@ export default function ConditionBuilder({ conditions, onChange }: Props) {
                 <select
                   value={cond.value}
                   onChange={(e) => updateCondition(cond.id, { value: e.target.value })}
-                  className="w-full text-sm border border-gray-300 rounded-lg px-2 py-1.5 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                  className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
                 >
                   <option value="">Select…</option>
                   {def.valueOptions.map((o) => (
@@ -209,7 +209,7 @@ export default function ConditionBuilder({ conditions, onChange }: Props) {
                   value={cond.value}
                   onChange={(e) => updateCondition(cond.id, { value: e.target.value })}
                   placeholder={def.valuePlaceholder}
-                  className="w-full text-sm border border-gray-300 rounded-lg px-2 py-1.5 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                  className="w-full text-sm border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
                 />
               )}
             </div>
