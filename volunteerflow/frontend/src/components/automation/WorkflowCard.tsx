@@ -36,7 +36,7 @@ export default function WorkflowCard({
   }
 
   return (
-    <div className={`bg-white rounded-xl border shadow-sm p-5 transition-opacity ${deleting ? 'opacity-50' : ''}`}>
+    <div className={`bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 rounded-xl border shadow-sm p-5 transition-opacity ${deleting ? 'opacity-50' : ''}`}>
       <div className="flex items-start justify-between gap-4">
         {/* Left: trigger badge + name */}
         <div className="flex-1 min-w-0">
@@ -76,7 +76,7 @@ export default function WorkflowCard({
             onClick={() => onToggle(workflow.id)}
             disabled={toggling}
             title={workflow.isActive ? 'Pause workflow' : 'Activate workflow'}
-            className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${workflow.isActive ? 'bg-green-500' : 'bg-gray-200'} disabled:opacity-50`}
+            className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${workflow.isActive ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'} disabled:opacity-50`}
           >
             <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition-transform ${workflow.isActive ? 'translate-x-4' : 'translate-x-0'}`} />
           </button>
@@ -84,7 +84,7 @@ export default function WorkflowCard({
           <button
             onClick={() => onViewLogs(workflow.id)}
             title="View execution logs"
-            className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition"
+            className="p-1.5 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -94,7 +94,7 @@ export default function WorkflowCard({
           <button
             onClick={() => onEdit(workflow.id)}
             title="Edit workflow"
-            className="p-1.5 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition"
+            className="p-1.5 text-gray-400 dark:text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 transition"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -105,7 +105,7 @@ export default function WorkflowCard({
             onClick={handleDelete}
             disabled={deleting}
             title="Delete workflow"
-            className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition disabled:opacity-50"
+            className="p-1.5 text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition disabled:opacity-50"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
