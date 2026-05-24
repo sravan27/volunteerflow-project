@@ -449,6 +449,87 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // ── Notification preferences (NotificationsTab) ──────────────────────────────
+
+  router.get('/notifications', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT notif_prefs FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const prefs = rows[0]?.notif_prefs && typeof rows[0].notif_prefs === 'object'
+        ? rows[0].notif_prefs
+        : {};
+      res.json(prefs);
+    } catch (err) {
+      console.error('GET /api/notifications error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load notification preferences' });
+    }
+  });
+
+  router.put('/notifications', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const prefs = (req.body && typeof req.body === 'object') ? req.body : {};
+      await pool.query(
+        `INSERT INTO org_settings (id, notif_prefs) VALUES ($1, $2::jsonb)
+         ON CONFLICT (id) DO UPDATE SET notif_prefs = EXCLUDED.notif_prefs`,
+        [req.orgId, JSON.stringify(prefs)]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'settings', verb: 'updated', resource: 'notif_prefs' });
+      }
+      res.json({ success: true, data: prefs });
+    } catch (err) {
+      console.error('PUT /api/notifications error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save notification preferences' });
+    }
+  });
+
+  // ── Data retention (DataTab) ─────────────────────────────────────────────────
+
+  router.get('/data/retention', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT retention_volunteers, retention_events, retention_applications FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const r = rows[0] || {};
+      res.json({
+        volunteers:   r.retention_volunteers   || '12',
+        events:       r.retention_events       || '36',
+        applications: r.retention_applications || '24',
+      });
+    } catch (err) {
+      console.error('GET /api/data/retention error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to load retention settings' });
+    }
+  });
+
+  router.put('/data/retention', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { volunteers, events, applications } = req.body || {};
+      const v = String(volunteers ?? '12').slice(0, 16);
+      const e = String(events ?? '36').slice(0, 16);
+      const a = String(applications ?? '24').slice(0, 16);
+      await pool.query(
+        `INSERT INTO org_settings (id, retention_volunteers, retention_events, retention_applications)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET
+           retention_volunteers   = EXCLUDED.retention_volunteers,
+           retention_events       = EXCLUDED.retention_events,
+           retention_applications = EXCLUDED.retention_applications`,
+        [req.orgId, v, e, a]
+      );
+      if (typeof logAudit === 'function') {
+        logAudit({ req, category: 'settings', verb: 'updated', resource: 'data_retention' });
+      }
+      res.json({ success: true, data: { volunteers: v, events: e, applications: a } });
+    } catch (err) {
+      console.error('PUT /api/data/retention error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save retention settings' });
+    }
+  });
+
   // ── Outbound webhooks (Integrations tab) ─────────────────────────────────────
 
   function mapWebhook(w) {

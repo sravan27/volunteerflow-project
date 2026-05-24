@@ -15,15 +15,7 @@ const express = require('express');
 module.exports = function createSettingsStubsRouter({ requireAuth }) {
   const router = express.Router();
 
-  // NotificationsTab: setPrefs({ ...NOTIF_DEFAULTS, ...data }) — empty obj is safe
-  router.get('/notifications', requireAuth, (_req, res) => {
-    res.json({});
-  });
-
-  // DataTab: setRetention(data) — replaces state, must match RetentionSettings shape
-  router.get('/data/retention', requireAuth, (_req, res) => {
-    res.json({ volunteers: '12', events: '36', applications: '24' });
-  });
+  // /notifications and /data/retention now implemented in routes/org-settings.js; stubs removed.
 
   // /webhooks CRUD now implemented in routes/org-settings.js; stub removed.
 
