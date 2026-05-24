@@ -670,8 +670,35 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
-  router.post('/integrations/automation/:platform/test', requireAuth, writeLimiter, (req, res) => {
-    res.status(501).json({ success: false, error: `${req.params.platform} test delivery is not yet implemented.` });
+  router.post('/integrations/automation/:platform/test', requireAuth, writeLimiter, async (req, res) => {
+    if (req.params.platform === 'make') {
+      try {
+        const { rows } = await pool.query(
+          'SELECT make_webhook_url FROM org_settings WHERE id = $1',
+          [req.orgId]
+        );
+        const url = rows[0]?.make_webhook_url || '';
+        if (!url) {
+          return res.status(400).json({ success: false, error: 'Save a Make webhook URL before sending a test.' });
+        }
+        const r = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: 'test', source: 'volunteerflow', message: 'VolunteerFlow test event' }),
+        });
+        if (!r.ok) {
+          const txt = (await r.text()).slice(0, 200);
+          return res.status(502).json({ success: false, error: `Webhook returned ${r.status}: ${txt}` });
+        }
+        return res.json({ success: true });
+      } catch (err) {
+        console.error('POST /api/integrations/automation/make/test error:', err.message);
+        return res.status(500).json({ success: false, error: 'Failed to send Make test webhook' });
+      }
+    }
+    // Zapier doesn't expose a generic outbound test webhook from our side — the trigger
+    // URL is per-Zap and configured inside Zapier itself.
+    res.status(501).json({ success: false, error: `${req.params.platform} test delivery is not implemented (no outbound URL configured for this provider).` });
   });
 
   // ── Chat integrations (Slack / Teams) ────────────────────────────────────────
@@ -736,10 +763,38 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
-  router.post('/integrations/chat/test', requireAuth, writeLimiter, async (_req, res) => {
-    // Outbound chat-webhook delivery is not implemented yet; return a documented 501
-    // instead of a generic 404 so the "Test" button surfaces something actionable.
-    res.status(501).json({ success: false, error: 'Chat test delivery is not yet implemented.' });
+  router.post('/integrations/chat/test', requireAuth, writeLimiter, async (req, res) => {
+    const platform = (req.body && req.body.platform) || '';
+    if (platform !== 'slack' && platform !== 'teams') {
+      return res.status(400).json({ success: false, error: 'platform must be "slack" or "teams"' });
+    }
+    try {
+      const col = platform === 'slack' ? 'slack_config' : 'teams_config';
+      const { rows } = await pool.query(
+        `SELECT ${col} AS cfg FROM org_settings WHERE id = $1`,
+        [req.orgId]
+      );
+      const cfg = rows[0]?.cfg && typeof rows[0].cfg === 'object' ? rows[0].cfg : {};
+      if (!cfg.webhookUrl) {
+        return res.status(400).json({ success: false, error: `Save a ${platform} webhook URL before sending a test.` });
+      }
+      // Slack incoming-webhooks accept { text }. Teams incoming-webhooks accept
+      // either { text } or a MessageCard; { text } works for both.
+      const body = { text: 'VolunteerFlow test notification — your integration is wired correctly.' };
+      const r = await fetch(cfg.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) {
+        const txt = (await r.text()).slice(0, 200);
+        return res.status(502).json({ success: false, error: `Webhook returned ${r.status}: ${txt}` });
+      }
+      res.json({ success: true });
+    } catch (err) {
+      console.error('POST /api/integrations/chat/test error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to send test webhook' });
+    }
   });
 
   // ── Developer API keys (ApiAccessTab) ────────────────────────────────────────
