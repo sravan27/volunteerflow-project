@@ -364,18 +364,20 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }: SidebarPr
 
       {/* Footer */}
       <div className="px-3 py-3 space-y-0.5">
-        <Link
-          href="/community"
-          aria-current={router.pathname.startsWith('/community') ? 'page' : undefined}
-          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl transition-all text-xs font-medium ${
-            router.pathname.startsWith('/community')
-              ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
-              : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-          }`}
-        >
-          <Users2 className="w-4 h-4 shrink-0" />
-          Community
-        </Link>
+        {!isAdmin && (
+          <Link
+            href="/community"
+            aria-current={router.pathname.startsWith('/community') ? 'page' : undefined}
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl transition-all text-xs font-medium ${
+              router.pathname.startsWith('/community')
+                ? 'bg-primary-600 text-white shadow-sm shadow-primary-200 dark:shadow-primary-900/40'
+                : 'text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+            }`}
+          >
+            <Users2 className="w-4 h-4 shrink-0" />
+            Community
+          </Link>
+        )}
         <Link
           href="/help"
           className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-all text-xs font-medium"

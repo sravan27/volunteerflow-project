@@ -363,7 +363,7 @@ export function BillingTab() {
                     <span className="text-xs font-bold text-success-600 dark:text-success-400 bg-success-100 dark:bg-success-900/40 px-2 py-0.5 rounded-full">Active</span>
                   ) : (
                     <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full">
-                      {hasPaidPlan ? 'Unpaid' : 'Free'}
+                      {hasPaidPlan ? 'Unpaid' : (isEnterprise ? 'Trial' : 'Free')}
                     </span>
                   )}
                 </div>
