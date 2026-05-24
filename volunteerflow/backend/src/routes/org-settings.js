@@ -449,6 +449,24 @@ module.exports = function createOrgSettingsRouter({ pool, requireAuth, writeLimi
     }
   });
 
+  // The SAML assertion flow itself is not implemented yet. Return a documented 501
+  // so that misconfigured IdPs see a clear "not yet" instead of a generic 404 that
+  // looks like a routing bug. Both endpoints are public on purpose — IdPs hit them
+  // without an auth cookie.
+  router.post('/sso/callback', (_req, res) => {
+    res.status(501).json({
+      success: false,
+      error: 'SSO assertion endpoint is not yet implemented. Configure your IdP without enabling SAML login until this is shipped.',
+    });
+  });
+
+  router.get('/sso/metadata', (_req, res) => {
+    res.status(501).json({
+      success: false,
+      error: 'SP metadata endpoint is not yet implemented. SAML login is not yet available.',
+    });
+  });
+
   router.put('/sso', requireAuth, writeLimiter, async (req, res) => {
     try {
       const body = req.body || {};
