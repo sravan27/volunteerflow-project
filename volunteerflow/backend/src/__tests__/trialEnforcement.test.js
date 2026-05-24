@@ -45,12 +45,15 @@ describe('register schema', () => {
 
 // ── Integration tests (need real DB) ─────────────────────────────────────────
 // These tests register a user and verify the response + DB state.
+// Skipped automatically when DATABASE_URL is missing (e.g. CI without a test DB).
 
 const crypto   = require('crypto');
 
+const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 let pool;
 
 beforeAll(async () => {
+  if (!process.env.DATABASE_URL) return;
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
 });
 afterAll(async () => {
@@ -78,7 +81,7 @@ function buildAuthApp(pool) {
   return app;
 }
 
-describe('register endpoint', () => {
+describeIfDb('register endpoint', () => {
   let app;
   const testEmail = `trial_test_${Date.now()}@test.com`;
 
@@ -109,7 +112,7 @@ describe('register endpoint', () => {
   });
 });
 
-describe('requireActiveSubscription middleware', () => {
+describeIfDb('requireActiveSubscription middleware', () => {
   const { createMiddleware } = require('../middleware');
   const jwt = require('jsonwebtoken');
   const JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
@@ -126,8 +129,23 @@ describe('requireActiveSubscription middleware', () => {
     return app;
   }
 
-  function mintToken(userId) {
-    return jwt.sign({ sub: userId, orgId: userId, role: 'admin', email: 'x@test.com' }, JWT_SECRET, { expiresIn: '1h' });
+  // requireAuth now rejects sid-less JWTs (revocation guard).
+  // Every minted token therefore needs a matching user_sessions row.
+  function mintToken(userId, sid) {
+    return jwt.sign(
+      { sub: userId, orgId: userId, role: 'admin', email: 'x@test.com', sid },
+      JWT_SECRET,
+      { expiresIn: '1h' }
+    );
+  }
+
+  async function seedSession(userId) {
+    const sid = `usess_${userId}`;
+    await pool.query(
+      `INSERT INTO user_sessions (id, user_id) VALUES ($1, $2)`,
+      [sid, userId]
+    );
+    return sid;
   }
 
   it('returns 402 when trial is expired and no active subscription', async () => {
@@ -138,10 +156,11 @@ describe('requireActiveSubscription middleware', () => {
       [userId, `${userId}@test.com`]
     );
     try {
+      const sid = await seedSession(userId);
       const app = buildProtectedApp(pool);
       const res = await request(app)
         .get('/api/data')
-        .set('Authorization', `Bearer ${mintToken(userId)}`);
+        .set('Authorization', `Bearer ${mintToken(userId, sid)}`);
       expect(res.status).toBe(402);
       expect(res.body.error).toBe('trial_expired');
     } finally {
@@ -157,10 +176,11 @@ describe('requireActiveSubscription middleware', () => {
       [userId, `${userId}@test.com`]
     );
     try {
+      const sid = await seedSession(userId);
       const app = buildProtectedApp(pool);
       const res = await request(app)
         .get('/api/data')
-        .set('Authorization', `Bearer ${mintToken(userId)}`);
+        .set('Authorization', `Bearer ${mintToken(userId, sid)}`);
       expect(res.status).toBe(200);
     } finally {
       await pool.query('DELETE FROM users WHERE id = $1', [userId]);
@@ -175,10 +195,11 @@ describe('requireActiveSubscription middleware', () => {
       [userId, `${userId}@test.com`]
     );
     try {
+      const sid = await seedSession(userId);
       const app = buildProtectedApp(pool);
       const res = await request(app)
         .get('/api/data')
-        .set('Authorization', `Bearer ${mintToken(userId)}`);
+        .set('Authorization', `Bearer ${mintToken(userId, sid)}`);
       expect(res.status).toBe(200);
     } finally {
       await pool.query('DELETE FROM users WHERE id = $1', [userId]);
@@ -193,10 +214,11 @@ describe('requireActiveSubscription middleware', () => {
       [userId, `${userId}@test.com`]
     );
     try {
+      const sid = await seedSession(userId);
       const app = buildProtectedApp(pool);
       const res = await request(app)
         .get('/api/data')
-        .set('Authorization', `Bearer ${mintToken(userId)}`);
+        .set('Authorization', `Bearer ${mintToken(userId, sid)}`);
       expect(res.status).toBe(200);
     } finally {
       await pool.query('DELETE FROM users WHERE id = $1', [userId]);

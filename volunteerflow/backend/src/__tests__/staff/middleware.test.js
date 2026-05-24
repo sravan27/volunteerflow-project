@@ -34,10 +34,12 @@ describe('requireStaffAuth', () => {
 
   test('rejects when session is not active', async () => {
     const token = makeToken({ staffId: 'su1', sessionId: 'sess1', permissions: [] });
-    // pool mock: stale check updates nothing, session lookup returns null
+    // Middleware order: session SELECT first; if rejected, a fire-and-forget UPDATE
+    // marks the session inactive before the 401 is returned. Both must be mocked
+    // so the `.catch()` chain on the UPDATE doesn't throw on `undefined`.
     const mockPool = { query: jest.fn()
-      .mockResolvedValueOnce({ rows: [] })   // stale-check UPDATE
-      .mockResolvedValueOnce({ rows: [] })   // session SELECT returns no active row
+      .mockResolvedValueOnce({ rows: [] })   // (1) session SELECT returns no active row → triggers 401
+      .mockResolvedValueOnce({ rows: [] })   // (2) fire-and-forget UPDATE marking session inactive
     };
     const app = buildApp([requireStaffAuth(mockPool)]);
     const res = await request(app).get('/test').set('Authorization', `Bearer ${token}`);
@@ -46,11 +48,15 @@ describe('requireStaffAuth', () => {
 
   test('attaches req.staff and calls next when valid', async () => {
     const token = makeToken({ staffId: 'su1', email: 'a@b.com', name: 'A', roleId: 'role_owner', permissions: ['orgs.view'], sessionId: 'sess1' });
+    const now = new Date().toISOString();
     const mockPool = {
       query: jest.fn()
-        .mockResolvedValueOnce({ rows: [] })                  // stale UPDATE
-        .mockResolvedValueOnce({ rows: [{ is_active: true }] }) // session SELECT
-        .mockResolvedValueOnce({ rows: [] })                  // last_seen UPDATE
+        .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })  // (1) session SELECT
+        .mockResolvedValueOnce({ rows: [] })                                                       // (2) stale UPDATE
+        .mockResolvedValueOnce({ rows: [{ role_id: 'role_owner', is_system_owner: false,           // (3) live role SELECT
+                                            is_active: true, role_exists: 'role_owner',
+                                            permissions: { 'orgs.view': true } }] })
+        .mockResolvedValueOnce({ rows: [] })                                                       // (4) last_seen UPDATE
     };
     const app = buildApp([requireStaffAuth(mockPool)]);
     const res = await request(app).get('/test').set('Authorization', `Bearer ${token}`);
@@ -62,10 +68,13 @@ describe('requireStaffAuth', () => {
 describe('requirePermission', () => {
   test('returns 403 when permission missing', async () => {
     const token = makeToken({ staffId: 'su1', name: 'A', roleId: 'r', permissions: ['notes.view'], sessionId: 's1' });
+    const now = new Date().toISOString();
     const mockPool = { query: jest.fn()
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ is_active: true }] })
-      .mockResolvedValueOnce({ rows: [] }) // last_seen
+      .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })  // (1) session SELECT
+      .mockResolvedValueOnce({ rows: [] })                                                       // (2) stale UPDATE
+      .mockResolvedValueOnce({ rows: [{ role_id: 'r', is_system_owner: false, is_active: true,  // (3) live role SELECT — has notes.view, not orgs.edit_plan
+                                          role_exists: 'r', permissions: { 'notes.view': true } }] })
+      .mockResolvedValueOnce({ rows: [] })                                                       // (4) last_seen UPDATE
     };
     const app = buildApp([requireStaffAuth(mockPool), requirePermission('orgs.edit_plan', mockPool)]);
     const res = await request(app).get('/test').set('Authorization', `Bearer ${token}`);

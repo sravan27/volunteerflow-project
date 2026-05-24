@@ -27,14 +27,23 @@ function makeToken(permissions = ['audit.view_all', 'audit.export']) {
   );
 }
 
-// Satisfies requireStaffAuth (3 queries: stale UPDATE, session SELECT, last_seen UPDATE)
-// then queues extra results for route-specific queries.
-function makePool(extraQueryResults = []) {
+// Satisfies requireStaffAuth in middleware order: (1) session SELECT [awaited],
+// (2) stale cleanup UPDATE [fire+forget], (3) live role SELECT [awaited, re-hydrates perms],
+// (4) last_seen UPDATE [fire+forget], then queues extras for route handler queries.
+// jwtPerms mirrors the test's makeToken() perms so when a test intentionally omits a perm
+// (to assert 403), the live-role re-hydration honors that omission.
+function makePool(extraQueryResults = [], jwtPerms = ['audit.view_all', 'audit.export']) {
   const pool = { query: jest.fn() };
+  const now = new Date().toISOString();
+  const permsObj = {};
+  for (const p of jwtPerms) permsObj[p] = true;
   pool.query
-    .mockResolvedValueOnce({ rows: [] })                    // stale UPDATE (staff_sessions)
-    .mockResolvedValueOnce({ rows: [{ is_active: true }] }) // session SELECT
-    .mockResolvedValueOnce({ rows: [] });                   // last_seen UPDATE (non-blocking)
+    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })         // (1) session SELECT
+    .mockResolvedValueOnce({ rows: [] })                                                              // (2) stale UPDATE
+    .mockResolvedValueOnce({ rows: [{ role_id: 'role-owner', is_system_owner: false, is_active: true,// (3) live role SELECT
+                                       role_exists: 'role-owner',
+                                       permissions: permsObj }] })
+    .mockResolvedValueOnce({ rows: [] });                                                             // (4) last_seen UPDATE
   extraQueryResults.forEach(r => pool.query.mockResolvedValueOnce(r));
   return pool;
 }
@@ -62,7 +71,7 @@ const sampleLog = {
 
 describe('GET /api/staff/audit', () => {
   test('requires audit.view_all — 403 without it', async () => {
-    const pool = makePool();
+    const pool = makePool([], ['some.other.perm']);
     const res = await request(buildAuditApp(pool))
       .get('/api/staff/audit')
       .set('Authorization', `Bearer ${makeToken(['some.other.perm'])}`);
@@ -104,8 +113,8 @@ describe('GET /api/staff/audit', () => {
 
     // Verify that the category filter was included in the SQL (check query calls)
     const queryCalls = pool.query.mock.calls;
-    // Skip the 3 auth middleware calls; 4th call is the data query
-    const dataQueryCall = queryCalls[3];
+    // Skip the 4 auth middleware calls; 5th call (index 4) is the data query
+    const dataQueryCall = queryCalls[4];
     expect(dataQueryCall[0]).toContain('sal.category');
     // The params array should contain 'auth'
     expect(dataQueryCall[1]).toContain('auth');
@@ -116,7 +125,7 @@ describe('GET /api/staff/audit', () => {
 
 describe('GET /api/staff/audit/export', () => {
   test('requires audit.export — 403 without it', async () => {
-    const pool = makePool();
+    const pool = makePool([], ['audit.view_all']);
     const res = await request(buildAuditApp(pool))
       .get('/api/staff/audit/export')
       .set('Authorization', `Bearer ${makeToken(['audit.view_all'])}`); // no audit.export

@@ -47,14 +47,16 @@ describe('POST /api/staff/auth/login', () => {
     const pool = { query: jest.fn()
       .mockResolvedValueOnce({ rows: [{ id: 'su1', full_name: 'A', email: 'a@b.com',
                role_id: 'role_owner', is_active: true, password_hash: hash,
-               permissions: { 'orgs.view': true } }] })
-      .mockResolvedValueOnce({ rows: [] }) // INSERT session
-      .mockResolvedValueOnce({ rows: [] }) // UPDATE last_login
+               permissions: { 'orgs.view': true } }] })       // (1) SELECT user by email
+      .mockResolvedValueOnce({ rows: [{ is_system_owner: false }] }) // (2) SELECT is_system_owner
+      .mockResolvedValueOnce({ rows: [] })                    // (3) INSERT session (awaited)
+      .mockResolvedValueOnce({ rows: [] })                    // (4) UPDATE last_login (fire+forget)
+      .mockResolvedValueOnce({ rows: [] })                    // (5) logStaffAudit INSERT (fire+forget)
     };
     const res = await request(buildAuthApp(pool)).post('/api/staff/auth/login')
       .send({ email: 'a@b.com', password: 'correct' });
     expect(res.status).toBe(200);
-    expect(res.body.token).toBeDefined();
     expect(res.body.user.email).toBe('a@b.com');
+    expect(res.body.user.sessionId).toBeDefined();
   });
 });
