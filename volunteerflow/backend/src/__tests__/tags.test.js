@@ -16,13 +16,18 @@ function makeToken(permissions = ['crm.view', 'crm.manage']) {
 
 // Sets up a pool mock that satisfies requireStaffAuth.
 // Middleware call order: (1) session SELECT [awaited], (2) stale cleanup UPDATE [fire+forget],
-// (3) last_seen UPDATE [fire+forget], then route handler queries follow.
+// (3) live role SELECT [awaited, re-hydrates permissions], (4) last_seen UPDATE [fire+forget],
+// then route handler queries follow.
 function activeSessionPool(extraQueryResults = []) {
   const pool = { query: jest.fn() };
+  const now = new Date().toISOString();
   pool.query
-    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: new Date().toISOString(), created_at: new Date().toISOString() }] }) // (1) session SELECT
-    .mockResolvedValueOnce({ rows: [] })  // (2) stale cleanup UPDATE (fire+forget)
-    .mockResolvedValueOnce({ rows: [] }); // (3) last_seen UPDATE (fire+forget)
+    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })           // (1) session SELECT
+    .mockResolvedValueOnce({ rows: [] })                                                               // (2) stale cleanup UPDATE
+    .mockResolvedValueOnce({ rows: [{ role_id: 'role-owner', is_system_owner: true, is_active: true,  // (3) live role SELECT
+                                       role_exists: 'role-owner',
+                                       permissions: { 'crm.view': true, 'crm.manage': true } }] })
+    .mockResolvedValueOnce({ rows: [] });                                                              // (4) last_seen UPDATE
   extraQueryResults.forEach(r => pool.query.mockResolvedValueOnce(r));
   return pool;
 }

@@ -19,14 +19,23 @@ function makeToken(permissions = ['support.view_mode', 'support.impersonation', 
   );
 }
 
-// Sets up a pool mock that satisfies requireStaffAuth (3 calls),
+// Sets up a pool mock that satisfies requireStaffAuth (4 calls in middleware order:
+// session SELECT, stale UPDATE fire+forget, live role SELECT, last_seen UPDATE fire+forget),
 // then returns further results for route-specific queries.
-function activeSessionPool(extraQueryResults = []) {
+// jwtPerms mirrors the test's makeToken() perms so when a test intentionally omits a perm
+// (to assert 403), the live-role re-hydration in middleware honors that omission.
+function activeSessionPool(extraQueryResults = [], jwtPerms = ['support.view_mode', 'support.impersonation', 'audit.view_all']) {
   const pool = { query: jest.fn() };
+  const now = new Date().toISOString();
+  const permsObj = {};
+  for (const p of jwtPerms) permsObj[p] = true;
   pool.query
-    .mockResolvedValueOnce({ rows: [] })                          // stale UPDATE (staff_sessions)
-    .mockResolvedValueOnce({ rows: [{ is_active: true }] })       // session SELECT
-    .mockResolvedValueOnce({ rows: [] });                         // last_seen UPDATE (non-blocking)
+    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })           // (1) session SELECT
+    .mockResolvedValueOnce({ rows: [] })                                                               // (2) stale UPDATE
+    .mockResolvedValueOnce({ rows: [{ role_id: 'role-owner', is_system_owner: false, is_active: true, // (3) live role SELECT — is_system_owner false so the test perms list is exact
+                                       role_exists: 'role-owner',
+                                       permissions: permsObj }] })
+    .mockResolvedValueOnce({ rows: [] });                                                              // (4) last_seen UPDATE
   extraQueryResults.forEach(r => pool.query.mockResolvedValueOnce(r));
   return pool;
 }
@@ -47,7 +56,7 @@ describe('POST /api/staff/support/enter', () => {
   test('rejects support mode without impersonation permission → 403', async () => {
     const pool = activeSessionPool([
       // No org query needed — 403 is returned before that
-    ]);
+    ], ['support.view_mode']);
     const res = await request(buildSupportApp(pool))
       .post('/api/staff/support/enter')
       .send({ orgId: 'org1', mode: 'support', reason: 'Helping customer' })
@@ -144,7 +153,7 @@ describe('PATCH /api/staff/support/heartbeat', () => {
 
 describe('GET /api/staff/support/active', () => {
   test('requires audit.view_all — denies without it → 403', async () => {
-    const pool = activeSessionPool();
+    const pool = activeSessionPool([], ['support.view_mode']);
     const res = await request(buildSupportApp(pool))
       .get('/api/staff/support/active')
       .set('Authorization', `Bearer ${makeToken(['support.view_mode'])}`); // no audit.view_all

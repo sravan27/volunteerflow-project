@@ -18,13 +18,23 @@ function makeToken(permissions = ['employees.view'], staffId = 'su1') {
   );
 }
 
-// Provides the 3 calls requireStaffAuth always makes, then queues additional results
-function activeSessionPool(extraQueryResults = []) {
+// Provides the 4 calls requireStaffAuth makes, in middleware order, then queues additional results.
+// Middleware order (see staff/middleware.js): session SELECT (awaited) → stale UPDATE (fire+forget)
+// → live role SELECT (awaited, used to re-hydrate permissions) → last_seen UPDATE (fire+forget).
+// Perms granted by the live role SELECT are derived from the test-supplied JWT perms list so
+// tests that intentionally omit a perm (to assert 403) still see the omission honored.
+function activeSessionPool(extraQueryResults = [], jwtPerms = ['employees.view', 'employees.edit', 'employees.disable', 'employees.delete']) {
   const pool = { query: jest.fn() };
+  const now = new Date().toISOString();
+  const permsObj = {};
+  for (const p of jwtPerms) permsObj[p] = true;
   pool.query
-    .mockResolvedValueOnce({ rows: [] })                      // stale UPDATE
-    .mockResolvedValueOnce({ rows: [{ is_active: true }] })  // session SELECT
-    .mockResolvedValueOnce({ rows: [] });                     // last_seen UPDATE
+    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })           // (1) session SELECT
+    .mockResolvedValueOnce({ rows: [] })                                                               // (2) stale UPDATE
+    .mockResolvedValueOnce({ rows: [{ role_id: 'role-owner', is_system_owner: false, is_active: true, // (3) live role SELECT — is_system_owner false so baseline perms aren't auto-added
+                                       role_exists: 'role-owner',
+                                       permissions: permsObj }] })
+    .mockResolvedValueOnce({ rows: [] });                                                              // (4) last_seen UPDATE
   extraQueryResults.forEach(r => pool.query.mockResolvedValueOnce(r));
   return pool;
 }
@@ -33,7 +43,7 @@ function activeSessionPool(extraQueryResults = []) {
 
 describe('GET /api/staff/employees', () => {
   test('returns 403 without employees.view permission', async () => {
-    const pool = activeSessionPool();
+    const pool = activeSessionPool([], ['orgs.view']);
     const token = makeToken(['orgs.view']); // no employees.view
     const res = await request(buildEmployeesApp(pool))
       .get('/api/staff/employees')
@@ -59,7 +69,7 @@ describe('GET /api/staff/employees', () => {
 
 describe('POST /api/staff/employees', () => {
   test('returns 403 without employees.create permission', async () => {
-    const pool = activeSessionPool();
+    const pool = activeSessionPool([], ['employees.view']);
     const token = makeToken(['employees.view']); // no employees.create
     const res = await request(buildEmployeesApp(pool))
       .post('/api/staff/employees')
@@ -73,7 +83,7 @@ describe('POST /api/staff/employees', () => {
 
 describe('PATCH /api/staff/employees/:id/disable', () => {
   test('returns 403 with only employees.edit (not employees.disable)', async () => {
-    const pool = activeSessionPool();
+    const pool = activeSessionPool([], ['employees.view', 'employees.edit']);
     const token = makeToken(['employees.view', 'employees.edit']); // no disable
     const res = await request(buildEmployeesApp(pool))
       .patch('/api/staff/employees/su99/disable')
@@ -84,8 +94,7 @@ describe('PATCH /api/staff/employees/:id/disable', () => {
 
   test('returns 400 when trying to disable self', async () => {
     const MY_ID = 'su_self';
-    // Pool: stale UPDATE, session SELECT, last_seen UPDATE — no extra needed (blocked before DB call)
-    const pool = activeSessionPool();
+    const pool = activeSessionPool([], ['employees.view', 'employees.disable']);
     const token = makeToken(['employees.view', 'employees.disable'], MY_ID);
     const res = await request(buildEmployeesApp(pool))
       .patch(`/api/staff/employees/${MY_ID}/disable`)

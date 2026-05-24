@@ -18,13 +18,22 @@ function makeToken(permissions = ['orgs.view']) {
   );
 }
 
-function activeSessionPool(extraQueryResults = []) {
+// Middleware order (see staff/middleware.js): session SELECT (awaited) → stale UPDATE (fire+forget)
+// → live role SELECT (awaited, used to re-hydrate permissions) → last_seen UPDATE (fire+forget).
+// jwtPerms mirrors the test's makeToken() perms so when a test intentionally omits a perm
+// (to assert 403), the live-role re-hydration in middleware honors that omission.
+function activeSessionPool(extraQueryResults = [], jwtPerms = ['orgs.view', 'orgs.manage_trial', 'orgs.manage_lifetime', 'notes.view', 'notes.create', 'notes.edit_any', 'notes.delete_any']) {
   const pool = { query: jest.fn() };
-  // stale UPDATE, session SELECT, last_seen UPDATE (from requireStaffAuth)
+  const now = new Date().toISOString();
+  const permsObj = {};
+  for (const p of jwtPerms) permsObj[p] = true;
   pool.query
-    .mockResolvedValueOnce({ rows: [] })               // stale UPDATE
-    .mockResolvedValueOnce({ rows: [{ is_active: true }] }) // session SELECT
-    .mockResolvedValueOnce({ rows: [] });              // last_seen UPDATE
+    .mockResolvedValueOnce({ rows: [{ is_active: true, last_seen: now, created_at: now }] })           // (1) session SELECT
+    .mockResolvedValueOnce({ rows: [] })                                                               // (2) stale UPDATE
+    .mockResolvedValueOnce({ rows: [{ role_id: 'role-owner', is_system_owner: false, is_active: true, // (3) live role SELECT — is_system_owner false so the test perms list is exact
+                                       role_exists: 'role-owner',
+                                       permissions: permsObj }] })
+    .mockResolvedValueOnce({ rows: [] });                                                              // (4) last_seen UPDATE
   extraQueryResults.forEach(r => pool.query.mockResolvedValueOnce(r));
   return pool;
 }
@@ -95,7 +104,7 @@ describe('GET /api/staff/orgs/:id', () => {
     };
     const pool = activeSessionPool([
       { rows: [orgRow] }, // SELECT * FROM users
-    ]);
+    ], ['orgs.view']);
     const res = await request(buildOrgsApp(pool))
       .get('/api/staff/orgs/u1')
       .set('Authorization', `Bearer ${makeToken(['orgs.view'])}`);
@@ -114,7 +123,7 @@ describe('GET /api/staff/orgs/:id', () => {
     };
     const pool = activeSessionPool([
       { rows: [orgRow] }, // SELECT * FROM users
-    ]);
+    ], ['orgs.view', 'orgs.view_sensitive']);
     const res = await request(buildOrgsApp(pool))
       .get('/api/staff/orgs/u1')
       .set('Authorization', `Bearer ${makeToken(['orgs.view', 'orgs.view_sensitive'])}`);
@@ -128,7 +137,7 @@ describe('GET /api/staff/orgs/:id', () => {
   test('returns 404 for unknown org', async () => {
     const pool = activeSessionPool([
       { rows: [] }, // SELECT * FROM users — not found
-    ]);
+    ], ['orgs.view']);
     const res = await request(buildOrgsApp(pool))
       .get('/api/staff/orgs/no_such_id')
       .set('Authorization', `Bearer ${makeToken(['orgs.view'])}`);
@@ -141,12 +150,12 @@ describe('PATCH /api/staff/orgs/:id — field-level permissions', () => {
     const orgRow = { id: 'u1', org_name: 'Habitat', plan: 'start' };
     const pool = activeSessionPool([
       { rows: [orgRow] }, // SELECT * FROM users
-    ]);
+    ], ['orgs.view', 'orgs.edit_basic']);
     const res = await request(buildOrgsApp(pool))
       .patch('/api/staff/orgs/u1')
       .set('Authorization', `Bearer ${makeToken(['orgs.view', 'orgs.edit_basic'])}`);
     // Sending plan without orgs.edit_plan
-    const res2 = await request(buildOrgsApp(activeSessionPool([{ rows: [orgRow] }])))
+    const res2 = await request(buildOrgsApp(activeSessionPool([{ rows: [orgRow] }], ['orgs.view', 'orgs.edit_basic'])))
       .patch('/api/staff/orgs/u1')
       .send({ plan: 'flow' })
       .set('Authorization', `Bearer ${makeToken(['orgs.view', 'orgs.edit_basic'])}`);
@@ -156,7 +165,7 @@ describe('PATCH /api/staff/orgs/:id — field-level permissions', () => {
 
   test('blocks status edit without orgs.edit_status', async () => {
     const orgRow = { id: 'u1', org_name: 'Habitat', status: 'active' };
-    const pool = activeSessionPool([{ rows: [orgRow] }]);
+    const pool = activeSessionPool([{ rows: [orgRow] }], ['orgs.view', 'orgs.edit_basic']);
     const res = await request(buildOrgsApp(pool))
       .patch('/api/staff/orgs/u1')
       .send({ status: 'suspended' })
@@ -174,7 +183,7 @@ describe('PATCH /api/staff/orgs/:id — field-level permissions', () => {
       { rowCount: 1 },        // UPDATE
       { rows: [] },           // logStaffAudit INSERT (fire-and-forget)
       { rows: [updatedRow] }, // SELECT after update
-    ]);
+    ], ['orgs.view', 'orgs.edit_basic']);
     const res = await request(buildOrgsApp(pool))
       .patch('/api/staff/orgs/u1')
       .send({ org_name: 'Habitat Updated' })
@@ -189,7 +198,7 @@ describe('DELETE /api/staff/orgs/:id/notes/:nid', () => {
     const pool = activeSessionPool([
       { rows: [{ id: 'note_1', org_id: 'u1', is_deleted: false }] }, // SELECT note
       { rowCount: 1 }, // UPDATE is_deleted = true
-    ]);
+    ], ['notes.delete']);
     const res = await request(buildOrgsApp(pool))
       .delete('/api/staff/orgs/u1/notes/note_1')
       .set('Authorization', `Bearer ${makeToken(['notes.delete'])}`);
@@ -208,7 +217,7 @@ describe('DELETE /api/staff/orgs/:id/notes/:nid', () => {
   test('returns 404 when note not found or already deleted', async () => {
     const pool = activeSessionPool([
       { rows: [] }, // SELECT note — not found
-    ]);
+    ], ['notes.delete']);
     const res = await request(buildOrgsApp(pool))
       .delete('/api/staff/orgs/u1/notes/ghost_note')
       .set('Authorization', `Bearer ${makeToken(['notes.delete'])}`);
@@ -221,7 +230,7 @@ describe('GET /api/staff/orgs/:id/notes', () => {
     const pool = activeSessionPool([
       { rows: [{ id: 'note_1', content: 'hello', is_deleted: false }] }, // notes SELECT
       { rows: [{ total: '1' }] }, // count SELECT
-    ]);
+    ], ['notes.view']);
     const res = await request(buildOrgsApp(pool))
       .get('/api/staff/orgs/u1/notes')
       .set('Authorization', `Bearer ${makeToken(['notes.view'])}`);
@@ -242,7 +251,7 @@ describe('PATCH /api/staff/orgs/:id/notes/:nid', () => {
     const pool = activeSessionPool([
       { rows: [noteRow] }, // SELECT note
       { rowCount: 1 },     // UPDATE note
-    ]);
+    ], ['notes.edit_own', 'notes.edit_any']);
     const res = await request(buildOrgsApp(pool))
       .patch('/api/staff/orgs/u1/notes/note_1')
       .send({ content: 'Updated content' })
@@ -256,7 +265,7 @@ describe('PATCH /api/staff/orgs/:id/notes/:nid', () => {
     const noteRow = { id: 'note_1', org_id: 'u1', created_by: 'su_other', is_deleted: false };
     const pool = activeSessionPool([
       { rows: [noteRow] }, // SELECT note
-    ]);
+    ], ['notes.edit_own']);
     const res = await request(buildOrgsApp(pool))
       .patch('/api/staff/orgs/u1/notes/note_1')
       .send({ content: 'Trying to edit' })
