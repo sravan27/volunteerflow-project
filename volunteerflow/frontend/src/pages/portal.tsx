@@ -1060,7 +1060,7 @@ export default function PortalDesignerPage() {
   async function handleSquareDisconnect() {
     try {
       await api.delete('/portal/square/disconnect');
-      setSquareStatus({ connected: false, merchantId: null, locationName: null, signupMode: squareStatus.signupMode });
+      setSquareStatus({ connected: false, merchantId: null, locationName: null, terminalDeviceId: null, signupMode: squareStatus.signupMode });
       toast.success('Square disconnected');
     } catch {
       toast.error('Failed to disconnect Square');
