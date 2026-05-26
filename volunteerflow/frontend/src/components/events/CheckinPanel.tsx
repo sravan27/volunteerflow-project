@@ -56,10 +56,10 @@ export function CheckinPanel({ event, onClose }: { event: { id: string; title: s
   const fetchTokens = useCallback(async () => {
     setLoadingTokens(true);
     try {
-      const r = await api.get<{ data: CheckinToken[] }>(`/checkin/tokens?eventId=${event.id}`);
-      const list = r.data ?? [];
-      setTokens(list);
-      const first = list.find(t => t.is_active) ?? list[0] ?? null;
+      const list = await api.get<CheckinToken[]>(`/checkin/tokens?eventId=${event.id}`);
+      const arr = Array.isArray(list) ? list : [];
+      setTokens(arr);
+      const first = arr.find(t => t.is_active) ?? arr[0] ?? null;
       setActiveToken(first);
     } catch { /* ignore */ } finally { setLoadingTokens(false); }
   }, [event.id]);
@@ -67,8 +67,8 @@ export function CheckinPanel({ event, onClose }: { event: { id: string; title: s
   const fetchLog = useCallback(async () => {
     setLoadingLog(true);
     try {
-      const r = await api.get<{ data: CheckinEntry[] }>(`/checkin/log?eventId=${event.id}`);
-      setLog(r.data ?? []);
+      const list = await api.get<CheckinEntry[]>(`/checkin/log?eventId=${event.id}`);
+      setLog(Array.isArray(list) ? list : []);
     } catch { /* ignore */ } finally { setLoadingLog(false); }
   }, [event.id]);
 
