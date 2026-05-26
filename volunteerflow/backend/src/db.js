@@ -172,6 +172,7 @@ const SCHEMA_SQL = `
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_location_id TEXT;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_location_name TEXT;
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_merchant_id TEXT;
+  ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_terminal_device_id TEXT; -- Square Terminal device for card-present payments
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS kiosk_signup_mode TEXT NOT NULL DEFAULT 'apply';
 
   -- ── Orientation / induction sessions (org-defined templates) ─────────────

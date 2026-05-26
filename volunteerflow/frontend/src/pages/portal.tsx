@@ -628,6 +628,7 @@ type SquareStatus = {
   connected: boolean;
   merchantId: string | null;
   locationName: string | null;
+  terminalDeviceId: string | null;
   signupMode: 'apply' | 'qr';
 };
 
@@ -673,12 +674,112 @@ const COLOR_PRESETS = [
   { id: 'midnight_dark', label: 'Midnight Dark',  themeId: 'dark_pro', swatch: '#1e1b4b' },
 ];
 
+function SquareTerminalPairing({ deviceId, onChange }: {
+  deviceId: string | null;
+  onChange: (deviceId: string | null) => void;
+}) {
+  const [code, setCode] = useState<string | null>(null);
+  const [codeId, setCodeId] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+  const generate = async () => {
+    setGenerating(true);
+    try {
+      const r = await api.post<{ codeId: string; code: string }>(
+        '/portal/square/device-code', {}
+      );
+      setCode(r.code);
+      setCodeId(r.codeId);
+      setPolling(true);
+      pollRef.current = setInterval(async () => {
+        try {
+          const p = await api.get<{ status: string; deviceId: string | null }>(
+            `/portal/square/device-code/${encodeURIComponent(r.codeId)}`
+          );
+          if (p.status === 'PAIRED' && p.deviceId) {
+            if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+            setPolling(false);
+            await api.put('/portal/square/terminal-device', { deviceId: p.deviceId });
+            onChange(p.deviceId);
+            setCode(null);
+            setCodeId(null);
+            toast.success('Card reader paired!');
+          } else if (p.status === 'EXPIRED') {
+            if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+            setPolling(false);
+            setCode(null);
+            setCodeId(null);
+            toast.error('Pairing code expired. Generate a new one.');
+          }
+        } catch { /* keep polling */ }
+      }, 3000);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to create pairing code');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const unpair = async () => {
+    try {
+      await api.put('/portal/square/terminal-device', { deviceId: null });
+      onChange(null);
+      toast.success('Card reader unpaired.');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to unpair');
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 p-4 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">Card Reader (Square Terminal)</p>
+          <p className="text-xs text-neutral-400 mt-0.5">Pair a Square Terminal or Square Register so customers can tap, swipe, or insert cards at the kiosk.</p>
+        </div>
+        {deviceId && (
+          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Paired
+          </span>
+        )}
+      </div>
+
+      {deviceId ? (
+        <div className="flex items-center justify-between gap-3">
+          <code className="text-xs font-mono text-neutral-500 dark:text-neutral-400 truncate">{deviceId}</code>
+          <button onClick={unpair} className="text-xs font-medium text-red-600 dark:text-red-400 hover:underline shrink-0">Unpair</button>
+        </div>
+      ) : code ? (
+        <div className="space-y-2">
+          <p className="text-xs text-neutral-500">On your Square Terminal: <strong>Settings → Sign in with device code</strong>. Enter this code:</p>
+          <div className="text-center py-4 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
+            <div className="text-4xl font-mono font-bold tracking-[0.4em] text-neutral-900 dark:text-neutral-100">{code}</div>
+          </div>
+          <p className="text-xs text-neutral-400 text-center">{polling ? 'Waiting for the reader to come online…' : 'Code generated.'}</p>
+        </div>
+      ) : (
+        <button
+          onClick={generate}
+          disabled={generating}
+          className="w-full px-4 py-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-lg text-sm font-semibold hover:opacity-90 disabled:opacity-60"
+        >
+          {generating ? 'Generating code…' : 'Pair a Card Reader'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function PortalDesignerPage() {
   const [activeTab, setActiveTab] = useState<PortalTab>('themes');
   const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
   const [kiosk, setKiosk] = useState<KioskSettings>(DEFAULT_KIOSK);
   const [kioskSaving, setKioskSaving] = useState(false);
-  const [squareStatus, setSquareStatus] = useState<SquareStatus>({ connected: false, merchantId: null, locationName: null, signupMode: 'apply' });
+  const [squareStatus, setSquareStatus] = useState<SquareStatus>({ connected: false, merchantId: null, locationName: null, terminalDeviceId: null, signupMode: 'apply' });
   const [products, setProducts] = useState<KioskProduct[]>([]);
   const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT_FORM);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -1540,20 +1641,26 @@ export default function PortalDesignerPage() {
                 <p className="text-xs text-neutral-400">Connect your Square account to accept card payments at events.</p>
               </div>
               {squareStatus.connected ? (
-                <div className="flex items-center justify-between gap-4 p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-                      Connected{squareStatus.locationName ? ` · ${squareStatus.locationName}` : squareStatus.merchantId ? ` · ${squareStatus.merchantId}` : ''}
-                    </span>
+                <>
+                  <div className="flex items-center justify-between gap-4 p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                    <div className="flex items-center gap-2">
+                      <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                      <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                        Connected{squareStatus.locationName ? ` · ${squareStatus.locationName}` : squareStatus.merchantId ? ` · ${squareStatus.merchantId}` : ''}
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleSquareDisconnect}
+                      className="text-xs text-red-600 dark:text-red-400 hover:underline font-medium"
+                    >
+                      Disconnect
+                    </button>
                   </div>
-                  <button
-                    onClick={handleSquareDisconnect}
-                    className="text-xs text-red-600 dark:text-red-400 hover:underline font-medium"
-                  >
-                    Disconnect
-                  </button>
-                </div>
+                  <SquareTerminalPairing
+                    deviceId={squareStatus.terminalDeviceId}
+                    onChange={(deviceId) => setSquareStatus(s => ({ ...s, terminalDeviceId: deviceId }))}
+                  />
+                </>
               ) : (
                 <a
                   href="/api/portal/square/oauth-url"

@@ -9,7 +9,7 @@ module.exports = function createPortalRouter({
   const bcrypt = require('bcryptjs');
   const jwt = require('jsonwebtoken');
   const crypto = require('crypto');
-  const { encryptField } = require('../services/encryption');
+  const { encryptField, decryptField } = require('../services/encryption');
 
   const JWT_SECRET = process.env.JWT_SECRET;
   const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
@@ -1454,7 +1454,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
   router.get('/square/status', requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
-        'SELECT square_access_token, square_merchant_id, square_location_name, kiosk_signup_mode FROM org_settings WHERE id = $1',
+        'SELECT square_access_token, square_merchant_id, square_location_name, square_terminal_device_id, kiosk_signup_mode FROM org_settings WHERE id = $1',
         [req.orgId]
       );
       const row = rows[0] || {};
@@ -1464,12 +1464,114 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
           connected: !!row.square_access_token,
           merchantId: row.square_merchant_id || null,
           locationName: row.square_location_name || null,
+          terminalDeviceId: row.square_terminal_device_id || null,
           signupMode: row.kiosk_signup_mode || 'apply',
         },
       });
     } catch (err) {
       console.error('GET /portal/square/status error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to fetch Square status' });
+    }
+  });
+
+  // Save (or clear) the Square Terminal device id used for card-present payments.
+  router.put('/square/terminal-device', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { deviceId } = req.body || {};
+      const val = typeof deviceId === 'string' && deviceId.trim() ? deviceId.trim() : null;
+      await pool.query(
+        `INSERT INTO org_settings (id, square_terminal_device_id) VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET square_terminal_device_id = EXCLUDED.square_terminal_device_id`,
+        [req.orgId, val]
+      );
+      res.json({ success: true, data: { terminalDeviceId: val } });
+    } catch (err) {
+      console.error('PUT /portal/square/terminal-device error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to save terminal device' });
+    }
+  });
+
+  // Generate a Square device pairing code. Admin types this code on the Square
+  // Terminal/Square Register hardware (Settings → Sign in with device code).
+  // Once paired, Square returns the device_id which we store via /terminal-device.
+  router.post('/square/device-code', requireAuth, writeLimiter, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT square_access_token, square_location_id FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const row = rows[0];
+      if (!row?.square_access_token) {
+        return res.status(400).json({ success: false, error: 'Square is not connected for this org' });
+      }
+      const accessToken = decryptField(req.orgId, row.square_access_token);
+      const r = await fetch(`${SQUARE_BASE}/v2/devices/codes`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'Square-Version': '2024-01-18',
+        },
+        body: JSON.stringify({
+          idempotency_key: require('crypto').randomUUID(),
+          device_code: {
+            product_type: 'TERMINAL_API',
+            name: 'VolunteerFlow Kiosk',
+            location_id: row.square_location_id || undefined,
+          },
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        return res.status(502).json({ success: false, error: json.errors?.[0]?.detail || 'Square device code request failed' });
+      }
+      res.json({
+        success: true,
+        data: {
+          codeId: json.device_code?.id,
+          code: json.device_code?.code,
+          pairedAt: json.device_code?.paired_at || null,
+          status: json.device_code?.status,
+        },
+      });
+    } catch (err) {
+      console.error('POST /portal/square/device-code error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to create device code' });
+    }
+  });
+
+  // Poll a device code; once paired, returns device_id. Caller stores it.
+  router.get('/square/device-code/:codeId', requireAuth, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT square_access_token FROM org_settings WHERE id = $1',
+        [req.orgId]
+      );
+      const row = rows[0];
+      if (!row?.square_access_token) {
+        return res.status(400).json({ success: false, error: 'Square is not connected for this org' });
+      }
+      const accessToken = decryptField(req.orgId, row.square_access_token);
+      const r = await fetch(`${SQUARE_BASE}/v2/devices/codes/${encodeURIComponent(req.params.codeId)}`, {
+        headers: { Authorization: `Bearer ${accessToken}`, 'Square-Version': '2024-01-18' },
+        signal: AbortSignal.timeout(8000),
+      });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        return res.status(502).json({ success: false, error: json.errors?.[0]?.detail || 'Square device code lookup failed' });
+      }
+      res.json({
+        success: true,
+        data: {
+          status: json.device_code?.status,           // UNPAIRED | PAIRED | EXPIRED
+          deviceId: json.device_code?.device_id || null,
+          pairedAt: json.device_code?.paired_at || null,
+        },
+      });
+    } catch (err) {
+      console.error('GET /portal/square/device-code/:codeId error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to fetch device code status' });
     }
   });
 

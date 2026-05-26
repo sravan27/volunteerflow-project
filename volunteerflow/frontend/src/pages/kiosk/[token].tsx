@@ -46,6 +46,7 @@ interface EventInfo {
   orgName: string;
   label: string;
   squareConnected: boolean;
+  terminalDeviceConfigured: boolean;
   signupMode: 'apply' | 'qr';
   orgId: string | null;
 }
@@ -594,21 +595,29 @@ function SalesCartScreen({ cart, onUpdateQty, onCharge, onBack }: {
   );
 }
 
-function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
+function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, onBack }: {
   token: string;
   cart: CartItem[];
   eventId: string;
+  terminalAvailable: boolean;
   onSuccess: (amountCents: number) => void;
   onBack: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const paymentRef = useRef<{ card: unknown } | null>(null);
+  const [mode, setMode] = useState<'reader' | 'manual'>(terminalAvailable ? 'reader' : 'manual');
   const [loading, setLoading]   = useState(true);
   const [paying, setPaying]     = useState(false);
   const [error, setError]       = useState<string | null>(null);
+  const [readerStatus, setReaderStatus] = useState<'idle' | 'sending' | 'waiting' | 'canceling'>('idle');
+  const [readerCheckoutId, setReaderCheckoutId] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const amountCents = cart.reduce((s, i) => s + i.priceCents * i.qty, 0);
 
+  // Only initialize the Web Payments SDK when user is in manual-entry mode.
+  // Reader mode doesn't need it (server hits Terminal API directly).
   useEffect(() => {
+    if (mode !== 'manual') { setLoading(false); return; }
     let mounted = true;
     const appId = process.env.NEXT_PUBLIC_SQUARE_APP_ID;
     if (!appId || !cardRef.current) { setLoading(false); return; }
@@ -640,9 +649,67 @@ function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
         if (mounted) { setError((e as Error).message); setLoading(false); }
       }
     }
+    setLoading(true);
     initSquare();
     return () => { mounted = false; };
-  }, []);
+  }, [mode]);
+
+  // Cleanup poll on unmount
+  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+  const startReaderCheckout = async () => {
+    setError(null);
+    setReaderStatus('sending');
+    try {
+      const r = await publicFetch<{ checkoutId: string; status: string }>('POST', '/kiosk/terminal/checkout', {
+        kioskToken: token,
+        amountCents,
+        eventId,
+        items: cart.map(i => ({ id: i.id, name: i.name, qty: i.qty, priceCents: i.priceCents })),
+      });
+      setReaderCheckoutId(r.checkoutId);
+      setReaderStatus('waiting');
+      // Begin polling
+      pollRef.current = setInterval(async () => {
+        try {
+          const p = await publicFetch<{ status: string; cancelReason: string | null }>(
+            'GET',
+            `/kiosk/terminal/checkout/${encodeURIComponent(r.checkoutId)}?kioskToken=${encodeURIComponent(token)}`
+          );
+          if (p.status === 'COMPLETED') {
+            if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+            setReaderStatus('idle');
+            onSuccess(amountCents);
+          } else if (p.status === 'CANCELED' || p.status === 'CANCEL_REQUESTED') {
+            if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+            setReaderStatus('idle');
+            setReaderCheckoutId(null);
+            setError(p.cancelReason ? `Canceled: ${p.cancelReason}` : 'Payment canceled at the reader.');
+          }
+        } catch (e) {
+          // Keep polling on transient errors; surface only the latest message
+          setError((e as Error).message);
+        }
+      }, 2000);
+    } catch (e) {
+      setReaderStatus('idle');
+      setError((e as Error).message);
+    }
+  };
+
+  const cancelReaderCheckout = async () => {
+    if (!readerCheckoutId) return;
+    setReaderStatus('canceling');
+    try {
+      await publicFetch('POST', `/kiosk/terminal/checkout/${encodeURIComponent(readerCheckoutId)}/cancel`, { kioskToken: token });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+      setReaderStatus('idle');
+      setReaderCheckoutId(null);
+    }
+  };
 
   const handlePay = async () => {
     if (!paymentRef.current?.card) return;
@@ -681,7 +748,24 @@ function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
           </div>
         </div>
 
-        {loading && <div style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>Loading payment form…</div>}
+        {terminalAvailable && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, background: '#f1f5f9', borderRadius: 12, marginBottom: 20 }}>
+            <button
+              onClick={() => { if (readerStatus === 'idle') setMode('reader'); }}
+              disabled={readerStatus !== 'idle'}
+              style={{ height: 42, borderRadius: 10, border: 'none', background: mode === 'reader' ? 'white' : 'transparent', color: '#0f172a', fontSize: 14, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'reader' ? '0 1px 3px rgba(15,23,42,0.1)' : 'none' }}
+            >
+              Card Reader
+            </button>
+            <button
+              onClick={() => { if (readerStatus === 'idle') setMode('manual'); }}
+              disabled={readerStatus !== 'idle'}
+              style={{ height: 42, borderRadius: 10, border: 'none', background: mode === 'manual' ? 'white' : 'transparent', color: '#0f172a', fontSize: 14, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'manual' ? '0 1px 3px rgba(15,23,42,0.1)' : 'none' }}
+            >
+              Manual Entry
+            </button>
+          </div>
+        )}
 
         {error && (
           <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14, marginBottom: 16 }}>
@@ -689,16 +773,70 @@ function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
           </div>
         )}
 
-        <div ref={cardRef} style={{ marginBottom: 20 }} />
+        {/* Card Reader pane */}
+        {mode === 'reader' && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, padding: '24px 12px' }}>
+            <div style={{ width: 88, height: 88, borderRadius: 24, background: readerStatus === 'waiting' ? '#ecfdf5' : '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke={readerStatus === 'waiting' ? '#10b981' : '#64748b'} strokeWidth={1.8}>
+                <rect x="2" y="6" width="20" height="12" rx="2" />
+                <path d="M2 10h20" />
+                <path d="M6 14h4" />
+              </svg>
+            </div>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+                {readerStatus === 'waiting' ? 'Waiting for card…' : 'Send to Card Reader'}
+              </div>
+              <div style={{ fontSize: 14, color: '#64748b', maxWidth: 320 }}>
+                {readerStatus === 'waiting'
+                  ? 'Customer should tap, insert, or swipe their card on the Square Terminal.'
+                  : `Total $${(amountCents / 100).toFixed(2)} will be sent to the paired Square Terminal.`}
+              </div>
+            </div>
+            {readerStatus === 'idle' && (
+              <button
+                onClick={startReaderCheckout}
+                style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: 'pointer', boxShadow: '0 6px 20px rgba(16,185,129,0.35)' }}
+              >
+                Send ${(amountCents / 100).toFixed(2)} to Reader
+              </button>
+            )}
+            {readerStatus === 'sending' && (
+              <button disabled style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: '#94a3b8', color: 'white', fontSize: 18, fontWeight: 700 }}>
+                Sending to Reader…
+              </button>
+            )}
+            {readerStatus === 'waiting' && (
+              <button
+                onClick={cancelReaderCheckout}
+                style={{ width: '100%', height: 56, borderRadius: 16, border: '1.5px solid #fecaca', background: 'white', color: '#dc2626', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Cancel Reader Checkout
+              </button>
+            )}
+            {readerStatus === 'canceling' && (
+              <button disabled style={{ width: '100%', height: 56, borderRadius: 16, border: 'none', background: '#f1f5f9', color: '#64748b', fontSize: 16, fontWeight: 700 }}>
+                Canceling…
+              </button>
+            )}
+          </div>
+        )}
 
-        {!loading && (
-          <button
-            onClick={handlePay}
-            disabled={paying}
-            style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: paying ? '#94a3b8' : 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: paying ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
-          >
-            {paying ? 'Processing…' : `Pay $${(amountCents / 100).toFixed(2)}`}
-          </button>
+        {/* Manual Entry pane */}
+        {mode === 'manual' && (
+          <>
+            {loading && <div style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>Loading payment form…</div>}
+            <div ref={cardRef} style={{ marginBottom: 20 }} />
+            {!loading && (
+              <button
+                onClick={handlePay}
+                disabled={paying}
+                style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: paying ? '#94a3b8' : 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: paying ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+              >
+                {paying ? 'Processing…' : `Pay $${(amountCents / 100).toFixed(2)}`}
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -1345,6 +1483,7 @@ export default function KioskPage() {
                   token={token!}
                   cart={cart}
                   eventId={eventInfo.eventId}
+                  terminalAvailable={!!eventInfo.terminalDeviceConfigured}
                   onSuccess={(cents) => { setPaidAmountCents(cents); setCart([]); setScreen('sales-success'); }}
                   onBack={() => setScreen('sales-menu')}
                 />

@@ -3043,15 +3043,17 @@ app.get('/api/checkin/public/:token', async (req, res) => {
 
     // Fetch Square connection state + signup mode for this org
     let squareConnected = false;
+    let terminalDeviceConfigured = false;
     let signupMode = 'apply';
     try {
       const { rows: settingsRows } = await pool.query(
-        'SELECT square_access_token, kiosk_signup_mode FROM org_settings WHERE id = $1',
+        'SELECT square_access_token, square_terminal_device_id, kiosk_signup_mode FROM org_settings WHERE id = $1',
         [row.org_id]
       );
       const s = settingsRows[0];
       if (s) {
         squareConnected = !!s.square_access_token;
+        terminalDeviceConfigured = !!s.square_terminal_device_id;
         signupMode = s.kiosk_signup_mode || 'apply';
       }
     } catch (_) { /* non-fatal */ }
@@ -3069,6 +3071,7 @@ app.get('/api/checkin/public/:token', async (req, res) => {
         orgName: row.org_name,
         orgId: row.org_id,
         squareConnected,
+        terminalDeviceConfigured,
         signupMode,
       }
     });
@@ -3200,6 +3203,184 @@ app.post('/api/kiosk/payment', async (req, res) => {
   } catch (err) {
     console.error('POST /api/kiosk/payment error:', err.message);
     res.status(500).json({ success: false, error: 'Payment processing failed' });
+  }
+});
+
+// ── Kiosk: Square Terminal Checkout (card-present, hardware reader) ─────────────
+// Public route, authenticated by kioskToken. Triggers a checkout on the org's
+// paired Square Terminal device. Customer taps/swipes/dips on hardware.
+app.post('/api/kiosk/terminal/checkout', async (req, res) => {
+  try {
+    const { kioskToken, amountCents, items, eventId, note } = req.body || {};
+    if (!kioskToken || typeof kioskToken !== 'string') {
+      return res.status(400).json({ success: false, error: 'kioskToken is required' });
+    }
+    if (!Number.isInteger(amountCents) || amountCents <= 0) {
+      return res.status(400).json({ success: false, error: 'amountCents must be a positive integer' });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, error: 'items must be a non-empty array' });
+    }
+
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [kioskToken]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid kiosk token' });
+    const orgId = tokenRows[0].org_id;
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT square_access_token, square_terminal_device_id FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    const settings = settingsRows[0];
+    if (!settings?.square_access_token) {
+      return res.status(400).json({ success: false, error: 'Square not connected for this org' });
+    }
+    if (!settings.square_terminal_device_id) {
+      return res.status(400).json({ success: false, error: 'No Square Terminal device paired. Pair a device in Portal → Sales.' });
+    }
+
+    const { decryptField } = require('./services/encryption');
+    const accessToken = decryptField(orgId, settings.square_access_token);
+
+    const squareBase = (process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'production'
+      ? 'https://connect.squareup.com'
+      : 'https://connect.squareupsandbox.com';
+
+    const body = {
+      idempotency_key: crypto.randomUUID(),
+      checkout: {
+        amount_money: { amount: amountCents, currency: 'USD' },
+        device_options: { device_id: settings.square_terminal_device_id },
+        note: note || `VolunteerFlow Kiosk · ${items.length} item${items.length !== 1 ? 's' : ''}`,
+      },
+    };
+
+    const r = await fetch(`${squareBase}/v2/terminal/checkouts`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'Square-Version': '2024-01-18',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok || json.errors) {
+      const errMsg = json.errors?.[0]?.detail || 'Terminal checkout failed';
+      console.error('Square terminal checkout error:', errMsg);
+      return res.status(502).json({ success: false, error: errMsg });
+    }
+
+    // Stash pending checkout (record finalised on poll success)
+    res.json({
+      success: true,
+      data: {
+        checkoutId: json.checkout?.id,
+        status: json.checkout?.status,                  // PENDING | IN_PROGRESS | CANCEL_REQUESTED | CANCELED | COMPLETED
+        deviceId: json.checkout?.device_options?.device_id,
+        amountCents,
+        // Items kept by frontend; backend records on completion poll
+        eventId: eventId || null,
+      },
+    });
+  } catch (err) {
+    console.error('POST /api/kiosk/terminal/checkout error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to start terminal checkout' });
+  }
+});
+
+// Poll a terminal checkout's status. Records the transaction once COMPLETED.
+app.get('/api/kiosk/terminal/checkout/:id', async (req, res) => {
+  try {
+    const kioskToken = String(req.query.kioskToken || '');
+    if (!kioskToken) return res.status(400).json({ success: false, error: 'kioskToken is required' });
+
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [kioskToken]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid kiosk token' });
+    const orgId = tokenRows[0].org_id;
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT square_access_token FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    const accessTokenEnc = settingsRows[0]?.square_access_token;
+    if (!accessTokenEnc) return res.status(400).json({ success: false, error: 'Square not connected for this org' });
+    const { decryptField } = require('./services/encryption');
+    const accessToken = decryptField(orgId, accessTokenEnc);
+
+    const squareBase = (process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'production'
+      ? 'https://connect.squareup.com'
+      : 'https://connect.squareupsandbox.com';
+
+    const r = await fetch(`${squareBase}/v2/terminal/checkouts/${encodeURIComponent(req.params.id)}`, {
+      headers: { Authorization: `Bearer ${accessToken}`, 'Square-Version': '2024-01-18' },
+      signal: AbortSignal.timeout(8000),
+    });
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok || json.errors) {
+      const errMsg = json.errors?.[0]?.detail || 'Failed to fetch checkout status';
+      return res.status(502).json({ success: false, error: errMsg });
+    }
+    const checkout = json.checkout || {};
+    res.json({
+      success: true,
+      data: {
+        id: checkout.id,
+        status: checkout.status,
+        amountCents: checkout.amount_money?.amount ?? null,
+        paymentIds: checkout.payment_ids || [],
+        cancelReason: checkout.cancel_reason || null,
+      },
+    });
+  } catch (err) {
+    console.error('GET /api/kiosk/terminal/checkout/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch checkout status' });
+  }
+});
+
+// Cancel a pending terminal checkout (e.g. user backs out before swipe).
+app.post('/api/kiosk/terminal/checkout/:id/cancel', async (req, res) => {
+  try {
+    const { kioskToken } = req.body || {};
+    if (!kioskToken) return res.status(400).json({ success: false, error: 'kioskToken is required' });
+
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [kioskToken]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid kiosk token' });
+    const orgId = tokenRows[0].org_id;
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT square_access_token FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    const accessTokenEnc = settingsRows[0]?.square_access_token;
+    if (!accessTokenEnc) return res.status(400).json({ success: false, error: 'Square not connected for this org' });
+    const { decryptField } = require('./services/encryption');
+    const accessToken = decryptField(orgId, accessTokenEnc);
+
+    const squareBase = (process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'production'
+      ? 'https://connect.squareup.com'
+      : 'https://connect.squareupsandbox.com';
+
+    const r = await fetch(`${squareBase}/v2/terminal/checkouts/${encodeURIComponent(req.params.id)}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Square-Version': '2024-01-18' },
+      signal: AbortSignal.timeout(8000),
+    });
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok) return res.status(502).json({ success: false, error: json.errors?.[0]?.detail || 'Cancel failed' });
+    res.json({ success: true, data: { status: json.checkout?.status } });
+  } catch (err) {
+    console.error('POST /api/kiosk/terminal/checkout/:id/cancel error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to cancel checkout' });
   }
 });
 
