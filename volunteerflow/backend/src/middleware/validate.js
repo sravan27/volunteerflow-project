@@ -153,10 +153,18 @@ const eligibilityOpt = z.union([
   z.object({}).passthrough(),
 ]).optional();
 
+// Shift times may be a plain time (HH:MM or HH:MM:SS) OR a full ISO date.
+// Frontend EventBuilder uses <input type="time"> which yields HH:MM.
+const shiftTimeOpt = z.preprocess(emptyToUndefined,
+  z.string().regex(
+    /^(\d{2}:\d{2}(:\d{2})?|\d{4}-\d{2}-\d{2}(T[\d:.Z+-]+)?)$/,
+    'Must be a valid time (HH:MM) or ISO date'
+  ).optional());
+
 const shiftSchema = z.object({
   name          : z.string().max(200).optional(),
-  startTime     : isoDateOpt,
-  endTime       : isoDateOpt,
+  startTime     : shiftTimeOpt,
+  endTime       : shiftTimeOpt,
   maxVolunteers : z.number().int().min(0).max(100_000).optional(),
 });
 
