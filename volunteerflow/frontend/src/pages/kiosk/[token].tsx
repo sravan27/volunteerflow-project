@@ -100,6 +100,7 @@ type Screen =
   | 'sales-menu'
   | 'sales-cart'
   | 'sales-pay'
+  | 'sales-receipt'
   | 'sales-success'
   | 'signup-qr';
 
@@ -849,6 +850,130 @@ function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
   );
 }
 
+// Square-style "send a receipt?" prompt shown right after payment.
+function SalesReceiptScreen({ token, amountCents, items, eventTitle, onDone }: {
+  token: string;
+  amountCents: number;
+  items: CartItem[];
+  eventTitle: string;
+  onDone: () => void;
+}) {
+  type Mode = 'choose' | 'email' | 'sms' | 'sent';
+  const [mode, setMode] = useState<Mode>('choose');
+  const [value, setValue] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Auto-fill last used contact from this device
+  useEffect(() => {
+    try {
+      if (mode === 'email') setValue(localStorage.getItem('vf_kiosk_last_email') || '');
+      else if (mode === 'sms') setValue(localStorage.getItem('vf_kiosk_last_sms') || '');
+    } catch { /* no localStorage */ }
+  }, [mode]);
+
+  const send = async () => {
+    setError(null);
+    if (!value.trim()) { setError('Enter a destination'); return; }
+    if (mode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) {
+      setError('Enter a valid email address'); return;
+    }
+    if (mode === 'sms' && value.replace(/\D/g, '').length < 10) {
+      setError('Enter a valid phone number'); return;
+    }
+    setSending(true);
+    try {
+      await publicFetch('POST', '/kiosk/sales/receipt', {
+        kioskToken: token,
+        method: mode,
+        destination: value.trim(),
+        amountCents,
+        items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, priceCents: i.priceCents })),
+        eventTitle,
+      });
+      try {
+        if (mode === 'email') localStorage.setItem('vf_kiosk_last_email', value.trim());
+        else localStorage.setItem('vf_kiosk_last_sms', value.trim());
+      } catch { /* ignore */ }
+      setMode('sent');
+      setTimeout(onDone, 2200);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to send receipt');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, alignItems: 'center', justifyContent: 'center', padding: '32px 20px', gap: 18, textAlign: 'center' }}>
+      <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="#10b981" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+      </div>
+
+      {mode === 'choose' && (
+        <>
+          <div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>Payment Successful</div>
+            <div style={{ fontSize: 18, color: '#64748b', marginBottom: 4 }}>${(amountCents / 100).toFixed(2)} · {items.reduce((s,i)=>s+i.qty,0)} item{items.length !== 1 ? 's' : ''}</div>
+            <div style={{ fontSize: 16, color: '#0f172a', fontWeight: 600, marginTop: 22 }}>Send a receipt?</div>
+          </div>
+          <div style={{ width: '100%', maxWidth: 360, display: 'grid', gap: 10 }}>
+            <button onClick={() => setMode('sms')} style={{ height: 60, borderRadius: 14, border: '1.5px solid #e2e8f0', background: 'white', color: '#0f172a', fontSize: 17, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              📱 Text
+            </button>
+            <button onClick={() => setMode('email')} style={{ height: 60, borderRadius: 14, border: '1.5px solid #e2e8f0', background: 'white', color: '#0f172a', fontSize: 17, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+              ✉️ Email
+            </button>
+            <button onClick={onDone} style={{ height: 52, borderRadius: 14, border: 'none', background: 'transparent', color: '#64748b', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>
+              No thanks
+            </button>
+          </div>
+        </>
+      )}
+
+      {(mode === 'email' || mode === 'sms') && (
+        <>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', marginBottom: 6 }}>
+              {mode === 'email' ? 'Email Receipt' : 'Text Receipt'}
+            </div>
+            <div style={{ fontSize: 15, color: '#64748b' }}>${(amountCents / 100).toFixed(2)}</div>
+          </div>
+          <div style={{ width: '100%', maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input
+              type={mode === 'email' ? 'email' : 'tel'}
+              value={value}
+              onChange={e => setValue(e.target.value)}
+              placeholder={mode === 'email' ? 'name@example.com' : '(555) 555-5555'}
+              autoFocus
+              inputMode={mode === 'email' ? 'email' : 'tel'}
+              style={{ height: 56, padding: '0 16px', fontSize: 18, borderRadius: 14, border: '1.5px solid #e2e8f0', outline: 'none' }}
+            />
+            {error && <div style={{ fontSize: 13, color: '#dc2626' }}>{error}</div>}
+            <button
+              onClick={send}
+              disabled={sending}
+              style={{ height: 60, borderRadius: 14, border: 'none', background: sending ? '#94a3b8' : 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 18, fontWeight: 700, cursor: sending ? 'not-allowed' : 'pointer' }}
+            >
+              {sending ? 'Sending…' : `Send ${mode === 'email' ? 'Email' : 'Text'}`}
+            </button>
+            <button onClick={() => { setMode('choose'); setValue(''); setError(null); }} style={{ height: 44, borderRadius: 12, border: 'none', background: 'transparent', color: '#64748b', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+              Back
+            </button>
+          </div>
+        </>
+      )}
+
+      {mode === 'sent' && (
+        <>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a' }}>Receipt sent!</div>
+          <div style={{ fontSize: 14, color: '#64748b' }}>Returning to sales…</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function SalesSuccessScreen({ amountCents, onDone }: { amountCents: number; onDone: () => void }) {
   useEffect(() => {
     const t = setTimeout(onDone, 30_000);
@@ -1229,6 +1354,7 @@ export default function KioskPage() {
   const [registerName, setRegisterName] = useState('');
   const [cart, setCart]                     = useState<CartItem[]>([]);
   const [paidAmountCents, setPaidAmountCents] = useState(0);
+  const [paidItems, setPaidItems] = useState<CartItem[]>([]);
 
   // Idle auto-return DISABLED — kiosks stay put. Customer-facing reset only happens
   // on explicit success screens (SuccessScreen / SalesSuccessScreen own their own
@@ -1473,8 +1599,18 @@ export default function KioskPage() {
                   token={token!}
                   cart={cart}
                   eventId={eventInfo.eventId}
-                  onSuccess={(cents) => { setPaidAmountCents(cents); setCart([]); setScreen('sales-success'); }}
+                  onSuccess={(cents) => { setPaidAmountCents(cents); setPaidItems(cart); setCart([]); setScreen('sales-receipt'); }}
                   onBack={() => setScreen('sales-menu')}
+                />
+              )}
+
+              {screen === 'sales-receipt' && (
+                <SalesReceiptScreen
+                  token={token!}
+                  amountCents={paidAmountCents}
+                  items={paidItems}
+                  eventTitle={eventInfo.eventTitle}
+                  onDone={() => setScreen('sales-menu')}
                 />
               )}
 

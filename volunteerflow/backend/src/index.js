@@ -32,7 +32,7 @@ const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config();
 
 const { pool, initializeDatabase, seedOrgMessageTemplates, seedJobNotifRulesForOrg } = require('./db');
-const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail } = require('./mailer');
+const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail, sendSms } = require('./mailer');
 const createStaffRouter = require('./staff/index');
 const createAuthRouter       = require('./routes/auth');
 const createNonprofitRouter  = require('./routes/nonprofit');
@@ -3367,6 +3367,96 @@ app.get('/api/kiosk/terminal/checkout/:id', async (req, res) => {
     res.status(500).json({ success: false, error: 'Failed to fetch checkout status' });
   }
 });
+
+// Public: send a sales receipt by email or SMS after a kiosk sale.
+app.post('/api/kiosk/sales/receipt', async (req, res) => {
+  try {
+    const { kioskToken, method, destination, amountCents, items, eventTitle } = req.body || {};
+    if (!kioskToken) return res.status(400).json({ success: false, error: 'kioskToken is required' });
+    if (method !== 'email' && method !== 'sms') {
+      return res.status(400).json({ success: false, error: 'method must be email or sms' });
+    }
+    if (!destination || typeof destination !== 'string') {
+      return res.status(400).json({ success: false, error: 'destination is required' });
+    }
+    if (!Number.isInteger(amountCents) || amountCents <= 0) {
+      return res.status(400).json({ success: false, error: 'amountCents must be a positive integer' });
+    }
+    if (!Array.isArray(items)) {
+      return res.status(400).json({ success: false, error: 'items must be an array' });
+    }
+
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [kioskToken]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid kiosk token' });
+    const orgId = tokenRows[0].org_id;
+
+    // Resolve org name + reply-to from users + org_settings
+    const { rows: orgRows } = await pool.query(
+      `SELECT COALESCE(NULLIF(os.org_name,''), u.org_name, '') AS org_name,
+              os.email_from_name, os.email_from_address
+       FROM users u
+       LEFT JOIN org_settings os ON os.id = u.id
+       WHERE u.id = $1 LIMIT 1`,
+      [orgId]
+    );
+    const orgName = orgRows[0]?.org_name || 'VolunteerFlow';
+    const fromName = orgRows[0]?.email_from_name || orgName;
+    const fromEmail = orgRows[0]?.email_from_address || process.env.RESEND_FROM || 'noreply@volunteerflow.us';
+
+    const total = `$${(amountCents / 100).toFixed(2)}`;
+    const date = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    const itemLines = items.map(i =>
+      `${i.qty}× ${i.name}  ${'$'+((i.priceCents * i.qty) / 100).toFixed(2)}`
+    );
+
+    if (method === 'email') {
+      // Basic email regex
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destination)) {
+        return res.status(400).json({ success: false, error: 'Invalid email address' });
+      }
+      const html = `
+        <div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0f172a">
+          <div style="font-size:22px;font-weight:800;margin-bottom:4px">${escapeHtml(orgName)}</div>
+          <div style="font-size:13px;color:#64748b;margin-bottom:24px">Receipt · ${escapeHtml(date)}${eventTitle ? ` · ${escapeHtml(String(eventTitle))}` : ''}</div>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px">
+            ${items.map(i => `
+              <tr>
+                <td style="padding:6px 0;font-size:14px">${escapeHtml(String(i.qty))}× ${escapeHtml(String(i.name))}</td>
+                <td style="padding:6px 0;font-size:14px;text-align:right">$${((i.priceCents * i.qty)/100).toFixed(2)}</td>
+              </tr>`).join('')}
+          </table>
+          <div style="border-top:2px solid #0f172a;padding-top:12px;display:flex;justify-content:space-between;font-size:18px;font-weight:800">
+            <span>Total</span><span>${total}</span>
+          </div>
+          <div style="margin-top:24px;font-size:12px;color:#94a3b8">Thanks for supporting ${escapeHtml(orgName)}.</div>
+        </div>`;
+      const text = `${orgName}\nReceipt · ${date}\n\n${itemLines.join('\n')}\n\nTotal: ${total}\n\nThanks for supporting ${orgName}.`;
+      await sendEmail({
+        to: destination,
+        from: buildFrom(fromName, fromEmail),
+        subject: `Receipt from ${orgName} — ${total}`,
+        html,
+        text,
+      });
+      return res.json({ success: true, data: { sent: 'email' } });
+    }
+
+    // SMS
+    const body = `${orgName} receipt · ${total} (${items.reduce((s,i)=>s+i.qty,0)} item${items.length!==1?'s':''}) · ${date}. Thanks!`;
+    await sendSms(destination, body.slice(0, 320));
+    res.json({ success: true, data: { sent: 'sms' } });
+  } catch (err) {
+    console.error('POST /api/kiosk/sales/receipt error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to send receipt' });
+  }
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 
 // Public: is there a card reader currently online for this org?
 app.get('/api/kiosk/terminal/reader-status', async (req, res) => {
