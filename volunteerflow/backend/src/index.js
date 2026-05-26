@@ -3026,10 +3026,11 @@ app.get('/api/checkin/public/:token', async (req, res) => {
     const r = await pool.query(`
       SELECT t.id AS token_id, t.org_id, t.event_id, t.shift_id, t.label, t.expires_at, t.is_active,
              e.title, e.start_date, e.end_date, e.location, e.description,
-             u.org_name
+             COALESCE(NULLIF(os.org_name,''), u.org_name, '') AS org_name
       FROM event_checkin_tokens t
-      JOIN events e ON e.id = t.event_id
-      JOIN staff_users u ON u.org_id = t.org_id AND u.role = 'admin'
+      JOIN events e        ON e.id = t.event_id
+      LEFT JOIN users u        ON u.id = t.org_id
+      LEFT JOIN org_settings os ON os.id = t.org_id
       WHERE t.token=$1
       LIMIT 1
     `, [req.params.token]);
