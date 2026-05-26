@@ -33,17 +33,17 @@ const isDev = process.env.NODE_ENV !== 'production';
 const cspDirectives = [
   "default-src 'self'",
   // Scripts: self + Stripe + PayPal + Vercel analytics
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://web.squarecdn.com https://sandbox.web.squarecdn.com https://js.squareup.com https://sandbox.js.squareup.com`,
   // Styles: self + inline (Tailwind / emotion)
   "style-src 'self' 'unsafe-inline'",
   // Images: self + data URIs (inline images, QR codes) + Supabase Storage
-  "img-src 'self' data: blob: https://*.supabase.co https://www.paypalobjects.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://www.paypalobjects.com https://*.squarecdn.com",
   // Fonts: self only (next/font self-hosts all fonts)
   "font-src 'self'",
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
-  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io`,
+  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://o0.ingest.sentry.io https://*.squareup.com https://*.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com`,
   // iframes: Stripe payment elements + PayPal checkout
-  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
+  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://*.squarecdn.com https://*.squareup.com",
   // Never allow plugins
   "object-src 'none'",
   // Prevent base tag hijacking
