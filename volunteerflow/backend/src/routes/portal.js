@@ -1369,14 +1369,16 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
   });
 
   router.get('/square/callback', async (req, res) => {
+    const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const failRedirect = `${FRONTEND_URL}/portal?tab=sales&error=square_oauth_failed`;
     try {
       const { code, state: orgId } = req.query;
-      if (!code || !orgId) return res.redirect('/portal?tab=sales&error=square_oauth_failed');
+      if (!code || !orgId) return res.redirect(failRedirect);
 
       // Verify orgId is a real org
       const orgCheck = await pool.query('SELECT id FROM org_settings WHERE id = $1', [orgId]);
       if (!orgCheck.rows[0]) {
-        return res.redirect('/portal?tab=sales&error=square_oauth_failed');
+        return res.redirect(failRedirect);
       }
 
       const tokenRes = await fetch(`${SQUARE_BASE}/oauth2/token`, {
@@ -1394,7 +1396,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
       if (!tokenRes.ok) {
         const err = await tokenRes.json().catch(() => ({}));
         console.error('Square OAuth token error:', err);
-        return res.redirect(`/portal?tab=sales&error=square_oauth_failed`);
+        return res.redirect(failRedirect);
       }
 
       const tokenData = await tokenRes.json();
@@ -1429,10 +1431,10 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
         [orgId, encryptedToken, locationId, locationName, merchantId]
       );
 
-      res.redirect(`/portal?tab=sales&connected=1`);
+      res.redirect(`${FRONTEND_URL}/portal?tab=sales&connected=1`);
     } catch (err) {
       console.error('Square callback error:', err.message);
-      res.redirect(`/portal?tab=sales&error=square_oauth_failed`);
+      res.redirect(failRedirect);
     }
   });
 
