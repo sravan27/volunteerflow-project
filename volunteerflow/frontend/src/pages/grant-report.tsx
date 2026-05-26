@@ -797,7 +797,7 @@ function ImpactReportPrint({ data, from, to, funder }: {
   );
 
   return (
-    <div id="impact-report-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6 }}>
+    <div id="impact-report-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6, background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 16 }}>
 
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: `3px solid ${accent}` }}>
@@ -963,7 +963,7 @@ function ImpactReportPanel() {
 
   return (
     <>
-      <Card className="mb-6 print:hidden">
+      <Card className="p-5 mb-6 print:hidden">
         <div className="flex items-end gap-4 flex-wrap">
           <div>
             <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
@@ -1165,7 +1165,7 @@ function ProgramBreakdownPanel() {
 
   return (
     <>
-      <Card className="mb-6 print:hidden">
+      <Card className="p-5 mb-6 print:hidden">
         <div className="flex items-end gap-4 flex-wrap">
           <div>
             <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
@@ -1345,7 +1345,7 @@ function YearEndPanel() {
 
   return (
     <>
-      <Card className="mb-6 print:hidden">
+      <Card className="p-5 mb-6 print:hidden">
         <div className="flex items-end gap-4 flex-wrap">
           <div>
             <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
@@ -1799,7 +1799,7 @@ export default function GrantReportPage() {
           {/* ── Grant Report tab ── */}
           {tab === 'grant' && (
             <>
-              <Card className="mb-6 print:hidden">
+              <Card className="p-5 mb-6 print:hidden">
                 <div className="flex items-end gap-4 flex-wrap">
                   <div>
                     <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">From date</label>
