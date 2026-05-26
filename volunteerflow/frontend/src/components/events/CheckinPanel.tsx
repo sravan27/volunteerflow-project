@@ -85,7 +85,11 @@ export function CheckinPanel({ event, onClose }: { event: { id: string; title: s
     try {
       await api.post('/checkin/tokens', { eventId: event.id, label: 'Main entrance' });
       await fetchTokens();
-    } catch { /* ignore */ } finally { setCreatingToken(false); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to generate check-in code';
+      const { default: toast } = await import('react-hot-toast');
+      toast.error(msg);
+    } finally { setCreatingToken(false); }
   };
 
   const deactivateToken = async (tokenId: string) => {

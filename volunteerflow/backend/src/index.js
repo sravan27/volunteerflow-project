@@ -2896,10 +2896,129 @@ const SWAP_SELECT = `
 // ===== EVENT CHECK-IN =====
 
 // Generate a check-in token for an event
+app.post('/api/checkin/tokens', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { eventId, shiftId, label, expiresAt } = req.body;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    const ev = await pool.query('SELECT id FROM events WHERE id=$1 AND org_id=$2', [eventId, req.orgId]);
+    if (!ev.rows.length) return res.status(404).json({ success: false, error: 'Event not found' });
+    const id = crypto.randomUUID();
+    const token = crypto.randomBytes(24).toString('hex');
+    await pool.query(`
+      INSERT INTO event_checkin_tokens (id, org_id, event_id, shift_id, label, token, expires_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7)
+    `, [id, req.orgId, eventId, shiftId || null, label || '', token, expiresAt || null]);
+    res.json({ success: true, data: { id, token } });
+  } catch (err) {
+    console.error('POST /api/checkin/tokens error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to create token' });
+  }
+});
 
 // List tokens for an event
+app.get('/api/checkin/tokens', requireAuth, async (req, res) => {
+  try {
+    const { eventId } = req.query;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    const r = await pool.query(
+      `SELECT id, event_id, shift_id, label, token, expires_at, is_active, created_at
+       FROM event_checkin_tokens WHERE org_id=$1 AND event_id=$2 ORDER BY created_at DESC`,
+      [req.orgId, eventId]
+    );
+    res.json({ success: true, data: r.rows });
+  } catch (err) {
+    console.error('GET /api/checkin/tokens error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch tokens' });
+  }
+});
 
 // Deactivate a token
+app.delete('/api/checkin/tokens/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE event_checkin_tokens SET is_active=false WHERE id=$1 AND org_id=$2',
+      [req.params.id, req.orgId]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/checkin/tokens/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to deactivate token' });
+  }
+});
+
+// Admin: get check-in log for an event
+app.get('/api/checkin/log', requireAuth, async (req, res) => {
+  try {
+    const { eventId } = req.query;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    const r = await pool.query(`
+      SELECT id, volunteer_id, volunteer_name, volunteer_email, shift_id,
+             checked_in_at, checked_out_at, hours_logged, method, notes
+      FROM event_checkins
+      WHERE org_id=$1 AND event_id=$2
+      ORDER BY checked_in_at DESC
+    `, [req.orgId, eventId]);
+    res.json({ success: true, data: r.rows });
+  } catch (err) {
+    console.error('GET /api/checkin/log error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to fetch check-in log' });
+  }
+});
+
+// Admin: manual check-in
+app.post('/api/checkin/log', requireAuth, writeLimiter, async (req, res) => {
+  try {
+    const { eventId, volunteerId, volunteerName, volunteerEmail, shiftId, notes } = req.body;
+    if (!eventId) return res.status(400).json({ success: false, error: 'eventId required' });
+    if (!volunteerEmail && !volunteerId) return res.status(400).json({ success: false, error: 'volunteerId or volunteerEmail required' });
+    let resolvedName = volunteerName || '';
+    let resolvedEmail = volunteerEmail || '';
+    if (volunteerId) {
+      const v = await pool.query('SELECT name, email FROM volunteers WHERE id=$1 AND org_id=$2', [volunteerId, req.orgId]);
+      if (v.rows.length) { resolvedName = v.rows[0].name; resolvedEmail = v.rows[0].email; }
+    }
+    const id = crypto.randomUUID();
+    await pool.query(`
+      INSERT INTO event_checkins (id, org_id, event_id, shift_id, volunteer_id, volunteer_name, volunteer_email, method, notes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,'manual',$8)
+    `, [id, req.orgId, eventId, shiftId || null, volunteerId || null, resolvedName, resolvedEmail.toLowerCase(), notes || '']);
+    res.json({ success: true, data: { id } });
+  } catch (err) {
+    console.error('POST /api/checkin/log error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to add check-in' });
+  }
+});
+
+// Admin: remove a check-in entry
+app.delete('/api/checkin/log/:id', requireAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM event_checkins WHERE id=$1 AND org_id=$2', [req.params.id, req.orgId]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/checkin/log/:id error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to remove check-in' });
+  }
+});
+
+// Admin: checkout a volunteer (with optional hour override)
+app.patch('/api/checkin/log/:id/checkout', requireAuth, async (req, res) => {
+  try {
+    const { hoursOverride } = req.body;
+    const now = new Date();
+    const r = await pool.query(`
+      UPDATE event_checkins
+      SET checked_out_at=$1,
+          hours_logged=COALESCE($2, ROUND(EXTRACT(EPOCH FROM ($1::timestamptz - checked_in_at))/3600.0, 2))
+      WHERE id=$3 AND org_id=$4 AND checked_out_at IS NULL
+      RETURNING id, checked_in_at, checked_out_at, hours_logged
+    `, [now.toISOString(), hoursOverride ?? null, req.params.id, req.orgId]);
+    if (!r.rows.length) return res.status(404).json({ success: false, error: 'Check-in not found or already checked out' });
+    res.json({ success: true, data: r.rows[0] });
+  } catch (err) {
+    console.error('PATCH /api/checkin/log/:id/checkout error:', err.message);
+    res.status(500).json({ success: false, error: 'Failed to check out' });
+  }
+});
 
 // Public: get event info for check-in page (no auth)
 app.get('/api/checkin/public/:token', async (req, res) => {
