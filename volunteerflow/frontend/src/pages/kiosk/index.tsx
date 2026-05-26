@@ -8,11 +8,21 @@ export default function KioskIndex() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const t = token.trim();
-    if (!t) return;
-    // Support pasting a full URL or just the token
-    const match = t.match(/\/kiosk\/([^/?#]+)/);
-    router.push(`/kiosk/${match ? match[1] : t}`);
+    const raw = token.trim();
+    if (!raw) return;
+    // Accept full URL (with /kiosk/ or /checkin/ path) or just the bare token.
+    // Strategy: if input looks like a URL, grab the last path segment; else use as-is.
+    let tok = raw;
+    const pathMatch = raw.match(/\/(?:kiosk|checkin)\/([^/?#]+)/);
+    if (pathMatch) {
+      tok = pathMatch[1];
+    } else if (/^https?:\/\//i.test(raw)) {
+      try {
+        const segs = new URL(raw).pathname.split('/').filter(Boolean);
+        if (segs.length) tok = segs[segs.length - 1];
+      } catch { /* fall back to raw */ }
+    }
+    router.push(`/kiosk/${encodeURIComponent(tok)}`);
   };
 
   return (
