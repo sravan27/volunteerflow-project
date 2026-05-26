@@ -1,4 +1,4 @@
-const CACHE_NAME = 'volunteerflow-v3';
+const CACHE_NAME = 'volunteerflow-v4';
 const STATIC_ASSETS = ['/offline.html'];
 
 self.addEventListener('install', evt => {
@@ -25,6 +25,11 @@ self.addEventListener('fetch', evt => {
   if (!url.protocol.startsWith('http')) return;
   // Skip non-GET requests for caching (POST etc. are not cacheable)
   if (request.method !== 'GET') return;
+  // Skip cross-origin requests entirely — letting the browser fetch them
+  // directly keeps img-src / font-src CSP semantics intact (SW-mediated
+  // fetches re-evaluate as connect-src, which breaks third-party SDKs
+  // like Square Web Payments).
+  if (url.origin !== self.location.origin) return;
 
   // Network-first for API calls
   if (url.pathname.startsWith('/api/')) {
