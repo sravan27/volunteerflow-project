@@ -39,7 +39,7 @@ const cspDirectives = [
   // Images: self + data URIs (inline images, QR codes) + Supabase Storage
   "img-src 'self' data: blob: https://*.supabase.co https://www.paypalobjects.com https://*.squarecdn.com",
   // Fonts: self only (next/font self-hosts all fonts)
-  "font-src 'self' https://*.squarecdn.com data:",
+  "font-src 'self' https://*.squarecdn.com https://d1g145x70srn7h.cloudfront.net data:",
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
   `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://*.ingest.sentry.io https://*.squareup.com https://*.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com`,
   // iframes: Stripe payment elements + PayPal checkout
