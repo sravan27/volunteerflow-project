@@ -364,50 +364,107 @@ function SalesMenuScreen({ token, onAddToCart, cart, onViewCart, onBack }: {
       .finally(() => setLoading(false));
   }, [token]);
 
+  const isEmpty = !loading && !error && products.length === 0;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 24px 32px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <button onClick={onBack} style={{ width: 44, height: 44, borderRadius: 12, border: '1.5px solid #e2e8f0', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, width: '100%', maxWidth: 1100, margin: '0 auto', padding: '28px 24px 40px' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28 }}>
+        <button
+          onClick={onBack}
+          aria-label="Back"
+          style={{ width: 48, height: 48, borderRadius: 14, border: '1.5px solid #e2e8f0', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'background 0.15s' }}
+          onPointerEnter={e => { e.currentTarget.style.background = '#f8fafc'; }}
+          onPointerLeave={e => { e.currentTarget.style.background = 'white'; }}
+        >
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="#0f172a" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
         </button>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#0f172a' }}>Sales</div>
-          <div style={{ fontSize: 13, color: '#94a3b8' }}>Tap items to add to cart</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em' }}>Sales</div>
+          <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 2 }}>Tap items to add to cart</div>
         </div>
         {cartCount > 0 && (
-          <button onClick={onViewCart} style={{ height: 44, paddingInline: 18, borderRadius: 12, border: 'none', background: '#0f172a', color: 'white', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
-            🛒 {cartCount} · View Cart
+          <button
+            onClick={onViewCart}
+            style={{ height: 48, paddingInline: 20, borderRadius: 14, border: 'none', background: '#0f172a', color: 'white', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 22, height: 22, padding: '0 6px', borderRadius: 11, background: '#10b981', fontSize: 12, fontWeight: 800 }}>{cartCount}</span>
+            View Cart
           </button>
         )}
       </div>
 
-      {loading && <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Loading products…</div>}
-      {error && <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 12, padding: '12px 16px', color: '#dc2626', fontSize: 14 }}>{error}</div>}
+      {/* States */}
+      {loading && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} style={{ height: 220, borderRadius: 18, background: 'linear-gradient(110deg,#f1f5f9 8%,#e2e8f0 18%,#f1f5f9 33%)', backgroundSize: '200% 100%', animation: 'vfShimmer 1.4s linear infinite' }} />
+          ))}
+          <style>{`@keyframes vfShimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }`}</style>
+        </div>
+      )}
+      {error && (
+        <div style={{ background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: 14, padding: '14px 18px', color: '#dc2626', fontSize: 14, marginBottom: 16 }}>{error}</div>
+      )}
+      {isEmpty && (
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 20px', textAlign: 'center' }}>
+          <div style={{ width: 84, height: 84, borderRadius: 24, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 18, fontSize: 38 }}>🛍️</div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>No products yet</div>
+          <div style={{ fontSize: 14, color: '#94a3b8', maxWidth: 320 }}>Add items in your dashboard under Portal → Sales → Product Catalog.</div>
+        </div>
+      )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, flex: 1, overflowY: 'auto' }}>
-        {products.map(p => (
-          <button
-            key={p.id}
-            onClick={() => onAddToCart(p)}
-            style={{ borderRadius: 16, border: '2px solid #e2e8f0', background: 'white', padding: '18px 14px', cursor: 'pointer', textAlign: 'center', transition: 'border-color 0.15s, box-shadow 0.15s', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}
-            onPointerEnter={e => { e.currentTarget.style.borderColor = '#10b981'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(16,185,129,0.12)'; }}
-            onPointerLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.04)'; }}
-          >
-            <div style={{ fontSize: 36, marginBottom: 10 }}>🛍️</div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{p.name}</div>
-            {p.description && <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 6 }}>{p.description}</div>}
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#10b981' }}>${(p.priceCents / 100).toFixed(2)}</div>
-          </button>
-        ))}
-      </div>
+      {/* Product grid */}
+      {!loading && !error && products.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, alignContent: 'start' }}>
+          {products.map(p => (
+            <button
+              key={p.id}
+              onClick={() => onAddToCart(p)}
+              style={{
+                position: 'relative',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                borderRadius: 18,
+                border: '1.5px solid #e2e8f0',
+                background: 'white',
+                padding: '22px 18px 20px',
+                cursor: 'pointer',
+                textAlign: 'left',
+                transition: 'transform 0.12s ease, border-color 0.15s, box-shadow 0.15s',
+                boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
+                overflow: 'hidden',
+              }}
+              onPointerEnter={e => { e.currentTarget.style.borderColor = '#10b981'; e.currentTarget.style.boxShadow = '0 10px 28px rgba(16,185,129,0.16)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+              onPointerLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = '0 1px 3px rgba(15,23,42,0.04)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+              onPointerDown={e => { e.currentTarget.style.transform = 'translateY(0) scale(0.98)'; }}
+              onPointerUp={e => { e.currentTarget.style.transform = 'translateY(-2px) scale(1)'; }}
+            >
+              <div style={{ width: 56, height: 56, borderRadius: 16, background: 'linear-gradient(135deg,#ecfdf5,#d1fae5)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, marginBottom: 14 }}>🛍️</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', lineHeight: 1.25, marginBottom: 4 }}>{p.name}</div>
+              {p.description && <div style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.35, marginBottom: 10, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.description}</div>}
+              <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ fontSize: 20, fontWeight: 800, color: '#059669', letterSpacing: '-0.01em' }}>${(p.priceCents / 100).toFixed(2)}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  + Add
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
 
+      {/* Sticky View Cart bar */}
       {cartCount > 0 && (
-        <button
-          onClick={onViewCart}
-          style={{ marginTop: 20, height: 64, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 20, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
-        >
-          View Cart ({cartCount} item{cartCount !== 1 ? 's' : ''})
-        </button>
+        <div style={{ position: 'sticky', bottom: 0, marginTop: 28, paddingTop: 12, background: 'linear-gradient(to top, #f8fafc 60%, rgba(248,250,252,0))' }}>
+          <button
+            onClick={onViewCart}
+            style={{ width: '100%', height: 64, borderRadius: 18, border: 'none', background: 'linear-gradient(135deg,#10b981,#059669)', color: 'white', fontSize: 18, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 12px 28px rgba(16,185,129,0.32)' }}
+          >
+            View Cart · {cartCount} item{cartCount !== 1 ? 's' : ''}
+          </button>
+        </div>
       )}
     </div>
   );
