@@ -1230,26 +1230,10 @@ export default function KioskPage() {
   const [cart, setCart]                     = useState<CartItem[]>([]);
   const [paidAmountCents, setPaidAmountCents] = useState(0);
 
-  // Idle reset
-  const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const IDLE_MS = 45_000;
-
-  const resetIdle = useCallback(() => {
-    if (idleRef.current) clearTimeout(idleRef.current);
-    if (screen !== 'home') {
-      idleRef.current = setTimeout(() => {
-        setScreen('home');
-        setSelectedVol(null);
-        setCheckinResult(null);
-        setCheckoutResult(null);
-      }, IDLE_MS);
-    }
-  }, [screen]);
-
-  useEffect(() => {
-    resetIdle();
-    return () => { if (idleRef.current) clearTimeout(idleRef.current); };
-  }, [resetIdle, screen]);
+  // Idle auto-return DISABLED — kiosks stay put. Customer-facing reset only happens
+  // on explicit success screens (SuccessScreen / SalesSuccessScreen own their own
+  // short timeouts so the next customer starts on a clean home).
+  const resetIdle = useCallback(() => { /* no-op */ }, []);
 
   // Load Square Web Payments SDK when Square is connected
   useEffect(() => {
