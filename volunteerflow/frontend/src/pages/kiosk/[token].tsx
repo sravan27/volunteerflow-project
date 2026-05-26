@@ -1481,7 +1481,7 @@ export default function KioskPage() {
               {screen === 'sales-success' && (
                 <SalesSuccessScreen
                   amountCents={paidAmountCents}
-                  onDone={goHome}
+                  onDone={() => setScreen('sales-menu')}
                 />
               )}
 
