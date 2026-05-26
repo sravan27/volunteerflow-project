@@ -1562,8 +1562,13 @@ export default function PortalDesignerPage() {
                     try {
                       const data = await api.get<{ url: string }>('/portal/square/oauth-url');
                       window.location.href = (data as unknown as { url: string }).url;
-                    } catch {
-                      toast.error('Failed to start Square connection');
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : '';
+                      if (msg.includes('square_not_configured')) {
+                        toast.error('Square is not configured on this VolunteerFlow instance. Contact support to enable it.');
+                      } else {
+                        toast.error('Failed to start Square connection');
+                      }
                     }
                   }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-xl text-sm font-semibold hover:opacity-90 transition-opacity"

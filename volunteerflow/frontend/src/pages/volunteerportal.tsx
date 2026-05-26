@@ -4029,15 +4029,28 @@ export default function VolunteerPortal() {
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  // Restore session on mount
+  const handleLogin = (p: VolunteerProfile) => {
+    try { localStorage.setItem('vf_portal_authed', '1'); } catch { /* private mode */ }
+    setProfile(p);
+  };
+
+  // Restore session on mount — only when a prior session was established locally,
+  // so first-time visitors don't trigger a 401 in DevTools.
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let authed = false;
+    try { authed = !!localStorage.getItem('vf_portal_authed'); } catch { authed = false; }
+    if (!authed) return;
     portalApi.get<VolunteerProfile>('/portal/profile')
       .then(setProfile)
-      .catch(() => {});
+      .catch(() => {
+        try { localStorage.removeItem('vf_portal_authed'); } catch { /* ignore */ }
+      });
   }, []);
 
   const handleLogout = () => {
     portalApi.post('/portal/logout', {}).catch(() => {});
+    try { localStorage.removeItem('vf_portal_authed'); } catch { /* ignore */ }
     setProfile(null);
   };
 
@@ -4092,7 +4105,7 @@ export default function VolunteerPortal() {
       <div className="vf-portal">
         {profile
           ? <Dashboard profile={profile} onLogout={handleLogout} portalColors={portalColors} portalName={portalName} showPoweredBy={showPoweredBy} publicProfilesEnabled={publicProfilesEnabled} />
-          : <LoginPage onLogin={setProfile} portalColors={portalColors} portalName={portalName} />
+          : <LoginPage onLogin={handleLogin} portalColors={portalColors} portalName={portalName} />
         }
       </div>
       {pendingMilestones.length > 0 && (

@@ -1362,7 +1362,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
 
   router.get('/square/oauth-url', requireAuth, async (req, res) => {
     const appId = process.env.SQUARE_APP_ID;
-    if (!appId) return res.status(500).json({ success: false, error: 'Square not configured' });
+    if (!appId) return res.status(503).json({ success: false, error: 'square_not_configured' });
     const scopes = ['PAYMENTS_WRITE', 'ORDERS_READ', 'MERCHANT_PROFILE_READ'].join('+');
     const url = `${SQUARE_BASE}/oauth2/authorize?client_id=${encodeURIComponent(appId)}&scope=${scopes}&session=false&state=${encodeURIComponent(req.orgId)}`;
     res.json({ success: true, data: { url } });
