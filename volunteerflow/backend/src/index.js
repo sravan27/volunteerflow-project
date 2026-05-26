@@ -3445,12 +3445,22 @@ app.post('/api/kiosk/sales/receipt', async (req, res) => {
     }
 
     // SMS
+    if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_PHONE_NUMBER) {
+      return res.status(503).json({ success: false, error: 'SMS not configured on this VolunteerFlow instance.' });
+    }
     const body = `${orgName} receipt · ${total} (${items.reduce((s,i)=>s+i.qty,0)} item${items.length!==1?'s':''}) · ${date}. Thanks!`;
-    await sendSms(destination, body.slice(0, 320));
+    try {
+      await sendSms(destination, body.slice(0, 320));
+    } catch (smsErr) {
+      console.error('Twilio send error:', smsErr?.message, smsErr?.code);
+      // Surface Twilio's actual error so the user can fix it (e.g. trial-mode unverified number)
+      const msg = smsErr?.message || 'Twilio rejected the SMS';
+      return res.status(502).json({ success: false, error: msg });
+    }
     res.json({ success: true, data: { sent: 'sms' } });
   } catch (err) {
     console.error('POST /api/kiosk/sales/receipt error:', err.message);
-    res.status(500).json({ success: false, error: 'Failed to send receipt' });
+    res.status(500).json({ success: false, error: err.message || 'Failed to send receipt' });
   }
 });
 
