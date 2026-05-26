@@ -1061,7 +1061,13 @@ function ChannelSelect({ value, onChange }: { value: NotifChannel; onChange: (v:
       }`}
     >
       {NOTIF_CHANNEL_OPTIONS.map(o => (
-        <option key={o.value} value={o.value}>{o.label}</option>
+        <option
+          key={o.value}
+          value={o.value}
+          className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+        >
+          {o.label}
+        </option>
       ))}
     </select>
   );
