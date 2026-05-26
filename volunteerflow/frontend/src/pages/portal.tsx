@@ -1656,10 +1656,9 @@ export default function PortalDesignerPage() {
                       Disconnect
                     </button>
                   </div>
-                  <SquareTerminalPairing
-                    deviceId={squareStatus.terminalDeviceId}
-                    onChange={(deviceId) => setSquareStatus(s => ({ ...s, terminalDeviceId: deviceId }))}
-                  />
+                  <p className="text-xs text-neutral-400">
+                    Card readers: plug in / sign in your Square Terminal under the same Square account. The kiosk auto-detects it during checkout — no pairing code needed.
+                  </p>
                 </>
               ) : (
                 <a

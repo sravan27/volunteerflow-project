@@ -595,17 +595,18 @@ function SalesCartScreen({ cart, onUpdateQty, onCharge, onBack }: {
   );
 }
 
-function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, onBack }: {
+function SalesPayScreen({ token, cart, eventId, onSuccess, onBack }: {
   token: string;
   cart: CartItem[];
   eventId: string;
-  terminalAvailable: boolean;
   onSuccess: (amountCents: number) => void;
   onBack: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const paymentRef = useRef<{ card: unknown } | null>(null);
-  const [mode, setMode] = useState<'reader' | 'manual'>(terminalAvailable ? 'reader' : 'manual');
+  // readerOnline: null = still detecting, true = use reader, false = manual fallback
+  const [readerOnline, setReaderOnline] = useState<boolean | null>(null);
+  const [showManual, setShowManual] = useState(false); // override toggle
   const [loading, setLoading]   = useState(true);
   const [paying, setPaying]     = useState(false);
   const [error, setError]       = useState<string | null>(null);
@@ -613,11 +614,21 @@ function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, on
   const [readerCheckoutId, setReaderCheckoutId] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const amountCents = cart.reduce((s, i) => s + i.priceCents * i.qty, 0);
+  const useManual = readerOnline === false || showManual;
+
+  // Detect reader once on mount.
+  useEffect(() => {
+    let alive = true;
+    publicFetch<{ connected: boolean }>('GET', `/kiosk/terminal/reader-status?kioskToken=${encodeURIComponent(token)}`)
+      .then(r => { if (alive) setReaderOnline(!!r.connected); })
+      .catch(() => { if (alive) setReaderOnline(false); });
+    return () => { alive = false; };
+  }, [token]);
 
   // Only initialize the Web Payments SDK when user is in manual-entry mode.
   // Reader mode doesn't need it (server hits Terminal API directly).
   useEffect(() => {
-    if (mode !== 'manual') { setLoading(false); return; }
+    if (!useManual) { setLoading(false); return; }
     let mounted = true;
     const appId = process.env.NEXT_PUBLIC_SQUARE_APP_ID;
     if (!appId || !cardRef.current) { setLoading(false); return; }
@@ -652,7 +663,7 @@ function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, on
     setLoading(true);
     initSquare();
     return () => { mounted = false; };
-  }, [mode]);
+  }, [useManual]);
 
   // Cleanup poll on unmount
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
@@ -748,22 +759,9 @@ function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, on
           </div>
         </div>
 
-        {terminalAvailable && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 4, background: '#f1f5f9', borderRadius: 12, marginBottom: 20 }}>
-            <button
-              onClick={() => { if (readerStatus === 'idle') setMode('reader'); }}
-              disabled={readerStatus !== 'idle'}
-              style={{ height: 42, borderRadius: 10, border: 'none', background: mode === 'reader' ? 'white' : 'transparent', color: '#0f172a', fontSize: 14, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'reader' ? '0 1px 3px rgba(15,23,42,0.1)' : 'none' }}
-            >
-              Card Reader
-            </button>
-            <button
-              onClick={() => { if (readerStatus === 'idle') setMode('manual'); }}
-              disabled={readerStatus !== 'idle'}
-              style={{ height: 42, borderRadius: 10, border: 'none', background: mode === 'manual' ? 'white' : 'transparent', color: '#0f172a', fontSize: 14, fontWeight: 700, cursor: 'pointer', boxShadow: mode === 'manual' ? '0 1px 3px rgba(15,23,42,0.1)' : 'none' }}
-            >
-              Manual Entry
-            </button>
+        {readerOnline === null && (
+          <div style={{ textAlign: 'center', padding: '24px 12px', color: '#94a3b8', fontSize: 14 }}>
+            Detecting card reader…
           </div>
         )}
 
@@ -773,8 +771,8 @@ function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, on
           </div>
         )}
 
-        {/* Card Reader pane */}
-        {mode === 'reader' && (
+        {/* Card Reader pane (auto-shown when reader online and user hasn't switched) */}
+        {readerOnline === true && !showManual && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, padding: '24px 12px' }}>
             <div style={{ width: 88, height: 88, borderRadius: 24, background: readerStatus === 'waiting' ? '#ecfdf5' : '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke={readerStatus === 'waiting' ? '#10b981' : '#64748b'} strokeWidth={1.8}>
@@ -819,11 +817,19 @@ function SalesPayScreen({ token, cart, eventId, terminalAvailable, onSuccess, on
                 Canceling…
               </button>
             )}
+            {readerStatus === 'idle' && (
+              <button
+                onClick={() => setShowManual(true)}
+                style={{ marginTop: 4, padding: '8px 12px', background: 'transparent', border: 'none', color: '#64748b', fontSize: 13, cursor: 'pointer', textDecoration: 'underline' }}
+              >
+                Or type card manually
+              </button>
+            )}
           </div>
         )}
 
-        {/* Manual Entry pane */}
-        {mode === 'manual' && (
+        {/* Manual Entry pane (used when reader offline or user opted in) */}
+        {useManual && (
           <>
             {loading && <div style={{ textAlign: 'center', padding: 32, color: '#94a3b8' }}>Loading payment form…</div>}
             <div ref={cardRef} style={{ marginBottom: 20 }} />
@@ -1483,7 +1489,6 @@ export default function KioskPage() {
                   token={token!}
                   cart={cart}
                   eventId={eventInfo.eventId}
-                  terminalAvailable={!!eventInfo.terminalDeviceConfigured}
                   onSuccess={(cents) => { setPaidAmountCents(cents); setCart([]); setScreen('sales-success'); }}
                   onBack={() => setScreen('sales-menu')}
                 />

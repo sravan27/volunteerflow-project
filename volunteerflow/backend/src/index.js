@@ -3206,9 +3206,31 @@ app.post('/api/kiosk/payment', async (req, res) => {
   }
 });
 
+// Helper: resolve an online Square Terminal device for an org.
+// Order of precedence: 1) stored override; 2) first PAIRED device from /v2/devices.
+async function resolveSquareDeviceId(orgId, accessToken, squareBase) {
+  const { rows } = await pool.query(
+    'SELECT square_terminal_device_id FROM org_settings WHERE id = $1',
+    [orgId]
+  );
+  if (rows[0]?.square_terminal_device_id) return rows[0].square_terminal_device_id;
+
+  // Fallback: ask Square which devices are paired
+  const r = await fetch(`${squareBase}/v2/devices?limit=10`, {
+    headers: { Authorization: `Bearer ${accessToken}`, 'Square-Version': '2024-01-18' },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!r.ok) return null;
+  const json = await r.json().catch(() => ({}));
+  const devices = Array.isArray(json.devices) ? json.devices : [];
+  // Prefer a paired/available device
+  const online = devices.find(d => (d.status?.category === 'AVAILABLE') || d.attributes?.is_paired);
+  return online?.id || devices[0]?.id || null;
+}
+
 // ── Kiosk: Square Terminal Checkout (card-present, hardware reader) ─────────────
 // Public route, authenticated by kioskToken. Triggers a checkout on the org's
-// paired Square Terminal device. Customer taps/swipes/dips on hardware.
+// connected Square Terminal device — auto-detected from /v2/devices.
 app.post('/api/kiosk/terminal/checkout', async (req, res) => {
   try {
     const { kioskToken, amountCents, items, eventId, note } = req.body || {};
@@ -3230,15 +3252,12 @@ app.post('/api/kiosk/terminal/checkout', async (req, res) => {
     const orgId = tokenRows[0].org_id;
 
     const { rows: settingsRows } = await pool.query(
-      'SELECT square_access_token, square_terminal_device_id FROM org_settings WHERE id = $1',
+      'SELECT square_access_token FROM org_settings WHERE id = $1',
       [orgId]
     );
     const settings = settingsRows[0];
     if (!settings?.square_access_token) {
       return res.status(400).json({ success: false, error: 'Square not connected for this org' });
-    }
-    if (!settings.square_terminal_device_id) {
-      return res.status(400).json({ success: false, error: 'No Square Terminal device paired. Pair a device in Portal → Sales.' });
     }
 
     const { decryptField } = require('./services/encryption');
@@ -3248,11 +3267,16 @@ app.post('/api/kiosk/terminal/checkout', async (req, res) => {
       ? 'https://connect.squareup.com'
       : 'https://connect.squareupsandbox.com';
 
+    const deviceId = await resolveSquareDeviceId(orgId, accessToken, squareBase);
+    if (!deviceId) {
+      return res.status(400).json({ success: false, error: 'No Square card reader detected. Make sure your Square Terminal is signed in to the same account.' });
+    }
+
     const body = {
       idempotency_key: crypto.randomUUID(),
       checkout: {
         amount_money: { amount: amountCents, currency: 'USD' },
-        device_options: { device_id: settings.square_terminal_device_id },
+        device_options: { device_id: deviceId },
         note: note || `VolunteerFlow Kiosk · ${items.length} item${items.length !== 1 ? 's' : ''}`,
       },
     };
@@ -3341,6 +3365,39 @@ app.get('/api/kiosk/terminal/checkout/:id', async (req, res) => {
   } catch (err) {
     console.error('GET /api/kiosk/terminal/checkout/:id error:', err.message);
     res.status(500).json({ success: false, error: 'Failed to fetch checkout status' });
+  }
+});
+
+// Public: is there a card reader currently online for this org?
+app.get('/api/kiosk/terminal/reader-status', async (req, res) => {
+  try {
+    const kioskToken = String(req.query.kioskToken || '');
+    if (!kioskToken) return res.status(400).json({ success: false, error: 'kioskToken is required' });
+
+    const { rows: tokenRows } = await pool.query(
+      `SELECT t.org_id FROM event_checkin_tokens t WHERE t.token = $1 AND t.is_active = true LIMIT 1`,
+      [kioskToken]
+    );
+    if (!tokenRows[0]) return res.status(404).json({ success: false, error: 'Invalid kiosk token' });
+    const orgId = tokenRows[0].org_id;
+
+    const { rows: settingsRows } = await pool.query(
+      'SELECT square_access_token FROM org_settings WHERE id = $1',
+      [orgId]
+    );
+    if (!settingsRows[0]?.square_access_token) return res.json({ success: true, data: { connected: false } });
+    const { decryptField } = require('./services/encryption');
+    const accessToken = decryptField(orgId, settingsRows[0].square_access_token);
+
+    const squareBase = (process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'production'
+      ? 'https://connect.squareup.com'
+      : 'https://connect.squareupsandbox.com';
+
+    const deviceId = await resolveSquareDeviceId(orgId, accessToken, squareBase);
+    res.json({ success: true, data: { connected: !!deviceId } });
+  } catch (err) {
+    console.error('GET /api/kiosk/terminal/reader-status error:', err.message);
+    res.json({ success: true, data: { connected: false } });
   }
 });
 
