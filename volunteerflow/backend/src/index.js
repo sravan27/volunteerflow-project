@@ -3036,7 +3036,7 @@ app.post('/api/kiosk/payment', async (req, res) => {
     const accessToken = decryptField(orgId, settings.square_access_token);
     const locationId = settings.square_location_id;
 
-    const squareBase = process.env.SQUARE_ENVIRONMENT === 'production'
+    const squareBase = (process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'production'
       ? 'https://connect.squareup.com'
       : 'https://connect.squareupsandbox.com';
 

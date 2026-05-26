@@ -1356,7 +1356,7 @@ router.post('/surveys/:id/respond', requireAuth, writeLimiter, async (req, res) 
 
 // ── Square OAuth ─────────────────────────────────────────────────────────────
 
-  const SQUARE_BASE = process.env.SQUARE_ENVIRONMENT === 'production'
+  const SQUARE_BASE = (process.env.SQUARE_ENVIRONMENT || '').toLowerCase() === 'production'
     ? 'https://connect.squareup.com'
     : 'https://connect.squareupsandbox.com';
 
