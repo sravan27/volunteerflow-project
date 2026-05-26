@@ -3434,13 +3434,13 @@ app.post('/api/kiosk/sales/receipt', async (req, res) => {
           <div style="margin-top:24px;font-size:12px;color:#94a3b8">Thanks for supporting ${escapeHtml(orgName)}.</div>
         </div>`;
       const text = `${orgName}\nReceipt · ${date}\n\n${itemLines.join('\n')}\n\nTotal: ${total}\n\nThanks for supporting ${orgName}.`;
-      await sendEmail({
-        to: destination,
-        from: buildFrom(fromName, fromEmail),
-        subject: `Receipt from ${orgName} — ${total}`,
-        html,
+      await sendEmail(
+        destination,
+        `Receipt from ${orgName} — ${total}`,
         text,
-      });
+        buildFrom(fromName, fromEmail),
+        html,
+      );
       return res.json({ success: true, data: { sent: 'email' } });
     }
 
