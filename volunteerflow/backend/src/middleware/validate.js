@@ -158,7 +158,7 @@ const eligibilityOpt = z.union([
 const shiftTimeOpt = z.preprocess(emptyToUndefined,
   z.string().regex(
     /^(\d{2}:\d{2}(:\d{2})?|\d{4}-\d{2}-\d{2}(T[\d:.Z+-]+)?)$/,
-    'Must be a valid time (HH:MM) or ISO date'
+    'Enter a valid time (e.g. 14:30)'
   ).optional());
 
 const shiftSchema = z.object({

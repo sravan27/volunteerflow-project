@@ -470,7 +470,20 @@ export default function Events() {
       if (err instanceof ApiError) {
         const details = (err.data as { details?: Array<{ field: string; message: string }> } | undefined)?.details;
         if (Array.isArray(details) && details.length > 0) {
-          msg = details.map((d) => `${d.field}: ${d.message}`).join('\n');
+          const prettyField = (path: string) => {
+            // shifts.0.startTime → "Shift 1 Start Time"
+            const parts = path.split('.').map((p) => {
+              if (/^\d+$/.test(p)) return String(Number(p) + 1);
+              return p
+                .replace(/([a-z])([A-Z])/g, '$1 $2')
+                .replace(/_/g, ' ')
+                .replace(/\b\w/g, (c) => c.toUpperCase());
+            });
+            // collapse "Shifts 1 Start Time" → "Shift 1 Start Time"
+            if (parts[0] === 'Shifts' && /^\d+$/.test(parts[1])) parts[0] = 'Shift';
+            return parts.join(' ');
+          };
+          msg = details.map((d) => `${prettyField(d.field)}: ${d.message}`).join('\n');
         }
       }
       import('react-hot-toast').then(({ default: toast }) =>
