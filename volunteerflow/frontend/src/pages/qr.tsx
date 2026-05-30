@@ -11,7 +11,7 @@ import {
   Wifi, Mail, Phone, Globe, FileText, User,
   BarChart2, TrendingUp, Smartphone, Monitor, Tablet,
   CheckCircle, Search, Copy, Lock, ChevronLeft,
-  Folder, Edit2, X,
+  Folder, Edit2, X, Upload,
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -20,10 +20,11 @@ import {
 import {
   buildQrContent, CAMPAIGN_COLORS,
   type SavedQrCode, type QrType, type QrAnalyticsData,
-  type Campaign, type CampaignStatus,
+  type Campaign, type CampaignStatus, type LogoSrc,
 } from '@/lib/qrManager';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
+import { useBranding } from '@/context/BrandingContext';
 import { PlanGate } from '@/components/PlanGate';
 import BrandedQrCode from '@/components/qr/BrandedQrCode';
 
@@ -265,6 +266,27 @@ function QrCreator({
   const [saving, setSaving]             = useState(false);
   const [saved, setSaved]               = useState(false);
 
+  // Center logo (per-QR override of the org brand template)
+  const { branding } = useBranding();
+  const orgLogoUrl = branding.logoBase64 || branding.logoUrl || '';
+  const [logoChoice, setLogoChoice] = useState<LogoSrc>('org');
+  const [logoUrl, setLogoUrl]       = useState('');
+  const [logoSize, setLogoSize]     = useState(0.22);
+  const logoFileRef = useRef<HTMLInputElement>(null);
+
+  function onLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { setLogoUrl(reader.result as string); setLogoChoice('custom'); };
+    reader.readAsDataURL(file);
+  }
+
+  // Logo shown in the live preview. 'org' uses the org logo when one exists.
+  const previewLogo = logoChoice === 'custom' ? logoUrl
+    : logoChoice === 'org' ? orgLogoUrl
+    : '';
+
   const typeInfo = QR_TYPES.find((t) => t.type === type)!;
   const meta: Record<string, string> = {};
   if (type === 'EMAIL' && emailSubject) meta.subject = emailSubject;
@@ -282,6 +304,9 @@ function QrCreator({
         type, content, displayValue: destination,
         size: 256, includeMargin: true, status: 'active',
         campaignId: campaignId || undefined,
+        logoSrc: logoChoice,
+        logoUrl: logoChoice === 'custom' ? logoUrl : '',
+        logoSize,
       };
       const qr = await api.post<SavedQrCode>('/qr/codes', payload);
       setSaved(true);
@@ -378,6 +403,43 @@ function QrCreator({
           )}
         </div>
 
+        {/* Center logo */}
+        <div>
+          <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Center Logo</label>
+          <div className="flex gap-2 mb-2">
+            {(['org', 'custom', 'none'] as LogoSrc[]).map((src) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => setLogoChoice(src)}
+                className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                  logoChoice === src
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400'
+                    : 'border-neutral-200 dark:border-neutral-700 text-neutral-500'
+                }`}
+              >{src === 'org' ? 'Org Logo' : src === 'custom' ? 'Upload' : 'None'}</button>
+            ))}
+          </div>
+          {logoChoice === 'org' && !orgLogoUrl && (
+            <p className="text-xs text-warning-600 dark:text-warning-400">No org logo set — add one in Organization settings, or pick Upload.</p>
+          )}
+          {logoChoice === 'custom' && (
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => logoFileRef.current?.click()} className="flex items-center gap-2 px-3 py-2 text-xs font-medium border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700">
+                <Upload className="w-3.5 h-3.5" /> {logoUrl ? 'Replace image' : 'Upload image'}
+              </button>
+              {logoUrl && <img src={logoUrl} alt="logo preview" className="w-8 h-8 object-contain rounded" />}
+              <input ref={logoFileRef} type="file" accept="image/*" className="hidden" onChange={onLogoFile} />
+            </div>
+          )}
+          {logoChoice !== 'none' && (
+            <div className="mt-3">
+              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1 uppercase tracking-wide">Logo Size: {Math.round(logoSize * 100)}%</label>
+              <input type="range" min={0.15} max={0.30} step={0.01} value={logoSize} onChange={(e) => setLogoSize(parseFloat(e.target.value))} className="w-full" />
+            </div>
+          )}
+        </div>
+
         {type === 'URL' && (
           <p className="text-xs text-neutral-400 dark:text-neutral-500 flex items-center gap-1.5">
             <TrendingUp className="w-3 h-3 flex-shrink-0" />
@@ -408,8 +470,8 @@ function QrCreator({
               cornerShape: 'rounded',
               fgColor: '#1e3a5f',
               bgColor: '#ffffff',
-              logoSrc: '',
-              logoSize: 0.22,
+              logoSrc: previewLogo,
+              logoSize,
               frame: false,
               frameColor: '#1e3a5f',
               caption: '',

@@ -19,6 +19,13 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
 
   const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
 
+  // Clamp a per-QR logo size to the scannable 15%–30% range (default 22%).
+  function clampLogoSize(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0.22;
+    return Math.max(0.15, Math.min(0.30, n));
+  }
+
   // Mappers
   function mapQrCampaign(row) {
     return {
@@ -194,11 +201,17 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
         ? `${BACKEND_PUBLIC_URL}/api/qr/redirect/${id}`
         : b.content.trim();
 
+      // Per-QR center-logo override (falls back to the org brand template when null).
+      const logoSrc = ['org', 'custom', 'none'].includes(b.logoSrc) ? b.logoSrc : null;
+      const logoUrl = typeof b.logoUrl === 'string' ? b.logoUrl.slice(0, 2000000) : null;
+      const logoSize = b.logoSize != null ? clampLogoSize(b.logoSize) : null;
+
       const { rows } = await pool.query(
         `INSERT INTO qr_codes
            (id, org_id, name, type, content, display_value,
-            fg_color, bg_color, style, size, include_margin, status, campaign_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+            fg_color, bg_color, style, size, include_margin, status, campaign_id,
+            logo_src, logo_url, logo_size)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
          RETURNING *`,
         [id, req.orgId,
          (b.name || 'QR Code').slice(0, 200),
@@ -211,7 +224,10 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
          Number.isInteger(b.size) ? b.size : 256,
          b.includeMargin !== false,
          b.status || 'active',
-         b.campaignId || null]
+         b.campaignId || null,
+         logoSrc,
+         logoUrl,
+         logoSize]
       );
       logAudit({ req, category: 'qr', verb: 'created', resource: 'QR Code', detail: rows[0].name });
       const [resolved] = await resolveBatch(rows, req.orgId);
@@ -231,11 +247,17 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
       const fieldMap = {
         name: 'name', status: 'status', campaignId: 'campaign_id',
         totalScans: 'total_scans', lastScannedAt: 'last_scanned_at',
+        logoSrc: 'logo_src', logoUrl: 'logo_url', logoSize: 'logo_size',
       };
       for (const [jsKey, colKey] of Object.entries(fieldMap)) {
         if (req.body[jsKey] !== undefined) {
+          let val = req.body[jsKey] ?? null;
+          // Sanitize per-QR logo overrides.
+          if (jsKey === 'logoSrc') val = ['org', 'custom', 'none'].includes(val) ? val : null;
+          if (jsKey === 'logoUrl' && typeof val === 'string') val = val.slice(0, 2000000);
+          if (jsKey === 'logoSize' && val != null) val = clampLogoSize(val);
           sets.push(`${colKey} = $${idx++}`);
-          vals.push(req.body[jsKey] ?? null);
+          vals.push(val);
         }
       }
       if (!sets.length) return res.status(400).json({ success: false, error: 'No fields to update' });
