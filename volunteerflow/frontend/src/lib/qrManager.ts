@@ -10,6 +10,25 @@ export type Silhouette  = 'none' | 'paw' | 'heart' | 'leaf' | 'star' | 'shield';
 export type CornerShape = 'square' | 'rounded' | 'dots' | 'leaf';
 export type LogoSrc     = 'org' | 'custom' | 'none';
 
+export interface QrStylePreset {
+  id: string;
+  label: string;
+  dotShape: DotShape;
+  cornerShape: CornerShape;
+  fgColor: string;
+  bgColor: string;
+}
+
+/** Curated, scannable (dark-on-light) one-click styles for the QR creator. */
+export const QR_STYLE_PRESETS: QrStylePreset[] = [
+  { id: 'classic', label: 'Classic', dotShape: 'square',  cornerShape: 'square',  fgColor: '#000000', bgColor: '#ffffff' },
+  { id: 'rounded', label: 'Rounded', dotShape: 'rounded', cornerShape: 'rounded', fgColor: '#1e3a5f', bgColor: '#ffffff' },
+  { id: 'dots',    label: 'Dots',    dotShape: 'dots',    cornerShape: 'dots',    fgColor: '#1e3a5f', bgColor: '#ffffff' },
+  { id: 'classy',  label: 'Classy',  dotShape: 'classy',  cornerShape: 'rounded', fgColor: '#111827', bgColor: '#ffffff' },
+  { id: 'ocean',   label: 'Ocean',   dotShape: 'rounded', cornerShape: 'rounded', fgColor: '#0369a1', bgColor: '#f0f9ff' },
+  { id: 'forest',  label: 'Forest',  dotShape: 'dots',    cornerShape: 'leaf',    fgColor: '#064e3b', bgColor: '#ffffff' },
+];
+
 export interface BrandTemplate {
   id: string;
   name: string;
