@@ -17,7 +17,7 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
     return 'Desktop';
   }
 
-  const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
+  const { resolveQrStyle, DEFAULT_STYLE, sanitizeShape } = require('../lib/resolveQrStyle');
 
   // Clamp a per-QR logo size to the scannable 15%–30% range (default 22%).
   function clampLogoSize(v) {
@@ -206,20 +206,24 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
       const logoUrl = typeof b.logoUrl === 'string' ? b.logoUrl.slice(0, 2000000) : null;
       const logoSize = b.logoSize != null ? clampLogoSize(b.logoSize) : null;
 
+      // Per-QR style preset overrides (fall back to org template when null).
+      const dotShape = sanitizeShape(b.dotShape, 'dot');
+      const cornerShape = sanitizeShape(b.cornerShape, 'corner');
+
       const { rows } = await pool.query(
         `INSERT INTO qr_codes
            (id, org_id, name, type, content, display_value,
             fg_color, bg_color, style, size, include_margin, status, campaign_id,
-            logo_src, logo_url, logo_size)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+            logo_src, logo_url, logo_size, dot_shape, corner_shape)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
          RETURNING *`,
         [id, req.orgId,
          (b.name || 'QR Code').slice(0, 200),
          qrType,
          effectiveContent,
          (b.displayValue || b.content).trim(),
-         b.fgColor || '#1e3a5f',
-         b.bgColor || '#ffffff',
+         (b.fgColor || '#1e3a5f').slice(0, 9),
+         (b.bgColor || '#ffffff').slice(0, 9),
          b.style    || 'rounded',
          Number.isInteger(b.size) ? b.size : 256,
          b.includeMargin !== false,
@@ -227,7 +231,9 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
          b.campaignId || null,
          logoSrc,
          logoUrl,
-         logoSize]
+         logoSize,
+         dotShape,
+         cornerShape]
       );
       logAudit({ req, category: 'qr', verb: 'created', resource: 'QR Code', detail: rows[0].name });
       const [resolved] = await resolveBatch(rows, req.orgId);
@@ -248,14 +254,19 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
         name: 'name', status: 'status', campaignId: 'campaign_id',
         totalScans: 'total_scans', lastScannedAt: 'last_scanned_at',
         logoSrc: 'logo_src', logoUrl: 'logo_url', logoSize: 'logo_size',
+        dotShape: 'dot_shape', cornerShape: 'corner_shape',
+        fgColor: 'fg_color', bgColor: 'bg_color',
       };
       for (const [jsKey, colKey] of Object.entries(fieldMap)) {
         if (req.body[jsKey] !== undefined) {
           let val = req.body[jsKey] ?? null;
-          // Sanitize per-QR logo overrides.
+          // Sanitize per-QR overrides.
           if (jsKey === 'logoSrc') val = ['org', 'custom', 'none'].includes(val) ? val : null;
           if (jsKey === 'logoUrl' && typeof val === 'string') val = val.slice(0, 2000000);
           if (jsKey === 'logoSize' && val != null) val = clampLogoSize(val);
+          if (jsKey === 'dotShape') val = sanitizeShape(val, 'dot');
+          if (jsKey === 'cornerShape') val = sanitizeShape(val, 'corner');
+          if ((jsKey === 'fgColor' || jsKey === 'bgColor') && typeof val === 'string') val = val.slice(0, 9);
           sets.push(`${colKey} = $${idx++}`);
           vals.push(val);
         }
