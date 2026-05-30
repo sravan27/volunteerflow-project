@@ -18,7 +18,7 @@ import {
   PieChart, Pie, Cell, BarChart, Bar,
 } from 'recharts';
 import {
-  buildQrContent, CAMPAIGN_COLORS,
+  buildQrContent, CAMPAIGN_COLORS, QR_STYLE_PRESETS,
   type SavedQrCode, type QrType, type QrAnalyticsData,
   type Campaign, type CampaignStatus, type LogoSrc,
 } from '@/lib/qrManager';
@@ -274,6 +274,10 @@ function QrCreator({
   const [logoSize, setLogoSize]     = useState(0.22);
   const logoFileRef = useRef<HTMLInputElement>(null);
 
+  // Style preset (per-QR shapes + colors)
+  const [styleId, setStyleId] = useState('rounded');
+  const preset = QR_STYLE_PRESETS.find((p) => p.id === styleId) ?? QR_STYLE_PRESETS[0];
+
   function onLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -307,6 +311,10 @@ function QrCreator({
         logoSrc: logoChoice,
         logoUrl: logoChoice === 'custom' ? logoUrl : '',
         logoSize,
+        dotShape: preset.dotShape,
+        cornerShape: preset.cornerShape,
+        fgColor: preset.fgColor,
+        bgColor: preset.bgColor,
       };
       const qr = await api.post<SavedQrCode>('/qr/codes', payload);
       setSaved(true);
@@ -403,6 +411,47 @@ function QrCreator({
           )}
         </div>
 
+        {/* Style preset */}
+        <div>
+          <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Style</label>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {QR_STYLE_PRESETS.map((p) => {
+              const isActive = styleId === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setStyleId(p.id)}
+                  aria-pressed={isActive}
+                  className={`p-2 rounded-xl border-2 transition-all flex flex-col items-center ${isActive
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300'}`}
+                >
+                  <BrandedQrCode
+                    id={`style-preview-${p.id}`}
+                    value="https://x"
+                    size={56}
+                    style={{
+                      dotShape: p.dotShape,
+                      cornerShape: p.cornerShape,
+                      fgColor: p.fgColor,
+                      bgColor: p.bgColor,
+                      logoSrc: '',
+                      logoSize: 0.22,
+                      frame: false,
+                      frameColor: p.fgColor,
+                      caption: '',
+                      silhouette: 'none',
+                      silhouetteEmptyExtras: false,
+                    }}
+                  />
+                  <div className="text-[10px] mt-1 text-center font-medium text-neutral-600 dark:text-neutral-300">{p.label}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Center logo */}
         <div>
           <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2 uppercase tracking-wide">Center Logo</label>
@@ -466,14 +515,14 @@ function QrCreator({
             value={content}
             size={220}
             style={{
-              dotShape: 'rounded',
-              cornerShape: 'rounded',
-              fgColor: '#1e3a5f',
-              bgColor: '#ffffff',
+              dotShape: preset.dotShape,
+              cornerShape: preset.cornerShape,
+              fgColor: preset.fgColor,
+              bgColor: preset.bgColor,
               logoSrc: previewLogo,
               logoSize,
               frame: false,
-              frameColor: '#1e3a5f',
+              frameColor: preset.fgColor,
               caption: '',
               silhouette: 'none',
               silhouetteEmptyExtras: false,
