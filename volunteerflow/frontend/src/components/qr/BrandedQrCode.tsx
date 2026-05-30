@@ -221,7 +221,10 @@ export default function BrandedQrCode({
         )}
         <g transform={`translate(${framePad + qrAreaX}, ${framePad + qrAreaY})`} fill={style.fgColor}>
           <path d={dotsD} />
-          <path d={finderOuterPaths} />
+          {/* evenodd so each finder's inner subpath punches the 5×5 light
+              separator instead of filling it — without it the finder renders
+              as a solid 7×7 block and the QR is undetectable by scanners. */}
+          <path d={finderOuterPaths} fillRule="evenodd" />
           <path d={finderInnerPaths} />
         </g>
       </g>
