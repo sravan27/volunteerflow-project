@@ -1,5 +1,5 @@
 'use strict';
-const { resolveQrStyle, DEFAULT_STYLE } = require('../lib/resolveQrStyle');
+const { resolveQrStyle, DEFAULT_STYLE, sanitizeShape } = require('../lib/resolveQrStyle');
 
 describe('resolveQrStyle', () => {
   test('returns defaults when no template and no overrides', () => {
@@ -81,5 +81,21 @@ describe('resolveQrStyle', () => {
     const qr  = { silhouette: 'heart' };
     const result = resolveQrStyle(qr, tpl);
     expect(result.silhouette).toBe('heart');
+  });
+});
+
+describe('sanitizeShape', () => {
+  test('returns a valid dot shape unchanged', () => {
+    expect(sanitizeShape('rounded', 'dot')).toBe('rounded');
+    expect(sanitizeShape('classy', 'dot')).toBe('classy');
+  });
+  test('returns a valid corner shape unchanged', () => {
+    expect(sanitizeShape('leaf', 'corner')).toBe('leaf');
+  });
+  test('returns null for an invalid shape', () => {
+    expect(sanitizeShape('paw', 'dot')).toBeNull();
+    expect(sanitizeShape('classy', 'corner')).toBeNull();
+    expect(sanitizeShape('', 'dot')).toBeNull();
+    expect(sanitizeShape(undefined, 'corner')).toBeNull();
   });
 });

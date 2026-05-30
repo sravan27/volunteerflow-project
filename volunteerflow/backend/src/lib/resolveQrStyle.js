@@ -1,5 +1,20 @@
 'use strict';
 
+const ALLOWED_DOT_SHAPES = new Set(['square', 'rounded', 'dots', 'classy']);
+const ALLOWED_CORNER_SHAPES = new Set(['square', 'rounded', 'dots', 'leaf']);
+
+/**
+ * Validate a client-supplied shape value. Returns the value if allowed for the
+ * given kind, else null (so the resolver falls back to template/default).
+ * @param {*} value
+ * @param {'dot'|'corner'} kind
+ * @returns {string|null}
+ */
+function sanitizeShape(value, kind) {
+  const set = kind === 'corner' ? ALLOWED_CORNER_SHAPES : ALLOWED_DOT_SHAPES;
+  return typeof value === 'string' && set.has(value) ? value : null;
+}
+
 const DEFAULT_STYLE = Object.freeze({
   dotShape: 'square',
   cornerShape: 'square',
@@ -74,4 +89,4 @@ function resolveQrStyle(qr = {}, template = null, ctx = {}) {
   };
 }
 
-module.exports = { resolveQrStyle, DEFAULT_STYLE };
+module.exports = { resolveQrStyle, DEFAULT_STYLE, sanitizeShape, ALLOWED_DOT_SHAPES, ALLOWED_CORNER_SHAPES };
