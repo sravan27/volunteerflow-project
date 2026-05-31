@@ -312,6 +312,13 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
         return res.status(410).send('This QR code is no longer active.');
       }
 
+      // Resolve the destination to an absolute URL. Schemeless values like
+      // "mysite.com" would otherwise redirect to a broken relative path.
+      const target = normalizeRedirectTarget(qr.display_value);
+      if (!target) {
+        return res.status(400).send('This QR code has an invalid destination.');
+      }
+
       // Record scan asynchronously — redirect immediately, don't block on DB write
       const ip = ((req.headers['x-forwarded-for'] || '') + '').split(',')[0].trim()
         || (req.socket && req.socket.remoteAddress) || '';
@@ -329,7 +336,7 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
         )
       ).catch((err) => console.error('[QR scan] record error:', err.message));
 
-      res.redirect(302, qr.display_value);
+      res.redirect(302, target);
     } catch (err) {
       console.error('GET /api/qr/redirect/:id error:', err.message);
       res.status(500).send('Internal server error.');
@@ -438,6 +445,21 @@ module.exports = function createQrRouter({ pool, requireAuth, writeLimiter, requ
 
   return router;
 };
+
+// Normalize a QR redirect destination so schemeless URLs (e.g. "mysite.com")
+// still resolve to an absolute https URL instead of a broken relative path.
+// Returns null for empty/dangerous values so the caller can 400.
+function normalizeRedirectTarget(value) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (!v) return null;
+  if (/^(javascript|data|vbscript|file):/i.test(v)) return null; // block dangerous schemes
+  if (/^https?:\/\//i.test(v)) return v;                          // already absolute http(s)
+  if (v.startsWith('//')) return 'https:' + v;                    // protocol-relative
+  if (/^(mailto|tel|sms):/i.test(v)) return v;                    // safe non-web schemes
+  return 'https://' + v;                                          // schemeless → assume https
+}
+module.exports.normalizeRedirectTarget = normalizeRedirectTarget;
 
 // Helpers exported for the staff QR-branding router
 module.exports.ensureDefaultTemplate = function(pool) {
