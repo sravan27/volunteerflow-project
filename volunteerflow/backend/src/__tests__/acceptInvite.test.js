@@ -30,7 +30,7 @@ const { validate, schemas } = require('../middleware/validate');
 
 function schemaApp() {
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '1mb' }));
   app.post('/accept', validate(schemas.auth.acceptInvite), (req, res) => res.json({ body: req.body }));
   return app;
 }
@@ -63,6 +63,12 @@ describe('acceptInvite schema', () => {
 
   it('rejects a short password', async () => {
     const res = await request(schemaApp()).post('/accept').send({ ...base, password: 'short' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an oversize avatar', async () => {
+    const big = 'data:image/jpeg;base64,' + 'A'.repeat(800_001);
+    const res = await request(schemaApp()).post('/accept').send({ ...base, avatar: big });
     expect(res.status).toBe(400);
   });
 });

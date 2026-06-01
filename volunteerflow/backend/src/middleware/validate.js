@@ -84,10 +84,10 @@ const authSchemas = {
     token    : z.string().min(1, 'Invite token is required'),
     password,
     fullName : nonEmpty(120),
-    phone    : nonEmpty(40),
+    phone    : z.string().regex(/^[+\d\s\-().]{7,20}$/, 'A valid phone number is required'),
     avatar   : z.string()
       .regex(/^data:image\/(png|jpe?g|webp);base64,/, 'A profile photo is required')
-      .max(1_000_000, 'Photo is too large — please choose a smaller image'),
+      .max(800_000, 'Photo is too large — please choose a smaller image'),
   }),
 
   updatePreferences: z.object({
