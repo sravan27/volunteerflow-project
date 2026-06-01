@@ -23,3 +23,46 @@ describeIfDb('users profile columns', () => {
     expect(rows.map(r => r.column_name).sort()).toEqual(['avatar', 'invite_pending', 'phone']);
   });
 });
+
+const request = require('supertest');
+const express = require('express');
+const { validate, schemas } = require('../middleware/validate');
+
+function schemaApp() {
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+  app.post('/accept', validate(schemas.auth.acceptInvite), (req, res) => res.json({ body: req.body }));
+  return app;
+}
+
+const goodAvatar = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+
+describe('acceptInvite schema', () => {
+  const base = { token: 't', password: 'password123', fullName: 'Jane Doe', phone: '555-123-4567', avatar: goodAvatar };
+
+  it('accepts a valid payload', async () => {
+    const res = await request(schemaApp()).post('/accept').send(base);
+    expect(res.status).toBe(200);
+    expect(res.body.body.fullName).toBe('Jane Doe');
+  });
+
+  it('rejects empty fullName', async () => {
+    const res = await request(schemaApp()).post('/accept').send({ ...base, fullName: '' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects empty phone', async () => {
+    const res = await request(schemaApp()).post('/accept').send({ ...base, phone: '' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a non-image avatar', async () => {
+    const res = await request(schemaApp()).post('/accept').send({ ...base, avatar: 'not-an-image' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a short password', async () => {
+    const res = await request(schemaApp()).post('/accept').send({ ...base, password: 'short' });
+    expect(res.status).toBe(400);
+  });
+});
