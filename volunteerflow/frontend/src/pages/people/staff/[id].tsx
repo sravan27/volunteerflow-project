@@ -14,6 +14,10 @@ import { api } from '@/lib/api';
 
 const generateId = () => Math.random().toString(36).substring(2, 10);
 
+// Humanise a role id when no matching role name is found (e.g. "role_admin" → "Admin").
+const formatRoleId = (role: string) =>
+  !role ? '' : role.replace(/^role_/i, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
 const inputClass =
   'w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500';
 
@@ -73,6 +77,7 @@ export default function StaffProfile() {
   const { id } = router.query;
 
   const [member, setMember] = useState<StaffMember | null>(null);
+  const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
   const [isEditing, setIsEditing] = useState(false);
   const [tab, setTab] = useState<'overview' | 'checklist' | 'certifications'>('overview');
   const [formData, setFormData] = useState({ name: '', role: '' });
@@ -95,15 +100,19 @@ export default function StaffProfile() {
 
   useEffect(() => {
     if (!id) return;
-    api.get<StaffMember[]>('/team')
-      .then((list) => {
-        const found = list.find((m) => String(m.id) === String(id));
+    Promise.allSettled([
+      api.get<StaffMember[]>('/team'),
+      api.get<Array<{ id: string; name: string }>>('/roles'),
+    ]).then(([teamResult, rolesResult]) => {
+      if (teamResult.status === 'fulfilled') {
+        const found = teamResult.value.find((m) => String(m.id) === String(id));
         if (found) {
           setMember(found);
           setFormData({ name: found.name, role: found.role });
         }
-      })
-      .catch(() => {});
+      }
+      if (rolesResult.status === 'fulfilled') setRoles(rolesResult.value);
+    });
   }, [id]);
 
   if (!member) {
@@ -115,6 +124,9 @@ export default function StaffProfile() {
       </Layout>
     );
   }
+
+  // Resolve the role id to its display name (incl. custom roles); fall back to a humanised id.
+  const roleLabel = roles.find((r) => r.id === member.role)?.name || formatRoleId(member.role);
 
   const handleSave = () => {
     setMember({ ...member, name: formData.name, role: formData.role });
@@ -171,8 +183,8 @@ export default function StaffProfile() {
                 <h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">{member.name}</h2>
                 <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">{member.email}</p>
                 <div className="flex flex-wrap justify-center gap-2 mt-3">
-                  <span className="px-2.5 py-1 bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs font-semibold rounded-full capitalize">
-                    {member.role}
+                  <span className="px-2.5 py-1 bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs font-semibold rounded-full">
+                    {roleLabel}
                   </span>
                   {member.isOwner && (
                     <span className="px-2.5 py-1 bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 text-xs font-bold rounded-full">
@@ -212,7 +224,7 @@ export default function StaffProfile() {
                     <Shield className="w-4 h-4 text-neutral-400 flex-shrink-0" />
                     <div>
                       <p className="text-[11px] text-neutral-400 font-medium">Role</p>
-                      <p className="text-sm text-neutral-700 dark:text-neutral-300 capitalize">{member.role}</p>
+                      <p className="text-sm text-neutral-700 dark:text-neutral-300">{roleLabel}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
@@ -300,7 +312,7 @@ export default function StaffProfile() {
                   {[
                     { label: 'Full Name', value: member.name },
                     { label: 'Email Address', value: member.email },
-                    { label: 'Role', value: member.role, capitalize: true },
+                    { label: 'Role', value: roleLabel },
                     { label: 'Account Type', value: member.isOwner ? 'Owner' : 'Team Member' },
                     { label: 'Joined', value: formatDate(member.joinedAt) },
                     { label: 'Tenure', value: tenure(member.joinedAt) },
@@ -309,7 +321,7 @@ export default function StaffProfile() {
                   ].map((row) => (
                     <div key={row.label} className="border-b border-neutral-100 dark:border-neutral-700 pb-3">
                       <p className="text-xs text-neutral-400 dark:text-neutral-500 font-medium mb-0.5">{row.label}</p>
-                      <p className={`text-sm text-neutral-800 dark:text-neutral-200 font-medium ${row.capitalize ? 'capitalize' : ''}`}>{row.value}</p>
+                      <p className="text-sm text-neutral-800 dark:text-neutral-200 font-medium">{row.value}</p>
                     </div>
                   ))}
                 </div>

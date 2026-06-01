@@ -57,7 +57,7 @@ interface StaffRow {
 
 // ─── Staff Card ───────────────────────────────────────────────────────────────
 
-function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => void }) {
+function StaffCard({ member, roleLabel, onSelect }: { member: StaffRow; roleLabel: string; onSelect: () => void }) {
   const rawMs = member.joinedAt ? Date.now() - new Date(member.joinedAt).getTime() : null;
   const joinedDays = rawMs !== null && !isNaN(rawMs)
     ? Math.floor(rawMs / 86400000)
@@ -94,7 +94,7 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
           <p className="text-xs text-neutral-400 dark:text-neutral-500 truncate">{member.email}</p>
         </div>
         <span className="flex-shrink-0 px-2 py-0.5 bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 text-[11px] font-semibold rounded-full">
-          {formatRole(member.role)}
+          {roleLabel}
         </span>
       </div>
 
@@ -108,7 +108,7 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
         <div className="bg-neutral-50 dark:bg-neutral-700/50 rounded-lg py-2 px-1">
           <Shield className="w-3.5 h-3.5 mx-auto mb-1 text-neutral-400" />
           <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate leading-tight pt-0.5">
-            {member.isOwner ? 'Owner' : formatRole(member.role)}
+            {member.isOwner ? 'Owner' : roleLabel}
           </p>
           <p className="text-xs text-neutral-400 leading-tight">Role</p>
         </div>
@@ -136,17 +136,25 @@ function StaffCard({ member, onSelect }: { member: StaffRow; onSelect: () => voi
 export function StaffTab() {
   const router = useRouter();
   const [staff, setStaff]     = useState<StaffRow[]>([]);
+  const [roles, setRoles]     = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch]   = useState('');
   const [error, setError]     = useState(false);
 
   useEffect(() => {
     setError(false);
-    api.get<StaffRow[]>('/team')
-      .then(setStaff)
-      .catch(() => { setError(true); })
-      .finally(() => setLoading(false));
+    Promise.allSettled([
+      api.get<StaffRow[]>('/team'),
+      api.get<Array<{ id: string; name: string }>>('/roles'),
+    ]).then(([teamResult, rolesResult]) => {
+      if (teamResult.status === 'fulfilled') setStaff(teamResult.value);
+      else setError(true);
+      if (rolesResult.status === 'fulfilled') setRoles(rolesResult.value);
+    }).finally(() => setLoading(false));
   }, []);
+
+  // Resolve a role id to its display name (incl. custom roles); fall back to a humanised id.
+  const roleLabelFor = (roleId: string) => roles.find((r) => r.id === roleId)?.name || formatRole(roleId);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -212,7 +220,7 @@ export function StaffTab() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((s) => (
-            <StaffCard key={s.id} member={s} onSelect={() => router.push(`/people/staff/${s.id}`)} />
+            <StaffCard key={s.id} member={s} roleLabel={roleLabelFor(s.role)} onSelect={() => router.push(`/people/staff/${s.id}`)} />
           ))}
         </div>
       )}
