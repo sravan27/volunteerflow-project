@@ -69,8 +69,8 @@ router.post('/invite', requireAuth, requireAdmin, requirePlan('flow'), writeLimi
 
     const { rows } = await pool.query(
       `INSERT INTO users (id, email, password_hash, full_name, org_name, org_id, role,
-         email_verified, password_reset_token, password_reset_expires)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9)
+         email_verified, password_reset_token, password_reset_expires, invite_pending)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, true)
        RETURNING id, email, full_name, role, created_at`,
       [id, email, placeholderHash, fullName, orgName, req.orgId, roleId, setupTokenHash, setupExpires]
     );
@@ -79,7 +79,7 @@ router.post('/invite', requireAuth, requireAdmin, requirePlan('flow'), writeLimi
     const settings  = await getOrgSettings(req.orgId).catch(() => null);
     const emailFrom  = buildFrom(settings);
     const inviterOrg = (orgName || settings?.org_name || 'your organization').trim();
-    const setupUrl   = `${FRONTEND_URL()}/reset-password?token=${setupToken}`;
+    const setupUrl   = `${FRONTEND_URL()}/welcome?token=${setupToken}`;
     sendEmail(
       email,
       `You've been invited to join ${inviterOrg} on VolunteerFlow`,
