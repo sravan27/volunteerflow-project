@@ -81,6 +81,7 @@ interface ApplicationTemplate {
   name: string;
   description: string;
   questions: Question[];
+  notifyEmails: string[];
   createdAt: string;
   updatedAt: string;
   status: 'active' | 'draft' | 'archived';
@@ -490,6 +491,7 @@ export default function Applications() {
   const { can } = usePlan();
   // State
   const [view, setView] = useState<PageView>('templates');
+  const [notifyInput, setNotifyInput] = useState('');
   const [templates, setTemplates] = useState<ApplicationTemplate[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [groups, setGroups] = useState<GroupItem[]>([]);
@@ -578,13 +580,18 @@ export default function Applications() {
 
   const openBuilder = (template?: ApplicationTemplate) => {
     if (template) {
-      setEditingTemplate({ ...template, questions: template.questions.map((q) => ({ ...q })) });
+      setEditingTemplate({
+        ...template,
+        notifyEmails: template.notifyEmails ?? [],
+        questions: template.questions.map((q) => ({ ...q })),
+      });
     } else {
       setEditingTemplate({
         id: generateId(),
         name: '',
         description: '',
         questions: [],
+        notifyEmails: [],
         createdAt: new Date().toISOString().split('T')[0],
         updatedAt: new Date().toISOString().split('T')[0],
         status: 'draft',
@@ -603,6 +610,7 @@ export default function Applications() {
         description: 'Standard volunteer application form — customize to match your organization\'s needs.',
         questions: DEFAULT_APPLICATION_QUESTIONS,
         status: 'active',
+        notifyEmails: [],
       });
       setTemplates((prev) => [...prev, saved]);
     } catch (err) {
@@ -620,6 +628,7 @@ export default function Applications() {
       description: editingTemplate.description,
       questions: editingTemplate.questions,
       status: editingTemplate.status,
+      notifyEmails: editingTemplate.notifyEmails,
     };
     try {
       const isNew = !templates.find((t) => t.id === editingTemplate.id);
@@ -650,6 +659,7 @@ export default function Applications() {
       description: t.description,
       questions: t.questions.map((q) => ({ ...q, id: generateId(), options: q.options?.map((o) => ({ ...o, id: generateId() })) })),
       status: 'draft' as const,
+      notifyEmails: t.notifyEmails ?? [],
     };
     try {
       const dup = await api.post<ApplicationTemplate>('/application-templates', payload);
@@ -1207,6 +1217,69 @@ export default function Applications() {
               rows={2}
               className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none resize-none placeholder-neutral-400 dark:placeholder-neutral-500"
             />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+              Notify on new application
+            </label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {editingTemplate.notifyEmails.map((addr) => (
+                <span
+                  key={addr}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-800 dark:text-primary-200 text-sm"
+                >
+                  {addr}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${addr}`}
+                    onClick={() =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        notifyEmails: editingTemplate.notifyEmails.filter((e) => e !== addr),
+                      })
+                    }
+                    className="ml-1 text-primary-600 dark:text-primary-300 hover:text-primary-900 dark:hover:text-primary-100"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="email"
+                value={notifyInput}
+                onChange={(e) => setNotifyInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const v = notifyInput.trim().toLowerCase();
+                    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !editingTemplate.notifyEmails.includes(v)) {
+                      setEditingTemplate({ ...editingTemplate, notifyEmails: [...editingTemplate.notifyEmails, v] });
+                      setNotifyInput('');
+                    }
+                  }
+                }}
+                placeholder="email@example.org, then Enter"
+                className="flex-1 px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none placeholder-neutral-400 dark:placeholder-neutral-500"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const v = notifyInput.trim().toLowerCase();
+                  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !editingTemplate.notifyEmails.includes(v)) {
+                    setEditingTemplate({ ...editingTemplate, notifyEmails: [...editingTemplate.notifyEmails, v] });
+                    setNotifyInput('');
+                  }
+                }}
+              >
+                Add
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+              These addresses get an email when someone applies through this form. Leave empty to default to the org owner.
+            </p>
           </div>
           <div>
             <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
