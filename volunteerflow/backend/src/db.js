@@ -175,6 +175,8 @@ const SCHEMA_SQL = `
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS square_terminal_device_id TEXT; -- Square Terminal device for card-present payments
   ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS kiosk_signup_mode TEXT NOT NULL DEFAULT 'apply';
 
+  ALTER TABLE application_templates ADD COLUMN IF NOT EXISTS notify_emails JSONB NOT NULL DEFAULT '[]';
+
   -- ── Orientation / induction sessions (org-defined templates) ─────────────
   CREATE TABLE IF NOT EXISTS orientation_sessions (
     id          TEXT        PRIMARY KEY,
@@ -503,9 +505,10 @@ const SCHEMA_SQL = `
     name        TEXT        NOT NULL,
     description TEXT        NOT NULL DEFAULT '',
     questions   JSONB       NOT NULL DEFAULT '[]',
-    status      TEXT        NOT NULL DEFAULT 'active',
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    status        TEXT        NOT NULL DEFAULT 'active',
+    notify_emails JSONB       NOT NULL DEFAULT '[]',
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
 
   CREATE INDEX IF NOT EXISTS idx_app_templates_org_id ON application_templates(org_id);
