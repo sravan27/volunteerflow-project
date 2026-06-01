@@ -1167,6 +1167,14 @@ export default function Applications() {
   /** FORM BUILDER VIEW */
   const renderBuilder = () => {
     if (!editingTemplate) return null;
+    const addNotifyEmail = () => {
+      if (!editingTemplate) return;
+      const v = notifyInput.trim().toLowerCase();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !editingTemplate.notifyEmails.includes(v)) {
+        setEditingTemplate({ ...editingTemplate, notifyEmails: [...editingTemplate.notifyEmails, v] });
+        setNotifyInput('');
+      }
+    };
     return (
       <div className="space-y-6">
         <SectionHeader
@@ -1253,11 +1261,7 @@ export default function Applications() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    const v = notifyInput.trim().toLowerCase();
-                    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !editingTemplate.notifyEmails.includes(v)) {
-                      setEditingTemplate({ ...editingTemplate, notifyEmails: [...editingTemplate.notifyEmails, v] });
-                      setNotifyInput('');
-                    }
+                    addNotifyEmail();
                   }
                 }}
                 placeholder="email@example.org, then Enter"
@@ -1266,13 +1270,7 @@ export default function Applications() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  const v = notifyInput.trim().toLowerCase();
-                  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !editingTemplate.notifyEmails.includes(v)) {
-                    setEditingTemplate({ ...editingTemplate, notifyEmails: [...editingTemplate.notifyEmails, v] });
-                    setNotifyInput('');
-                  }
-                }}
+                onClick={addNotifyEmail}
               >
                 Add
               </Button>
