@@ -16,6 +16,8 @@ export default function TeamTab() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRoleId, setInviteRoleId] = useState('role_member');
   const [inviteSent, setInviteSent] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState('');
 
   useEffect(() => {
     Promise.allSettled([
@@ -39,13 +41,27 @@ export default function TeamTab() {
   const roleMap = Object.fromEntries(orgRoles.map((r) => [r.id, r]));
 
   const handleInvite = () => {
-    if (!inviteEmail.trim()) return;
-    setInviteSent(true);
-    setTimeout(() => {
-      setInviteSent(false);
-      setShowInvite(false);
-      setInviteEmail('');
-    }, 2000);
+    const email = inviteEmail.trim();
+    if (!email || inviting) return;
+    setInviting(true);
+    setInviteError('');
+    api.post<{ id: string; email: string; role: string }>('/team/invite', { email, roleId: inviteRoleId })
+      .then((created) => {
+        setTeam((t) => [...t, {
+          id: created.id, name: created.email, email: created.email,
+          role: created.role, isOwner: false, joinedAt: '', lastActive: '',
+        }]);
+        setInviteSent(true);
+        setTimeout(() => {
+          setInviteSent(false);
+          setShowInvite(false);
+          setInviteEmail('');
+        }, 2000);
+      })
+      .catch((err) => {
+        setInviteError(err?.message || 'Failed to send invitation. Please try again.');
+      })
+      .finally(() => setInviting(false));
   };
 
   const handleRemove = (id: string) => {
@@ -85,7 +101,7 @@ export default function TeamTab() {
           <div className="mb-5 p-4 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-lg">
             <div className="flex items-start justify-between mb-3">
               <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Invite a team member</h3>
-              <button onClick={() => setShowInvite(false)} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300">
+              <button onClick={() => { setShowInvite(false); setInviteError(''); }} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -114,10 +130,13 @@ export default function TeamTab() {
                     </select>
                   </Field>
                 </div>
-                <Button onClick={handleInvite} disabled={!inviteEmail.trim()}>
-                  Send Invite
+                <Button onClick={handleInvite} disabled={!inviteEmail.trim() || inviting}>
+                  {inviting ? 'Sending…' : 'Send Invite'}
                 </Button>
               </div>
+            )}
+            {inviteError && !inviteSent && (
+              <p className="mt-2 text-xs font-medium text-danger-600 dark:text-danger-400">{inviteError}</p>
             )}
           </div>
         )}
