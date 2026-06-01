@@ -126,13 +126,14 @@ describeIfDb('POST /accept-invite', () => {
     expect(res.headers['set-cookie'].join(';')).toMatch(/vf_token=/);
 
     const { rows } = await pool.query(
-      'SELECT full_name, phone, avatar, invite_pending, password_reset_token FROM users WHERE id=$1', [id]
+      'SELECT full_name, phone, avatar, invite_pending, password_reset_token, onboarding_completed FROM users WHERE id=$1', [id]
     );
     expect(rows[0].full_name).toBe('Real Name');
     expect(rows[0].phone).toBe('555-9000');
     expect(rows[0].avatar).toBe(avatar);
     expect(rows[0].invite_pending).toBe(false);
     expect(rows[0].password_reset_token).toBeNull();
+    expect(rows[0].onboarding_completed).toBe(true);
     const { rows: pw } = await pool.query('SELECT password_hash FROM users WHERE id=$1', [id]);
     expect(await bcrypt.compare('newpassword1', pw[0].password_hash)).toBe(true);
 
@@ -156,5 +157,16 @@ describeIfDb('POST /accept-invite', () => {
       token: rawToken, password: 'newpassword1', fullName: 'X Y', phone: '555-9000', avatar,
     });
     expect(res.status).toBe(400);
+  });
+
+  it('does not let an invite token drive the normal /reset-password route', async () => {
+    const { id, rawToken } = await seedInvite();
+    const res = await request(app).post('/api/auth/reset-password').send({
+      token: rawToken, password: 'newpassword1',
+    });
+    expect(res.status).toBe(400);
+    // invite must remain unconsumed by the wrong route
+    const { rows } = await pool.query('SELECT invite_pending FROM users WHERE id=$1', [id]);
+    expect(rows[0].invite_pending).toBe(true);
   });
 });

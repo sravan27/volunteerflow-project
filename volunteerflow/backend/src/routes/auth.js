@@ -866,7 +866,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const { rows } = await pool.query(
-        'SELECT id, password_reset_expires FROM users WHERE password_reset_token = $1 LIMIT 1',
+        'SELECT id, password_reset_expires FROM users WHERE password_reset_token = $1 AND invite_pending = false LIMIT 1',
         [tokenHash]
       );
       const user = rows[0];
@@ -907,7 +907,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       const upd = await pool.query(
         `UPDATE users SET password_hash = $1, full_name = $2, phone = $3, avatar = $4,
                           invite_pending = false, password_reset_token = NULL, password_reset_expires = NULL,
-                          email_verified = true, login_attempts = 0, locked_until = NULL, last_login = NOW()
+                          email_verified = true, onboarding_completed = true, login_attempts = 0, locked_until = NULL, last_login = NOW()
            WHERE id = $5 AND invite_pending = true`,
         [newHash, fullName, phone, avatar, user.id]
       );

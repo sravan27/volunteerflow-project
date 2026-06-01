@@ -57,9 +57,16 @@ export default function Welcome() {
     if (!avatar)          { setError('Please add a profile photo.'); return; }
     setLoading(true);
     try {
-      await api.post('/auth/accept-invite', {
-        token: router.query.token, password, fullName: fullName.trim(), phone: phone.trim(), avatar,
-      });
+      const res = await api.post<{ user: { email: string; fullName: string; orgName: string; onboardingCompleted: boolean } }>(
+        '/auth/accept-invite',
+        { token: router.query.token, password, fullName: fullName.trim(), phone: phone.trim(), avatar },
+      );
+      sessionStorage.setItem('vf_user', JSON.stringify({
+        email: res.user.email,
+        name: res.user.fullName,
+        orgName: res.user.orgName,
+        onboardingCompleted: true,
+      }));
       router.replace('/');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
