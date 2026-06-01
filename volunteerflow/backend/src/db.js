@@ -1977,6 +1977,16 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 18,
+    name: 'user_profile_setup_fields',
+    description: 'Adds phone, avatar (base64), and invite_pending columns to users for the invited-member setup wizard.',
+    up: async (client) => {
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone          TEXT    NOT NULL DEFAULT ''`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar         TEXT    NOT NULL DEFAULT ''`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_pending BOOLEAN NOT NULL DEFAULT FALSE`);
+    },
+  },
 ];
 
 /**

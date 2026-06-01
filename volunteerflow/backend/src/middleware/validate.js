@@ -80,6 +80,16 @@ const authSchemas = {
     password,
   }),
 
+  acceptInvite: z.object({
+    token    : z.string().min(1, 'Invite token is required'),
+    password,
+    fullName : nonEmpty(120),
+    phone    : z.string().regex(/^[+\d\s\-().]{7,20}$/, 'A valid phone number is required'),
+    avatar   : z.string()
+      .regex(/^data:image\/(png|jpe?g|webp);base64,/, 'A profile photo is required')
+      .max(800_000, 'Photo is too large — please choose a smaller image'),
+  }),
+
   updatePreferences: z.object({
     twoFactorEnabled : z.boolean().optional(),
     sessionTimeout   : z.number().int().min(300).max(86400).optional(), // 5 min – 24 hr in seconds

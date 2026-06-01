@@ -866,7 +866,7 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       if (password.length < 8) return res.status(400).json({ success: false, error: 'Password must be at least 8 characters' });
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       const { rows } = await pool.query(
-        'SELECT id, password_reset_expires FROM users WHERE password_reset_token = $1 LIMIT 1',
+        'SELECT id, password_reset_expires FROM users WHERE password_reset_token = $1 AND invite_pending = false LIMIT 1',
         [tokenHash]
       );
       const user = rows[0];
@@ -884,6 +884,67 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
     } catch (err) {
       console.error('POST /api/auth/reset-password error:', err.message);
       res.status(500).json({ success: false, error: 'Failed to reset password' });
+    }
+  });
+
+  // POST /api/auth/accept-invite — invited team member sets password + profile, then auto-login
+  router.post('/accept-invite', writeLimiter, validate(schemas.auth.acceptInvite), async (req, res) => {
+    try {
+      const { token, password, fullName, phone, avatar } = req.body;
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const { rows } = await pool.query(
+        `SELECT id, email, org_id, role, org_name, password_reset_expires
+           FROM users WHERE password_reset_token = $1 AND invite_pending = true LIMIT 1`,
+        [tokenHash]
+      );
+      const user = rows[0];
+      if (!user) return res.status(400).json({ success: false, error: 'Invalid or expired invitation link.' });
+      if (!user.password_reset_expires || new Date(user.password_reset_expires) < new Date()) {
+        return res.status(400).json({ success: false, error: 'This invitation link has expired. Ask your admin to resend it.' });
+      }
+
+      const newHash = await bcrypt.hash(password, 12);
+      const upd = await pool.query(
+        `UPDATE users SET password_hash = $1, full_name = $2, phone = $3, avatar = $4,
+                          invite_pending = false, password_reset_token = NULL, password_reset_expires = NULL,
+                          email_verified = true, onboarding_completed = true, login_attempts = 0, locked_until = NULL, last_login = NOW()
+           WHERE id = $5 AND invite_pending = true`,
+        [newHash, fullName, phone, avatar, user.id]
+      );
+      // Atomic single-use guard: if a concurrent request already consumed the invite, stop here.
+      if (upd.rowCount === 0) {
+        return res.status(400).json({ success: false, error: 'Invalid or expired invitation link.' });
+      }
+
+      // Auto-login — mirrors POST /login exactly.
+      const sid = crypto.randomUUID();
+      await pool.query(
+        'INSERT INTO user_sessions (id, user_id, user_agent, ip_address) VALUES ($1, $2, $3, $4)',
+        [sid, user.id, req.headers['user-agent'] || '', req.ip || '']
+      );
+      const jwtToken = jwt.sign(
+        {
+          sub: user.id, email: user.email, fullName, role: user.role, sid,
+          orgId: user.org_id || user.id,
+          locationId: null,
+          locationRestricted: false,
+        },
+        JWT_SECRET, { expiresIn: JWT_EXPIRES_IN }
+      );
+      res.cookie('vf_token', jwtToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: '/',
+      });
+      return res.json({
+        success: true,
+        data: { user: { id: user.id, email: user.email, fullName, orgName: user.org_name, role: user.role, onboardingCompleted: true } },
+      });
+    } catch (err) {
+      console.error('POST /api/auth/accept-invite error:', err.message);
+      res.status(500).json({ success: false, error: 'Failed to complete setup' });
     }
   });
 
