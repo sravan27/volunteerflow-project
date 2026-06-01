@@ -1518,6 +1518,43 @@ app.post('/api/application-templates/:id/invite', requireAuth, writeLimiter, asy
 // ─── Form Submissions ─────────────────────────────────────────────────────────
 
 // Public endpoint — no auth, so volunteers can submit from /apply
+// Resolve recipients (form list, else org owner) and email each on a new application.
+async function notifyOnApplication(orgId, templateName, submission, notifyEmails) {
+  try {
+    let ownerEmail = '';
+    const ownerRes = await pool.query('SELECT email FROM users WHERE id = $1', [orgId]);
+    if (ownerRes.rows.length) ownerEmail = ownerRes.rows[0].email || '';
+
+    const recipients = resolveNotifyRecipients(
+      Array.isArray(notifyEmails) ? notifyEmails : [],
+      ownerEmail
+    );
+    if (!recipients.length) return;
+
+    const settingsRes = await pool.query('SELECT * FROM org_settings WHERE id = $1', [orgId]);
+    const emailFrom = buildFrom(settingsRes.rows[0] || null);
+
+    const formLabel = templateName || 'application form';
+    const subject = `New application: ${submission.name}`;
+    const body =
+      `A new application was submitted via "${formLabel}".\n\n` +
+      `Name:  ${submission.name}\n` +
+      `Email: ${submission.email}\n` +
+      `Phone: ${submission.phone || '—'}\n\n` +
+      `Review it in VolunteerFlow under Applications → Submissions.`;
+
+    for (const to of recipients) {
+      try {
+        await sendEmail(to, subject, body, emailFrom);
+      } catch (err) {
+        console.error(`[Notify] failed to email ${to}:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.error('[Notify] notifyOnApplication error:', err.message);
+  }
+}
+
 app.post('/api/form-submissions/public', writeLimiter, async (req, res) => {
   try {
     const { templateId, name, email, phone, answers, applicantType } = req.body;
@@ -1531,14 +1568,17 @@ app.post('/api/form-submissions/public', writeLimiter, async (req, res) => {
 
     let templateName = '';
     let submissionOrgId = 'admin-1'; // fallback for public submissions
+    let templateNotifyEmails = [];
     if (templateId && typeof templateId === 'string') {
       const tRes = await pool.query(
-        "SELECT name, org_id FROM application_templates WHERE id = $1 AND status = 'active'",
+        "SELECT name, org_id, notify_emails FROM application_templates WHERE id = $1 AND status = 'active'",
         [templateId]
       );
       if (tRes.rows.length) {
         templateName = tRes.rows[0].name;
         submissionOrgId = tRes.rows[0].org_id || submissionOrgId;
+        const rawNotify = tRes.rows[0].notify_emails;
+        templateNotifyEmails = typeof rawNotify === 'string' ? JSON.parse(rawNotify) : (rawNotify ?? []);
       }
     }
 
@@ -1559,6 +1599,12 @@ app.post('/api/form-submissions/public', writeLimiter, async (req, res) => {
         jsn(answers && typeof answers === 'object' ? answers : {}),
       ]
     );
+
+    // Notify configured recipients (fall back to org owner). Fire-and-forget —
+    // a mail failure must never affect the applicant's submission response.
+    notifyOnApplication(submissionOrgId, templateName, rows[0], templateNotifyEmails)
+      .catch((e) => console.error('[Notify] application notify failed:', e.message));
+
     res.status(201).json({ success: true, data: mapFormSubmission(rows[0]) });
   } catch (err) {
     console.error('POST /api/form-submissions/public error:', err.message);
