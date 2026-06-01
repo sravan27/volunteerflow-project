@@ -33,6 +33,7 @@ require('dotenv').config();
 
 const { pool, initializeDatabase, seedOrgMessageTemplates, seedJobNotifRulesForOrg } = require('./db');
 const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail, sendSms } = require('./mailer');
+const { normalizeNotifyEmails, resolveNotifyRecipients } = require('./lib/notifyRecipients');
 const createStaffRouter = require('./staff/index');
 const createAuthRouter       = require('./routes/auth');
 const createNonprofitRouter  = require('./routes/nonprofit');
@@ -1352,6 +1353,7 @@ function mapApplicationTemplate(r) {
     description: r.description,
     questions: typeof r.questions === 'string' ? JSON.parse(r.questions) : (r.questions ?? []),
     status: r.status,
+    notifyEmails: typeof r.notify_emails === 'string' ? JSON.parse(r.notify_emails) : (r.notify_emails ?? []),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     submissionCount: 0,
@@ -1396,13 +1398,17 @@ app.get('/api/application-templates', requireAuth, async (req, res) => {
 
 app.post('/api/application-templates', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { name, description, questions, status } = req.body;
+    const { name, description, questions, status, notifyEmails } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ success: false, error: 'name is required' });
     }
+    const notify = normalizeNotifyEmails(notifyEmails);
+    if (notify.hadInvalid) {
+      return res.status(400).json({ success: false, error: 'notifyEmails contains an invalid email address' });
+    }
     const id = generateId();
     const { rows } = await pool.query(
-      'INSERT INTO application_templates (id, org_id, name, description, questions, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      'INSERT INTO application_templates (id, org_id, name, description, questions, status, notify_emails) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
       [
         id,
         req.orgId,
@@ -1410,6 +1416,7 @@ app.post('/api/application-templates', requireAuth, writeLimiter, async (req, re
         typeof description === 'string' ? description.trim().slice(0, 1000) : '',
         JSON.stringify(Array.isArray(questions) ? questions : []),
         ['active', 'draft', 'archived'].includes(status) ? status : 'active',
+        JSON.stringify(notify.emails),
       ]
     );
     logAudit({ req, category: 'settings', verb: 'created', resource: 'Application Template', detail: rows[0].name });
@@ -1422,17 +1429,22 @@ app.post('/api/application-templates', requireAuth, writeLimiter, async (req, re
 
 app.put('/api/application-templates/:id', requireAuth, writeLimiter, async (req, res) => {
   try {
-    const { name, description, questions, status } = req.body;
+    const { name, description, questions, status, notifyEmails } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ success: false, error: 'name is required' });
     }
+    const notify = normalizeNotifyEmails(notifyEmails);
+    if (notify.hadInvalid) {
+      return res.status(400).json({ success: false, error: 'notifyEmails contains an invalid email address' });
+    }
     const { rows } = await pool.query(
-      'UPDATE application_templates SET name=$1, description=$2, questions=$3, status=$4, updated_at=NOW() WHERE id=$5 AND org_id=$6 RETURNING *',
+      'UPDATE application_templates SET name=$1, description=$2, questions=$3, status=$4, notify_emails=$5, updated_at=NOW() WHERE id=$6 AND org_id=$7 RETURNING *',
       [
         name.trim().slice(0, 200),
         typeof description === 'string' ? description.trim().slice(0, 1000) : '',
         JSON.stringify(Array.isArray(questions) ? questions : []),
         ['active', 'draft', 'archived'].includes(status) ? status : 'active',
+        JSON.stringify(notify.emails),
         req.params.id,
         req.orgId,
       ]
