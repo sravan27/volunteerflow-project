@@ -333,7 +333,11 @@ function createMiddleware(pool) {
   // API keys (role: 'api'), volunteer tokens, and any unrecognised role are all denied.
   function requireAdmin(req, res, next) {
     if (!req.user) return res.status(401).json({ success: false, error: 'Authentication required' });
-    if (req.user.role !== 'admin') return res.status(403).json({ success: false, error: 'Forbidden' });
+    // The org owner (user id === org id) is always an admin. Otherwise accept the admin
+    // role under both its legacy value ('admin') and the migrated org_roles id ('role_admin').
+    const isOwner = req.user.sub === req.orgId;
+    const isAdmin = req.user.role === 'admin' || req.user.role === 'role_admin';
+    if (!isOwner && !isAdmin) return res.status(403).json({ success: false, error: 'Forbidden' });
     next();
   }
 
