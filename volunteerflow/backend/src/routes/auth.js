@@ -904,13 +904,17 @@ module.exports = function createAuthRouter({ pool, requireAuth, writeLimiter, se
       }
 
       const newHash = await bcrypt.hash(password, 12);
-      await pool.query(
+      const upd = await pool.query(
         `UPDATE users SET password_hash = $1, full_name = $2, phone = $3, avatar = $4,
                           invite_pending = false, password_reset_token = NULL, password_reset_expires = NULL,
                           email_verified = true, login_attempts = 0, locked_until = NULL, last_login = NOW()
-           WHERE id = $5`,
+           WHERE id = $5 AND invite_pending = true`,
         [newHash, fullName, phone, avatar, user.id]
       );
+      // Atomic single-use guard: if a concurrent request already consumed the invite, stop here.
+      if (upd.rowCount === 0) {
+        return res.status(400).json({ success: false, error: 'Invalid or expired invitation link.' });
+      }
 
       // Auto-login — mirrors POST /login exactly.
       const sid = crypto.randomUUID();
