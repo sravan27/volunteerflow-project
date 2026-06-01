@@ -38,9 +38,6 @@ const SCHEMA_SQL = `
     two_factor_secret      TEXT,
     session_timeout        TEXT        NOT NULL DEFAULT '8',
     status                 TEXT        NOT NULL DEFAULT 'active',
-    phone                  TEXT        NOT NULL DEFAULT '',
-    avatar                 TEXT        NOT NULL DEFAULT '',
-    invite_pending         BOOLEAN     NOT NULL DEFAULT FALSE,
     contact_name           TEXT        NOT NULL DEFAULT '',
     contact_email          TEXT        NOT NULL DEFAULT '',
     referral_source        TEXT        NOT NULL DEFAULT '',
@@ -53,10 +50,6 @@ const SCHEMA_SQL = `
     subscription_status    TEXT,
     created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
-
-  ALTER TABLE users ADD COLUMN IF NOT EXISTS phone          TEXT    NOT NULL DEFAULT '';
-  ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar         TEXT    NOT NULL DEFAULT '';
-  ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_pending BOOLEAN NOT NULL DEFAULT FALSE;
 
   -- ── Organisation settings (one row per org, id = users.id of owner) ──────────
   CREATE TABLE IF NOT EXISTS org_settings (
@@ -1982,6 +1975,16 @@ const MIGRATIONS = [
                fc_counter_decremented_at = NULL
          WHERE fc_counter_decremented_at IS NOT NULL
       `);
+    },
+  },
+  {
+    version: 18,
+    name: 'user_profile_setup_fields',
+    description: 'Adds phone, avatar (base64), and invite_pending columns to users for the invited-member setup wizard.',
+    up: async (client) => {
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone          TEXT    NOT NULL DEFAULT ''`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar         TEXT    NOT NULL DEFAULT ''`);
+      await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_pending BOOLEAN NOT NULL DEFAULT FALSE`);
     },
   },
 ];
