@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import { api } from '@/lib/api';
+import { getEmbedUrl, isDirectVideo } from '@/lib/videoEmbed';
 import {
   GraduationCap, Plus, Edit2, Trash2, X, Check, Save,
   PlayCircle, FileUp, AlignLeft, ChevronUp, ChevronDown,
@@ -100,27 +101,6 @@ interface TrainingAssignment {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-
-function getEmbedUrl(url: string): string | null {
-  if (!url) return null;
-  // YouTube
-  const ytFull = url.match(/youtube\.com\/watch\?v=([\w-]+)/);
-  const ytShort = url.match(/youtu\.be\/([\w-]+)/);
-  const ytEmbed = url.match(/youtube\.com\/embed\/([\w-]+)/);
-  if (ytFull) return `https://www.youtube.com/embed/${ytFull[1]}`;
-  if (ytShort) return `https://www.youtube.com/embed/${ytShort[1]}`;
-  if (ytEmbed) return url;
-  // Vimeo
-  const vimeo = url.match(/vimeo\.com\/(\d+)/);
-  if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
-  // Direct video
-  if (/\.(mp4|webm|ogg)(\?|$)/i.test(url)) return url;
-  return null;
-}
-
-function isDirectVideo(url: string) {
-  return /\.(mp4|webm|ogg)(\?|$)/i.test(url);
-}
 
 function VideoEmbed({ url, caption, onCompleted }: { url: string; caption?: string; onCompleted?: () => void }) {
   const embed = getEmbedUrl(url);

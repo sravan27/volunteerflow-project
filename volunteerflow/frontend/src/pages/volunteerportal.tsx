@@ -9,6 +9,7 @@ const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: 
 // ─── Portal API client (cookie-based auth via httpOnly token) ────────────────
 
 import { apiBase as BASE_URL } from '@/lib/apiBase';
+import { getEmbedUrl, isDirectVideo } from '@/lib/videoEmbed';
 
 async function portalFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -2517,16 +2518,6 @@ function MyEventsTab({
 
 // ─── Training Tab ─────────────────────────────────────────────────────────────
 
-function embedUrl(url: string): string | null {
-  if (!url) return null;
-  const yt = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-  if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
-  const vm = url.match(/vimeo\.com\/(\d+)/);
-  if (vm) return `https://player.vimeo.com/video/${vm[1]}`;
-  if (/\.(mp4|webm|ogg)$/i.test(url)) return url; // direct video
-  return null;
-}
-
 function CourseViewer({
   course, onBack, onSectionComplete, onCourseComplete, showToast,
 }: {
@@ -2606,7 +2597,7 @@ function CourseViewer({
     </div>
   );
 
-  const embed = section.type === 'video' ? embedUrl(section.videoUrl ?? '') : null;
+  const embed = section.type === 'video' ? getEmbedUrl(section.videoUrl ?? '') : null;
   const isDone = completedSections.has(section.id);
 
   return (
@@ -2644,7 +2635,7 @@ function CourseViewer({
 
         {section.type === 'video' && (
           embed ? (
-            /\.(mp4|webm|ogg)$/i.test(embed) ? (
+            isDirectVideo(embed) ? (
               <video src={embed} controls className="w-full rounded-lg mb-2" />
             ) : (
               <div className="aspect-video rounded-lg overflow-hidden mb-2">
