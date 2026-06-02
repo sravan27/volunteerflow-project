@@ -538,9 +538,11 @@ function logAudit({ req, category, verb, resource, detail = '' }) {
   const userName = req?.user?.fullName   || 'System';
   const userRole = req?.user?.role       || 'system';
   const orgId    = req?.orgId            || req?.user?.sub || '';
-  const ip       = req
-    ? (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim()
-    : '';
+  // Callers may pass a synthetic req (e.g. { ...req } spreads, which drop the
+  // lazy `headers` getter in Node 18+), so guard every access — logAudit is
+  // fire-and-forget and must never throw into a caller's request handler.
+  const ip       = ((req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '') + '')
+    .split(',')[0].trim();
   const id = crypto.randomUUID();
   pool.query(
     `INSERT INTO audit_logs (id, org_id, user_id, user_name, user_role, category, verb, resource, detail, ip)
