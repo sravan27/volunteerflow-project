@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
 import { PlanGate } from '@/components/PlanGate';
@@ -336,246 +336,191 @@ function SavedRunsSection(props: { kind: ReportKind; reloadKey: number; onLoad: 
 // ─── Printable Grant Report ───────────────────────────────────────────────────
 
 function PrintReport({ data }: { data: ReportData }) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
-
+  const accent     = '#2563eb';
+  const divider    = '1px solid #e5e7eb';
   const logoSrc    = data.org.logo_base64 || data.org.logo_url || null;
-  const totalHours = fmt(data.summary.total_hours ?? 0);
-  const rangeFrom  = fmtDate(data.date_range.from);
-  const rangeTo    = fmtDate(data.date_range.to);
+  const totalHours = Number(data.summary.total_hours ?? 0);
+  const uniqueVols = Number(data.summary.unique_volunteers ?? 0);
+  const totalSess  = Number(data.summary.total_sessions ?? 0);
+  const fmtPeriod  = (d: string | null) =>
+    d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '—';
+
+  const StatBlock = ({ value, label, sub }: { value: string | number; label: string; sub?: string }) => (
+    <div style={{ textAlign: 'center', padding: '20px 16px', border: divider, borderRadius: 12, flex: 1 }}>
+      <div style={{ fontSize: 38, fontWeight: 800, color: accent, lineHeight: 1 }}>
+        {typeof value === 'number' ? value.toLocaleString() : value}
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginTop: 6 }}>{label}</div>
+      {sub && <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+
+  const SectionTitle = ({ children }: { children: ReactNode }) => (
+    <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: accent, marginBottom: 12, marginTop: 0 }}>
+      {children}
+    </h2>
+  );
 
   return (
-    <div id="grant-report-print" className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-700 overflow-hidden print:border-0 print:shadow-none print:rounded-none">
+    <div id="grant-report-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6, background: '#ffffff', border: divider, borderRadius: 16 }}>
 
-      {/* Report header */}
-      <div className="px-10 pt-10 pb-8 border-b border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-        <div className="flex items-start justify-between gap-6">
-          <div className="flex items-center gap-4">
-            {logoSrc && (
-              <img src={logoSrc} alt="Logo" className="w-14 h-14 object-contain rounded-lg flex-shrink-0" />
-            )}
-            <div>
-              <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100 print:text-black">
-                {data.org.org_name || 'Organization'}
-              </h1>
-              <p className="text-sm text-neutral-500 print:text-neutral-600 mt-0.5">Volunteer Hours Report</p>
-              {data.org.tax_id && (
-                <p className="text-xs text-neutral-400 print:text-neutral-500 mt-0.5">EIN / Tax ID: {data.org.tax_id}</p>
-              )}
-            </div>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: `3px solid ${accent}` }}>
+        <div style={{ flex: 1 }}>
+          {logoSrc && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoSrc} alt={data.org.org_name} style={{ maxHeight: 56, maxWidth: 180, objectFit: 'contain', marginBottom: 12, display: 'block' }} />
+          )}
+          <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0, color: '#111827' }}>{data.org.org_name || 'Organization'}</h1>
+          {data.org.address && <p style={{ fontSize: 12, color: '#6b7280', margin: '4px 0 0' }}>{data.org.address}</p>}
+          {data.org.tax_id && <p style={{ fontSize: 12, color: '#6b7280', margin: '2px 0 0' }}>EIN / Tax ID: {data.org.tax_id}</p>}
+        </div>
+        <div style={{ textAlign: 'right', flexShrink: 0, paddingLeft: 24 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: accent, textTransform: 'uppercase' as const, letterSpacing: '0.05em' }}>
+            Volunteer Hours Report
           </div>
-          <div className="text-right text-sm text-neutral-500 print:text-neutral-600 flex-shrink-0">
-            <p className="font-semibold text-neutral-900 dark:text-neutral-100 print:text-black">Reporting Period</p>
-            <p>{rangeFrom} – {rangeTo}</p>
-            <p className="text-xs mt-2">Generated {fmtTs(data.generated_at)}</p>
+          <div style={{ fontSize: 13, color: '#6b7280', marginTop: 6 }}>
+            {fmtPeriod(data.date_range.from)} — {fmtPeriod(data.date_range.to)}
+          </div>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>
+            Generated {fmtTs(data.generated_at)}
           </div>
         </div>
       </div>
 
-      {/* Summary stats */}
-      <div className="grid grid-cols-3 divide-x divide-neutral-200 dark:divide-neutral-700 print:divide-neutral-300">
-        {[
-          { label: 'Total Confirmed Hours', value: totalHours,                          sub: 'hours contributed' },
-          { label: 'Unique Volunteers',     value: data.summary.unique_volunteers ?? '0', sub: 'individual contributors' },
-          { label: 'Service Sessions',      value: data.summary.total_sessions ?? '0',   sub: 'logged sessions' },
-        ].map((s) => (
-          <div key={s.label} className="px-8 py-6 text-center">
-            <p className="text-3xl font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{s.value}</p>
-            <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 print:text-neutral-800 mt-1">{s.label}</p>
-            <p className="text-xs text-neutral-400 print:text-neutral-500">{s.sub}</p>
-          </div>
-        ))}
+      {/* At a Glance */}
+      <SectionTitle>At a Glance</SectionTitle>
+      <div style={{ display: 'flex', gap: 14, marginBottom: 36 }}>
+        <StatBlock value={Math.round(totalHours * 10) / 10} label="Confirmed Hours" sub="hours contributed" />
+        <StatBlock value={uniqueVols} label="Unique Volunteers" sub="individual contributors" />
+        <StatBlock value={totalSess} label="Service Sessions" sub="logged sessions" />
       </div>
 
-      {/* Hours by category */}
+      {/* Hours by Program / Category */}
       {data.by_category.length > 0 && (
-        <div className="px-10 py-8 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-          <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 print:text-black mb-4">
-            Hours by Program / Category
-          </h2>
-          <table className="w-full text-sm">
+        <div style={{ marginBottom: 36 }}>
+          <SectionTitle>Hours by Program / Category</SectionTitle>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
-              <tr className="border-b border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-                <th className="pb-2 text-left text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Program</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Hours</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Volunteers</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Share</th>
+              <tr style={{ borderBottom: `2px solid ${accent}` }}>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151', width: '38%' }}>Program Area</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '12%' }}>Hours</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '14%' }}>Volunteers</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '10%' }}>Share</th>
+                <th style={{ padding: '8px 0 8px 10px', width: '26%' }}></th>
               </tr>
             </thead>
             <tbody>
-              {data.by_category.map((cat) => {
-                const pct = data.summary.total_hours
-                  ? ((Number(cat.total_hours) / Number(data.summary.total_hours)) * 100).toFixed(1)
-                  : '0';
+              {data.by_category.map((cat, i) => {
+                const pct = totalHours > 0 ? Math.round((Number(cat.total_hours) / totalHours) * 100) : 0;
                 return (
-                  <tr key={cat.category} className="border-b border-neutral-50 dark:border-neutral-800 print:border-neutral-200">
-                    <td className="py-3 font-medium text-neutral-900 dark:text-neutral-100 print:text-black capitalize">{cat.category}</td>
-                    <td className="py-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{fmt(cat.total_hours)}h</td>
-                    <td className="py-3 text-right text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{cat.volunteers}</td>
-                    <td className="py-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="w-20 h-1.5 bg-neutral-100 dark:bg-neutral-700 print:bg-neutral-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-primary-500 rounded-full" style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className="text-xs text-neutral-500 print:text-neutral-600 w-10 text-right">{pct}%</span>
+                  <tr key={cat.category} style={{ borderBottom: divider }}>
+                    <td style={{ padding: '9px 0', fontWeight: i === 0 ? 600 : 400, textTransform: 'capitalize' as const }}>{cat.category}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px', fontVariantNumeric: 'tabular-nums' }}>{Number(cat.total_hours).toLocaleString()}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px' }}>{cat.volunteers}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px', color: '#6b7280' }}>{pct}%</td>
+                    <td style={{ padding: '9px 0 9px 10px' }}>
+                      <div style={{ background: '#dbeafe', borderRadius: 4, height: 10, overflow: 'hidden' }}>
+                        <div style={{ background: accent, width: `${pct}%`, height: '100%', borderRadius: 4 }} />
                       </div>
                     </td>
                   </tr>
                 );
               })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-neutral-300 dark:border-neutral-600 print:border-neutral-400">
-                <td className="pt-3 font-bold text-neutral-900 dark:text-neutral-100 print:text-black">Total</td>
-                <td className="pt-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{totalHours}h</td>
-                <td className="pt-3 text-right font-bold text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{data.summary.unique_volunteers}</td>
-                <td className="pt-3 text-right text-xs text-neutral-400">100%</td>
+              <tr style={{ borderTop: `2px solid ${accent}` }}>
+                <td style={{ padding: '8px 0', fontWeight: 700 }}>Total</td>
+                <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700 }}>{(Math.round(totalHours * 10) / 10).toLocaleString()}</td>
+                <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700 }}>{uniqueVols}</td>
+                <td colSpan={2}></td>
               </tr>
-            </tfoot>
+            </tbody>
           </table>
         </div>
       )}
 
-      {/* Hours by program */}
+      {/* Hours by Program */}
       {data.by_program && data.by_program.length > 0 && (
-        <div className="px-10 py-8 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-          <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 print:text-black mb-4">
-            Hours by Program
-          </h2>
-          <table className="w-full text-sm">
+        <div style={{ marginBottom: 36 }}>
+          <SectionTitle>Hours by Program</SectionTitle>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
-              <tr className="border-b border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-                <th className="pb-2 text-left text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Program</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Hours</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Volunteers</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Sessions</th>
-                <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Share</th>
+              <tr style={{ borderBottom: `2px solid ${accent}` }}>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151', width: '34%' }}>Program</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '12%' }}>Hours</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '14%' }}>Volunteers</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '12%' }}>Sessions</th>
+                <th style={{ padding: '8px 0 8px 10px', width: '28%' }}></th>
               </tr>
             </thead>
             <tbody>
-              {data.by_program.map((prog) => {
-                const pct = data.summary.total_hours
-                  ? ((Number(prog.total_hours) / Number(data.summary.total_hours)) * 100).toFixed(1)
-                  : '0';
+              {data.by_program.map((prog, i) => {
+                const pct = totalHours > 0 ? Math.round((Number(prog.total_hours) / totalHours) * 100) : 0;
                 return (
-                  <tr key={prog.program_id} className="border-b border-neutral-50 dark:border-neutral-800 print:border-neutral-200">
-                    <td className="py-3 font-medium text-neutral-900 dark:text-neutral-100 print:text-black">{prog.program_name}</td>
-                    <td className="py-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{fmt(prog.total_hours)}h</td>
-                    <td className="py-3 text-right text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{prog.volunteers}</td>
-                    <td className="py-3 text-right text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{prog.sessions}</td>
-                    <td className="py-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="w-20 h-1.5 bg-neutral-100 dark:bg-neutral-700 print:bg-neutral-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className="text-xs text-neutral-500 print:text-neutral-600 w-10 text-right">{pct}%</span>
+                  <tr key={prog.program_id} style={{ borderBottom: divider }}>
+                    <td style={{ padding: '9px 0', fontWeight: i === 0 ? 600 : 400 }}>{prog.program_name}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px', fontVariantNumeric: 'tabular-nums' }}>{Number(prog.total_hours).toLocaleString()}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px' }}>{prog.volunteers}</td>
+                    <td style={{ textAlign: 'right', padding: '9px 10px', color: '#6b7280' }}>{prog.sessions}</td>
+                    <td style={{ padding: '9px 0 9px 10px' }}>
+                      <div style={{ background: '#dbeafe', borderRadius: 4, height: 10, overflow: 'hidden' }}>
+                        <div style={{ background: accent, width: `${pct}%`, height: '100%', borderRadius: 4 }} />
                       </div>
                     </td>
                   </tr>
                 );
               })}
             </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-neutral-300 dark:border-neutral-600 print:border-neutral-400">
-                <td className="pt-3 font-bold text-neutral-900 dark:text-neutral-100 print:text-black">Total</td>
-                <td className="pt-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{totalHours}h</td>
-                <td className="pt-3 text-right font-bold text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{data.summary.unique_volunteers}</td>
-                <td className="pt-3 text-right font-bold text-neutral-600 dark:text-neutral-300 print:text-neutral-700">{data.summary.total_sessions}</td>
-                <td className="pt-3 text-right text-xs text-neutral-400">100%</td>
-              </tr>
-            </tfoot>
           </table>
         </div>
       )}
 
-      {/* Volunteer detail */}
-      <div className="px-10 py-8 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-        <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100 print:text-black mb-4">
-          Volunteer Contribution Detail
-        </h2>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-neutral-200 dark:border-neutral-700 print:border-neutral-300">
-              <th className="pb-2 text-left text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Volunteer</th>
-              <th className="pb-2 text-left text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500 hidden print:table-cell">Email</th>
-              <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Total Hours</th>
-              <th className="pb-2 text-right text-xs font-bold uppercase tracking-wider text-neutral-400 print:text-neutral-500">Sessions</th>
-              <th className="pb-2 print:hidden" />
-            </tr>
-          </thead>
-          <tbody>
-            {data.by_volunteer.map((vol) => (
-              <>
-                <tr
-                  key={vol.id}
-                  className="border-b border-neutral-50 dark:border-neutral-800 print:border-neutral-200 cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/40 print:cursor-default print:hover:bg-transparent"
-                  onClick={() => toggle(vol.id)}
-                >
-                  <td className="py-3">
-                    <div className="flex items-center gap-3">
-                      {vol.avatar ? (
-                        <img src={vol.avatar} alt={vol.name} className="w-7 h-7 rounded-full object-cover flex-shrink-0 print:hidden" />
-                      ) : (
-                        <div className="w-7 h-7 rounded-full bg-primary-100 dark:bg-primary-900/40 flex items-center justify-center flex-shrink-0 print:hidden">
-                          <span className="text-[10px] font-bold text-primary-700 dark:text-primary-400">
-                            {vol.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
-                          </span>
-                        </div>
-                      )}
-                      <span className="font-medium text-neutral-900 dark:text-neutral-100 print:text-black">{vol.name}</span>
-                    </div>
+      {/* Volunteer Contribution Detail */}
+      {data.by_volunteer.length > 0 && (
+        <div style={{ marginBottom: 40 }}>
+          <SectionTitle>Volunteer Contribution Detail</SectionTitle>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ borderBottom: `2px solid ${accent}` }}>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151', width: '5%' }}>#</th>
+                <th style={{ textAlign: 'left', padding: '8px 0', fontWeight: 700, color: '#374151' }}>Volunteer</th>
+                <th style={{ textAlign: 'left', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '30%' }}>Email</th>
+                <th style={{ textAlign: 'right', padding: '8px 10px', fontWeight: 700, color: '#374151', width: '12%' }}>Hours</th>
+                <th style={{ textAlign: 'right', padding: '8px 0', fontWeight: 700, color: '#374151', width: '12%' }}>Sessions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.by_volunteer.map((vol, i) => (
+                <tr key={vol.id} style={{ borderBottom: divider, background: i === 0 ? '#eff6ff' : 'transparent' }}>
+                  <td style={{ padding: '8px 0', color: i < 3 ? accent : '#9ca3af', fontWeight: i < 3 ? 700 : 400 }}>{i + 1}</td>
+                  <td style={{ padding: '8px 0', fontWeight: i < 3 ? 600 : 400 }}>{vol.name}</td>
+                  <td style={{ padding: '8px 10px', color: '#6b7280', fontSize: 12 }}>{vol.email}</td>
+                  <td style={{ textAlign: 'right', padding: '8px 10px', fontWeight: i < 3 ? 600 : 400, fontVariantNumeric: 'tabular-nums' }}>
+                    {Number(vol.total_hours).toLocaleString()}
                   </td>
-                  <td className="py-3 text-neutral-500 print:text-neutral-600 hidden print:table-cell text-xs">{vol.email}</td>
-                  <td className="py-3 text-right font-bold text-neutral-900 dark:text-neutral-100 print:text-black">{fmt(vol.total_hours)}h</td>
-                  <td className="py-3 text-right text-neutral-500 dark:text-neutral-400 print:text-neutral-600">{vol.events_attended}</td>
-                  <td className="py-3 print:hidden">
-                    <div className="flex justify-end text-neutral-400">
-                      {expanded[vol.id] ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </div>
-                  </td>
+                  <td style={{ textAlign: 'right', padding: '8px 0', color: '#6b7280' }}>{vol.events_attended}</td>
                 </tr>
-                {expanded[vol.id] && (
-                  <tr key={`${vol.id}-sessions`} className="print:hidden">
-                    <td colSpan={5} className="pb-3 px-0">
-                      <div className="ml-10 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg overflow-hidden">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="border-b border-neutral-200 dark:border-neutral-700">
-                              <th className="px-4 py-2 text-left font-semibold text-neutral-500">Event</th>
-                              <th className="px-4 py-2 text-left font-semibold text-neutral-500">Category</th>
-                              <th className="px-4 py-2 text-left font-semibold text-neutral-500">Date</th>
-                              <th className="px-4 py-2 text-right font-semibold text-neutral-500">Hours</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {vol.sessions?.map((s, i) => (
-                              <tr key={i} className="border-b border-neutral-100 dark:border-neutral-700/50">
-                                <td className="px-4 py-2 text-neutral-700 dark:text-neutral-300">{s.event ?? '—'}</td>
-                                <td className="px-4 py-2 text-neutral-500 capitalize">{s.category ?? 'Uncategorized'}</td>
-                                <td className="px-4 py-2 text-neutral-500">{s.date?.slice(0, 10)}</td>
-                                <td className="px-4 py-2 text-right font-semibold text-neutral-700 dark:text-neutral-300">{Number(s.hours).toFixed(1)}h</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      {/* Footer */}
-      <div className="px-10 py-6 border-t border-neutral-200 dark:border-neutral-700 print:border-neutral-300 bg-neutral-50 dark:bg-neutral-800/30 print:bg-white">
-        <p className="text-xs text-neutral-400 print:text-neutral-500 text-center">
+      {/* Certification & Signature */}
+      <div style={{ paddingTop: 24, borderTop: divider }}>
+        <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 32, fontStyle: 'italic' }}>
           This report certifies volunteer service hours recorded in VolunteerFlow.
           {data.org.org_name && ` All hours were contributed to ${data.org.org_name}.`}
-          {data.org.address && ` Address: ${data.org.address}.`}
-          {data.org.tax_id && ` EIN: ${data.org.tax_id}.`}
+          {data.org.tax_id && ` EIN: ${data.org.tax_id}.`} We hereby certify that the above
+          volunteer service data is accurate and complete to the best of our knowledge.
         </p>
+        <div style={{ display: 'flex', gap: 40 }}>
+          {['Authorized Signature', 'Title / Position', 'Date'].map(label => (
+            <div key={label} style={{ flex: 1 }}>
+              <div style={{ borderBottom: '1px solid #374151', minHeight: 32, marginBottom: 5 }}></div>
+              <div style={{ fontSize: 11, color: '#6b7280' }}>{label}</div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -1967,16 +1912,6 @@ export default function GrantReportPage() {
                 Generate grant-ready hour reports or build custom data exports.
               </p>
             </div>
-            {tab === 'grant' && report && (
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" onClick={exportGrantCsv} className="flex items-center gap-2 text-sm">
-                  <Download className="w-4 h-4" /> Export CSV
-                </Button>
-                <Button onClick={() => window.print()} className="flex items-center gap-2 text-sm">
-                  <Printer className="w-4 h-4" /> Print / Save PDF
-                </Button>
-              </div>
-            )}
           </div>
 
           {/* Tab bar */}
@@ -2043,6 +1978,16 @@ export default function GrantReportPage() {
                     <FileText className="w-4 h-4" />
                     {loading ? 'Generating…' : 'Generate Report'}
                   </Button>
+                  {report && !loading && (
+                    <>
+                      <Button variant="secondary" onClick={exportGrantCsv} className="flex items-center gap-2 text-sm">
+                        <Download className="w-4 h-4" /> Export CSV
+                      </Button>
+                      <Button onClick={() => window.print()} className="flex items-center gap-2 text-sm">
+                        <Printer className="w-4 h-4" /> Print / Save PDF
+                      </Button>
+                    </>
+                  )}
                 </div>
               </Card>
 
