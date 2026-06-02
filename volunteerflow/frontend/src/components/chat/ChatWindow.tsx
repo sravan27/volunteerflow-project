@@ -53,6 +53,7 @@ export default function ChatWindow({
 
   const {
     messages,
+    senderAvatars,
     typingUsers,
     connected,
     error,
@@ -135,6 +136,7 @@ export default function ChatWindow({
         )}
         <MessageList
           messages={messages}
+          senderAvatars={senderAvatars}
           isAdmin={isAdmin}
           onDelete={deleteMessage}
           currentUserId={currentUserId}

@@ -923,9 +923,9 @@ app.use('/api/auth', createAuthRouter({ pool, requireAuth, writeLimiter, seedOrg
 app.use('/api', createNonprofitRouter({ pool, supabase, SUPABASE_BUCKET }));
 
 // ===== CHAT REST + SOCKET.IO =====
-app.use('/api/chat',        createChatRouter({ pool, requireAuth }));
-app.use('/api/portal/chat', createPortalChatRouter({ pool, requireAuth }));
-setupChatSocket(io, pool);
+app.use('/api/chat',        createChatRouter({ pool, requireAuth, supabase, SUPABASE_BUCKET, storageEnabled }));
+app.use('/api/portal/chat', createPortalChatRouter({ pool, requireAuth, supabase, SUPABASE_BUCKET, storageEnabled }));
+setupChatSocket(io, pool, { supabase, SUPABASE_BUCKET, storageEnabled });
 
 // ===== PHASE 3: APPROVAL WORKFLOWS =====
 app.use('/api/approvals', createApprovalsRouter({ pool, requireAuth, requirePlan, requireOrgContext }));

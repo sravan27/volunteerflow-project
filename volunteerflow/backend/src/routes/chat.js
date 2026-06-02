@@ -42,7 +42,59 @@ function generateId() {
   return crypto.randomUUID();
 }
 
-function createChatRouter({ pool, requireAuth }) {
+/**
+ * Resolve sender avatars for a set of message rows.
+ * Admins (sender_role !== 'volunteer') → users.avatar, stored as a base64 data URI (used directly).
+ * Volunteers → volunteers.avatar, a Supabase storage path that must be signed (1h URL).
+ * Returns a map { [senderId]: avatarSrc }. Senders without a picture are omitted.
+ *
+ * deps: { pool, supabase, bucket, storageEnabled }
+ */
+async function buildSenderAvatarMap(deps, rows) {
+  const { pool, supabase, bucket, storageEnabled } = deps;
+  const adminIds = new Set();
+  const volIds   = new Set();
+  for (const r of rows) {
+    if (!r?.sender_id) continue;
+    if (r.sender_role === 'volunteer') volIds.add(r.sender_id);
+    else adminIds.add(r.sender_id);
+  }
+
+  const map = {};
+
+  if (adminIds.size) {
+    const { rows: us } = await pool.query(
+      `SELECT id, avatar FROM users WHERE id = ANY($1::text[])`,
+      [[...adminIds]],
+    );
+    for (const u of us) {
+      if (u.avatar) map[u.id] = u.avatar; // base64 data URI — used as-is
+    }
+  }
+
+  if (volIds.size) {
+    const { rows: vs } = await pool.query(
+      `SELECT id, avatar FROM volunteers WHERE id = ANY($1::text[])`,
+      [[...volIds]],
+    );
+    for (const v of vs) {
+      if (!v.avatar) continue;
+      if (/^https?:|^data:/.test(v.avatar)) {
+        map[v.id] = v.avatar;               // already a URL/data URI
+      } else if (storageEnabled && supabase) {
+        try {
+          const { data } = await supabase.storage.from(bucket).createSignedUrl(v.avatar, 3600);
+          if (data?.signedUrl) map[v.id] = data.signedUrl;
+        } catch { /* skip — fall back to initials */ }
+      }
+    }
+  }
+
+  return map;
+}
+
+function createChatRouter({ pool, requireAuth, supabase, SUPABASE_BUCKET, storageEnabled }) {
+  const avatarDeps = { pool, supabase, bucket: SUPABASE_BUCKET, storageEnabled };
   const router = express.Router();
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -170,7 +222,8 @@ function createChatRouter({ pool, requireAuth }) {
 
       const { before } = req.query;
       const { messages, hasMore } = await getMessages(req.params.roomId, before || null);
-      res.json({ success: true, data: { messages, hasMore } });
+      const senderAvatars = await buildSenderAvatarMap(avatarDeps, messages);
+      res.json({ success: true, data: { messages, hasMore, senderAvatars } });
     } catch (err) {
       console.error('chat /messages error:', err.message);
       res.status(500).json({ success: false, error: 'Internal server error' });
@@ -223,8 +276,9 @@ function createChatRouter({ pool, requireAuth }) {
 
 // ── Portal routes (volunteers) ────────────────────────────────────────────────
 
-function createPortalChatRouter({ pool, requireAuth }) {
+function createPortalChatRouter({ pool, requireAuth, supabase, SUPABASE_BUCKET, storageEnabled }) {
   const router = express.Router();
+  const avatarDeps = { pool, supabase, bucket: SUPABASE_BUCKET, storageEnabled };
 
   /** GET /api/portal/chat/token – Volunteer: issue short-lived WS auth token. */
   router.get('/token', requireAuth, (req, res) => {
@@ -358,7 +412,9 @@ function createPortalChatRouter({ pool, requireAuth }) {
 
       const { rows } = await pool.query(sql, params);
       const hasMore = rows.length > MSG_PAGE_SIZE;
-      res.json({ success: true, data: { messages: rows.slice(0, MSG_PAGE_SIZE).reverse(), hasMore } });
+      const messages = rows.slice(0, MSG_PAGE_SIZE).reverse();
+      const senderAvatars = await buildSenderAvatarMap(avatarDeps, messages);
+      res.json({ success: true, data: { messages, hasMore, senderAvatars } });
     } catch (err) {
       console.error('portal chat /messages error:', err.message);
       res.status(500).json({ success: false, error: 'Internal server error' });
@@ -379,7 +435,9 @@ function createPortalChatRouter({ pool, requireAuth }) {
  *
  * Both token types are standard JWTs signed with JWT_SECRET.
  */
-function setupChatSocket(io, pool) {
+function setupChatSocket(io, pool, { supabase, SUPABASE_BUCKET, storageEnabled } = {}) {
+  const avatarDeps = { pool, supabase, bucket: SUPABASE_BUCKET, storageEnabled };
+
   // Authenticate every connection
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.slice(7);
@@ -465,14 +523,24 @@ function setupChatSocket(io, pool) {
           [msgId, roomId, socket.userId, socket.name, senderRole, text],
         );
 
+        // Resolve the sender's profile picture once per socket (cached for the connection).
+        if (!socket.avatarResolved) {
+          try {
+            const m = await buildSenderAvatarMap(avatarDeps, [{ sender_id: socket.userId, sender_role: senderRole }]);
+            socket.avatarUrl = m[socket.userId] || null;
+          } catch { socket.avatarUrl = null; }
+          socket.avatarResolved = true;
+        }
+
         const message = {
-          id:         msgId,
+          id:           msgId,
           roomId,
-          senderId:   socket.userId,
-          senderName: socket.name,
+          senderId:     socket.userId,
+          senderName:   socket.name,
           senderRole,
-          content:    text,
-          createdAt:  new Date().toISOString(),
+          senderAvatar: socket.avatarUrl || undefined,
+          content:      text,
+          createdAt:    new Date().toISOString(),
         };
         // Broadcast to everyone in the room (including sender)
         io.to(`room:${roomId}`).emit('chat:message', message);
