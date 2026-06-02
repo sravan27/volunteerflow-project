@@ -1772,8 +1772,13 @@ See you soon,
       }
     }
 
-    logAudit({ req, category: 'application', verb: status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'updated',
-      resource: sub.name, detail: `Form submission status set to ${status}` });
+    if (status) {
+      logAudit({ req, category: 'application', verb: status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'updated',
+        resource: sub.name, detail: `Form submission status set to ${status}` });
+    } else {
+      logAudit({ req, category: 'application', verb: 'updated',
+        resource: sub.name, detail: `Vetting updated${columns.vetting_stage ? ` (stage: ${columns.vetting_stage})` : ''}` });
+    }
 
     res.json({ success: true, data: mapFormSubmission(sub) });
   } catch (err) {
