@@ -32,3 +32,8 @@ volunteerflow/backend/uploads/tax-forms/*
 qa-os/playwright/.auth/
 qa-os/playwright/reports/
 .env.qa
+
+# Local scratch — not tracked
+.agents/
+awesome-design-md/
+claude-code-fix-prompts.md
