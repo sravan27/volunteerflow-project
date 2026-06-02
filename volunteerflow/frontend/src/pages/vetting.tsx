@@ -66,46 +66,41 @@ interface BgCheckData {
 
 // ─── API adapter ──────────────────────────────────────────────────────────────
 
-interface ApiApplication {
+interface ApiFormSubmission {
   id: string;
-  volunteerId: string;
-  eventId: string;
-  message: string;
+  templateName: string;
+  applicantType: string;
+  name: string;
+  email: string;
+  phone: string;
+  answers: Record<string, unknown>;
   status: string;
   vettingStage?: string;
   rating?: number | null;
   flagged?: boolean;
   notes?: VettingNote[];
+  volunteerId?: string | null;
   createdAt: string;
-  volunteer?: { id: string; firstName: string; lastName: string; email: string };
-  event?: { id: string; title: string };
 }
 
-function mapApiApplication(a: ApiApplication): VettingApplicant {
-  const name = a.volunteer
-    ? `${a.volunteer.firstName} ${a.volunteer.lastName}`.trim()
-    : a.volunteerId;
-
-  // Build notes: API notes first, then prepend the applicant message if not already there
-  const apiNotes: VettingNote[] = Array.isArray(a.notes) ? a.notes : [];
-  const hasMessage = a.message && !apiNotes.some((n) => n.id === 'msg-applicant');
-  const notes: VettingNote[] = hasMessage
-    ? [{ id: 'msg-applicant', author: 'Applicant', body: a.message, createdAt: a.createdAt.split('T')[0] }, ...apiNotes]
-    : apiNotes;
-
+function mapSubmissionToApplicant(s: ApiFormSubmission): VettingApplicant {
+  const answers = Object.entries(s.answers ?? {}).map(([question, value]) => ({
+    question,
+    answer: Array.isArray(value) ? value.join(', ') : String(value ?? ''),
+  }));
   return {
-    id: a.id,
-    volunteerId: a.volunteerId,
-    name,
-    email: a.volunteer?.email ?? '',
-    phone: '',
-    appliedFor: a.event?.title ?? a.eventId,
-    appliedAt: a.createdAt.split('T')[0],
-    stage: (a.vettingStage as VettingStage) ?? 'applied',
-    rating: a.rating ?? null,
-    flagged: a.flagged ?? false,
-    notes,
-    answers: [],
+    id: s.id,
+    volunteerId: s.volunteerId ?? '',
+    name: s.name || s.email,
+    email: s.email,
+    phone: s.phone,
+    appliedFor: s.templateName || 'General Application',
+    appliedAt: s.createdAt.split('T')[0],
+    stage: (s.vettingStage as VettingStage) ?? 'applied',
+    rating: s.rating ?? null,
+    flagged: s.flagged ?? false,
+    notes: Array.isArray(s.notes) ? s.notes : [],
+    answers,
   };
 }
 
@@ -382,10 +377,12 @@ export default function VettingPage() {
     if (!can('applicant_vetting')) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
-    api.get<ApiApplication[]>('/applications?limit=100')
+    api.get<ApiFormSubmission[]>('/form-submissions')
       .then((data) => {
         if (!cancelled) {
-          setApplicants(data.map(mapApiApplication));
+          setApplicants(
+            data.filter((s) => s.applicantType === 'volunteer').map(mapSubmissionToApplicant)
+          );
           setUsingMockData(false);
         }
       })
@@ -431,7 +428,7 @@ export default function VettingPage() {
         const statusFromStage = updated.stage === 'approved' ? 'APPROVED'
           : updated.stage === 'rejected' ? 'REJECTED'
           : 'PENDING';
-        await api.put(`/applications/${updated.id}`, {
+        await api.put(`/form-submissions/${updated.id}`, {
           status: statusFromStage,
           vettingStage: updated.stage,
           rating: updated.rating,
