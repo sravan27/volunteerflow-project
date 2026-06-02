@@ -177,6 +177,134 @@ function FieldInput({ field, value, onChange }: FieldProps) {
   }
 }
 
+// ─── Template-driven questions (org application templates) ──────────────────────
+
+type TQuestionType =
+  | 'short_text' | 'long_text' | 'checkbox' | 'checkbox_group'
+  | 'radio' | 'dropdown' | 'number' | 'date' | 'email' | 'toggle';
+
+interface TQuestionOption { id: string; label: string }
+
+interface TemplateQuestion {
+  id: string;
+  type: TQuestionType;
+  label: string;
+  placeholder?: string;
+  required: boolean;
+  options?: TQuestionOption[];
+  description?: string;
+}
+
+type AnswerValue = string | string[] | boolean;
+
+interface PublicTemplate {
+  id: string;
+  name: string;
+  description: string;
+  questions: TemplateQuestion[];
+}
+
+function TemplateQuestionInput({
+  q, value, onChange,
+}: {
+  q: TemplateQuestion;
+  value: AnswerValue | undefined;
+  onChange: (v: AnswerValue) => void;
+}) {
+  switch (q.type) {
+    case 'long_text':
+      return (
+        <textarea
+          value={(value as string) ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={q.placeholder}
+          rows={3}
+          required={q.required}
+          className={inputCls + ' resize-none'}
+        />
+      );
+    case 'dropdown':
+      return (
+        <select
+          value={(value as string) ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          required={q.required}
+          className={inputCls}
+        >
+          <option value="">Select…</option>
+          {q.options?.map((o) => (
+            <option key={o.id} value={o.label}>{o.label}</option>
+          ))}
+        </select>
+      );
+    case 'radio':
+      return (
+        <div className="space-y-2">
+          {q.options?.map((o) => (
+            <label key={o.id} className="flex items-center gap-2.5 cursor-pointer text-sm text-neutral-700">
+              <input
+                type="radio"
+                name={q.id}
+                checked={value === o.label}
+                onChange={() => onChange(o.label)}
+                required={q.required}
+                className="w-4 h-4 text-primary-600 border-neutral-300 focus:ring-primary-500"
+              />
+              {o.label}
+            </label>
+          ))}
+        </div>
+      );
+    case 'checkbox_group': {
+      const arr = Array.isArray(value) ? value : [];
+      const toggle = (label: string) =>
+        onChange(arr.includes(label) ? arr.filter((x) => x !== label) : [...arr, label]);
+      return (
+        <div className="space-y-2">
+          {q.options?.map((o) => (
+            <label key={o.id} className="flex items-center gap-2.5 cursor-pointer text-sm text-neutral-700">
+              <input
+                type="checkbox"
+                checked={arr.includes(o.label)}
+                onChange={() => toggle(o.label)}
+                className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+              />
+              {o.label}
+            </label>
+          ))}
+        </div>
+      );
+    }
+    case 'toggle':
+    case 'checkbox':
+      return (
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={value === true}
+            onChange={(e) => onChange(e.target.checked)}
+            required={q.required}
+            className="mt-0.5 w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+          />
+          <span className="text-sm text-neutral-700">
+            {q.label}{q.required && <span className="text-red-500 ml-1">*</span>}
+          </span>
+        </label>
+      );
+    default: // short_text, email, number, date
+      return (
+        <input
+          type={q.type === 'short_text' ? 'text' : q.type}
+          value={(value as string) ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={q.placeholder}
+          required={q.required}
+          className={inputCls}
+        />
+      );
+  }
+}
+
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
 export default function ApplyPage() {
@@ -218,6 +346,42 @@ export default function ApplyPage() {
 
   const [values, setValues] = useState<Record<string, string>>({});
 
+  // Template-driven mode: when the apply link carries a template id, render the
+  // org's actual application questions (keyed by question id) instead of the
+  // generic master signup fields. Falls back to master config when absent.
+  const templateId = router.isReady
+    ? ((router.query.id as string) || (router.query.form as string) || '')
+    : '';
+  const [template, setTemplate] = useState<PublicTemplate | null>(null);
+  const [contact, setContact] = useState({ name: '', email: '', phone: '' });
+  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    if (!templateId) { setTemplate(null); return; }
+    let cancelled = false;
+    fetch(`${apiBase}/application-templates/${templateId}/public`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.data) return;
+        setTemplate({
+          id: d.data.id,
+          name: d.data.name ?? 'Application',
+          description: d.data.description ?? '',
+          questions: Array.isArray(d.data.questions) ? d.data.questions : [],
+        });
+        const { name, email, phone } = router.query;
+        setContact({
+          name: name ? String(name) : '',
+          email: email ? String(email) : '',
+          phone: phone ? String(phone) : '',
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateId]);
+
   // Reset form values whenever the field list changes; inject URL prefill when router is ready
   useEffect(() => {
     const base = Object.fromEntries(activeFields.map((f) => [f.id, '']));
@@ -237,9 +401,29 @@ export default function ApplyPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
+
+    if (template) {
+      // Validate required template questions (native `required` can't cover
+      // checkbox groups / toggles reliably).
+      const missing = template.questions.find((q) => {
+        if (!q.required) return false;
+        const v = answers[q.id];
+        if (q.type === 'checkbox_group') return !Array.isArray(v) || v.length === 0;
+        if (q.type === 'toggle' || q.type === 'checkbox') return v !== true;
+        return v === undefined || v === '';
+      });
+      if (missing) { setFormError(`Please answer: ${missing.label}`); return; }
+    }
+
     setSubmitting(true);
 
-    const templateId = router.isReady ? (router.query.form as string | undefined) : undefined;
+    // answers are keyed by template question id so the org's submission view can
+    // map each answer back to its question (applications.tsx looks up answers[q.id]).
+    const submitAnswers: Record<string, AnswerValue> = template ? { ...answers } : { ...values };
+    if (referralTrackingEnabled && referredBy.trim()) {
+      submitAnswers.referred_by = referredBy.trim();
+    }
 
     try {
       await fetch(`${apiBase}/form-submissions/public`, {
@@ -247,12 +431,10 @@ export default function ApplyPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           templateId: templateId || undefined,
-          name: values.name || '',
-          email: values.email || '',
-          phone: values.phone || '',
-          answers: referralTrackingEnabled && referredBy.trim()
-            ? { ...values, referred_by: referredBy.trim() }
-            : values,
+          name: (template ? contact.name : values.name) || '',
+          email: (template ? contact.email : values.email) || '',
+          phone: (template ? contact.phone : values.phone) || '',
+          answers: submitAnswers,
           applicantType: type,
         }),
       });
@@ -323,6 +505,9 @@ export default function ApplyPage() {
                 onClick={() => {
                   setSubmitted(false);
                   setValues(Object.fromEntries(activeFields.map((f) => [f.id, ''])));
+                  setAnswers({});
+                  setContact({ name: '', email: '', phone: '' });
+                  setFormError('');
                 }}
                 className={`mt-4 px-6 py-2.5 ${accent.btn} text-white text-sm font-semibold rounded-lg transition-colors`}
               >
@@ -333,13 +518,75 @@ export default function ApplyPage() {
             <>
               {/* Header */}
               <div className="px-8 pt-8 pb-6 border-b border-neutral-100">
-                <h1 className="text-2xl font-bold text-neutral-900 mb-1">{config.title}</h1>
-                <p className="text-sm text-neutral-500">{config.description}</p>
+                <h1 className="text-2xl font-bold text-neutral-900 mb-1">{template ? template.name : config.title}</h1>
+                <p className="text-sm text-neutral-500">{template ? template.description : config.description}</p>
               </div>
 
               {/* Form */}
               <form onSubmit={handleSubmit} className="px-8 py-6 space-y-5">
-                {rows.map((row, ri) =>
+                {template && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                          Full Name<span className="text-red-500 ml-1">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={contact.name}
+                          onChange={(e) => setContact((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="Your full name"
+                          required
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                          Email Address<span className="text-red-500 ml-1">*</span>
+                        </label>
+                        <input
+                          type="email"
+                          value={contact.email}
+                          onChange={(e) => setContact((p) => ({ ...p, email: e.target.value }))}
+                          placeholder="you@example.com"
+                          required
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                        Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        value={contact.phone}
+                        onChange={(e) => setContact((p) => ({ ...p, phone: e.target.value }))}
+                        placeholder="+1 555-0000"
+                        className={inputCls}
+                      />
+                    </div>
+                    {template.questions.map((q) => (
+                      <div key={q.id}>
+                        {q.type !== 'checkbox' && q.type !== 'toggle' && (
+                          <label className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                            {q.label}
+                            {q.required && <span className="text-red-500 ml-1">*</span>}
+                          </label>
+                        )}
+                        {q.description && (
+                          <p className="text-xs text-neutral-400 mb-1.5">{q.description}</p>
+                        )}
+                        <TemplateQuestionInput
+                          q={q}
+                          value={answers[q.id]}
+                          onChange={(v) => setAnswers((prev) => ({ ...prev, [q.id]: v }))}
+                        />
+                      </div>
+                    ))}
+                  </>
+                )}
+                {!template && rows.map((row, ri) =>
                   row.length === 2 ? (
                     <div key={ri} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {row.map((field) => (
@@ -388,6 +635,10 @@ export default function ApplyPage() {
                       className={inputCls}
                     />
                   </div>
+                )}
+
+                {formError && (
+                  <p className="text-sm text-red-600">{formError}</p>
                 )}
 
                 <div className="pt-2">
