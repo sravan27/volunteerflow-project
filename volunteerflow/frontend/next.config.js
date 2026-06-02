@@ -33,15 +33,15 @@ const isDev = process.env.NODE_ENV !== 'production';
 const cspDirectives = [
   "default-src 'self'",
   // Scripts: self + Stripe + PayPal + Vercel analytics
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://web.squarecdn.com https://sandbox.web.squarecdn.com https://js.squareup.com https://sandbox.js.squareup.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://web.squarecdn.com https://sandbox.web.squarecdn.com https://js.squareup.com https://sandbox.js.squareup.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com`,
   // Styles: self + inline (Tailwind / emotion)
   "style-src 'self' 'unsafe-inline' https://*.squarecdn.com",
   // Images: self + data URIs (inline images, QR codes) + Supabase Storage
-  "img-src 'self' data: blob: https://*.supabase.co https://www.paypalobjects.com https://*.squarecdn.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://www.paypalobjects.com https://*.squarecdn.com https://i.ytimg.com https://*.vimeocdn.com",
   // Fonts: self only (next/font self-hosts all fonts)
   "font-src 'self' https://*.squarecdn.com https://d1g145x70srn7h.cloudfront.net data:",
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
-  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://*.ingest.sentry.io https://*.squareup.com https://*.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com`,
+  `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://*.ingest.sentry.io https://*.squareup.com https://*.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com https://www.youtube.com https://player.vimeo.com https://*.vimeocdn.com`,
   // iframes: Stripe payment elements + PayPal checkout + training video embeds (YouTube/Vimeo)
   "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://*.squarecdn.com https://*.squareup.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
   // Never allow plugins

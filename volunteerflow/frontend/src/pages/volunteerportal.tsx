@@ -2518,40 +2518,111 @@ function MyEventsTab({
 
 // ─── Training Tab ─────────────────────────────────────────────────────────────
 
+// Load the YouTube IFrame Player API once per page.
+let ytApiPromise: Promise<any> | null = null;
+function loadYouTubeApi(): Promise<any> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
+  const w = window as any;
+  if (w.YT && w.YT.Player) return Promise.resolve(w.YT);
+  if (ytApiPromise) return ytApiPromise;
+  ytApiPromise = new Promise((resolve, reject) => {
+    const prev = w.onYouTubeIframeAPIReady;
+    w.onYouTubeIframeAPIReady = () => { try { prev?.(); } catch { /* ignore */ } resolve(w.YT); };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = () => reject(new Error('YT api failed to load'));
+    document.head.appendChild(tag);
+  });
+  return ytApiPromise;
+}
+
+// Load the Vimeo Player SDK once per page.
+let vimeoApiPromise: Promise<any> | null = null;
+function loadVimeoApi(): Promise<any> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
+  const w = window as any;
+  if (w.Vimeo && w.Vimeo.Player) return Promise.resolve(w.Vimeo);
+  if (vimeoApiPromise) return vimeoApiPromise;
+  vimeoApiPromise = new Promise((resolve, reject) => {
+    const tag = document.createElement('script');
+    tag.src = 'https://player.vimeo.com/api/player.js';
+    tag.onload = () => resolve(w.Vimeo);
+    tag.onerror = () => reject(new Error('Vimeo api failed to load'));
+    document.head.appendChild(tag);
+  });
+  return vimeoApiPromise;
+}
+
 // Video player that reports when playback reaches the end, so the parent can
-// gate section completion. Handles direct files (onEnded), YouTube (state 0),
-// and Vimeo (finish) via the embeds' JS APIs.
+// gate section completion. Uses the official YouTube IFrame and Vimeo Player
+// APIs (reliable `ended` + currentTime) and native events for direct files.
+// "Done" = the ended event OR watched >= 95% (covers users who stop a hair
+// before the very end). If a provider's API is blocked from loading we enable
+// completion rather than trap the volunteer.
+const WATCHED_THRESHOLD = 0.95;
+
 function PortalVideo({ url, title, onEnded }: { url: string; title?: string; onEnded: () => void }) {
   const embed = getEmbedUrl(url);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const onEndedRef = useRef(onEnded);
   useEffect(() => { onEndedRef.current = onEnded; }, [onEnded]);
 
   const isYT = !!embed && embed.includes('youtube.com/embed');
   const isVimeo = !!embed && embed.includes('player.vimeo.com');
 
+  // YouTube
   useEffect(() => {
-    if (!embed || isDirectVideo(embed) || (!isYT && !isVimeo)) return;
-    function handleMessage(evt: MessageEvent) {
-      try {
-        const d = typeof evt.data === 'string' ? JSON.parse(evt.data) : evt.data;
-        if (!d) return;
-        if (isYT && evt.origin.includes('youtube.com') && d.event === 'onStateChange' && d.info === 0) onEndedRef.current?.();
-        if (isVimeo && evt.origin === 'https://player.vimeo.com' && d.event === 'finish') onEndedRef.current?.();
-      } catch { /* ignore non-JSON messages */ }
-    }
-    window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
-  }, [embed, isYT, isVimeo]);
+    if (!isYT || !embed) return;
+    const videoId = embed.match(/embed\/([\w-]{11})/)?.[1];
+    const host = containerRef.current;
+    if (!videoId || !host) return;
+    let player: any;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let cancelled = false;
+    host.innerHTML = '';
+    const mount = document.createElement('div');
+    mount.className = 'w-full h-full';
+    host.appendChild(mount);
+    loadYouTubeApi().then((YT) => {
+      if (cancelled) return;
+      player = new YT.Player(mount, {
+        videoId,
+        width: '100%',
+        height: '100%',
+        playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+        events: {
+          onStateChange: (e: any) => { if (e.data === YT.PlayerState.ENDED) onEndedRef.current?.(); },
+          onReady: () => {
+            poll = setInterval(() => {
+              try {
+                const d = player.getDuration?.() ?? 0;
+                const t = player.getCurrentTime?.() ?? 0;
+                if (d > 0 && t / d >= WATCHED_THRESHOLD) onEndedRef.current?.();
+              } catch { /* ignore */ }
+            }, 1000);
+          },
+        },
+      });
+    }).catch(() => { if (!cancelled) onEndedRef.current?.(); }); // API blocked → don't trap the user
+    return () => { cancelled = true; if (poll) clearInterval(poll); try { player?.destroy?.(); } catch { /* ignore */ } };
+  }, [isYT, embed]);
 
-  function handleIframeLoad() {
-    const win = iframeRef.current?.contentWindow;
-    if (!win) return;
-    try {
-      if (isYT) win.postMessage(JSON.stringify({ event: 'listening', id: 'ytplayer' }), '*');
-      if (isVimeo) win.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
-    } catch { /* cross-origin sandbox may block */ }
-  }
+  // Vimeo
+  useEffect(() => {
+    if (!isVimeo || !embed) return;
+    const host = containerRef.current;
+    if (!host) return;
+    let player: any;
+    let cancelled = false;
+    host.innerHTML = '';
+    loadVimeoApi().then((Vimeo) => {
+      if (cancelled) return;
+      player = new Vimeo.Player(host, { url, responsive: true });
+      player.on('ended', () => onEndedRef.current?.());
+      player.on('timeupdate', (e: any) => { if ((e?.percent ?? 0) >= WATCHED_THRESHOLD) onEndedRef.current?.(); });
+    }).catch(() => { if (!cancelled) onEndedRef.current?.(); }); // API blocked → don't trap the user
+    return () => { cancelled = true; try { player?.destroy?.(); } catch { /* ignore */ } };
+  }, [isVimeo, embed, url]);
 
   if (!embed) return (
     <div className="bg-neutral-100 dark:bg-neutral-700 rounded-lg p-4 text-sm text-neutral-500 dark:text-neutral-400 text-center">
@@ -2560,25 +2631,25 @@ function PortalVideo({ url, title, onEnded }: { url: string; title?: string; onE
   );
 
   if (isDirectVideo(embed)) return (
-    <video src={embed} controls className="w-full rounded-lg mb-2" onEnded={() => onEndedRef.current?.()} />
+    <video
+      src={embed}
+      controls
+      className="w-full rounded-lg mb-2"
+      onEnded={() => onEndedRef.current?.()}
+      onTimeUpdate={(e) => {
+        const v = e.currentTarget;
+        if (v.duration > 0 && v.currentTime / v.duration >= WATCHED_THRESHOLD) onEndedRef.current?.();
+      }}
+    />
   );
 
-  let finalSrc = embed;
-  if (isYT) { const u = new URL(embed); u.searchParams.set('enablejsapi', '1'); finalSrc = u.toString(); }
-  if (isVimeo) { const u = new URL(embed); u.searchParams.set('api', '1'); finalSrc = u.toString(); }
-
+  // YouTube / Vimeo: the API replaces this container with its player iframe.
   return (
-    <div className="aspect-video rounded-lg overflow-hidden mb-2">
-      <iframe
-        ref={iframeRef}
-        src={finalSrc}
-        className="w-full h-full"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-        title={title}
-        onLoad={handleIframeLoad}
-      />
-    </div>
+    <div
+      ref={containerRef}
+      className="aspect-video rounded-lg overflow-hidden mb-2 [&>iframe]:w-full [&>iframe]:h-full"
+      title={title}
+    />
   );
 }
 
