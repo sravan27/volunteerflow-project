@@ -42,8 +42,8 @@ const cspDirectives = [
   "font-src 'self' https://*.squarecdn.com https://d1g145x70srn7h.cloudfront.net data:",
   // XHR / fetch + WebSocket: self + backend API (http and ws) + Stripe + PayPal + Vercel + Sentry
   `connect-src 'self' ${BACKEND_URL} ${SOCKET_ORIGIN} https://*.supabase.co https://api.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://va.vercel-scripts.com https://*.ingest.sentry.io https://*.squareup.com https://*.squarecdn.com https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com`,
-  // iframes: Stripe payment elements + PayPal checkout
-  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://*.squarecdn.com https://*.squareup.com",
+  // iframes: Stripe payment elements + PayPal checkout + training video embeds (YouTube/Vimeo)
+  "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com https://*.squarecdn.com https://*.squareup.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
   // Never allow plugins
   "object-src 'none'",
   // Prevent base tag hijacking
