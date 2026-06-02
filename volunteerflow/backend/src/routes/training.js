@@ -243,7 +243,21 @@ router.post('/completions', requireAuth, async (req, res) => {
 
 router.delete('/completions/:id', requireAuth, async (req, res) => {
   try {
+    // Resolve the completion's course + volunteer before deleting, so we can also
+    // reset their section progress. The volunteer portal derives "completed" from
+    // both training_completions AND training_section_progress; clearing only the
+    // completion left every section marked done → portal still showed it complete.
+    const { rows } = await pool.query(
+      'SELECT course_id, volunteer_id FROM training_completions WHERE id = $1 AND org_id = $2',
+      [req.params.id, req.orgId]
+    );
     await pool.query('DELETE FROM training_completions WHERE id = $1 AND org_id = $2', [req.params.id, req.orgId]);
+    if (rows.length) {
+      await pool.query(
+        'DELETE FROM training_section_progress WHERE org_id = $1 AND course_id = $2 AND volunteer_id = $3',
+        [req.orgId, rows[0].course_id, rows[0].volunteer_id]
+      );
+    }
     logAudit({ req, category: 'training', verb: 'deleted', resource: 'Completion', detail: req.params.id });
     res.json({ success: true, message: 'Completion deleted' });
   } catch (err) {
