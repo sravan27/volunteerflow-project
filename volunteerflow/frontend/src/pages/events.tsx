@@ -37,6 +37,7 @@ import {
   generateId,
   formatDate,
 } from '@/components/events/types';
+import { groupEventsBySeries } from '../lib/eventGrouping';
 
 // ─── Dynamic imports ──────────────────────────────────────────────────────────
 
@@ -566,9 +567,10 @@ export default function Events() {
     return matchSearch && matchStatus && matchCat;
   });
 
-  const eventTotalPages = Math.max(1, Math.ceil(filtered.length / EVENT_PAGE_SIZE));
+  const eventGroups = groupEventsBySeries(filtered);
+  const eventTotalPages = Math.max(1, Math.ceil(eventGroups.length / EVENT_PAGE_SIZE));
   const eventSafePage = Math.min(page, eventTotalPages);
-  const paginatedEvents = filtered.slice((eventSafePage - 1) * EVENT_PAGE_SIZE, eventSafePage * EVENT_PAGE_SIZE);
+  const paginatedGroups = eventGroups.slice((eventSafePage - 1) * EVENT_PAGE_SIZE, eventSafePage * EVENT_PAGE_SIZE);
 
   useEffect(() => { setPage(1); }, [searchTerm, filterStatus, filterCategory]);
   useEffect(() => { if (view !== 'detail') setCheckinEvent(null); }, [view]);
@@ -698,159 +700,172 @@ export default function Events() {
               </Card>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {paginatedEvents.map((ev) => {
-                  const statusBadge = EVENT_STATUS_CONFIG[ev.status];
-                  const catMeta = CATEGORIES.find((c) => c.value === ev.category);
-                  const vol = totalVolunteers(ev);
-                  const cap = totalCapacity(ev);
+                {(() => {
+                  const renderEventCard = (ev: VolunteerEvent) => {
+                    const statusBadge = EVENT_STATUS_CONFIG[ev.status];
+                    const catMeta = CATEGORIES.find((c) => c.value === ev.category);
+                    const vol = totalVolunteers(ev);
+                    const cap = totalCapacity(ev);
 
-                  return (
-                    <Card key={ev.id} className="overflow-hidden hover:shadow-md transition-shadow flex flex-col">
-                      {/* Cover image */}
-                      {ev.coverImage ? (
-                        <div className="h-40 bg-neutral-200 dark:bg-neutral-700 relative overflow-hidden">
-                          <img src={ev.coverImage} alt="" className="w-full h-full object-cover" />
-                          <div className="absolute top-3 right-3">
-                            <Badge {...statusBadge} />
+                    return (
+                      <Card key={ev.id} className="overflow-hidden hover:shadow-md transition-shadow flex flex-col">
+                        {/* Cover image */}
+                        {ev.coverImage ? (
+                          <div className="h-40 bg-neutral-200 dark:bg-neutral-700 relative overflow-hidden">
+                            <img src={ev.coverImage} alt="" className="w-full h-full object-cover" />
+                            <div className="absolute top-3 right-3">
+                              <Badge {...statusBadge} />
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="h-24 bg-gradient-to-br from-primary-100 to-primary-50 dark:from-primary-900/30 dark:to-neutral-800 flex items-center justify-center relative">
-                          <Calendar className="w-8 h-8 text-primary-300 dark:text-primary-700" />
-                          <div className="absolute top-3 right-3">
-                            <Badge {...statusBadge} />
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="p-5 flex-1 flex flex-col">
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100 leading-snug">
-                            {ev.title || 'Untitled Event'}
-                          </h3>
-                          <div className="flex items-center gap-1.5 flex-shrink-0">
-                            {ev.recurrenceSeriesId && (
-                              <span title="Recurring event" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 px-2 py-0.5 rounded">
-                                <RefreshCw className="w-3 h-3" />
-                                Recurring
-                              </span>
-                            )}
-                            {catMeta && (
-                              <span className="text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded">
-                                {catMeta.label}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {ev.locationId && locationMap[ev.locationId] && (
-                          <div className="mb-2">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400">
-                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: locationMap[ev.locationId].color }} />
-                              {locationMap[ev.locationId].name}
-                            </span>
+                        ) : (
+                          <div className="h-24 bg-gradient-to-br from-primary-100 to-primary-50 dark:from-primary-900/30 dark:to-neutral-800 flex items-center justify-center relative">
+                            <Calendar className="w-8 h-8 text-primary-300 dark:text-primary-700" />
+                            <div className="absolute top-3 right-3">
+                              <Badge {...statusBadge} />
+                            </div>
                           </div>
                         )}
 
-                        <p className="text-sm text-neutral-500 dark:text-neutral-400 line-clamp-2 mb-3">
-                          {ev.description || 'No description'}
-                        </p>
-
-                        {/* Meta info */}
-                        <div className="space-y-1.5 mb-4 text-xs text-neutral-500 dark:text-neutral-400">
-                          <div className="flex items-center gap-2">
-                            <CalendarDays className="w-3.5 h-3.5 flex-shrink-0" />
-                            <span>{formatDate(ev.startDate)}{ev.endDate !== ev.startDate ? ` – ${formatDate(ev.endDate)}` : ''}</span>
-                          </div>
-                          {ev.location && (
-                            <div className="flex items-center gap-2">
-                              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-                              <span className="truncate">{ev.location}</span>
+                        <div className="p-5 flex-1 flex flex-col">
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100 leading-snug">
+                              {ev.title || 'Untitled Event'}
+                            </h3>
+                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                              {ev.recurrenceSeriesId && (
+                                <span title="Recurring event" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 px-2 py-0.5 rounded">
+                                  <RefreshCw className="w-3 h-3" />
+                                  Recurring
+                                </span>
+                              )}
+                              {catMeta && (
+                                <span className="text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded">
+                                  {catMeta.label}
+                                </span>
+                              )}
                             </div>
-                          )}
-                          <div className="flex items-center gap-2">
-                            <Users className="w-3.5 h-3.5 flex-shrink-0" />
-                            <span>{vol} / {cap} volunteers · {ev.shifts.length} shift{ev.shifts.length !== 1 ? 's' : ''}</span>
                           </div>
-                          {ev.eligibility.allowedStatuses.length > 0 && (
-                            <div className="flex items-center gap-2">
-                              <Shield className="w-3.5 h-3.5 flex-shrink-0" />
-                              <span>
-                                {ev.eligibility.allowedStatuses.map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')} volunteers only
+
+                          {ev.locationId && locationMap[ev.locationId] && (
+                            <div className="mb-2">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400">
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: locationMap[ev.locationId].color }} />
+                                {locationMap[ev.locationId].name}
                               </span>
                             </div>
                           )}
-                        </div>
 
-                        {/* Capacity bar */}
-                        {cap > 0 && (
-                          <div className="mb-4">
-                            <div className="flex items-center justify-between text-xs mb-1">
-                              <span className="text-neutral-500 dark:text-neutral-400">Capacity</span>
-                              <span className="font-medium text-neutral-700 dark:text-neutral-300">{Math.round((vol / cap) * 100)}%</span>
+                          <p className="text-sm text-neutral-500 dark:text-neutral-400 line-clamp-2 mb-3">
+                            {ev.description || 'No description'}
+                          </p>
+
+                          {/* Meta info */}
+                          <div className="space-y-1.5 mb-4 text-xs text-neutral-500 dark:text-neutral-400">
+                            <div className="flex items-center gap-2">
+                              <CalendarDays className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span>{formatDate(ev.startDate)}{ev.endDate !== ev.startDate ? ` – ${formatDate(ev.endDate)}` : ''}</span>
                             </div>
-                            <div className="h-2 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full transition-all ${vol / cap >= 0.9 ? 'bg-danger-500' : vol / cap >= 0.6 ? 'bg-warning-500' : 'bg-success-500'}`}
-                                style={{ width: `${Math.min(100, (vol / cap) * 100)}%` }}
-                              />
+                            {ev.location && (
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                                <span className="truncate">{ev.location}</span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-2">
+                              <Users className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span>{vol} / {cap} volunteers · {ev.shifts.length} shift{ev.shifts.length !== 1 ? 's' : ''}</span>
                             </div>
+                            {ev.eligibility.allowedStatuses.length > 0 && (
+                              <div className="flex items-center gap-2">
+                                <Shield className="w-3.5 h-3.5 flex-shrink-0" />
+                                <span>
+                                  {ev.eligibility.allowedStatuses.map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')} volunteers only
+                                </span>
+                              </div>
+                            )}
                           </div>
-                        )}
 
-                        {/* Tags */}
-                        {ev.tags.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mb-4">
-                            {ev.tags.map((t) => (
-                              <span key={t} className="px-2 py-0.5 bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400 text-[10px] rounded-full font-medium">
-                                #{t}
-                              </span>
-                            ))}
+                          {/* Capacity bar */}
+                          {cap > 0 && (
+                            <div className="mb-4">
+                              <div className="flex items-center justify-between text-xs mb-1">
+                                <span className="text-neutral-500 dark:text-neutral-400">Capacity</span>
+                                <span className="font-medium text-neutral-700 dark:text-neutral-300">{Math.round((vol / cap) * 100)}%</span>
+                              </div>
+                              <div className="h-2 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${vol / cap >= 0.9 ? 'bg-danger-500' : vol / cap >= 0.6 ? 'bg-warning-500' : 'bg-success-500'}`}
+                                  style={{ width: `${Math.min(100, (vol / cap) * 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Tags */}
+                          {ev.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mb-4">
+                              {ev.tags.map((t) => (
+                                <span key={t} className="px-2 py-0.5 bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400 text-[10px] rounded-full font-medium">
+                                  #{t}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Action buttons */}
+                          <div className="mt-auto pt-4 border-t border-neutral-100 dark:border-neutral-700 flex flex-wrap items-center gap-2">
+                            <Button size="sm" onClick={() => openBuilder(ev)}>
+                              <Edit3 className="w-3.5 h-3.5 mr-1.5" />
+                              Edit
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => { setActiveEvent(ev); setView('detail'); }}>
+                              <Eye className="w-3.5 h-3.5 mr-1.5" />
+                              View
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => duplicateEvent(ev)}>
+                              <Copy className="w-3.5 h-3.5 mr-1.5" />
+                              Duplicate
+                            </Button>
+                            <AddToCalendarMenu
+                              title={ev.title || 'Untitled Event'}
+                              startDate={ev.startDate || null}
+                              endDate={ev.endDate || null}
+                              description={ev.description || ''}
+                              location={ev.location || ''}
+                              uid={ev.id}
+                            />
+                            <button
+                              onClick={() => deleteEvent(ev.id)}
+                              className="ml-auto p-1.5 rounded hover:bg-danger-50 dark:hover:bg-danger-900/30 text-neutral-400 hover:text-danger-600 dark:hover:text-danger-400 transition-colors"
+                              title="Delete event"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
-                        )}
-
-                        {/* Action buttons */}
-                        <div className="mt-auto pt-4 border-t border-neutral-100 dark:border-neutral-700 flex flex-wrap items-center gap-2">
-                          <Button size="sm" onClick={() => openBuilder(ev)}>
-                            <Edit3 className="w-3.5 h-3.5 mr-1.5" />
-                            Edit
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => { setActiveEvent(ev); setView('detail'); }}>
-                            <Eye className="w-3.5 h-3.5 mr-1.5" />
-                            View
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => duplicateEvent(ev)}>
-                            <Copy className="w-3.5 h-3.5 mr-1.5" />
-                            Duplicate
-                          </Button>
-                          <AddToCalendarMenu
-                            title={ev.title || 'Untitled Event'}
-                            startDate={ev.startDate || null}
-                            endDate={ev.endDate || null}
-                            description={ev.description || ''}
-                            location={ev.location || ''}
-                            uid={ev.id}
-                          />
-                          <button
-                            onClick={() => deleteEvent(ev.id)}
-                            className="ml-auto p-1.5 rounded hover:bg-danger-50 dark:hover:bg-danger-900/30 text-neutral-400 hover:text-danger-600 dark:hover:text-danger-400 transition-colors"
-                            title="Delete event"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
                         </div>
-                      </div>
-                    </Card>
+                      </Card>
+                    );
+                  };
+
+                  return paginatedGroups.map(group =>
+                    group.type === 'single'
+                      ? renderEventCard(group.event)
+                      : <AdminSeriesCard
+                          key={`series-${group.seriesId}`}
+                          title={group.title}
+                          occurrences={group.occurrences}
+                          onEdit={openBuilder}
+                        />
                   );
-                })}
+                })()}
               </div>
             )}
 
             {/* Pagination */}
-            {!loading && filtered.length > EVENT_PAGE_SIZE && (
+            {!loading && eventGroups.length > EVENT_PAGE_SIZE && (
               <div className="flex items-center justify-between pt-2">
                 <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                  Showing {(eventSafePage - 1) * EVENT_PAGE_SIZE + 1}–{Math.min(eventSafePage * EVENT_PAGE_SIZE, filtered.length)} of {filtered.length} events
+                  Showing {(eventSafePage - 1) * EVENT_PAGE_SIZE + 1}–{Math.min(eventSafePage * EVENT_PAGE_SIZE, eventGroups.length)} of {eventGroups.length} events
                 </p>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={eventSafePage === 1}>Previous</Button>
@@ -956,5 +971,58 @@ export default function Events() {
         </div>
       )}
     </Layout>
+  );
+}
+
+function AdminSeriesCard({
+  title,
+  occurrences,
+  onEdit,
+}: {
+  title: string;
+  occurrences: VolunteerEvent[];
+  onEdit: (ev: VolunteerEvent) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const first = occurrences[0];
+  const last = occurrences[occurrences.length - 1];
+
+  return (
+    <Card className="overflow-hidden flex flex-col">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="p-5 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors"
+      >
+        <div className="flex items-start justify-between gap-2 mb-2">
+          <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100 leading-snug">{title || 'Untitled Event'}</h3>
+          <span title="Recurring event" className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 px-2 py-0.5 rounded flex-shrink-0">
+            <RefreshCw className="w-3 h-3" />
+            {occurrences.length} dates
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+          <CalendarDays className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>{formatDate(first.startDate)} – {formatDate(last.startDate)}</span>
+          <span className="ml-auto text-neutral-400 dark:text-neutral-500">{open ? '▾' : '▸'}</span>
+        </div>
+      </button>
+
+      {open && (
+        <div className="border-t border-neutral-100 dark:border-neutral-700 max-h-80 overflow-y-auto">
+          {occurrences.map(o => (
+            <button
+              key={o.id}
+              onClick={() => onEdit(o)}
+              className="w-full text-left px-5 py-3 flex items-center gap-3 border-b border-neutral-100 dark:border-neutral-700 last:border-b-0 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors text-sm"
+            >
+              <CalendarDays className="w-3.5 h-3.5 flex-shrink-0 text-neutral-400" />
+              <span className="text-neutral-700 dark:text-neutral-300">{formatDate(o.startDate)}</span>
+              <span className="ml-auto text-xs text-neutral-400 dark:text-neutral-500">{o.shifts.length} shift{o.shifts.length !== 1 ? 's' : ''}</span>
+              <span className="text-neutral-400 dark:text-neutral-500">›</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
