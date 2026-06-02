@@ -35,6 +35,7 @@ const { pool, initializeDatabase, seedOrgMessageTemplates, seedJobNotifRulesForO
 const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail, sendSms } = require('./mailer');
 const { normalizeNotifyEmails, resolveNotifyRecipients } = require('./lib/notifyRecipients');
 const { buildVettingPatch } = require('./lib/vettingPatch');
+const { upsertVolunteerFromSubmission, sendApprovalInvite } = require('./lib/approvalInvite');
 const createStaffRouter = require('./staff/index');
 const createAuthRouter       = require('./routes/auth');
 const createNonprofitRouter  = require('./routes/nonprofit');
@@ -1669,106 +1670,19 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
     const sub = rows[0];
     const status = columns.status; // undefined for vetting-only patches
 
-    // When a volunteer submission is approved, create/update their volunteer record
+    // When a volunteer submission is approved, create/link their volunteer record,
+    // then email the portal-setup invite. Shared lib (also used by the backfill
+    // script) is the single source of truth. The upsert is awaited so the volunteer
+    // row exists before we respond; the invite email is fire-and-forget so a slow or
+    // failing mail provider never blocks (or fails) the approval request.
     if (status === 'APPROVED' && sub.applicant_type === 'volunteer' && sub.email) {
       try {
-        const nameParts = (sub.name || '').trim().split(/\s+/);
-        const firstName = nameParts[0] || '';
-        const lastName  = nameParts.slice(1).join(' ') || '';
-        const email     = sub.email.trim().toLowerCase();
-        const volId     = generateId();
-        const rawPassword = (sub.answers && sub.answers.password) ? sub.answers.password : null;
-        const passwordHash = rawPassword && rawPassword.length >= 8
-          ? await bcrypt.hash(rawPassword, 12)
-          : null;
-        const ecName         = (sub.answers && sub.answers.emergency_contact_name)         ? String(sub.answers.emergency_contact_name).trim()         : '';
-        const ecPhone        = (sub.answers && sub.answers.emergency_contact_phone)        ? String(sub.answers.emergency_contact_phone).trim()        : '';
-        const ecRelationship = (sub.answers && sub.answers.emergency_contact_relationship) ? String(sub.answers.emergency_contact_relationship).trim() : '';
-        const referredBy     = (sub.answers && sub.answers.referred_by)                   ? String(sub.answers.referred_by).trim()                    : null;
-        const portalInviteToken   = crypto.randomBytes(32).toString('hex');
-        const portalInviteExpires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-        const upsertRes = await pool.query(
-          `INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date, password_hash,
-             emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, referred_by,
-             portal_invite_token, portal_invite_expires)
-           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11, $12, $13, $14)
-           ON CONFLICT (email, org_id) DO UPDATE SET
-             first_name                    = EXCLUDED.first_name,
-             last_name                     = EXCLUDED.last_name,
-             phone                         = COALESCE(NULLIF(EXCLUDED.phone, ''), volunteers.phone),
-             status                        = 'active',
-             password_hash                 = COALESCE(EXCLUDED.password_hash, volunteers.password_hash),
-             emergency_contact_name        = COALESCE(NULLIF(EXCLUDED.emergency_contact_name, ''), volunteers.emergency_contact_name),
-             emergency_contact_phone       = COALESCE(NULLIF(EXCLUDED.emergency_contact_phone, ''), volunteers.emergency_contact_phone),
-             emergency_contact_relationship = COALESCE(NULLIF(EXCLUDED.emergency_contact_relationship, ''), volunteers.emergency_contact_relationship),
-             referred_by                   = COALESCE(EXCLUDED.referred_by, volunteers.referred_by),
-             portal_invite_token           = EXCLUDED.portal_invite_token,
-             portal_invite_expires         = EXCLUDED.portal_invite_expires
-           RETURNING id`,
-          [volId, req.orgId, firstName, lastName, email,
-           sub.phone || '', new Date().toISOString().slice(0, 10), passwordHash,
-           ecName, ecPhone, ecRelationship, referredBy,
-           portalInviteToken, portalInviteExpires]
-        );
-        const realVolId = (upsertRes.rows[0] && upsertRes.rows[0].id) || volId;
-        await pool.query(
-          'UPDATE form_submissions SET volunteer_id = $1 WHERE id = $2 AND org_id = $3',
-          [realVolId, sub.id, req.orgId]
-        );
-
-        Promise.all([
-          getOrgSettings(req.orgId),
-          pool.query(
-            `SELECT subject, body FROM message_templates WHERE id = $1 AND org_id = $2 LIMIT 1`,
-            [`tpl_application_approved_${req.orgId}`, req.orgId]
-          ),
-        ]).then(([orgCfg, tplRes]) => {
-          const orgName   = (orgCfg?.org_name || orgCfg?.email_from_name || 'Your Organization').trim();
-          const emailFrom = buildFrom(orgCfg);
-          const baseUrl   = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
-          const portalUrl = `${baseUrl}/volunteerportal?setup_token=${portalInviteToken}`;
-          const volName   = `${firstName} ${lastName}`.trim() || 'there';
-
-          let subject, body;
-          if (tplRes.rows.length) {
-            subject = tplRes.rows[0].subject;
-            body    = tplRes.rows[0].body;
-          } else {
-            subject = `You're approved! Welcome to the team — ${orgName}`;
-            body    =
-`Hi [Volunteer Name],
-
-Great news — your volunteer application has been approved! Welcome to the [Organization Name] family.
-
-Access your volunteer portal here to get started:
-[Portal Link]
-
-Next steps:
-• Sign in using the email and password you provided when you applied
-• Browse upcoming events and sign up for shifts
-• Connect with our volunteer coordinator for any questions
-
-We're excited to have you on board.
-
-See you soon,
-[Organization Name] Team`;
-          }
-
-          subject = subject.replace(/\[Organization Name\]/gi, orgName);
-          body    = body
-            .replace(/\[Volunteer Name\]/gi, volName)
-            .replace(/\[Organization Name\]/gi, orgName)
-            .replace(/\[Portal Link\]/gi, portalUrl);
-
-          if (!body.includes(portalUrl)) {
-            body += `\n\nAccess your volunteer portal here:\n${portalUrl}`;
-          }
-
-          return sendEmail(email, subject, body, emailFrom);
-        }).catch((err) => console.error('Approval email error:', err.message));
-
+        const volunteerId = await upsertVolunteerFromSubmission({ pool, orgId: req.orgId, submission: sub });
+        sendApprovalInvite({ pool, orgId: req.orgId, volunteerId })
+          .then((r) => { if (!r.sent) console.error(`[approval] submission ${sub.id}: invite not sent (${r.reason || 'unknown'})`); })
+          .catch((e) => console.error('[approval] invite email error:', e.message));
       } catch (volErr) {
-        console.error('Could not create volunteer record on approval:', volErr.message);
+        console.error(`[approval] submission ${sub.id}: could not create volunteer record:`, volErr.message);
       }
     }
 

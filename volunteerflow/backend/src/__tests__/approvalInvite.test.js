@@ -1,5 +1,9 @@
 'use strict';
-const { sendApprovalInvite } = require('../lib/approvalInvite');
+const {
+  sendApprovalInvite,
+  upsertVolunteerFromSubmission,
+  approveVolunteerSubmission,
+} = require('../lib/approvalInvite');
 
 // Mock pool whose query dispatches by a substring of the SQL.
 function makePool(handlers) {
@@ -80,6 +84,70 @@ describe('sendApprovalInvite', () => {
     const [, subject, body] = d.sendEmail.mock.calls[0];
     expect(subject).toBe('Welcome to Helping Hands');
     expect(body).toContain('Hi Pat Lee');
+    expect(body).toContain('https://app.test/volunteerportal?setup_token=TESTTOKEN123');
+  });
+});
+
+describe('upsertVolunteerFromSubmission', () => {
+  const submission = {
+    id: 'sub-1', name: 'Pat Lee', email: 'Pat@X.com ', phone: '555',
+    answers: { password: 'longenough', referred_by: 'Sam' },
+  };
+
+  test("inserts the volunteer with canonical UPPERCASE 'ACTIVE' status (regression: lowercase violated chk_vol_status)", async () => {
+    const pool = makePool([
+      { match: 'INSERT INTO volunteers', result: { rows: [{ id: 'vol-new' }] } },
+      { match: 'UPDATE form_submissions', result: { rows: [] } },
+    ]);
+
+    const volId = await upsertVolunteerFromSubmission({
+      pool, orgId: 'admin-1', submission,
+      deps: { genId: () => 'vol-gen', hashPassword: async () => 'HASH' },
+    });
+    expect(volId).toBe('vol-new');
+
+    const insert = pool.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO volunteers'));
+    expect(insert[0]).toContain("'ACTIVE'");
+    expect(insert[0]).not.toContain("'active'");
+    // email lowercased + trimmed; hashed password passed through
+    expect(insert[1]).toContain('pat@x.com');
+    expect(insert[1]).toContain('HASH');
+
+    // submission linked back to the (possibly pre-existing) volunteer id
+    const link = pool.query.mock.calls.find(([sql]) => sql.includes('UPDATE form_submissions'));
+    expect(link[1]).toEqual(['vol-new', 'sub-1', 'admin-1']);
+  });
+});
+
+describe('approveVolunteerSubmission', () => {
+  test('creates the volunteer and sends the invite end-to-end', async () => {
+    const sendEmail = jest.fn(async () => ({ ok: true }));
+    const pool = makePool([
+      { match: 'INSERT INTO volunteers', result: { rows: [{ id: 'vol-new' }] } },
+      { match: 'UPDATE form_submissions', result: { rows: [] } },
+      { match: 'UPDATE volunteers', result: { rows: [] } },
+      { match: 'FROM volunteers', result: { rows: [{ email: 'vol@x.com', first_name: 'Pat', last_name: 'Lee' }] } },
+      { match: 'FROM org_settings', result: { rows: [{ id: 'admin-1', org_name: 'Helping Hands' }] } },
+      { match: 'FROM message_templates', result: { rows: [] } },
+    ]);
+
+    const out = await approveVolunteerSubmission({
+      pool, orgId: 'admin-1', baseUrl: 'https://app.test',
+      submission: { id: 'sub-1', name: 'Pat Lee', email: 'vol@x.com', answers: {} },
+      deps: {
+        genId: () => 'vol-gen',
+        hashPassword: async () => 'HASH',
+        genToken: () => 'TESTTOKEN123',
+        sendEmail,
+        buildFrom: () => 'Helping Hands <no-reply@x.org>',
+      },
+    });
+
+    expect(out.ok).toBe(true);
+    expect(out.volunteerId).toBe('vol-new');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const [to, , body] = sendEmail.mock.calls[0];
+    expect(to).toBe('vol@x.com');
     expect(body).toContain('https://app.test/volunteerportal?setup_token=TESTTOKEN123');
   });
 });
