@@ -865,7 +865,7 @@ export default function Events() {
             {!loading && eventGroups.length > EVENT_PAGE_SIZE && (
               <div className="flex items-center justify-between pt-2">
                 <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                  Showing {(eventSafePage - 1) * EVENT_PAGE_SIZE + 1}–{Math.min(eventSafePage * EVENT_PAGE_SIZE, eventGroups.length)} of {eventGroups.length} events
+                  Showing {(eventSafePage - 1) * EVENT_PAGE_SIZE + 1}–{Math.min(eventSafePage * EVENT_PAGE_SIZE, eventGroups.length)} of {eventGroups.length} entries
                 </p>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={eventSafePage === 1}>Previous</Button>
