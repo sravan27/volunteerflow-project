@@ -10,6 +10,7 @@ const ChatWindow = dynamic(() => import('@/components/chat/ChatWindow'), { ssr: 
 
 import { apiBase as BASE_URL } from '@/lib/apiBase';
 import { getEmbedUrl, isDirectVideo } from '@/lib/videoEmbed';
+import { groupEventsBySeries } from '../lib/eventGrouping';
 
 async function portalFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -58,6 +59,7 @@ interface PortalEvent {
   spotsAvailable: number;
   participantCount: number;
   shifts: EventShift[];
+  recurrenceSeriesId?: string | null;
 }
 
 interface QuizQuestion {
@@ -1823,6 +1825,76 @@ function PortalCalendarView({
   );
 }
 
+function PortalSeriesCard({
+  title,
+  occurrences,
+  signups,
+  onPick,
+}: {
+  title: string;
+  occurrences: PortalEvent[];
+  signups: PortalSignup[];
+  onPick: (ev: PortalEvent) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const first = occurrences[0];
+  const last = occurrences[occurrences.length - 1];
+  const signedUpCount = occurrences.filter(o => signups.some(s => s.event_id === o.id)).length;
+  const { month: m1, day: d1 } = parseEventDate(first.startDate);
+  const { month: m2, day: d2 } = parseEventDate(last.startDate);
+
+  return (
+    <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl mb-3 shadow-sm overflow-hidden">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-full text-left p-5 flex gap-3 items-start hover:bg-neutral-50 dark:hover:bg-neutral-700/40 transition-colors"
+      >
+        <DateBlock month={m1} day={d1} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 truncate">{title}</p>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-700">
+              🔁 {occurrences.length} dates
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-1.5">
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">{m1} {d1} – {m2} {d2}</span>
+            {first.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {first.location}</span>}
+            {signedUpCount > 0 && (
+              <span className="text-xs font-medium text-success-600 dark:text-success-400">✓ signed up for {signedUpCount}</span>
+            )}
+          </div>
+        </div>
+        <div className="flex-shrink-0 text-neutral-400 dark:text-neutral-500 text-sm self-center">{open ? '▾' : '›'}</div>
+      </button>
+
+      {open && (
+        <div className="border-t border-neutral-100 dark:border-neutral-700 max-h-80 overflow-y-auto">
+          {occurrences.map(o => {
+            const { month, day } = parseEventDate(o.startDate);
+            const time = formatEventTime(o.startDate, o.endDate);
+            const remaining = o.spotsAvailable - o.participantCount;
+            const mine = signups.some(s => s.event_id === o.id);
+            return (
+              <button
+                key={o.id}
+                onClick={() => onPick(o)}
+                className="w-full text-left px-5 py-3 flex items-center gap-3 border-b border-neutral-100 dark:border-neutral-700 last:border-b-0 hover:bg-neutral-50 dark:hover:bg-neutral-700/40 transition-colors"
+              >
+                <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 w-16 flex-shrink-0">{month} {day}</span>
+                {time && <span className="text-xs text-neutral-500 dark:text-neutral-400 flex-1">⏰ {time}</span>}
+                <span className="text-xs text-neutral-500 dark:text-neutral-400">{remaining > 0 ? `${remaining} spots` : 'Full'}</span>
+                {mine && <span className="text-xs text-success-600 dark:text-success-400">✓</span>}
+                <span className="text-neutral-400 dark:text-neutral-500 text-sm">›</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EventsTab({
   events, signups, onSignup, onCancel, showToast, availability,
 }: {
@@ -1867,6 +1939,64 @@ function EventsTab({
     </div>
   );
 
+  const renderSingle = (ev: PortalEvent) => {
+    const anySignedUp = signups.some(s => s.event_id === ev.id);
+    const shiftCount  = ev.shifts?.length ?? 0;
+    const remaining   = ev.spotsAvailable - ev.participantCount;
+    const full        = remaining <= 0 && !anySignedUp;
+    const { month, day } = parseEventDate(ev.startDate);
+    const time = formatEventTime(ev.startDate, ev.endDate);
+
+    return (
+      <button
+        key={ev.id}
+        onClick={() => setSelectedEvent(ev)}
+        className={`w-full text-left bg-white dark:bg-neutral-800 border rounded-xl p-5 mb-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] relative overflow-hidden ${
+          anySignedUp ? 'border-success-300 dark:border-success-700' : full ? 'border-neutral-200 dark:border-neutral-700 opacity-75' : 'border-neutral-200 dark:border-neutral-700'
+        }`}
+      >
+        <div className={`absolute top-0 left-0 right-0 h-0.5 rounded-t-xl ${anySignedUp ? 'bg-gradient-to-r from-success-400 to-primary-400' : full ? 'bg-neutral-200 dark:bg-neutral-700' : 'bg-gradient-to-r from-primary-400 to-warning-400'}`} />
+
+        <div className="flex gap-3 items-start">
+          <DateBlock month={month} day={day} muted={full} />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 mb-1.5 truncate">{ev.title}</p>
+            <div className="flex flex-wrap gap-2">
+              {time && <span className="text-xs text-neutral-500 dark:text-neutral-400">⏰ {time}</span>}
+              {ev.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {ev.location}</span>}
+              {ev.category && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-600">
+                  {ev.category}
+                </span>
+              )}
+            </div>
+            {ev.description && (
+              <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed mt-2 line-clamp-2">{ev.description}</p>
+            )}
+          </div>
+          <div className="flex-shrink-0 text-neutral-400 dark:text-neutral-500 text-sm self-center">›</div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
+          <div className="flex items-center gap-3 text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
+            {shiftCount > 0 && (
+              <span>🕐 {shiftCount} shift{shiftCount !== 1 ? 's' : ''}</span>
+            )}
+            {!full && ev.spotsAvailable > 0 && (
+              <span>{remaining} spot{remaining !== 1 ? 's' : ''} left</span>
+            )}
+            {full && <span className="text-danger-400">Full</span>}
+          </div>
+          {anySignedUp && (
+            <span className="flex items-center gap-1 px-2.5 py-1 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-[11px] font-bold rounded-full border border-success-200 dark:border-success-800">
+              ✓ Signed up
+            </span>
+          )}
+        </div>
+      </button>
+    );
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
@@ -1905,63 +2035,17 @@ function EventsTab({
           onSelect={setSelectedEvent}
         />
       ) : (
-        events.map(ev => {
-          const anySignedUp = signups.some(s => s.event_id === ev.id);
-          const shiftCount  = ev.shifts?.length ?? 0;
-          const remaining   = ev.spotsAvailable - ev.participantCount;
-          const full        = remaining <= 0 && !anySignedUp;
-          const { month, day } = parseEventDate(ev.startDate);
-          const time = formatEventTime(ev.startDate, ev.endDate);
-
-          return (
-            <button
-              key={ev.id}
-              onClick={() => setSelectedEvent(ev)}
-              className={`w-full text-left bg-white dark:bg-neutral-800 border rounded-xl p-5 mb-3 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] relative overflow-hidden ${
-                anySignedUp ? 'border-success-300 dark:border-success-700' : full ? 'border-neutral-200 dark:border-neutral-700 opacity-75' : 'border-neutral-200 dark:border-neutral-700'
-              }`}
-            >
-              <div className={`absolute top-0 left-0 right-0 h-0.5 rounded-t-xl ${anySignedUp ? 'bg-gradient-to-r from-success-400 to-primary-400' : full ? 'bg-neutral-200 dark:bg-neutral-700' : 'bg-gradient-to-r from-primary-400 to-warning-400'}`} />
-
-              <div className="flex gap-3 items-start">
-                <DateBlock month={month} day={day} muted={full} />
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100 mb-1.5 truncate">{ev.title}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {time && <span className="text-xs text-neutral-500 dark:text-neutral-400">⏰ {time}</span>}
-                    {ev.location && <span className="text-xs text-neutral-500 dark:text-neutral-400">📍 {ev.location}</span>}
-                    {ev.category && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-600">
-                        {ev.category}
-                      </span>
-                    )}
-                  </div>
-                  {ev.description && (
-                    <p className="text-[13px] text-neutral-500 dark:text-neutral-400 leading-relaxed mt-2 line-clamp-2">{ev.description}</p>
-                  )}
-                </div>
-                <div className="flex-shrink-0 text-neutral-400 dark:text-neutral-500 text-sm self-center">›</div>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-700">
-                <div className="flex items-center gap-3 text-[11px] text-neutral-400 dark:text-neutral-500 font-medium">
-                  {shiftCount > 0 && (
-                    <span>🕐 {shiftCount} shift{shiftCount !== 1 ? 's' : ''}</span>
-                  )}
-                  {!full && ev.spotsAvailable > 0 && (
-                    <span>{remaining} spot{remaining !== 1 ? 's' : ''} left</span>
-                  )}
-                  {full && <span className="text-danger-400">Full</span>}
-                </div>
-                {anySignedUp && (
-                  <span className="flex items-center gap-1 px-2.5 py-1 bg-success-50 dark:bg-success-900/20 text-success-600 dark:text-success-400 text-[11px] font-bold rounded-full border border-success-200 dark:border-success-800">
-                    ✓ Signed up
-                  </span>
-                )}
-              </div>
-            </button>
-          );
-        })
+        groupEventsBySeries(events).map(group =>
+          group.type === 'single'
+            ? renderSingle(group.event)
+            : <PortalSeriesCard
+                key={`series-${group.seriesId}`}
+                title={group.title}
+                occurrences={group.occurrences}
+                signups={signups}
+                onPick={setSelectedEvent}
+              />
+        )
       )}
     </div>
   );
