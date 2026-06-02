@@ -1544,6 +1544,27 @@ export default function TrainingPage() {
     setRecordOpen(false);
   }
 
+  function removeCompletion(comp: TrainingCompletion) {
+    const course = courses.find(c => c.id === comp.courseId);
+    toastLib((t) => (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">Remove completion for <strong>{comp.volunteerName}</strong>?</p>
+        <p className="text-xs text-neutral-500">{course ? `"${course.title}"` : 'This record'} will be permanently deleted.</p>
+        <div className="flex gap-2 mt-1">
+          <button onClick={async () => {
+            toastLib.dismiss(t.id);
+            try {
+              await api.delete(`/training/completions/${comp.id}`);
+              setCompletions(prev => prev.filter(c => c.id !== comp.id));
+              showToast('Completion removed');
+            } catch { toastLib.error('Failed to remove completion'); }
+          }} className="px-3 py-1.5 bg-danger-600 hover:bg-danger-700 text-white text-xs font-medium rounded-md transition-colors">Remove</button>
+          <button onClick={() => toastLib.dismiss(t.id)} className="px-3 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-medium rounded-md transition-colors">Cancel</button>
+        </div>
+      </div>
+    ), { duration: 8000 });
+  }
+
   async function handleAssign(courseId: string, toAdd: { id: string; name: string; type: PersonType }[], dueDate: string) {
     const created = await api.post<ApiAssignment[]>('/training/assignments', {
       courseId, people: toAdd, dueDate: dueDate || null,
@@ -1910,7 +1931,7 @@ export default function TrainingPage() {
                           </td>
                           <td className="px-5 py-3 hidden lg:table-cell text-xs text-neutral-500 dark:text-neutral-400 max-w-[160px] truncate">{comp.notes || '—'}</td>
                           <td className="px-5 py-3">
-                            <button onClick={() => setCompletions(p => p.filter(c => c.id !== comp.id))} className="p-1.5 rounded text-neutral-300 hover:text-danger-500 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors" title="Remove record">
+                            <button onClick={() => removeCompletion(comp)} className="p-1.5 rounded text-neutral-300 hover:text-danger-500 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors" title="Remove record">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </td>
