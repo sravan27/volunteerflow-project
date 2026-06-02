@@ -13,13 +13,15 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 
 export interface ChatMessage {
-  id:         string;
-  roomId:     string;
-  senderId:   string;
-  senderName: string;
-  senderRole: 'volunteer' | 'admin' | 'staff';
-  content:    string;
-  createdAt:  string;
+  id:           string;
+  roomId:       string;
+  senderId:     string;
+  senderName:   string;
+  senderRole:   'volunteer' | 'admin' | 'staff';
+  /** Sender profile picture (data URI for staff, signed URL for volunteers). Realtime only. */
+  senderAvatar?: string;
+  content:      string;
+  createdAt:    string;
 }
 
 export interface TypingUser {
@@ -36,6 +38,8 @@ interface UseChatOptions {
 
 interface UseChatReturn {
   messages:       ChatMessage[];
+  /** Map of senderId → profile picture src. Used to render avatars in bubbles. */
+  senderAvatars:  Record<string, string>;
   typingUsers:    TypingUser[];
   connected:      boolean;
   error:          string | null;
@@ -71,19 +75,21 @@ function jwtRole(token: string): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function normalizeMessage(m: any): ChatMessage {
   return {
-    id:         m.id         ?? '',
-    roomId:     m.roomId     ?? m.room_id    ?? '',
-    senderId:   m.senderId   ?? m.sender_id  ?? '',
-    senderName: m.senderName ?? m.sender_name ?? '',
-    senderRole: m.senderRole ?? m.sender_role ?? 'volunteer',
-    content:    m.content    ?? '',
-    createdAt:  m.createdAt  ?? m.created_at ?? '',
+    id:           m.id         ?? '',
+    roomId:       m.roomId     ?? m.room_id    ?? '',
+    senderId:     m.senderId   ?? m.sender_id  ?? '',
+    senderName:   m.senderName ?? m.sender_name ?? '',
+    senderRole:   m.senderRole ?? m.sender_role ?? 'volunteer',
+    senderAvatar: m.senderAvatar ?? m.sender_avatar ?? undefined,
+    content:      m.content    ?? '',
+    createdAt:    m.createdAt  ?? m.created_at ?? '',
   };
 }
 
 export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
   const socketRef  = useRef<Socket | null>(null);
   const [messages, setMessages]         = useState<ChatMessage[]>([]);
+  const [senderAvatars, setSenderAvatars] = useState<Record<string, string>>({});
   const [typingUsers, setTypingUsers]   = useState<TypingUser[]>([]);
   const [connected, setConnected]       = useState(false);
   const [error, setError]               = useState<string | null>(null);
@@ -95,6 +101,7 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
   // Reset when room changes
   useEffect(() => {
     setMessages([]);
+    setSenderAvatars({});
     setHasMore(false);
     cursorRef.current = null;
   }, [roomId]);
@@ -117,6 +124,8 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
         if (cancelled) return;
         const msgs: ChatMessage[] = (json?.data?.messages ?? []).map(normalizeMessage);
         setMessages(msgs);
+        const avatars = json?.data?.senderAvatars ?? {};
+        if (avatars && typeof avatars === 'object') setSenderAvatars((prev) => ({ ...prev, ...avatars }));
         setHasMore(json?.data?.hasMore ?? false);
         if (msgs.length > 0) cursorRef.current = msgs[0].createdAt;
       })
@@ -146,6 +155,10 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
 
     socket.on('chat:message', (msg: ChatMessage) => {
       if (cancelled) return;
+      // Remember the sender's avatar so their other (history) bubbles can use it too.
+      if (msg.senderAvatar && msg.senderId) {
+        setSenderAvatars((prev) => prev[msg.senderId] === msg.senderAvatar ? prev : { ...prev, [msg.senderId]: msg.senderAvatar! });
+      }
       setMessages((prev) => {
         // Deduplicate: ignore if already present (e.g. arrived via REST initial load)
         if (prev.some(m => m.id === msg.id)) return prev;
@@ -212,6 +225,8 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
       if (!res.ok) return;
       const json = await res.json();
       const older: ChatMessage[] = (json?.data?.messages ?? []).map(normalizeMessage);
+      const avatars = json?.data?.senderAvatars ?? {};
+      if (avatars && typeof avatars === 'object') setSenderAvatars((prev) => ({ ...prev, ...avatars }));
       setHasMore(json?.data?.hasMore ?? false);
       if (older.length > 0) {
         cursorRef.current = older[0].createdAt;
@@ -221,5 +236,5 @@ export function useChat({ roomId, token }: UseChatOptions): UseChatReturn {
     finally  { setLoadingMore(false); }
   }, [roomId, token, loadingMore, hasMore]);
 
-  return { messages, typingUsers, connected, error, sendMessage, sendTyping, deleteMessage, loadMore, hasMore, loadingMore };
+  return { messages, senderAvatars, typingUsers, connected, error, sendMessage, sendTyping, deleteMessage, loadMore, hasMore, loadingMore };
 }

@@ -3,6 +3,8 @@ import { Trash2 } from 'lucide-react';
 
 interface MessageListProps {
   messages:  ChatMessage[];
+  /** Map of senderId → profile picture src. Falls back to coloured initials when absent. */
+  senderAvatars?: Record<string, string>;
   isAdmin?:  boolean;
   onDelete?: (msgId: string) => void;
   /** The current user's ID — used to highlight own messages */
@@ -50,7 +52,7 @@ function initials(name: string | null | undefined): string {
   return (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '');
 }
 
-export default function MessageList({ messages = [], isAdmin, onDelete, currentUserId }: MessageListProps) {
+export default function MessageList({ messages = [], senderAvatars = {}, isAdmin, onDelete, currentUserId }: MessageListProps) {
   if (messages.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-2">
@@ -88,16 +90,26 @@ export default function MessageList({ messages = [], isAdmin, onDelete, currentU
         const msg       = item as ChatMessage;
         const isSelf    = msg.senderId === currentUserId;
         const isAdminMsg = msg.senderRole !== 'volunteer';
+        const avatarSrc = senderAvatars[msg.senderId] || msg.senderAvatar;
 
         return (
           <div
             key={msg.id}
             className={`group flex items-start gap-2.5 px-1 py-0.5 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800/50 ${isSelf ? 'flex-row-reverse' : ''}`}
           >
-            {/* Avatar */}
-            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${avatarColor(msg.senderName)}`}>
-              {initials(msg.senderName) || '?'}
-            </div>
+            {/* Avatar — profile picture if the sender has one, else coloured initials */}
+            {avatarSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarSrc}
+                alt={msg.senderName || 'User'}
+                className="w-7 h-7 rounded-full object-cover shrink-0 bg-neutral-200 dark:bg-neutral-700"
+              />
+            ) : (
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0 ${avatarColor(msg.senderName)}`}>
+                {initials(msg.senderName) || '?'}
+              </div>
+            )}
 
             {/* Bubble */}
             <div className={`flex flex-col max-w-[75%] ${isSelf ? 'items-end' : 'items-start'}`}>
