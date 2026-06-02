@@ -1990,6 +1990,18 @@ const MIGRATIONS = [
       await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_pending BOOLEAN NOT NULL DEFAULT FALSE`);
     },
   },
+  {
+    version: 19,
+    name: 'form_submissions_vetting_fields',
+    description: 'Adds vetting workflow columns to form_submissions so the Vetting board and Submissions list share one row. vetting_stage/rating/flagged/notes mirror the (now-legacy) columns on applications; volunteer_id links the submission to the volunteer created at approval.',
+    up: async (client) => {
+      await client.query(`ALTER TABLE form_submissions ADD COLUMN IF NOT EXISTS vetting_stage TEXT    NOT NULL DEFAULT 'applied'`);
+      await client.query(`ALTER TABLE form_submissions ADD COLUMN IF NOT EXISTS rating        INTEGER`);
+      await client.query(`ALTER TABLE form_submissions ADD COLUMN IF NOT EXISTS flagged       BOOLEAN NOT NULL DEFAULT FALSE`);
+      await client.query(`ALTER TABLE form_submissions ADD COLUMN IF NOT EXISTS notes         JSONB   NOT NULL DEFAULT '[]'`);
+      await client.query(`ALTER TABLE form_submissions ADD COLUMN IF NOT EXISTS volunteer_id  TEXT    REFERENCES volunteers(id) ON DELETE SET NULL`);
+    },
+  },
 ];
 
 /**
