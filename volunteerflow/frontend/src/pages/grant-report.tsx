@@ -1187,7 +1187,7 @@ function ProgramBreakdownPrint({ data, from, to }: { data: ReportData; from: str
   for (const list of Array.from(progContribs.values())) list.sort((a, b) => b.hours - a.hours);
 
   return (
-    <div id="program-breakdown-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6 }}>
+    <div id="program-breakdown-print" style={{ fontFamily: 'Georgia, serif', maxWidth: 760, margin: '0 auto', padding: '40px 40px 48px', color: '#111827', lineHeight: 1.6, background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 16 }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, paddingBottom: 24, borderBottom: `3px solid ${accent}` }}>
         <div style={{ flex: 1 }}>
@@ -1208,6 +1208,25 @@ function ProgramBreakdownPrint({ data, from, to }: { data: ReportData; from: str
             {data.by_category.length} programs · {Number(data.summary.unique_volunteers)} volunteers · {totalHours.toLocaleString()} total hours
           </div>
         </div>
+      </div>
+
+      {/* At a Glance */}
+      <h2 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.1em', color: accent, marginBottom: 12, marginTop: 0 }}>
+        At a Glance
+      </h2>
+      <div style={{ display: 'flex', gap: 14, marginBottom: 36 }}>
+        {[
+          { v: (Math.round(totalHours * 10) / 10).toLocaleString(), l: 'Volunteer Hours', s: 'confirmed hours served' },
+          { v: Number(data.summary.unique_volunteers).toLocaleString(), l: 'Active Volunteers', s: 'individual contributors' },
+          { v: data.by_category.length, l: 'Programs Served', s: 'service areas' },
+          { v: Number(data.summary.total_sessions).toLocaleString(), l: 'Sessions', s: 'logged sessions' },
+        ].map(b => (
+          <div key={b.l} style={{ textAlign: 'center', padding: '20px 16px', border: '1px solid #e5e7eb', borderRadius: 12, flex: 1 }}>
+            <div style={{ fontSize: 34, fontWeight: 800, color: accent, lineHeight: 1 }}>{b.v}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginTop: 6 }}>{b.l}</div>
+            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>{b.s}</div>
+          </div>
+        ))}
       </div>
 
       {/* Program sections */}
@@ -1272,6 +1291,23 @@ function ProgramBreakdownPrint({ data, from, to }: { data: ReportData; from: str
           </div>
         );
       })}
+
+      {/* Certification & Signature */}
+      <div style={{ paddingTop: 24, borderTop: '1px solid #e5e7eb' }}>
+        <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 32, fontStyle: 'italic' }}>
+          This program service breakdown certifies volunteer hours recorded in VolunteerFlow.
+          {data.org.org_name && ` All hours were contributed to ${data.org.org_name}.`} We hereby
+          certify that the above data is accurate and complete to the best of our knowledge.
+        </p>
+        <div style={{ display: 'flex', gap: 40 }}>
+          {['Authorized Signature', 'Title / Position', 'Date'].map(label => (
+            <div key={label} style={{ flex: 1 }}>
+              <div style={{ borderBottom: '1px solid #374151', minHeight: 32, marginBottom: 5 }} />
+              <div style={{ fontSize: 11, color: '#6b7280' }}>{label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1379,10 +1415,11 @@ function YearEndCert({ vol, org, from, to }: {
   const accent = '#2563eb';
 
   return (
-    <div style={{
-      width: '100%', minHeight: '100vh', display: 'flex', flexDirection: 'column' as const,
-      alignItems: 'center', justifyContent: 'center', padding: '60px 80px',
+    <div className="yearend-cert" style={{
+      width: '100%', maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column' as const,
+      alignItems: 'center', justifyContent: 'center', padding: '56px 64px',
       fontFamily: 'Georgia, serif', background: '#fff', color: '#111827',
+      border: '1px solid #e5e7eb', borderRadius: 16,
       boxSizing: 'border-box' as const, textAlign: 'center' as const,
     }}>
       {/* Logo */}
@@ -1566,7 +1603,7 @@ function YearEndPanel() {
 
       {/* Screen preview */}
       {!loading && previewVol && data && (
-        <div className="print:hidden border border-neutral-200 dark:border-neutral-700 rounded-2xl overflow-hidden shadow-sm">
+        <div className="print:hidden">
           <YearEndCert vol={previewVol} org={data.org} from={from} to={to} />
         </div>
       )}
@@ -2059,6 +2096,7 @@ export default function GrantReportPage() {
           #impact-report-print { display: block !important; }
           #program-breakdown-print { display: block !important; }
           #yearend-print { display: block !important; }
+          .yearend-cert { min-height: 100vh; max-width: none; border: 0 !important; border-radius: 0 !important; }
           @page { margin: 0.75in; size: letter portrait; }
         }
       `}</style>
