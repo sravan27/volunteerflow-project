@@ -1,5 +1,7 @@
 // frontend/src/pages/applications.tsx
 import { useState, useEffect, useMemo } from 'react';
+import { QRCodeCanvas } from 'qrcode.react';
+import QRCode from 'qrcode';
 import { api } from '@/lib/api';
 import { usePlan } from '@/context/usePlan';
 import Head from 'next/head';
@@ -233,9 +235,6 @@ const getApplicationUrl = (templateId: string) => {
   const base = typeof window !== 'undefined' ? window.location.origin : 'https://yoursite.com';
   return `${base}/apply?form=${templateId}`;
 };
-
-const getQrCodeUrl = (data: string, size = 200) =>
-  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(data)}`;
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
@@ -800,6 +799,20 @@ export default function Applications() {
   const openShareModal = (tmpl: ApplicationTemplate) => {
     setShareTemplate(tmpl);
     setLinkCopied(false);
+  };
+
+  const downloadQrCode = async (tmpl: ApplicationTemplate) => {
+    const dataUrl = await QRCode.toDataURL(getApplicationUrl(tmpl.id), {
+      width: 600,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+    });
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `${tmpl.name.replace(/\s+/g, '-').toLowerCase()}-qr.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   };
 
   const openEmailModal = (tmpl: ApplicationTemplate) => {
@@ -1698,11 +1711,11 @@ export default function Applications() {
               {/* QR Code */}
               <div className="flex flex-col items-center">
                 <div className="bg-white p-3 rounded-xl shadow-inner border border-neutral-100">
-                  <img
-                    src={getQrCodeUrl(getApplicationUrl(shareTemplate.id), 180)}
-                    alt="Application QR Code"
-                    width={180}
-                    height={180}
+                  <QRCodeCanvas
+                    value={getApplicationUrl(shareTemplate.id)}
+                    size={180}
+                    level="M"
+                    marginSize={2}
                     className="rounded"
                   />
                 </div>
@@ -1749,16 +1762,14 @@ export default function Applications() {
               </div>
 
               {/* Download QR button */}
-              <a
-                href={getQrCodeUrl(getApplicationUrl(shareTemplate.id), 600)}
-                download={`${shareTemplate.name.replace(/\s+/g, '-').toLowerCase()}-qr.png`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => downloadQrCode(shareTemplate)}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium border-2 border-neutral-200 dark:border-neutral-600 rounded-lg text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-colors"
               >
                 <QrCode className="w-4 h-4" />
                 Download QR Code (High Res)
-              </a>
+              </button>
             </div>
           </div>
         </div>
