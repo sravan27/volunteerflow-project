@@ -15,6 +15,7 @@ module.exports = function createPortalRouter({
   const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
   const PORTAL_TYPES = new Set(['volunteer', 'staff', 'global']);
   const { validate, schemas } = require('../middleware/validate');
+  const { mapEvent } = require('../helpers');
 
   function mapPortalSettings(row) {
     return {
