@@ -367,6 +367,7 @@ const { createSchedulingRouter } = require('./routes/scheduling');
 const createDashboardRouter    = require('./routes/dashboard');
 const createOnboardingRouter   = require('./routes/onboarding');
 const createReportsRouter      = require('./routes/reports');
+const createSavedReportsRouter = require('./routes/saved-reports');
 const createApplicationsRouter = require('./routes/applications');
 const createFilesRouter        = require('./routes/files');
 const createBillingRouter      = require('./routes/billing');
@@ -944,6 +945,7 @@ app.use('/api/scheduling', createSchedulingRouter({ pool, requireAuth, requirePl
 // ===== ROUTE-FILE MOUNTS =====
 app.use('/api/billing',      createBillingRouter({ pool, requireAuth, stripe, STRIPE_WEBHOOK_SECRET, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, getPayPalAccessToken, verifyPayPalSubscription, PAYPAL_API_BASE, io: staffNs, billingService, supabase, SUPABASE_BUCKET, sendEmail }));
 app.use('/api',              createReportsRouter({ pool, requireAuth, parseIntParam }));
+app.use('/api',              createSavedReportsRouter({ pool, requireAuth }));
 app.use('/api/applications', createApplicationsRouter({ pool, requireAuth, requirePlan, dispatchJobNotif, fireWebhooks, fireChatNotifications }));
 app.use('/api',              createFilesRouter({ pool, requireAuth, requirePlan, upload, supabase, SUPABASE_BUCKET, storageEnabled }));
 app.use('/api/dashboard',    dashboardLimiter, createDashboardRouter({ pool, requireAuth }));

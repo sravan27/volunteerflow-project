@@ -106,6 +106,21 @@ interface CustomResult {
   };
 }
 
+type ReportKind = 'grant' | 'impact' | 'programs' | 'yearend' | 'custom';
+
+interface SavedReportMeta {
+  id: string;
+  kind: ReportKind;
+  title: string;
+  params: Record<string, unknown>;
+  created_by: string | null;
+  created_at: string;
+}
+
+interface SavedReportFull extends SavedReportMeta {
+  snapshot: unknown;
+}
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const THIS_YEAR_START = `${new Date().getFullYear()}-01-01`;
@@ -194,6 +209,129 @@ function fmtTs(iso: string) {
 
 const presetBtn = 'px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors';
 const inputCls  = 'px-3 py-2 text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-primary-500';
+
+// ─── Saved Reports (auto-saved snapshots) ───────────────────────────────────────
+
+const KIND_LABEL: Record<ReportKind, string> = {
+  grant:    'Grant Report',
+  impact:   'Impact Report',
+  programs: 'Program Breakdown',
+  yearend:  'Year-End Certificates',
+  custom:   'Custom Report',
+};
+
+function autoTitle(kind: ReportKind, from: string, to: string, extra?: string) {
+  const range = `${from || 'all'} to ${to || 'today'}`;
+  return `${KIND_LABEL[kind]} · ${range}${extra ? ` · ${extra}` : ''}`;
+}
+
+// Fire-and-forget snapshot save. Never blocks or surfaces errors to the user.
+function saveRun(
+  kind: ReportKind,
+  title: string,
+  params: Record<string, unknown>,
+  snapshot: unknown,
+): Promise<void> {
+  return api.post('/saved-reports', { kind, title, params, snapshot })
+    .then(() => undefined)
+    .catch(() => undefined);
+}
+
+function SavedRunsList({ kind, reloadKey, onLoad }: {
+  kind: ReportKind;
+  reloadKey: number;
+  onLoad: (full: SavedReportFull) => void;
+}) {
+  const [items, setItems]     = useState<SavedReportMeta[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId]   = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const r = await api.get<{ data: SavedReportMeta[] }>(`/saved-reports?kind=${kind}`);
+      setItems(r.data ?? []);
+    } catch { /* ignore */ } finally { setLoading(false); }
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [kind, reloadKey]);
+
+  const open = async (id: string) => {
+    setBusyId(id);
+    try {
+      const r = await api.get<{ data: SavedReportFull }>(`/saved-reports/${id}`);
+      if (r.data) onLoad(r.data);
+    } catch { /* ignore */ } finally { setBusyId(null); }
+  };
+
+  const del = async (id: string) => {
+    if (!confirm('Delete this saved report?')) return;
+    try {
+      await api.delete(`/saved-reports/${id}`);
+      setItems(prev => prev.filter(x => x.id !== id));
+    } catch { /* ignore */ }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-2 print:hidden">
+        {[1, 2].map(i => <div key={i} className="h-12 rounded-xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />)}
+      </div>
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <p className="text-xs text-neutral-400 dark:text-neutral-500 print:hidden">
+        No saved reports yet. Each report you run is saved here automatically.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-2 print:hidden">
+      {items.map(it => {
+        const from = (it.params?.from as string) || '';
+        const to   = (it.params?.to as string) || '';
+        return (
+          <div
+            key={it.id}
+            onClick={() => open(it.id)}
+            className="group flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-primary-300 dark:hover:border-primary-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                {it.title}
+              </p>
+              <p className="text-xs text-neutral-400 dark:text-neutral-500">
+                {(from || to) && <span>{from || '…'} – {to || 'today'} · </span>}
+                Saved {fmtTs(it.created_at)}
+                {busyId === it.id && <span className="ml-2 text-primary-500">Loading…</span>}
+              </p>
+            </div>
+            <button
+              onClick={(e) => { e.stopPropagation(); del(it.id); }}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-danger-600 dark:hover:text-danger-400 hover:bg-danger-50 dark:hover:bg-danger-900/20 transition-colors shrink-0"
+              title="Delete saved report"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SavedRunsSection(props: { kind: ReportKind; reloadKey: number; onLoad: (full: SavedReportFull) => void }) {
+  return (
+    <div className="mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800 print:hidden">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3">
+        Saved Reports
+      </h3>
+      <SavedRunsList {...props} />
+    </div>
+  );
+}
 
 // ─── Printable Grant Report ───────────────────────────────────────────────────
 
@@ -458,6 +596,8 @@ function CustomBuilderPanel() {
   const [error, setError]             = useState('');
   const [sortKey, setSortKey]         = useState('');
   const [sortDir, setSortDir]         = useState<'asc' | 'desc'>('asc');
+  const [savedKey, setSavedKey]       = useState(0);
+  const [restore, setRestore]         = useState<{ snapshot: CustomResult; fields: string[] } | null>(null);
 
   // Reset fields + sort when type changes
   useEffect(() => {
@@ -466,6 +606,19 @@ function CustomBuilderPanel() {
     setResult(null);
     setError('');
   }, [type]);
+
+  // Apply a restored snapshot. Declared AFTER the type-reset effect so it wins
+  // when a restore changes the type (reset clears result/fields first, then this
+  // re-applies them).
+  useEffect(() => {
+    if (!restore) return;
+    setEnabled(new Set(restore.fields.length ? restore.fields : DEFAULT_FIELDS[type]));
+    setResult(restore.snapshot);
+    setSortKey('');
+    setError('');
+    setRestore(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restore]);
 
   const toggleField = (key: string) =>
     setEnabled(prev => {
@@ -486,11 +639,31 @@ function CustomBuilderPanel() {
       const data = await api.get<CustomResult>(`/reports/custom?${params.toString()}`);
       setResult(data);
       setSortKey('');
+      // Auto-save this run as a frozen snapshot.
+      const fields = [...enabled];
+      saveRun(
+        'custom',
+        autoTitle('custom', from, to, type),
+        { type, from, to, status: statusFilter, category: categoryFilter, min_hours: minHours, fields },
+        data,
+      ).finally(() => setSavedKey(k => k + 1));
     } catch (err: unknown) {
       setError((err as { message?: string })?.message ?? 'Failed to run report');
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadSaved = (full: SavedReportFull) => {
+    const p = (full.params ?? {}) as Record<string, string | string[] | undefined>;
+    const t = (p.type as ReportType) || 'session';
+    setType(t);
+    setFrom((p.from as string) || '');
+    setTo((p.to as string) || '');
+    setStatus((p.status as string) || '');
+    setCategory((p.category as string) || '');
+    setMinHours((p.min_hours as string) || '');
+    setRestore({ snapshot: full.snapshot as CustomResult, fields: (p.fields as string[]) || [] });
   };
 
   const activeDefs = FIELD_DEFS[type].filter(f => enabled.has(f.key));
@@ -760,6 +933,8 @@ function CustomBuilderPanel() {
           <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">Try a wider date range or fewer filters.</p>
         </div>
       )}
+
+      <SavedRunsSection kind="custom" reloadKey={savedKey} onLoad={loadSaved} />
     </div>
   );
 }
@@ -945,6 +1120,7 @@ function ImpactReportPanel() {
   const [loading, setLoading] = useState(false);
   const [data, setData]     = useState<ReportData | null>(null);
   const [error, setError]   = useState('');
+  const [savedKey, setSavedKey] = useState(0);
 
   const generate = async () => {
     setLoading(true); setError('');
@@ -954,11 +1130,20 @@ function ImpactReportPanel() {
       if (to)   params.set('to', to);
       const d = await api.get<ReportData>(`/hours/report?${params.toString()}`);
       setData(d);
+      saveRun('impact', autoTitle('impact', from, to, funder || undefined), { from, to, funder }, d)
+        .finally(() => setSavedKey(k => k + 1));
     } catch (err: unknown) {
       setError((err as { message?: string })?.message ?? 'Failed to generate report');
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadSaved = (full: SavedReportFull) => {
+    const p = (full.params ?? {}) as Record<string, string | undefined>;
+    setFrom(p.from || ''); setTo(p.to || ''); setFunder(p.funder || '');
+    setData(full.snapshot as ReportData);
+    setError('');
   };
 
   return (
@@ -1025,6 +1210,8 @@ function ImpactReportPanel() {
       )}
 
       {!loading && data && <ImpactReportPrint data={data} from={from} to={to} funder={funder} />}
+
+      <SavedRunsSection kind="impact" reloadKey={savedKey} onLoad={loadSaved} />
     </>
   );
 }
@@ -1150,6 +1337,7 @@ function ProgramBreakdownPanel() {
   const [loading, setLoading] = useState(false);
   const [data, setData]       = useState<ReportData | null>(null);
   const [error, setError]     = useState('');
+  const [savedKey, setSavedKey] = useState(0);
 
   const generate = async () => {
     setLoading(true); setError('');
@@ -1157,10 +1345,20 @@ function ProgramBreakdownPanel() {
       const p = new URLSearchParams();
       if (from) p.set('from', from);
       if (to)   p.set('to', to);
-      setData(await api.get<ReportData>(`/hours/report?${p.toString()}`));
+      const d = await api.get<ReportData>(`/hours/report?${p.toString()}`);
+      setData(d);
+      saveRun('programs', autoTitle('programs', from, to), { from, to }, d)
+        .finally(() => setSavedKey(k => k + 1));
     } catch (err: unknown) {
       setError((err as { message?: string })?.message ?? 'Failed to generate report');
     } finally { setLoading(false); }
+  };
+
+  const loadSaved = (full: SavedReportFull) => {
+    const p = (full.params ?? {}) as Record<string, string | undefined>;
+    setFrom(p.from || ''); setTo(p.to || '');
+    setData(full.snapshot as ReportData);
+    setError('');
   };
 
   return (
@@ -1213,6 +1411,8 @@ function ProgramBreakdownPanel() {
         </div>
       )}
       {!loading && data && <ProgramBreakdownPrint data={data} from={from} to={to} />}
+
+      <SavedRunsSection kind="programs" reloadKey={savedKey} onLoad={loadSaved} />
     </>
   );
 }
@@ -1319,6 +1519,7 @@ function YearEndPanel() {
   const [error, setError]         = useState('');
   const [selectedVolId, setSelId] = useState('');
   const [printAll, setPrintAll]   = useState(false);
+  const [savedKey, setSavedKey]   = useState(0);
 
   const generate = async () => {
     setLoading(true); setError(''); setSelId('');
@@ -1326,10 +1527,20 @@ function YearEndPanel() {
       const p = new URLSearchParams();
       if (from) p.set('from', from);
       if (to)   p.set('to', to);
-      setData(await api.get<ReportData>(`/hours/report?${p.toString()}`));
+      const d = await api.get<ReportData>(`/hours/report?${p.toString()}`);
+      setData(d);
+      saveRun('yearend', autoTitle('yearend', from, to), { from, to }, d)
+        .finally(() => setSavedKey(k => k + 1));
     } catch (err: unknown) {
       setError((err as { message?: string })?.message ?? 'Failed to generate report');
     } finally { setLoading(false); }
+  };
+
+  const loadSaved = (full: SavedReportFull) => {
+    const p = (full.params ?? {}) as Record<string, string | undefined>;
+    setFrom(p.from || ''); setTo(p.to || ''); setSelId('');
+    setData(full.snapshot as ReportData);
+    setError('');
   };
 
   // Trigger print after printAll state change re-renders the DOM
@@ -1425,6 +1636,8 @@ function YearEndPanel() {
           ))}
         </div>
       )}
+
+      <SavedRunsSection kind="yearend" reloadKey={savedKey} onLoad={loadSaved} />
     </>
   );
 }
@@ -1693,6 +1906,7 @@ export default function GrantReportPage() {
   const [loading, setLoading] = useState(false);
   const [report, setReport]   = useState<ReportData | null>(null);
   const [error, setError]     = useState('');
+  const [savedKey, setSavedKey] = useState(0);
 
   const generate = async () => {
     setLoading(true); setError('');
@@ -1702,11 +1916,20 @@ export default function GrantReportPage() {
       if (to)   params.set('to', to);
       const data = await api.get<ReportData>(`/hours/report?${params.toString()}`);
       setReport(data);
+      saveRun('grant', autoTitle('grant', from, to), { from, to }, data)
+        .finally(() => setSavedKey(k => k + 1));
     } catch (err: unknown) {
       setError((err as { message?: string })?.message ?? 'Failed to generate report');
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadSavedGrant = (full: SavedReportFull) => {
+    const p = (full.params ?? {}) as Record<string, string | undefined>;
+    setFrom(p.from || ''); setTo(p.to || '');
+    setReport(full.snapshot as ReportData);
+    setError('');
   };
 
   const exportGrantCsv = () => {
@@ -1860,6 +2083,8 @@ export default function GrantReportPage() {
                   <PrintReport data={report} />
                 </>
               )}
+
+              <SavedRunsSection kind="grant" reloadKey={savedKey} onLoad={loadSavedGrant} />
             </>
           )}
 

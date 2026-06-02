@@ -2002,6 +2002,26 @@ const MIGRATIONS = [
       await client.query(`ALTER TABLE form_submissions ADD COLUMN IF NOT EXISTS volunteer_id  TEXT    REFERENCES volunteers(id) ON DELETE SET NULL`);
     },
   },
+  {
+    version: 20,
+    name: 'saved_reports',
+    description: 'Persists every report run from the Reports page as a frozen snapshot. kind selects the renderer (grant|impact|programs|yearend|custom); params holds the run inputs (from/to/funder/type/fields/filters); snapshot holds the full rendered payload (ReportData or CustomResult) so re-viewing never re-queries.',
+    up: async (client) => {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS saved_reports (
+          id         TEXT        PRIMARY KEY,
+          org_id     TEXT        NOT NULL,
+          kind       TEXT        NOT NULL,
+          title      TEXT        NOT NULL DEFAULT 'Report',
+          params     JSONB       NOT NULL DEFAULT '{}',
+          snapshot   JSONB       NOT NULL DEFAULT '{}',
+          created_by TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_saved_reports_org_kind ON saved_reports(org_id, kind, created_at DESC)`);
+    },
+  },
 ];
 
 /**
