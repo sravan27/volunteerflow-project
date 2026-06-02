@@ -982,7 +982,7 @@ export default function OrganizationTab() {
             return (
               <div key={goal.id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-700">
                 <Target className="w-4 h-4 text-neutral-300 dark:text-neutral-600 flex-shrink-0" />
-                <span className="flex-1 text-sm text-neutral-900 dark:text-neutral-100">{goal.title}</span>
+                <span className="flex-1 min-w-0 truncate text-sm text-neutral-900 dark:text-neutral-100">{goal.title}</span>
                 <span className="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">{goal.targetHours}h</span>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-400 border border-primary-200 dark:border-primary-800 shrink-0">
                   {periodLabels[goal.period] ?? goal.period}
@@ -998,36 +998,38 @@ export default function OrganizationTab() {
             );
           })}
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
           <input
             type="text"
             value={newGoalTitle}
             onChange={(e) => setNewGoalTitle(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleAddGoal(); }}
             placeholder="e.g., 500 volunteer hours in Q2…"
-            className={inputClass + ' flex-1'}
+            className={inputClass + ' flex-1 min-w-0'}
           />
-          <input
-            type="number"
-            value={newGoalHours}
-            onChange={(e) => setNewGoalHours(e.target.value)}
-            placeholder="Hours"
-            min={1}
-            className={inputClass + ' w-24 shrink-0'}
-          />
-          <select
-            value={newGoalPeriod}
-            onChange={(e) => setNewGoalPeriod(e.target.value)}
-            className="shrink-0 px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
-          >
-            <option value="this_month">This month</option>
-            <option value="this_quarter">This quarter</option>
-            <option value="this_year">This year</option>
-            <option value="all_time">All time</option>
-          </select>
-          <Button onClick={handleAddGoal} disabled={addingGoal || !newGoalTitle.trim() || !newGoalHours}>
-            <Plus className="w-4 h-4 mr-1" />Add
-          </Button>
+          <div className="flex gap-2 items-center">
+            <input
+              type="number"
+              value={newGoalHours}
+              onChange={(e) => setNewGoalHours(e.target.value)}
+              placeholder="Hours"
+              min={1}
+              className={inputClass + ' w-24 shrink-0'}
+            />
+            <select
+              value={newGoalPeriod}
+              onChange={(e) => setNewGoalPeriod(e.target.value)}
+              className="flex-1 sm:flex-none shrink-0 min-w-0 px-3 py-2.5 text-sm border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
+            >
+              <option value="this_month">This month</option>
+              <option value="this_quarter">This quarter</option>
+              <option value="this_year">This year</option>
+              <option value="all_time">All time</option>
+            </select>
+            <Button onClick={handleAddGoal} disabled={addingGoal || !newGoalTitle.trim() || !newGoalHours} className="shrink-0">
+              <Plus className="w-4 h-4 mr-1" />Add
+            </Button>
+          </div>
         </div>
       </Card>
 
