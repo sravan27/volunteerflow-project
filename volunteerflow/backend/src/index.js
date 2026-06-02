@@ -721,6 +721,11 @@ function mapFormSubmission(r) {
     phone: r.phone,
     answers: r.answers ?? {},
     status: r.status,
+    vettingStage: r.vetting_stage ?? 'applied',
+    rating: r.rating ?? null,
+    flagged: r.flagged ?? false,
+    notes: Array.isArray(r.notes) ? r.notes : [],
+    volunteerId: r.volunteer_id ?? null,
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   };
 }
