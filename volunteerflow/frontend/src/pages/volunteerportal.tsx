@@ -2518,6 +2518,70 @@ function MyEventsTab({
 
 // ─── Training Tab ─────────────────────────────────────────────────────────────
 
+// Video player that reports when playback reaches the end, so the parent can
+// gate section completion. Handles direct files (onEnded), YouTube (state 0),
+// and Vimeo (finish) via the embeds' JS APIs.
+function PortalVideo({ url, title, onEnded }: { url: string; title?: string; onEnded: () => void }) {
+  const embed = getEmbedUrl(url);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const onEndedRef = useRef(onEnded);
+  useEffect(() => { onEndedRef.current = onEnded; }, [onEnded]);
+
+  const isYT = !!embed && embed.includes('youtube.com/embed');
+  const isVimeo = !!embed && embed.includes('player.vimeo.com');
+
+  useEffect(() => {
+    if (!embed || isDirectVideo(embed) || (!isYT && !isVimeo)) return;
+    function handleMessage(evt: MessageEvent) {
+      try {
+        const d = typeof evt.data === 'string' ? JSON.parse(evt.data) : evt.data;
+        if (!d) return;
+        if (isYT && evt.origin.includes('youtube.com') && d.event === 'onStateChange' && d.info === 0) onEndedRef.current?.();
+        if (isVimeo && evt.origin === 'https://player.vimeo.com' && d.event === 'finish') onEndedRef.current?.();
+      } catch { /* ignore non-JSON messages */ }
+    }
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [embed, isYT, isVimeo]);
+
+  function handleIframeLoad() {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      if (isYT) win.postMessage(JSON.stringify({ event: 'listening', id: 'ytplayer' }), '*');
+      if (isVimeo) win.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
+    } catch { /* cross-origin sandbox may block */ }
+  }
+
+  if (!embed) return (
+    <div className="bg-neutral-100 dark:bg-neutral-700 rounded-lg p-4 text-sm text-neutral-500 dark:text-neutral-400 text-center">
+      Video unavailable — invalid URL
+    </div>
+  );
+
+  if (isDirectVideo(embed)) return (
+    <video src={embed} controls className="w-full rounded-lg mb-2" onEnded={() => onEndedRef.current?.()} />
+  );
+
+  let finalSrc = embed;
+  if (isYT) { const u = new URL(embed); u.searchParams.set('enablejsapi', '1'); finalSrc = u.toString(); }
+  if (isVimeo) { const u = new URL(embed); u.searchParams.set('api', '1'); finalSrc = u.toString(); }
+
+  return (
+    <div className="aspect-video rounded-lg overflow-hidden mb-2">
+      <iframe
+        ref={iframeRef}
+        src={finalSrc}
+        className="w-full h-full"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        title={title}
+        onLoad={handleIframeLoad}
+      />
+    </div>
+  );
+}
+
 function CourseViewer({
   course, onBack, onSectionComplete, onCourseComplete, showToast,
 }: {
@@ -2532,6 +2596,18 @@ function CourseViewer({
   const [completedSections, setCompletedSections] = useState<Set<string>>(new Set(course.completedSections));
   // answers keyed by `${sectionId}:${itemId}` — persists across section navigation within the session
   const [answers, setAnswers] = useState<Record<string, string | boolean>>({});
+  // Video sections that have played to the end this session. Gates completion
+  // so a volunteer cannot mark a video done before finishing it.
+  const [videoEnded, setVideoEnded] = useState<Set<string>>(new Set());
+
+  const markVideoEnded = useCallback((sectionId: string) => {
+    setVideoEnded(prev => {
+      if (prev.has(sectionId)) return prev;
+      const next = new Set(prev);
+      next.add(sectionId);
+      return next;
+    });
+  }, []);
 
   const setAnswer = (sectionId: string, itemId: string, value: string | boolean) =>
     setAnswers(prev => ({ ...prev, [`${sectionId}:${itemId}`]: value }));
@@ -2548,6 +2624,10 @@ function CourseViewer({
         const v = answers[`${s.id}:${f.id}`];
         return f.type === 'checkbox' ? v === true : (typeof v === 'string' && v.trim().length > 0);
       });
+    }
+    if (s.type === 'video') {
+      // Must watch to the end before completing (unless already completed).
+      return completedSections.has(s.id) || videoEnded.has(s.id);
     }
     return true;
   };
@@ -2597,7 +2677,6 @@ function CourseViewer({
     </div>
   );
 
-  const embed = section.type === 'video' ? getEmbedUrl(section.videoUrl ?? '') : null;
   const isDone = completedSections.has(section.id);
 
   return (
@@ -2634,22 +2713,18 @@ function CourseViewer({
         )}
 
         {section.type === 'video' && (
-          embed ? (
-            isDirectVideo(embed) ? (
-              <video src={embed} controls className="w-full rounded-lg mb-2" />
-            ) : (
-              <div className="aspect-video rounded-lg overflow-hidden mb-2">
-                <iframe src={embed} className="w-full h-full" allowFullScreen title={section.title} />
-              </div>
-            )
-          ) : (
-            <div className="bg-neutral-100 dark:bg-neutral-700 rounded-lg p-4 text-sm text-neutral-500 dark:text-neutral-400 text-center">
-              Video unavailable — invalid URL
-            </div>
-          )
+          <PortalVideo
+            key={section.id}
+            url={section.videoUrl ?? ''}
+            title={section.title}
+            onEnded={() => markVideoEnded(section.id)}
+          />
         )}
         {section.type === 'video' && section.videoCaption && (
           <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">{section.videoCaption}</p>
+        )}
+        {section.type === 'video' && !isDone && !videoEnded.has(section.id) && (
+          <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-2">Watch the video to the end to mark this section complete.</p>
         )}
 
         {section.type === 'file' && (
