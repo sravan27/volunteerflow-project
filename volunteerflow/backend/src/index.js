@@ -34,6 +34,7 @@ require('dotenv').config();
 const { pool, initializeDatabase, seedOrgMessageTemplates, seedJobNotifRulesForOrg } = require('./db');
 const { dispatchBulk, dispatchJobNotif, buildFrom, sendEmail, sendSms } = require('./mailer');
 const { normalizeNotifyEmails, resolveNotifyRecipients } = require('./lib/notifyRecipients');
+const { buildVettingPatch } = require('./lib/vettingPatch');
 const createStaffRouter = require('./staff/index');
 const createAuthRouter       = require('./routes/auth');
 const createNonprofitRouter  = require('./routes/nonprofit');
@@ -721,6 +722,11 @@ function mapFormSubmission(r) {
     phone: r.phone,
     answers: r.answers ?? {},
     status: r.status,
+    vettingStage: r.vetting_stage ?? 'applied',
+    rating: r.rating ?? null,
+    flagged: r.flagged ?? false,
+    notes: Array.isArray(r.notes) ? r.notes : [],
+    volunteerId: r.volunteer_id ?? null,
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   };
 }
@@ -1642,17 +1648,26 @@ app.get('/api/form-submissions', requireAuth, async (req, res) => {
 
 app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
   try {
-    const { status } = req.body;
-    if (!['APPROVED', 'REJECTED', 'PENDING'].includes(status)) {
-      return res.status(400).json({ success: false, error: 'status must be APPROVED, REJECTED, or PENDING' });
+    const { columns, error } = buildVettingPatch(req.body);
+    if (error) return res.status(400).json({ success: false, error });
+    if (!Object.keys(columns).length) {
+      return res.status(400).json({ success: false, error: 'No valid fields to update' });
     }
+
+    const cols = Object.keys(columns);
+    const sets = cols.map((c, i) => `${c} = $${i + 1}`);
+    const params = cols.map((c) => columns[c]);
+    params.push(req.params.id);   // id
+    params.push(req.orgId);       // org
     const { rows } = await pool.query(
-      'UPDATE form_submissions SET status = $1 WHERE id = $2 AND org_id = $3 RETURNING *',
-      [status, req.params.id, req.orgId]
+      `UPDATE form_submissions SET ${sets.join(', ')}
+         WHERE id = $${cols.length + 1} AND org_id = $${cols.length + 2} RETURNING *`,
+      params
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Submission not found' });
 
     const sub = rows[0];
+    const status = columns.status; // undefined for vetting-only patches
 
     // When a volunteer submission is approved, create/update their volunteer record
     if (status === 'APPROVED' && sub.applicant_type === 'volunteer' && sub.email) {
@@ -1672,7 +1687,7 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
         const referredBy     = (sub.answers && sub.answers.referred_by)                   ? String(sub.answers.referred_by).trim()                    : null;
         const portalInviteToken   = crypto.randomBytes(32).toString('hex');
         const portalInviteExpires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-        await pool.query(
+        const upsertRes = await pool.query(
           `INSERT INTO volunteers (id, org_id, first_name, last_name, email, phone, status, join_date, password_hash,
              emergency_contact_name, emergency_contact_phone, emergency_contact_relationship, referred_by,
              portal_invite_token, portal_invite_expires)
@@ -1688,11 +1703,17 @@ app.put('/api/form-submissions/:id', requireAuth, async (req, res) => {
              emergency_contact_relationship = COALESCE(NULLIF(EXCLUDED.emergency_contact_relationship, ''), volunteers.emergency_contact_relationship),
              referred_by                   = COALESCE(EXCLUDED.referred_by, volunteers.referred_by),
              portal_invite_token           = EXCLUDED.portal_invite_token,
-             portal_invite_expires         = EXCLUDED.portal_invite_expires`,
+             portal_invite_expires         = EXCLUDED.portal_invite_expires
+           RETURNING id`,
           [volId, req.orgId, firstName, lastName, email,
            sub.phone || '', new Date().toISOString().slice(0, 10), passwordHash,
            ecName, ecPhone, ecRelationship, referredBy,
            portalInviteToken, portalInviteExpires]
+        );
+        const realVolId = (upsertRes.rows[0] && upsertRes.rows[0].id) || volId;
+        await pool.query(
+          'UPDATE form_submissions SET volunteer_id = $1 WHERE id = $2 AND org_id = $3',
+          [realVolId, sub.id, req.orgId]
         );
 
         Promise.all([
