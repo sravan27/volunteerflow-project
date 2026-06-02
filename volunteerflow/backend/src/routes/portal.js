@@ -35,12 +35,15 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
   try {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required' });
-    const { rows } = await pool.query(
-      'SELECT id, email, first_name, last_name, org_id, password_hash, login_attempts, locked_until FROM volunteers WHERE LOWER(email) = $1 LIMIT 1',
+    // The same email can be a volunteer in multiple orgs, each with its own
+    // password. Fetch every candidate row (no LIMIT) and authenticate against
+    // whichever one's password matches — picking an arbitrary LIMIT 1 row meant
+    // a correct password for org B failed because we compared it to org A's hash.
+    const { rows: candidates } = await pool.query(
+      'SELECT id, email, first_name, last_name, org_id, password_hash, login_attempts, locked_until FROM volunteers WHERE LOWER(email) = $1',
       [email.trim().toLowerCase()]
     );
-    const vol = rows[0];
-    if (!vol) {
+    if (!candidates.length) {
       // Check if email belongs to an org admin account so we can give a helpful message
       try {
         const orgCheck = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email.trim().toLowerCase()]);
@@ -50,22 +53,33 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
       } catch (_) { /* ignore */ }
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
-    // Treat missing, null-string, or non-bcrypt hash as "no password set"
-    // error stays generic (oracle-safe); code carries the invite-flow signal to the frontend only
-    if (!vol.password_hash || !String(vol.password_hash).startsWith('$2')) {
+
+    // Only rows with a real bcrypt hash can authenticate. If none has one, the
+    // account exists but no password is set yet → invite/setup flow (oracle-safe
+    // generic error; code carries the signal to the frontend only).
+    const withHash = candidates.filter((c) => c.password_hash && String(c.password_hash).startsWith('$2'));
+    if (!withHash.length) {
       return res.status(401).json({ success: false, error: 'Invalid email or password', code: 'no_password' });
     }
 
-    // C1: always run bcrypt first so response time is constant regardless of lock state — closes timing oracle
-    const passwordOk = await bcrypt.compare(password, vol.password_hash);
-
-    // E1: fire-and-forget cleanup of expired lockout rows for DB hygiene
-    if (vol.locked_until && new Date(vol.locked_until) <= new Date()) {
-      pool.query('UPDATE volunteers SET login_attempts = 0, locked_until = NULL WHERE id = $1', [vol.id]).catch(() => {});
+    // C1: always compare against every candidate (no early exit) so response time
+    // doesn't leak how many rows exist or which matched. First match wins.
+    let vol = null;
+    for (const c of withHash) {
+      const ok = await bcrypt.compare(password, c.password_hash);
+      if (ok && !vol) vol = c;
     }
 
-    // Lockout check after bcrypt — timing is now normalized
-    if (vol.locked_until && new Date(vol.locked_until) > new Date()) {
+    // E1: fire-and-forget cleanup of expired lockout rows for DB hygiene
+    const expiredIds = candidates
+      .filter((c) => c.locked_until && new Date(c.locked_until) <= new Date())
+      .map((c) => c.id);
+    if (expiredIds.length) {
+      pool.query('UPDATE volunteers SET login_attempts = 0, locked_until = NULL WHERE id = ANY($1)', [expiredIds]).catch(() => {});
+    }
+
+    // Lockout check on the matched row — after bcrypt, timing is normalized.
+    if (vol && vol.locked_until && new Date(vol.locked_until) > new Date()) {
       logAudit({
         req: { ...req, user: { sub: vol.id, fullName: `${vol.first_name} ${vol.last_name}`.trim(), role: 'volunteer' }, orgId: vol.org_id },
         category: 'auth',
@@ -76,38 +90,29 @@ router.post('/login', loginLimiter, validate(schemas.portal.login), async (req, 
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
 
-    if (!passwordOk) {
-      // E2: atomic increment + conditional lock in a single UPDATE — eliminates read-increment-write race
+    if (!vol) {
+      // E2: atomic increment + conditional lock across every password-bearing row
+      // for this email, so brute-forcing any org's password trips the lockout.
       const lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
-      const { rows: updRows } = await pool.query(
+      const ids = withHash.map((c) => c.id);
+      await pool.query(
         `UPDATE volunteers
            SET login_attempts = COALESCE(login_attempts, 0) + 1,
                locked_until   = CASE WHEN COALESCE(login_attempts, 0) + 1 >= 10 THEN $1 ELSE locked_until END
-         WHERE id = $2
-         RETURNING login_attempts`,
-        [lockedUntil, vol.id]
+         WHERE id = ANY($2)`,
+        [lockedUntil, ids]
       );
-      const attempts = updRows[0]?.login_attempts ?? 1;
-      const auditReq = {
-        ...req,
-        user: {
-          sub: vol.id,
-          fullName: `${vol.first_name} ${vol.last_name}`.trim(),
-          role: 'volunteer',
-        },
-        orgId: vol.org_id,
-      };
       logAudit({
-        req: auditReq,
+        req: { ...req, user: { sub: withHash[0].id, fullName: `${withHash[0].first_name} ${withHash[0].last_name}`.trim(), role: 'volunteer' }, orgId: withHash[0].org_id },
         category: 'auth',
         verb: 'portal_login_failed',
         resource: 'Volunteer Portal',
-        detail: `Invalid password; attempts=${attempts}`,
+        detail: 'Invalid password',
       });
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
 
-    // Successful login — reset lockout
+    // Successful login — reset lockout on the matched row
     await pool.query('UPDATE volunteers SET login_attempts = 0, locked_until = NULL WHERE id = $1', [vol.id]);
 
     const auditReq = {
