@@ -112,6 +112,7 @@ function createChatRouter({ pool, requireAuth }) {
       orgId:  req.orgId,
       role:   req.user.role,
       name:   req.user.fullName || req.user.email || 'Staff',
+      sid:    req.user.sid,   // carry session id so requireAuth's sid gate accepts this token on REST routes
       type:   'chat',
     };
     const token = jwt.sign(payload, CHAT_TOKEN_SECRET, { expiresIn: CHAT_TOKEN_TTL });
@@ -232,6 +233,7 @@ function createPortalChatRouter({ pool, requireAuth }) {
       orgId: req.orgId,
       role:  req.user.role,
       name:  req.user.fullName || req.user.name || req.user.email || 'Volunteer',
+      sid:   req.user.sid,   // carry session id so requireAuth's sid gate accepts this token on REST routes
       type:  'chat',
     };
     const token = jwt.sign(payload, CHAT_TOKEN_SECRET, { expiresIn: CHAT_TOKEN_TTL });
