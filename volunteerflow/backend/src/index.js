@@ -1006,7 +1006,7 @@ function toCSV(rows, columns) {
 app.use('/api/staff', createStaffRouter(pool, staffNs));
 
 // ===== NEWLY EXTRACTED ROUTERS (Phase Final) =====
-app.use('/api/portal', createPortalRouter({ pool, requireAuth, writeLimiter, generateId, supabase, SUPABASE_BUCKET, upload, sendEmail, buildFrom, getOrgSettings, fireWebhooks, fireChatNotifications, dispatchJobNotif, logAudit, jsn, escHtml, MILESTONE_DEFS, avatarUpload, loginLimiter }));
+app.use('/api/portal', createPortalRouter({ pool, requireAuth, writeLimiter, generateId, supabase, SUPABASE_BUCKET, upload, sendEmail, buildFrom, getOrgSettings, fireWebhooks, fireChatNotifications, dispatchJobNotif, logAudit, jsn, escHtml, MILESTONE_DEFS, avatarUpload, loginLimiter, storageEnabled }));
 app.use('/api/team', createTeamRouter({ pool, requireAuth, requireAdmin, requirePlan, writeLimiter, generateId, logAudit, sendEmail, buildFrom, getOrgSettings }));
 app.use('/api/roles', createRolesRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));
 app.use('/api/locations', createLocationsRouter({ pool, requireAuth, requirePlan, writeLimiter, generateId, logAudit }));

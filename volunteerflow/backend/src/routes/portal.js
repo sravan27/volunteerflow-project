@@ -1,7 +1,7 @@
 // ===== PORTAL ROUTES =====
 
 module.exports = function createPortalRouter({
-  pool,   requireAuth,   writeLimiter,   generateId,   supabase,   SUPABASE_BUCKET,   upload,   sendEmail,   buildFrom,   getOrgSettings,   fireWebhooks,   fireChatNotifications,   dispatchJobNotif,   logAudit,   jsn,   escHtml,   MILESTONE_DEFS,   avatarUpload,   loginLimiter
+  pool,   requireAuth,   writeLimiter,   generateId,   supabase,   SUPABASE_BUCKET,   upload,   sendEmail,   buildFrom,   getOrgSettings,   fireWebhooks,   fireChatNotifications,   dispatchJobNotif,   logAudit,   jsn,   escHtml,   MILESTONE_DEFS,   avatarUpload,   loginLimiter,   storageEnabled
 }) {
   const express = require('express');
   const router = express.Router();
