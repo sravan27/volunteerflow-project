@@ -191,7 +191,8 @@ function createMiddleware(pool) {
     // This lets the volunteer portal send its own JWT even when the org admin
     // vf_token cookie is also present in the browser.
     const fullPath          = (req.baseUrl || '') + (req.path || '');
-    const isVolunteerRoute  = fullPath.startsWith('/api/portal') ||
+    const isPortalRoute     = fullPath.startsWith('/api/portal');
+    const isVolunteerRoute  = isPortalRoute ||
                               fullPath.startsWith('/api/auth') ||
                               fullPath.startsWith('/api/public') ||
                               fullPath.startsWith('/api/push');
@@ -199,7 +200,14 @@ function createMiddleware(pool) {
     const portalCookieToken = isVolunteerRoute ? req.cookies?.vf_portal_token : null;
     const h                 = req.headers.authorization;
     const bearerToken       = h?.startsWith('Bearer ') ? h.slice(7) : null;
-    const token             = bearerToken || cookieToken || portalCookieToken;
+    // On the volunteer portal the volunteer's own vf_portal_token must win over an
+    // admin vf_token that co-exists in the same browser — the portal authenticates by
+    // cookie (no Bearer header), so without this the admin cookie shadows it and
+    // /profile rejects with "Volunteer authentication required". Elsewhere the admin
+    // cookie keeps precedence.
+    const token             = bearerToken ||
+                              (isPortalRoute ? (portalCookieToken || cookieToken)
+                                             : (cookieToken || portalCookieToken));
 
     if (!token) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
