@@ -754,6 +754,9 @@ function CourseViewerModal({ course, onClose, isPreview = false }: { course: Tra
     () => isPreview ? {} : loadProgress(course.id)
   );
   const [fileUploads, setFileUploads] = useState<Record<string, string>>({});
+  // Tracks which video sections have played to the end. Gates manual completion
+  // so a volunteer cannot mark a video done before finishing it.
+  const [videoEnded, setVideoEnded] = useState<Record<string, boolean>>({});
   const section = course.sections[activeSection];
 
   function markDone(id: string) {
@@ -854,7 +857,10 @@ function CourseViewerModal({ course, onClose, isPreview = false }: { course: Tra
                     <VideoEmbed
                       url={section.videoUrl}
                       caption={section.videoCaption}
-                      onCompleted={() => markDone(section.id)}
+                      onCompleted={() => {
+                        setVideoEnded(prev => ({ ...prev, [section.id]: true }));
+                        markDone(section.id);
+                      }}
                     />
                     {!sectionProgress[section.id] && (
                       <p className="text-xs text-neutral-400 text-center">Watch the video to the end to mark this section complete.</p>
@@ -913,7 +919,12 @@ function CourseViewerModal({ course, onClose, isPreview = false }: { course: Tra
                   <div className="flex items-center gap-2">
                     {/* Manual completion — text always, video as fallback if auto-detect fails */}
                     {!sectionProgress[section.id] && (section.type === 'text' || section.type === 'video') && (
-                      <Button size="sm" variant="outline" onClick={() => markDone(section.id)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={section.type === 'video' && !videoEnded[section.id]}
+                        onClick={() => markDone(section.id)}
+                      >
                         <Check className="w-3.5 h-3.5 mr-1.5" />
                         {section.type === 'video' ? 'Mark as watched' : 'Mark complete'}
                       </Button>
@@ -922,7 +933,12 @@ function CourseViewerModal({ course, onClose, isPreview = false }: { course: Tra
                       <Button
                         size="sm"
                         onClick={() => {
-                          if (section.type !== 'file') markDone(section.id);
+                          // Video sections only auto-complete once watched to the end.
+                          if (section.type === 'video') {
+                            if (videoEnded[section.id]) markDone(section.id);
+                          } else if (section.type !== 'file') {
+                            markDone(section.id);
+                          }
                           setActiveSection(activeSection + 1);
                         }}
                       >
