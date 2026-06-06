@@ -440,55 +440,76 @@ module.exports = function createBillingRouter({
           );
 
           // ── Founder's Circle counter decrement (per DECISION-002 + DECISION-006) ──
-          // Atomic + idempotent: the WHERE clause requires fc_eligible_at_signup=true
+          // Transactional + idempotent: the WHERE clause requires fc_eligible_at_signup=true
           // AND fc_counter_decremented_at IS NULL, so a webhook retry or a renewal
           // invoice for the same customer will not double-decrement. The conditional
           // UPDATE on brand_state additionally guards against the counter going
           // negative if it somehow hit 0 between the eligibility check at signup
-          // and the first payment. Both UPDATEs run in the same connection but
-          // outside an explicit transaction — that is acceptable because the
-          // user-row guard alone is sufficient for idempotency.
+          // and the first payment. Keep the user marker and global counter in the
+          // same transaction so a process crash cannot leave the two out of sync.
+          let fcCounterResult = null;
           try {
-            const userUpdateRes = await pool.query(
-              `UPDATE users
-                  SET fc_counter_decremented_at = NOW()
-                WHERE stripe_customer_id = $1
-                  AND fc_eligible_at_signup = true
-                  AND fc_counter_decremented_at IS NULL
-                RETURNING id`,
-              [inv.customer]
-            );
-            if (userUpdateRes.rowCount > 0) {
-              const brandUpdateRes = await pool.query(
-                `UPDATE brand_state
-                    SET founders_circle_remaining = founders_circle_remaining - 1,
-                        founders_circle_closed_at = CASE
-                          WHEN founders_circle_remaining - 1 = 0 THEN NOW()
-                          ELSE founders_circle_closed_at
-                        END,
-                        updated_at = NOW()
-                  WHERE id = 'singleton'
-                    AND founders_circle_remaining > 0
-                  RETURNING founders_circle_remaining, founders_circle_closed_at`
+            const client = await pool.connect();
+            try {
+              await client.query('BEGIN');
+              const userUpdateRes = await client.query(
+                `UPDATE users
+                    SET fc_counter_decremented_at = NOW()
+                  WHERE stripe_customer_id = $1
+                    AND fc_eligible_at_signup = true
+                    AND fc_counter_decremented_at IS NULL
+                  RETURNING id`,
+                [inv.customer]
               );
-              if (brandUpdateRes.rowCount === 0) {
-                // Counter was already at 0 — log but do not fail the webhook.
-                // The customer keeps their FC discount because Stripe coupons are
-                // per-subscription not per-price; this is just an accounting note.
-                console.warn(`[billing/webhook] FC counter underflow on invoice.paid for customer ${inv.customer} — eligibility was granted but counter was already 0.`);
-              } else {
-                const remaining = brandUpdateRes.rows[0].founders_circle_remaining;
-                console.log(`[billing/webhook] Founder's Circle counter decremented to ${remaining}/25 for customer ${inv.customer}.`);
-                if (remaining === 0) {
-                  // Surface a staff alert when the window closes.
-                  createAlert(pool, io, {
-                    type: 'founders_circle_closed',
-                    orgId: rows[0].id,
-                    orgName: rows[0].org_name,
-                    message: `Founder's Circle window closed — ${rows[0].org_name} was customer #25.`,
-                    metadata: { closed_at: brandUpdateRes.rows[0].founders_circle_closed_at },
-                  }).catch(() => {});
+              if (userUpdateRes.rowCount > 0) {
+                const brandUpdateRes = await client.query(
+                  `UPDATE brand_state
+                      SET founders_circle_remaining = founders_circle_remaining - 1,
+                          founders_circle_closed_at = CASE
+                            WHEN founders_circle_remaining - 1 = 0 THEN NOW()
+                            ELSE founders_circle_closed_at
+                          END,
+                          updated_at = NOW()
+                    WHERE id = 'singleton'
+                      AND founders_circle_remaining > 0
+                    RETURNING founders_circle_remaining, founders_circle_closed_at`
+                );
+                if (brandUpdateRes.rowCount === 0) {
+                  // Counter was already at 0 — log but do not fail the webhook.
+                  // The customer keeps their FC discount because Stripe coupons are
+                  // per-subscription not per-price; this is just an accounting note.
+                  fcCounterResult = { underflow: true };
+                } else {
+                  fcCounterResult = {
+                    remaining: brandUpdateRes.rows[0].founders_circle_remaining,
+                    closedAt: brandUpdateRes.rows[0].founders_circle_closed_at,
+                  };
                 }
+              }
+              await client.query('COMMIT');
+            } catch (txErr) {
+              await client.query('ROLLBACK').catch(rollbackErr => {
+                console.warn('[billing/webhook] FC counter rollback failed:', rollbackErr.message);
+              });
+              throw txErr;
+            } finally {
+              client.release();
+            }
+
+            if (fcCounterResult?.underflow) {
+              console.warn(`[billing/webhook] FC counter underflow on invoice.paid for customer ${inv.customer} — eligibility was granted but counter was already 0.`);
+            } else if (fcCounterResult) {
+              const remaining = fcCounterResult.remaining;
+              console.log(`[billing/webhook] Founder's Circle counter decremented to ${remaining}/25 for customer ${inv.customer}.`);
+              if (remaining === 0) {
+                // Surface a staff alert when the window closes.
+                createAlert(pool, io, {
+                  type: 'founders_circle_closed',
+                  orgId: rows[0].id,
+                  orgName: rows[0].org_name,
+                  message: `Founder's Circle window closed — ${rows[0].org_name} was customer #25.`,
+                  metadata: { closed_at: fcCounterResult.closedAt },
+                }).catch(() => {});
               }
             }
           } catch (fcErr) {
