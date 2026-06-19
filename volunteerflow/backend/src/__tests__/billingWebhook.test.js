@@ -42,7 +42,11 @@ function makeBillingService() {
   };
 }
 
-function makeClient({ brandUpdateError = null, brandRows = [{ founders_circle_remaining: 24, founders_circle_closed_at: null }] } = {}) {
+function makeClient({
+  brandUpdateError = null,
+  brandRows = [{ founders_circle_remaining: 24, founders_circle_closed_at: null }],
+  userRows = [{ id: 'org_1' }],
+} = {}) {
   return {
     query: jest.fn(async (sql) => {
       const text = String(sql);
@@ -50,7 +54,7 @@ function makeClient({ brandUpdateError = null, brandRows = [{ founders_circle_re
         return { rowCount: null, rows: [] };
       }
       if (text.includes('UPDATE users') && text.includes('fc_counter_decremented_at')) {
-        return { rowCount: 1, rows: [{ id: 'org_1' }] };
+        return { rowCount: userRows.length ? 1 : 0, rows: userRows };
       }
       if (text.includes('UPDATE brand_state')) {
         if (brandUpdateError) throw brandUpdateError;
@@ -181,5 +185,83 @@ describe('Stripe invoice.paid Founders Circle accounting', () => {
     expect(statements).toContain('ROLLBACK');
     expect(statements).not.toContain('COMMIT');
     expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO invoices'), expect.any(Array));
+  });
+
+  test('commits and logs underflow when the FC counter is already exhausted', async () => {
+    const client = makeClient({ brandRows: [] });
+    const pool = makePool(client);
+    const { app } = buildApp({ pool });
+
+    const res = await request(app)
+      .post('/api/billing/stripe/webhook')
+      .set('stripe-signature', 'sig_test')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(client.release).toHaveBeenCalledTimes(1);
+
+    const statements = client.query.mock.calls.map(([sql]) => String(sql));
+    expect(statements).toContain('BEGIN');
+    expect(statements.some(sql => sql.includes('UPDATE users') && sql.includes('fc_counter_decremented_at'))).toBe(true);
+    expect(statements.some(sql => sql.includes('UPDATE brand_state'))).toBe(true);
+    expect(statements).toContain('COMMIT');
+    expect(statements).not.toContain('ROLLBACK');
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('FC counter underflow'));
+    expect(createAlert).not.toHaveBeenCalledWith(pool, null, expect.objectContaining({
+      type: 'founders_circle_closed',
+    }));
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO invoices'), expect.any(Array));
+  });
+
+  test('skips the global counter update when the invoice was already counted', async () => {
+    const client = makeClient({ userRows: [] });
+    const pool = makePool(client);
+    const { app } = buildApp({ pool });
+
+    const res = await request(app)
+      .post('/api/billing/stripe/webhook')
+      .set('stripe-signature', 'sig_test')
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(client.release).toHaveBeenCalledTimes(1);
+
+    const statements = client.query.mock.calls.map(([sql]) => String(sql));
+    expect(statements).toContain('BEGIN');
+    expect(statements.some(sql => sql.includes('UPDATE users') && sql.includes('fc_counter_decremented_at'))).toBe(true);
+    expect(statements.some(sql => sql.includes('UPDATE brand_state'))).toBe(false);
+    expect(statements).toContain('COMMIT');
+    expect(statements).not.toContain('ROLLBACK');
+    expect(createAlert).not.toHaveBeenCalledWith(pool, null, expect.objectContaining({
+      type: 'founders_circle_closed',
+    }));
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO invoices'), expect.any(Array));
+  });
+
+  test('raises the Founders Circle closed alert after the final counter decrement commits', async () => {
+    const closedAt = '2026-06-06T12:00:00.000Z';
+    const client = makeClient({
+      brandRows: [{ founders_circle_remaining: 0, founders_circle_closed_at: closedAt }],
+    });
+    const pool = makePool(client);
+    const { app } = buildApp({ pool });
+
+    const res = await request(app)
+      .post('/api/billing/stripe/webhook')
+      .set('stripe-signature', 'sig_test')
+      .send({});
+
+    expect(res.status).toBe(200);
+
+    const statements = client.query.mock.calls.map(([sql]) => String(sql));
+    expect(statements).toContain('BEGIN');
+    expect(statements).toContain('COMMIT');
+    expect(statements).not.toContain('ROLLBACK');
+    expect(createAlert).toHaveBeenCalledWith(pool, null, expect.objectContaining({
+      type: 'founders_circle_closed',
+      orgId: 'org_1',
+      orgName: 'Founders Org',
+      metadata: { closed_at: closedAt },
+    }));
   });
 });
