@@ -207,9 +207,10 @@ describe('Stripe invoice.paid Founders Circle accounting', () => {
     expect(statements).toContain('COMMIT');
     expect(statements).not.toContain('ROLLBACK');
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('FC counter underflow'));
-    expect(createAlert).not.toHaveBeenCalledWith(pool, null, expect.objectContaining({
-      type: 'founders_circle_closed',
-    }));
+    const closeAlerts = createAlert.mock.calls.filter(([, , alert]) => (
+      alert?.type === 'founders_circle_closed'
+    ));
+    expect(closeAlerts).toHaveLength(0);
     expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO invoices'), expect.any(Array));
   });
 
@@ -232,9 +233,10 @@ describe('Stripe invoice.paid Founders Circle accounting', () => {
     expect(statements.some(sql => sql.includes('UPDATE brand_state'))).toBe(false);
     expect(statements).toContain('COMMIT');
     expect(statements).not.toContain('ROLLBACK');
-    expect(createAlert).not.toHaveBeenCalledWith(pool, null, expect.objectContaining({
-      type: 'founders_circle_closed',
-    }));
+    const closeAlerts = createAlert.mock.calls.filter(([, , alert]) => (
+      alert?.type === 'founders_circle_closed'
+    ));
+    expect(closeAlerts).toHaveLength(0);
     expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO invoices'), expect.any(Array));
   });
 
@@ -263,5 +265,15 @@ describe('Stripe invoice.paid Founders Circle accounting', () => {
       orgName: 'Founders Org',
       metadata: { closed_at: closedAt },
     }));
+
+    const commitCall = client.query.mock.calls.findIndex(([sql]) => String(sql) === 'COMMIT');
+    const closeAlertCall = createAlert.mock.calls.findIndex(([, , alert]) => (
+      alert?.type === 'founders_circle_closed'
+    ));
+    expect(commitCall).toBeGreaterThan(-1);
+    expect(closeAlertCall).toBeGreaterThan(-1);
+    expect(client.query.mock.invocationCallOrder[commitCall]).toBeLessThan(
+      createAlert.mock.invocationCallOrder[closeAlertCall]
+    );
   });
 });
